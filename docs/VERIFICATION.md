@@ -20,9 +20,10 @@ CUMULATIVE-DELTA: 2026-12-04 新增「干净克隆复现：开发依赖前置与
 
 【实测】在仓库外的隔离 venv 里只补 `pytest 9.2.0` 后重跑同一入口：运行时 272 项 OK（27.748 s）；仓库 unittest 1589 项降为 **failures=4, errors=1, skipped=29**（287.981 s）。原先 21 项 pytest 相关红全部消失，佐证上面的归因。
 
-剩余 5 项分两类，都**没有改测试或源码**：
+剩余 5 项分三类（**2 项明确缺 `cryptography` + 1 项连接中断未确证 + 2 项 zero-budget**），都**没有改测试或源码**：
 
-- 3 项 `test_channels_cli` 仍需 `cryptography`。本轮该 4.0 MB 轮子两次下载 `ReadTimeoutError`（同一文件、同一主机），按「不盲重试网络」停手；本机 pip 缓存与已知离线轮子目录里都没有 Windows 版 `cryptography`，因此**缺口如实保留**。
+- **2 项** `test_channels_cli` 明确因缺 `cryptography`（`listen` 启动前就拒绝并报 `ChannelUnavailable`）。本轮该 4.0 MB 轮子两次下载 `ReadTimeoutError`（同一文件、同一主机），按「不盲重试网络」停手；本机 pip 缓存与已知离线轮子目录里都没有 Windows 版 `cryptography`，因此**缺口如实保留**。
+- **1 项**是 `WinError 10053` 本地连接中断，**原因未确证**，不并入 `cryptography` 缺口，也不计入 zero-budget。
 - 2 项 zero-budget 用例：`test_bench.test_zero_budget_stops_immediately_but_still_writes_a_summary`（`summary["stopped_early"]` 为 False）与 `test_unfix.test_zero_budget_stops_immediately_but_leaves_a_file`（未见「预算用尽」，而是 `建红相位 worktree 失败：fatal: invalid reference: bebbd68^`）。**原因未确证**，留待独立判断，本轮不作结论。
 
 `skipped=29` 两轮相同。历史节的 11 项跳过指 POSIX worker 与进程组停止，与本轮 29 项不是同一口径，**未逐项归类**，不互相折算。

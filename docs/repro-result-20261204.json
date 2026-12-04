@@ -1,0 +1,498 @@
+{
+  "format": 1,
+  "kind": "final-clean-clone-reproduction-report",
+  "purpose": "在全新目录克隆线上版本并把基础重建跑一遍，如实记录通过项、未绿项与已发布产物的完整性核对结果",
+  "generated_at_local": "2026-12-04",
+  "privacy": "本文件不含会话 id、HMAC、凭据、机器清单、真实实验数据；路径一律用 <REPRO_ROOT>/<VENV>/<PYTHON>/<CLONE> 或仓库内相对路径表示。原始日志含本机绝对路径，只留本地。",
+  "source": {
+    "remote": "https://github.com/ExtremelyDarkSun/autoresearch.git",
+    "commit": "171441ae259c575ba88cc069c04da36a3d96bdf7",
+    "subject": "Publish portable host adapters and audited source snapshot",
+    "commit_matches_requested_hash": true,
+    "clone_dir_token": "<CLONE>",
+    "clone_created_fresh": true,
+    "precheck_exists_before_clone": false,
+    "worktree_clean_after_clone": true,
+    "clone_attempts": [
+      {
+        "attempt": 1,
+        "result": "failed",
+        "stderr": "fatal: unable to access ... Recv failure: Connection was reset",
+        "leftover_dir": false
+      },
+      {
+        "attempt": 2,
+        "result": "succeeded"
+      }
+    ]
+  },
+  "environment": {
+    "os_platform": "Windows-11-10.0.22631-SP0",
+    "python": "3.12.14",
+    "python_role": "隔离 venv 解释器（复用同一套，未新建第二套）",
+    "venv_token": "<VENV>",
+    "venv_packages": {
+      "pytest": "9.2.0",
+      "cryptography": "absent"
+    },
+    "cryptography_status": "已知未消除：pip 两次下载同一 4.0 MB 轮子 ReadTimeout；本地缓存与已知离线轮子目录只有 manylinux 版本，Windows 不可用；按不盲重试网络停手",
+    "node": {
+      "path_on_path": true,
+      "version": "v24.18.0",
+      "path_modified": false
+    },
+    "shared_python_modified": false,
+    "network": "仅 git clone（1 次失败 + 1 次成功）与先前 pip 尝试；本轮其余全部离线"
+  },
+  "commands": [
+    {
+      "id": "precheck",
+      "command": "Test-Path <CLONE>",
+      "exit": 0,
+      "stdout": "False"
+    },
+    {
+      "id": "clone",
+      "command": "git clone <remote> <CLONE>",
+      "exit": 0,
+      "stderr": "Cloning into '<CLONE>'..."
+    },
+    {
+      "id": "commit-check",
+      "command": "git -C <CLONE> log -1 --format=%H%n%s",
+      "exit": 0,
+      "stdout": "171441ae259c575ba88cc069c04da36a3d96bdf7\nPublish portable host adapters and audited source snapshot"
+    },
+    {
+      "id": "status-check",
+      "command": "git -C <CLONE> status --short",
+      "exit": 0,
+      "stdout": ""
+    },
+    {
+      "id": "init",
+      "command": "<PYTHON> -X utf8 -B research.py init --workspace <REPRO_ROOT>/final/ws",
+      "exit": 0,
+      "result": {
+        "profile": "agent-harness",
+        "template": "project",
+        "skipped": [],
+        "files": 110,
+        "bytes": 508221,
+        "rewritten": 22,
+        "links_rewritten": 45,
+        "framework_references": 18,
+        "json_paths_rewritten": 21,
+        "entry_bytes": 12739,
+        "required_bytes": 66566,
+        "state_empty": true,
+        "external_actions": false
+      }
+    },
+    {
+      "id": "layout-check",
+      "command": "<PYTHON> -X utf8 -B research.py layout-check --workspace <REPRO_ROOT>/final/ws",
+      "exit": 0,
+      "result": {
+        "ok": true,
+        "errors": [],
+        "documents": 89,
+        "links_checked": 141,
+        "unresolved": [],
+        "external_links": 18,
+        "routes_manifests": 1,
+        "route_paths_checked": 15,
+        "reading_manifests": 1,
+        "reading_paths_checked": 17,
+        "read_only": true
+      }
+    },
+    {
+      "id": "doctor",
+      "command": "<PYTHON> -X utf8 -B research.py doctor",
+      "exit": 0,
+      "result": {
+        "errors": [],
+        "profile": "agent-harness",
+        "evaluation_configured": false,
+        "evaluation_can_run": false,
+        "evaluation_blocking_count": 3,
+        "plugins_bundled": [
+          "agent-instruction-filter",
+          "autodl-events",
+          "dsh-doc-gap",
+          "framework-repair",
+          "goal-observer",
+          "goal-observer-ui",
+          "plan-author",
+          "question-handoff"
+        ],
+        "instructions_documents": 23,
+        "instructions_source_bytes": 182752,
+        "instructions_bundle_bytes": 185867,
+        "instructions_suggested_max_bytes": 232333
+      }
+    },
+    {
+      "id": "demo",
+      "command": "<PYTHON> -X utf8 -B research.py demo --output <REPRO_ROOT>/final/demo",
+      "exit": 0,
+      "result": {
+        "state": "completed",
+        "offline_only": true,
+        "submit_calls": 1,
+        "spent_units": 7
+      }
+    },
+    {
+      "id": "selftest-plugins",
+      "command": "<PYTHON> -X utf8 -B research.py selftest --plugins",
+      "job": "pwsh-6601",
+      "exit": 1,
+      "log_file_token": "<REPRO_ROOT>/final/selftest-plugins.log",
+      "log_bytes": 62604,
+      "log_sha256_uppercase": "22DBF9C2D4E8C3AD7D20182074B1C48CE07F71A718A4625B4641CFC222CEC174",
+      "suites": [
+        {
+          "name": "kernel runtime",
+          "ran": 272,
+          "seconds": 15.55,
+          "verdict": "OK",
+          "failures": 0,
+          "errors": 0
+        },
+        {
+          "name": "repo tests",
+          "ran": 1603,
+          "seconds": 246.89,
+          "verdict": "FAILED",
+          "failures": 8,
+          "errors": 0,
+          "skipped": 29
+        }
+      ],
+      "node_stage_executed_by_unified_entry": false,
+      "node_stage_skip_reason": "validation.py 在 Python 段失败即 return；本轮 Python 段有 8 项失败，故统一入口未进入 Node 阶段"
+    },
+    {
+      "id": "node-stage-independent",
+      "command": "<PYTHON> -X utf8 -B node_stage.py <CLONE> <REPRO_ROOT>/final/node-stage.json",
+      "job": "pwsh-6602",
+      "exit": 0,
+      "discovery_rule": "镜像 kernel/autoresearch/validation.py L25-29（selftest*.mjs|js 与 *.test.mjs|js，逐插件排序，逐文件串行）",
+      "reproduce_method": "可复核命令形状：对 kernel/hosts/dsh/plugins/*/ 按上述规则逐个文件执行 `node <仓库相对路径>`，cwd=克隆根，stdin=DEVNULL，stdout/stderr 各自写文件并记录该文件 returncode。本机用的是一个**未入库的临时 runner**（只把同一发现规则串起来，不含仓库代码），所以复核不需要下载 runner；发现规则与 validation.py L25-29 原文可逐行对照。",
+      "node_version": "v24.18.0",
+      "plugins_scanned": 8,
+      "files": 21,
+      "passed_files": 21,
+      "failed_files": 0,
+      "file_exit_list": [
+        [
+          "kernel/hosts/dsh/plugins/agent-instruction-filter/selftest-plugin.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/agent-instruction-filter/selftest.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/autodl-events/selftest-core.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/autodl-events/selftest-plugin.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/dsh-doc-gap/selftest-plugin.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/dsh-doc-gap/selftest.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/framework-repair/cli.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/framework-repair/core.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/framework-repair/integration.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/framework-repair/plugin.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/goal-observer/selftest-core.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/goal-observer/selftest-plugin.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/goal-observer-ui/client.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/plan-author/gen-profile-patch.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/plan-author/index.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/plan-author/install.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/plan-author/prompt.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/plan-author/result.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/question-handoff/handoff-core.test.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/question-handoff/selftest-gen-wiring.mjs",
+          0
+        ],
+        [
+          "kernel/hosts/dsh/plugins/question-handoff/selftest-plugin.mjs",
+          0
+        ]
+      ],
+      "subtest_skip_note": "21 个文件 returncode 全 0，但**不等于每个子测试都执行过**：`plan-author/index.test.mjs` 报 pass 27 / fail 0 / **skipped 1**（一个可选的真实 defineTool 测试被跳过）。跳过的子测试不计入通过；准确说法是「21 文件 exit 0，其中 1 个文件含 1 项 skip」。",
+      "log_file_token": "<REPRO_ROOT>/final/node-stage.log",
+      "result_json_token": "<REPRO_ROOT>/final/node-stage.json"
+    }
+  ],
+  "failures_171441a": {
+    "total": 8,
+    "failures": 8,
+    "errors": 0,
+    "skipped": 29,
+    "precision_note": "8 是**精确**失败数（不是「至少 8」）；29 项 skip **未逐项归类**，按未知处理，不与失败合并、不当作通过",
+    "groups": [
+      {
+        "cause": "文档计数与新增测试不同步（发布侧缺陷，非环境问题）",
+        "count": 3,
+        "tests": [
+          "test_doc_counts.TestDocumentedCounts.test_documented_total_equals_sum（断言：合计写 1861，实际 1875）",
+          "test_doc_counts.TestDocumentedCounts.test_ran_numbers_in_docs_match_reality（QUICKSTART：文档写 [272,1589]，实际 [272,1603]）",
+          "test_doc_counts.TestDocumentedCounts.test_ran_numbers_in_docs_match_reality（REPRODUCIBILITY：同上）"
+        ],
+        "reading": "测试数由 1589 增至 1603（+14），QUICKSTART 与 REPRODUCIBILITY 的计数未同步；合计 1861 与 1875 的差额同源。属发布物内部一致性缺陷，一行文档即可修，不需改代码"
+      },
+      {
+        "cause": "生成器严格校验与旧测试语境冲突（发布侧缺陷）",
+        "count": 1,
+        "tests": [
+          "test_observer_deployment.ObserverDeploymentTests.test_fresh_machine_generates_both_plugins_with_notifications_off"
+        ],
+        "message": "输入不合法（1 条），未生成：plan-author.projectRoot 与 deployment.workspace 不是同一路径（生成器只按 workspace 绑作用域）:<tmp>/workspace ≠ <tmp>",
+        "reading": "新增 plan-author 后生成器要求 projectRoot 与 workspace 同一路径；旧测试仍按 workspace=<tmp> 传 projectRoot=<tmp>/workspace。测试名仍写 both_plugins，也是三插件时期的语义。属精确语义未随插件数更新"
+      },
+      {
+        "cause": "零预算判据依赖时钟分辨率（发布物的跨平台边界缺陷，不是环境损坏）",
+        "count": 2,
+        "tests": [
+          "test_bench.TestBudgetGate.test_zero_budget_stops_immediately_but_still_writes_a_summary（summary['stopped_early'] 为 False）",
+          "test_unfix.TestScanBudgetIsWired.test_zero_budget_stops_immediately_but_leaves_a_file（未见「预算用尽」，实际先落进 worktree 创建并报 fatal: invalid reference: <sha>^）"
+        ],
+        "code_evidence": [
+          "tools/unfix.py L419: (time.monotonic() - t_start) > budget_seconds（严格大于）",
+          "tools/unfix.py L421: 打印「预算用尽（>Ns）」",
+          "tools/bench.py L188: 同一严格大于判断",
+          "tools/bench.py L194: 同款打印",
+          "tools/bench.py L297: summary['stopped_early'] = bool(stopped)"
+        ],
+        "clock_evidence": {
+          "clock_info": {
+            "implementation": "GetTickCount64()",
+            "monotonic": true,
+            "adjustable": false,
+            "resolution": 0.015625
+          },
+          "consecutive_pairs_sampled": 200000,
+          "consecutive_equal_count": 200000,
+          "consecutive_equal_ratio": 1.0,
+          "min_nonzero_delta_seconds": null,
+          "zero_budget_stop_triggered": 0,
+          "zero_budget_attempts": 10000
+        },
+        "reading": "budget=0 时要求 elapsed 严格 >0；本机 monotonic 分辨率为 15.625 ms，连续两次读数恒等，故 10000 次尝试零触发。证据支持「判据在粗粒度时钟平台上失效」——这是**发布物自身的跨平台边界缺陷**（严格大于 + 低分辨率时钟），不写成环境损坏；细粒度时钟平台可能不复现，但复现与否不能反过来证明它没问题。第二段「root commit ^ 在首个闸未拦住后爆」与日志一致，但「若闸拦住就不会爆」未单独验证",
+        "fix_policy": "本轮不修，避免变更已发布并已被测试的 commit"
+      },
+      {
+        "cause": "缺 cryptography（已知未消除前置）",
+        "count": 2,
+        "tests": [
+          "test_channels_cli.ListenTests.test_listen_defaults_to_loopback_and_calls_serve",
+          "test_channels_cli.ListenTests.test_listen_refuses_non_loopback_without_allow_remote"
+        ],
+        "message": "{\"error\":\"ChannelUnavailable\",\"message\":\"拒绝启动 listen：没有可用的 AES 解密后端…先装可选依赖：pip install -r requirements-feishu.txt\"}",
+        "reading": "环境缺可选依赖，且该依赖本轮因网络不可用未能装上；缺口保留，不声称完整复现通过"
+      }
+    ],
+    "flaky_note": "前两轮（f41592b）出现过 1 次 ERROR：test_channels_cli.ListenTests.test_wrong_path_is_404_and_never_ingested → ConnectionAbortedError [WinError 10053]，原因未确证；本轮 171441a 未复现（errors=0），故仍按「未确证、间歇」记录，不并入上面四类"
+  },
+  "snapshot_171441a": {
+    "path_token": "kernel/adapters/dsh-source",
+    "manifest_generated_at_utc": "2026-12-04T13:27:51Z",
+    "status": "source-only",
+    "deployable": false,
+    "portable": false,
+    "components": 9,
+    "component_names": [
+      "dsh-communication",
+      "dsh-framework-repair",
+      "dsh-goal-observer",
+      "dsh-plan-author",
+      "dsh-self-repair",
+      "dsh-status-review",
+      "dsh-tool-catalog",
+      "dsh-topic-admission",
+      "dsh-work-round"
+    ],
+    "manifest_files_total": 110,
+    "included": 110,
+    "not_included": [],
+    "files_missing": [],
+    "sha_verified": 96,
+    "sha_mismatch": 14,
+    "mismatch_cause": "行尾归一：manifest 的 export_sha256 与 bytes 是在 CRLF 工作树上算的；仓库 .gitattributes L1-L7 强制 eol=lf，克隆检出为纯 LF，故 14 个 .md/.mjs 逐字节不符。把这 14 个文件内容 LF→CRLF 归一后，14/14 的 sha256 与 manifest 完全相等（manifest_matches_crlf=true，crlf_count=0）。**代码层成因（主侧已读码确认）**：旧 exporter 用 `text.encode(...)` 直接算 hash，没有按行尾归一；新 exporter 改为写字节前统一 LF 并支持读入 CRLF 源做测试，于是 `export_sha256` 现在等于**磁盘 LF 真实字节**的 hash——不是「只对归一视图算 hash」，而是「先归一、再按归一后真实字节算」",
+    "mismatch_files": [
+      "dsh-goal-observer/README.md",
+      "dsh-goal-observer/continuable-observer.mjs",
+      "dsh-goal-observer/continuable-observer.test.mjs",
+      "dsh-goal-observer/continuable-pool.test.mjs",
+      "dsh-goal-observer/continuable.mjs",
+      "dsh-status-review/README.md",
+      "dsh-status-review/binding.mjs",
+      "dsh-status-review/binding.test.mjs",
+      "dsh-status-review/core.mjs",
+      "dsh-status-review/core.test.mjs",
+      "dsh-status-review/index.mjs",
+      "dsh-status-review/index.test.mjs",
+      "dsh-status-review/install.mjs",
+      "dsh-work-round/README.md"
+    ],
+    "integrity_conclusion": "在克隆侧只能对 96/110 做逐字节全核；「逐文件 sha256 可核」在 171441a 上只有 96/110 成立。判定为 exporter 计算口径缺陷（应按仓库行尾归一后计算），不是内容被改",
+    "privacy_scan": {
+      "scope": "仅 kernel/adapters/dsh-source",
+      "pattern_sources": [
+        "tools/check_repository.py PRIVATE",
+        "tools/publish_from_kaggle.py SECRET_PATTERNS",
+        "裸 UUID 正则",
+        "飞书 ID 正则 oc_/ou_/on_/om_ + 32hex"
+      ],
+      "private_hits": 0,
+      "secret_hits": 0,
+      "feishu_ids": 0,
+      "uuid_fixture_files": 0,
+      "uuid_other_files": 0,
+      "conclusion": "该范围内未命中；不声称穷尽式隐私识别"
+    },
+    "evidence_files_token": [
+      "<REPRO_ROOT>/final/snapshot-verify.json",
+      "<REPRO_ROOT>/final/snapshot-mismatch-diagnose.json"
+    ]
+  },
+  "product_boundary": {
+    "what_is_published": "3 个便携 Host 插件源码（framework-repair / plan-author / question-handoff）+ 9 组件 110 文件源码快照 + 相应文档与测试",
+    "what_it_is_not": "「把本地更新上去」不等于本机全部行为可在新机安装复现：快照移除了 releases/archive/verification/temp 与部署产物，deployable=false、portable=false，参数化占位未还原；宿主编排（持续作者、修复委派、工作轮压缩、提问转交、观察者身份）仍需各自部署适配与真机取证",
+    "dependency_status": "完整自动化依赖未齐：cryptography 未装、真实宿主/通道/云机/平台均未接；本机验证所用宿主插件版本与仓库快照并非同一运行实例",
+    "test_status": "全量未绿：171441a 的 unified selftest 为 272 OK + 1603 项中 8 失败（0 error）、29 跳过；Node 阶段 21/21 单独通过"
+  },
+  "reproducible_claim": {
+    "supported": "基础重建可复现：全新目录克隆线上 commit → init 110 文件/空库 → layout-check 全绿 → doctor 无错 → demo 完成 → Node 21 文件全绿",
+    "not_supported": "不声称「完整复现通过」：Python 侧仍有 8 项失败（其中 4 项为发布物内部一致性/精确语义缺陷、2 项时钟相关、2 项缺可选依赖），且缺 cryptography 前置未消除",
+    "neutral_note": "所有读数均来自 2026-12-04 本机一次实际执行；原始日志留在本地 `<REPRO_ROOT>/final/`，本报告只写关键结果与失败用例清单（UTF-16 日志未转换、未覆盖，SHA256 按原字节计算）"
+  },
+  "repair_verification": {
+    "verified_at_local": "2026-12-04",
+    "commit": "e8f5566b515b17f09806cadb2bfdafd97ab4bdad",
+    "commit_subject": "Fix portable export integrity and release consistency",
+    "commit_matches_requested_hash": true,
+    "clone_dir_token": "<REPAIR_CLONE>",
+    "clone_created_fresh": true,
+    "precheck_exists_before_clone": false,
+    "initial_worktree_clean": true,
+    "final_worktree_clean": true,
+    "worktree_clean_evidence": "clone 后与专项跑完后各执行一次 `git status --short`，两次均为空（无跟踪文件被测试改动；temp/ 被忽略可保留）",
+    "scope": "只跑 repair 专项：A/B 受影响测试 + exporter 专项 + 110 文件哈希 + 隐私扫描；插件实现未变，按约定不重跑 Node 21 文件、不重跑全量 selftest",
+    "command_wrapper_used_locally": "<VENV>/Scripts/python.exe -X utf8 -B run_suite.py <REPAIR_CLONE> <REPRO_ROOT>/repair tests.test_doc_counts tests.test_observer_deployment tests.test_dsh_source_export",
+    "command_directly_reproducible": "python -X utf8 -B -m unittest tests.test_doc_counts tests.test_observer_deployment tests.test_dsh_source_export -v（cwd = <REPAIR_CLONE> 克隆根）",
+    "command_note": "两条是同一件事，且**不要求外部有 run_suite.py**：它只是本机用来把 stdio 落到文件、取真实 returncode 的临时 wrapper（未入库）。第三方直接用第二条命令即可复核，判据同为「退出码 + `Ran 26 tests ... OK`」。",
+    "suites": [
+      {
+        "module": "tests.test_doc_counts",
+        "tests": 2,
+        "verdict": "ok"
+      },
+      {
+        "module": "tests.test_observer_deployment",
+        "tests": 9,
+        "verdict": "ok"
+      },
+      {
+        "module": "tests.test_dsh_source_export",
+        "tests": 15,
+        "verdict": "ok"
+      }
+    ],
+    "unittest_ran": 26,
+    "unittest_verdict": "OK",
+    "unittest_seconds": 2.159,
+    "returncode": 0,
+    "returncode_method": "由文件 stdio + subprocess returncode 采集，不经 PowerShell 合并重定向（避免 stderr 被记成 RemoteException）",
+    "ab_fixes_confirmed": [
+      "A：旧失败对应的新用例已通过——test_doc_counts 现在只有 test_current_discovery_line_matches_reality 与 test_documented_total_equals_sum 两条，均 ok（旧用例在新版本被前者取代，承担「文档数字与实际一致」这层校验；计数校验按真实历史/当前发现数分开写）",
+      "B：test_observer_deployment 的 test_fresh_machine_generates_both_plugins_with_notifications_off 已 ok——只把旧测试夹具的 projectRoot 与新 workspace 对齐；生成器的严格校验未被放宽（generate 仍拒绝真正不一致的输入，其余 8 项 observer_deployment 用例照旧通过）"
+    ],
+    "snapshot": {
+      "components": 9,
+      "manifest_files_total": 110,
+      "included": 110,
+      "sha_verified": 110,
+      "sha_mismatch": 0,
+      "sha_missing": 0,
+      "comparison_to_171441a": "96/110（14 项行尾不符）→ 110/110（0 项不符）",
+      "snapshot_id_in_readme": "d0c0ebe58b63cb5c7ab96f33bd2c46108a90acbd72915c0235c09a1d8a41ace8",
+      "readme_claims_checked": "README 写「组件 9 / 白名单 110 / 导出 110 / 阻断 0 / 缺失 0」，与实测一致；README 另写「payload 统一 LF，source_sha256 保留源真实字节，export_sha256 与磁盘 LF 字节一致」",
+      "hash_semantics": "修复后 export_sha256 是**磁盘 LF 真实字节**的 hash（先归一、再按归一后字节计算），不是「只对归一视图算 hash」，因此 clone 侧可直接逐字节复算"
+    },
+    "privacy_scan": {
+      "scope": "仅 kernel/adapters/dsh-source",
+      "private_hits": 0,
+      "secret_hits": 0,
+      "feishu_ids": 0,
+      "uuid_fixture_files": 0,
+      "uuid_other_files": 0
+    },
+    "node_rerun": false,
+    "node_rerun_reason": "3 个便携插件的实现文件未在本 commit 变更，按约定不重跑 Node 21 文件",
+    "full_selftest_rerun": false,
+    "full_selftest_rerun_reason": "按约定不重跑；已知剩项仍为 0 预算时钟 2 项 + 缺 cryptography 2 项（不修）",
+    "not_inferred": "本段只声明 repair 专项通过；**不推断全量 selftest 结果**——不声称「剩 4 项必绿」，也不给出 repair commit 上的 fail/skip 数",
+    "evidence_files_token": [
+      "<REPRO_ROOT>/repair/unittest-26.stdout.txt",
+      "<REPRO_ROOT>/repair/unittest-26.stderr.txt",
+      "<REPRO_ROOT>/repair/snapshot-verify.json"
+    ],
+    "direct_reproduce": "python -X utf8 -B -m unittest tests.test_doc_counts tests.test_observer_deployment tests.test_dsh_source_export -v（cwd = <REPAIR_CLONE> 克隆根）",
+    "ab_fix_method": "current_discovery：只核对文档里明确标记的当前发现数一行（runtime/仓库/合计），历史实跑数字不参与对账；不是旧的 ran_numbers 全文扫描"
+  },
+  "repair_verification_note": "首次 171441a 的 96/110 与 1603/8 fail 读数保留在原处，不被本节覆盖；两段分别对应两个 commit，不混算"
+}

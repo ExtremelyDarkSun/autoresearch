@@ -31,7 +31,7 @@ CUMULATIVE-DELTA: 全文其它分层判定未改；只改顶部导航、L1 判�
 | 层 | 内容 | 判定 | 判据（可复算） |
 |---|---|---|---|
 | **L0** | clone | ✅ 通过 | `HEAD` 与公开提交逐字相等 |
-| **L1** | 零依赖自检 | ❌ **本轮未通过（原「零依赖绿」已被反证）** | 同一条统一入口实测：只带标准库的 Python 3.12.14 **首轮不绿**——运行时 272 项 OK，仓库 unittest 1589 项 **failures=22, errors=2, skipped=29**（24 红）；在仓库外隔离 venv 只补 `pytest 9.2.0` 后仍是 **failures=4, errors=1, skipped=29**（余 5 项：3 项缺 `cryptography`、2 项 zero-budget 原因未确证）。⛔ 不再引用「未装依赖也绿」；旧数字见文末「历史说明」 |
+| **L1** | 零依赖自检 | ❌ **本轮未通过（原「零依赖绿」已被反证）** | 同一条统一入口实测：只带标准库的 Python 3.12.14 **首轮不绿**——运行时 272 项 OK，仓库 unittest 1589 项 **failures=22, errors=2, skipped=29**（24 红）；在仓库外隔离 venv 只补 `pytest 9.2.0` 后仍是 **failures=4, errors=1, skipped=29**（余 5 项：**2 项明确缺 `cryptography`、1 项 `WinError 10053` 连接中断原因未确证、2 项 zero-budget 原因未确证**）。⛔ 不再引用「未装依赖也绿」；旧数字见文末「历史说明」 |
 | **L2** | `init` 工作区 | ✅ 通过 | exit 0；约 53 目录 / 125 文件；`state.empty=true`、`workspace_layout.ok=true` |
 | **L3** | 建专题 + 负责人 | ✅ 通过 | `provision.json`: `status=provisioned`、`isolation=empty-independent-git`；`owner_session` 已绑定 |
 | **L4** | 独立 venv | ✅ 通过 | `pyvenv.cfg`: `version`、`include-system-site-packages=false`、`command` 含 `--without-pip`；`environment_verified=true` |

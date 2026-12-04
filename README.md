@@ -54,7 +54,7 @@ python -X utf8 -B research.py layout-check --workspace ../my-research
 
 **三份必读**（按顺序）：
 
-1. [**15 分钟跑通**](<docs/QUICKSTART.md>) —— 从 clone 到四条自检全绿，含六个必踩的坑（git 代理、PowerShell 5.1 引号剥离、UTF-8 BOM、中文路径、`--without-pip`、400 字符上限）。
+1. [**15 分钟跑通**](<docs/QUICKSTART.md>) —— 从 clone 到基础检查（实际结果见复现报告，不承诺当前全过），含六个必踩的坑（git 代理、PowerShell 5.1 引号剥离、UTF-8 BOM、中文路径、`--without-pip`、400 字符上限）。
 2. [**凭据清单**](<docs/CREDENTIALS.md>) —— 5 类凭据的确切名字（`FEISHU_APP_ID` 等）、从哪拿、放哪、怎么验。**凭据绝不进 git，恢复包也明确排除，所以每台新机都要重配一次。**
 3. [**复现性边界**](<docs/REPRODUCIBILITY.md>) —— L0–L14 逐层判定：**能自动做到 L4（独立 Python 环境），L5 起需要人提供真实输入**。想先知道"装完能走多远"，看这份。
 

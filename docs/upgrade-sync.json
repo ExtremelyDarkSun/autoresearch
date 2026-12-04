@@ -1348,7 +1348,7 @@
           "cause": "git .gitattributes normalizes checkout line endings to LF while the export hashed the source CRLF bytes",
           "resolution": "exported payload is now uniformly LF; source_sha256 keeps the real source bytes (possibly CRLF) and export_sha256 matches the LF bytes written to disk, so clone normalization no longer shifts hashes",
           "previous_snapshot_id_void": "02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883",
-          "verified_scope": "local only; a fresh clone re-check of this snapshot has not been run yet"
+          "verified_scope": "fresh clone of e8f5566 by an independent runner: 110 of 110 file hashes match, missing=0 and mismatch=0, snapshot_id matches the manifest, initial and final states clean; this covers snapshot integrity plus the 26 affected targeted tests, not the full suite"
         },
         "privacy_finding": {
           "kinds": ["bare UUID without the session- prefix", "om_ feishu message receipt"],
@@ -1388,7 +1388,16 @@
           "current_batch_passed": 15,
           "note": "the line-ending rule fix added its own test; the batch was frozen at 15 passing before this commit"
         },
-        "verification": "local only; a fresh clone re-check of this snapshot is still pending and must not be claimed as passed",
+        "verification": {
+          "tested_commit": "e8f5566b515b17f09806cadb2bfdafd97ab4bdad",
+          "method": "independent fresh clone re-check",
+          "targeted_tests": { "ran": 26, "returncode": 0, "duration": "2.159s" },
+          "snapshot_integrity": { "files_checked": 110, "matching": 110, "missing": 0, "mismatch": 0, "privacy_hits": 0 },
+          "scope_note": "targeted suites and snapshot integrity only; the full suite was not re-run here",
+          "python_skips": { "count": 29, "classification": "unclassified; reason unknown, not counted as passing" },
+          "node_stage": { "files": 21, "result": "each exited 0", "note": "includes 1 optional test skip" },
+          "prior_baseline_failures": { "count": 8, "note": "exact count from the first clean-clone baseline; this repair does not re-run or mask it" }
+        },
         "limits": [
           "dependencies unresolved",
           "rebuilding the full original tree (docs/archive/temp) remains unresolved",
