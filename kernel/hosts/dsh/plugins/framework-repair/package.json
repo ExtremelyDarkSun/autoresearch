@@ -1,0 +1,30 @@
+{
+  "name": "@autoresearch/dsh-framework-repair",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Host 插件：框架遇阻后的可执行修复闭环 —— 派真实独立子会话先搜复用、补实现并跑测试，证据核验后只到等待主负责人复试；默认关闭，不自动部署。",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./core": "./core.mjs",
+    "./pool": "./continuable.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "core.mjs",
+    "continuable.mjs",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20.3"
+  },
+  "license": "MIT"
+}

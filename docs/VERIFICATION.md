@@ -1,13 +1,37 @@
 <!--
 GENERATED-BY: repository bootstrap and integration acceptance, 2026-11-09 +08:00
-LAST-EDIT: 2026-11-13，当前观察者与推进器同步的统一回归
+LAST-EDIT: 2026-12-04，新增干净克隆复现读数与开发依赖前置；2026-11-13，当前观察者与推进器同步的统一回归
 PURPOSE: 记录公开仓库已实测的行为、证据种类和真实部署未验边界。
 ORIGIN: isolated offline tests, direct CLI checks and private host probes
-CUMULATIVE-DELTA: 2026-11-13 增加当前全库与五插件结果，保留旧计数为历史，不混作当前部署证据。 2026-11-09 最新政策与文档生成完整回归；用最终集成验收替换早期批次数；保留宿主实测与合成日志的区别。
+CUMULATIVE-DELTA: 2026-12-04 新增「干净克隆复现：开发依赖前置与两轮真实读数」（含未绿事实与未确证项）。2026-11-13 增加当前全库与五插件结果，保留旧计数为历史，不混作当前部署证据。 2026-11-09 最新政策与文档生成完整回归；用最终集成验收替换早期批次数；保留宿主实测与合成日志的区别。
 -->
 # 验收记录
 
-## 2026-11-13 当前回归
+## 2026-12-04 干净克隆复现：开发依赖前置与两轮真实读数
+
+【实测】从公开提交 `f41592b` 克隆到全新目录（未改动工作树），用只带标准库的解释器（Python 3.12.14）跑统一入口，**首轮不是绿的**：
+
+| 段 | Ran | 用时 | 结果 |
+|---|---|---|---|
+| 事务运行时 | 272 | 16.584 s | OK |
+| 仓库 unittest | 1589 | 201.129 s | **FAILED**（failures=22, errors=2, skipped=29） |
+
+逐条读原始日志归因：21 项因解释器没有 `pytest`（用例内部要起 `python -m pytest … --junitxml`，子进程 exit 1、`stats{total:0,passed:0}`，表现为「断言失败」）；2 项因没有 `cryptography`（`listen` 启动前拒绝并报 `ChannelUnavailable`）；剩 1 项 `WinError 10053` **原因未确证**，不并入上面两类。
+
+【实测】在仓库外的隔离 venv 里只补 `pytest 9.2.0` 后重跑同一入口：运行时 272 项 OK（27.748 s）；仓库 unittest 1589 项降为 **failures=4, errors=1, skipped=29**（287.981 s）。原先 21 项 pytest 相关红全部消失，佐证上面的归因。
+
+剩余 5 项分两类，都**没有改测试或源码**：
+
+- 3 项 `test_channels_cli` 仍需 `cryptography`。本轮该 4.0 MB 轮子两次下载 `ReadTimeoutError`（同一文件、同一主机），按「不盲重试网络」停手；本机 pip 缓存与已知离线轮子目录里都没有 Windows 版 `cryptography`，因此**缺口如实保留**。
+- 2 项 zero-budget 用例：`test_bench.test_zero_budget_stops_immediately_but_still_writes_a_summary`（`summary["stopped_early"]` 为 False）与 `test_unfix.test_zero_budget_stops_immediately_but_leaves_a_file`（未见「预算用尽」，而是 `建红相位 worktree 失败：fatal: invalid reference: bebbd68^`）。**原因未确证**，留待独立判断，本轮不作结论。
+
+`skipped=29` 两轮相同。历史节的 11 项跳过指 POSIX worker 与进程组停止，与本轮 29 项不是同一口径，**未逐项归类**，不互相折算。
+
+前置入口见 [requirements-dev.txt](<../requirements-dev.txt>)：`pytest`（保守范围 `>=9,<10`，只实测 9.2.0）+ 复用 [requirements-feishu.txt](<../requirements-feishu.txt>) 的 `cryptography`。装进仓库外的 venv，**不装进共享或系统 Python**；装了这两个包也不等于宿主已加载、通道可用或真实部署完成。
+
+两轮原始日志与逐条取证留在我方的复现临时目录，本仓库不复写私有日志，也不把第二轮当作首轮的替换：首轮红是本次结论的一部分。
+
+## 2026-11-13 历史回归
 
 【实测】统一入口 `python -X utf8 -B research.py selftest --plugins` 退出码0：事务运行时272项通过；仓库unittest共1,270项，其中1,259项通过、11项跳过。Python合计**1,531项通过、11项跳过**，总发现1,542项。Windows跳过的11项仍是POSIX worker与进程组停止，不记为通过。
 

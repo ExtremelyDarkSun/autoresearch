@@ -1293,5 +1293,109 @@
     "five context disciplines",
     "conditional budget interpretation",
     "optional intent monitoring clarified"
-  ]
+  ],
+  "host_update_20261204": {
+    "baseline_commit": "f41592b",
+    "scope_note": "host source plugins and a whitelisted source snapshot only; no install, no load, no profile write, no network",
+    "formal_plugin_root": "../kernel/hosts/dsh/plugins",
+    "formal_plugin_count": 8,
+    "formal_plugins": [
+      { "id": "agent-instruction-filter", "factory_default": "mode: off", "state": "source-only" },
+      { "id": "dsh-doc-gap", "factory_default": "enabled: false", "state": "source-only" },
+      { "id": "autodl-events", "factory_default": "fallback: hold, maxTargets: 1", "state": "source-only" },
+      { "id": "goal-observer", "factory_default": "enabled: false", "state": "source-only" },
+      { "id": "goal-observer-ui", "factory_default": "loader disabled: true", "state": "source-only" },
+      { "id": "plan-author", "factory_default": "enabled: false", "state": "source-only-tested-not-loaded" },
+      { "id": "framework-repair", "factory_default": "enabled: false", "state": "source-only-not-loaded" },
+      { "id": "question-handoff", "factory_default": "enabled: false, projects: []", "state": "blocked-dependency" }
+    ],
+    "capability_status": [
+      {
+        "capability": "framework-repair",
+        "state": "source-only-not-loaded",
+        "evidence": "offline suites core 34 / plugin 15 / integration 10 passed in one run at 2026-12-04T13:10:38Z; generator CLI suite later extended to 13 and re-run separately with 13 passed; the two runs are not a single 72-case run",
+        "limits": [
+          "no real host load",
+          "no real model child session",
+          "optional self_repair service not verified against a live host; missing service must fail closed"
+        ]
+      },
+      {
+        "capability": "question-handoff",
+        "state": "blocked-dependency",
+        "evidence": "bridge self-checks 48 passed (27 core + 12 plugin wiring + 9 generator wiring) per the bridge delivery batch record; not re-run in this batch",
+        "limits": [
+          "needs an observer exposing questionHandoffApi=1; the current goal-observer does not",
+          "needs a host-provided authoritative binding service; this repository has no provider"
+        ]
+      },
+      {
+        "capability": "plan-author",
+        "state": "source-only-tested-not-loaded",
+        "evidence": "author batch frozen and run: 73 cases, 72 passed, 0 failed, 1 skipped (optional real-defineTool cross-check); tools and SDK stand-ins do not depend on the local profile; 17 source files scanned with no privacy errors",
+        "limits": [
+          "no real host load",
+          "subagent continuation interface not verified against a live host"
+        ]
+      },
+      {
+        "capability": "source-snapshot",
+        "state": "generated-privacy-reviewed",
+        "manifest": "../kernel/adapters/dsh-source/MANIFEST.json",
+        "snapshot_id": "02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883",
+        "privacy_finding": {
+          "kinds": ["bare UUID without the session- prefix", "om_ feishu message receipt"],
+          "detected_by": "independent privacy review",
+          "missed_by": "previous PRIVATE pattern scan",
+          "credential_leak": false,
+          "resolution": "tool-level fix in the exporter plus full regeneration; the new snapshot was rescanned with find_secrets, PRIVATE patterns, bare-UUID and om_ value checks at 0 hits over 112 files, and the four original blockers are cleared",
+          "releases_blocked": false
+        },
+        "summary": {
+          "whitelisted": 110,
+          "included": 110,
+          "blocked": 0,
+          "missing": 0,
+          "excluded_files": 5169,
+          "complete": true
+        },
+        "complete_means": "whitelist-scope complete only; not portable, not deployable",
+        "portable": false,
+        "deployable": false,
+        "payload_bytes_verified": 110,
+        "generated_hashes_verified": true,
+        "secret_scan": {
+          "items": 112,
+          "hits": 0,
+          "scope": "find_secrets, PRIVATE patterns, bare UUID and om_ value checks on the regenerated snapshot"
+        },
+        "link_check": {
+          "broken": 98,
+          "cause": "source README and DESIGN link into the original tree docs/, archive/ and temp/ directories that the whitelist did not export",
+          "status": "inspect not green",
+          "note": "missing export targets only; not secrets and not code failures; whole-repo static check must not be claimed as passing on this basis"
+        },
+        "reproduce_args": ["--dest <new empty directory>", "--apply", "--convert-channel-id", "--strict"],
+        "reproduce_note": "snapshot README arguments updated in this batch; generated hash re-verified by the export tool",
+        "limits": [
+          "dependencies unresolved",
+          "rebuilding the full original tree (docs/archive/temp) remains unresolved",
+          "a source snapshot is not an installed plugin"
+        ]
+      },
+      {
+        "capability": "local-proprietary-services",
+        "state": "blocked-dependency",
+        "evidence": "requires host version, authoritative topic binding and compression-engine interfaces",
+        "limits": ["missing interface must refuse or stay disabled; no success receipt may be generated"]
+      }
+    ],
+    "not_verified": [
+      "real host load",
+      "real model child session",
+      "real message delivery",
+      "profile install or write",
+      "snapshot portability and deployability"
+    ]
+  }
 }

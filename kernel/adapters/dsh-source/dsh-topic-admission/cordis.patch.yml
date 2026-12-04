@@ -1,0 +1,11 @@
+# GENERATED-BY: session-<UUID> (DSH agent, 2026-11-20 13:10 +08:00)
+# LAST-EDIT: session-<UUID> (DSH agent, 2026-11-20 13:10 +08:00)
+# PURPOSE: 把专题准入桥作为宿主 bundle 条目插入当前 profile。
+# ORIGIN: install/dsh-goal-observer-ui/cordis.patch.yml（同型本地 bundle）
+# CUMULATIVE-DELTA: 首版；只插入自己的行，不覆盖任何出货插件。
+- insert:
+    - id: topic-admission
+      name: '@local/dsh-topic-admission'
+      config:
+        projectRoot: '<WORKSPACE_ROOT>'
+        descriptorPath: '<WORKSPACE_ROOT>\temp\topic_admission\host.json'

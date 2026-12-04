@@ -1,0 +1,29 @@
+# GENERATED-BY: 便携移植（DSH agent，2026-12-03）
+# LAST-EDIT: 首次。
+# PURPOSE: framework-repair 的 Loader 补丁**模板** —— 往 profile 插一行 Host 插件。⛔ 本文件不会被自动安装，
+#          ⛔ 不要手改 profile：用部署侧的加载配置生成器核过后走安装器。
+# ORIGIN: kernel/hosts/dsh/tools/gen-profile-patch.mjs 的 framework-repair 分支（生成器只出 workspace-write 模板）。
+# CUMULATIVE-DELTA: 首版。出厂 enabled: false（必须显式改 true 才接管）；只插自己这一行，⛔ 不覆盖任何出货行。
+#
+# 使用方式：把 name 换成**部署机上的绝对路径**（本目录 + /index.mjs）；projectRoot 换成实际项目根绝对路径。
+# 更稳的做法是让生成器替你拼这些值（见 README 的「安装入口」），它还会拒绝相对路径与扩权模式。
+- insert:
+    - id: framework-repair
+      name: '<绝对路径>/kernel/hosts/dsh/plugins/framework-repair/index.mjs'
+      config:
+        # 出厂默认关闭：只认布尔 true。缺省 / false / "true" 都不注册服务与工具。
+        enabled: false
+        # 必填：项目根绝对路径。工具只在这个根内可用，越界直接 FR_SCOPE。
+        projectRoot: '<项目根绝对路径>'
+        # 修复子会话的沙箱模式。生成器只出 workspace-write；要 danger-full-access 必须部署方另行核定，
+        # ⛔ 不许由生成器或本模板悄悄放大。
+        repairSandboxMode: 'workspace-write'
+        # 可选（必须绝对路径）：省略时 profileDir 由 profileContext.patchPath 或 DSH_PROFILE_DIR 推导；
+        # stateDir 省略时落在 <profileDir>/.plugin-manager/state/framework-repair/<项目根哈希>。
+        # profileDir: null
+        # stateDir: null
+        # 可选：单轮派工与工具超时（正整数毫秒），默认 900000。
+        # timeoutMs: 900000
+        # 可选：整段替换修复提示里的「先搜」清单与禁止清单（默认值见 core.mjs）。
+        # searchHints: []
+        # policyText: null

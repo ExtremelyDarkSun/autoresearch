@@ -1,7 +1,16 @@
+<!--
+GENERATED-BY: 本轮一致性修正（DSH agent，2026-12-04）
+LAST-EDIT: 2026-12-04（L1 判定改为本轮未通过；顶部导航指向本轮两份结论文档；补文件头）
+PURPOSE: 说明自动复现的分层边界（14 层）、断点原因与需要人补的输入。
+ORIGIN: 2026-11-10 至 11-22 的历史实测；本轮 `f41592b` 干净克隆的首轮/二轮读数反证了原 L1 判定。
+CUMULATIVE-DELTA: 全文其它分层判定未改；只改顶部导航、L1 判定与汇总句，并新增「历史说明」段保留旧数字。
+-->
 # 复现性边界：这个项目能自动做到哪一层
 
 > 本文回答三个问题：**能自动复现到哪？边界为什么在那？边界之后需要什么？**
-> 分层结论来自 2026-11-10 至 11-22 的历史实测。测试发现数量按当前代码同步，不表示本轮重验全部真实部署。当前新增能力与测试见[core 更新说明](<CORE_UPDATE_20261203.md>)。
+> 分层结论来自 2026-11-10 至 11-22 的历史实测。测试发现数量按当前代码同步，不表示本轮重验全部真实部署。
+> **本轮（2026-12-04）的实际读数与未验边界见[宿主更新说明](<HOST_UPDATE_20261204.md>)与[验收记录](<VERIFICATION.md>)**；
+> 上一轮通用 core 的说明见[CORE_UPDATE_20261203](<CORE_UPDATE_20261203.md>)。
 
 ---
 
@@ -16,7 +25,7 @@
 | 层 | 内容 | 判定 | 判据（可复算） |
 |---|---|---|---|
 | **L0** | clone | ✅ 通过 | `HEAD` 与公开提交逐字相等 |
-| **L1** | 零依赖自检 | ✅ 通过 | `selftest` exit 0：`Ran 272 tests OK` + `Ran 1589 tests OK (skipped=11)`；`--plugins` 末行 `51 passed`；**未装任何依赖** |
+| **L1** | 零依赖自检 | ❌ **本轮未通过（原「零依赖绿」已被反证）** | 同一条统一入口实测：只带标准库的 Python 3.12.14 **首轮不绿**——运行时 272 项 OK，仓库 unittest 1589 项 **failures=22, errors=2, skipped=29**（24 红）；在仓库外隔离 venv 只补 `pytest 9.2.0` 后仍是 **failures=4, errors=1, skipped=29**（余 5 项：3 项缺 `cryptography`、2 项 zero-budget 原因未确证）。⛔ 不再引用「未装依赖也绿」；旧数字见文末「历史说明」 |
 | **L2** | `init` 工作区 | ✅ 通过 | exit 0；约 53 目录 / 125 文件；`state.empty=true`、`workspace_layout.ok=true` |
 | **L3** | 建专题 + 负责人 | ✅ 通过 | `provision.json`: `status=provisioned`、`isolation=empty-independent-git`；`owner_session` 已绑定 |
 | **L4** | 独立 venv | ✅ 通过 | `pyvenv.cfg`: `version`、`include-system-site-packages=false`、`command` 含 `--without-pip`；`environment_verified=true` |
@@ -32,7 +41,7 @@
 | **L13** | 真人授权 grant | ⬜ 未证（**设计内人闸**） | 要求真人顶层 GUI 会话里 `type=user/message` 且 `rpcId` 非空的消息 |
 | **L14+** | 真实实验 / 提交 | ⬜ 未开始 | 依赖全部上述 |
 
-**汇总：通过 8 层、缺失 4 层、未尝试 2 层。**
+**汇总：通过 7 层；L1 本轮判为未通过（原「零依赖自检通过」已被 `f41592b` 干净克隆反证）；其余分层判定不变（原记缺失 4 层、未尝试 2 层）。**
 
 ---
 
@@ -116,3 +125,13 @@ python -X utf8 -B research.py topics --db <ws>/.autoresearch/runtime.sqlite3 \
 | 到 L14 | 上述全部 + 明确解除「不花钱 / 不提交」红线 |
 
 **注意顺序**：L5–L8 是"人能提供"的，L13 是"必须人亲自做"的，两者性质不同。
+
+---
+
+## 历史说明（旧判定，不代表本轮）
+
+- L1 在 2026-11-13 的历史回归里记录为：`Ran 272 tests OK` + `Ran 1589 tests OK (skipped=11)`，
+  `--plugins` 末行 `51 passed`，**未装任何依赖**。
+- 那组数字对应当时的代码与当时的环境，**保留不删**；但它**已被本轮 `f41592b` 干净克隆复现反证**，
+  不能作为本轮「零依赖自检通过」的依据。本轮实际读数见上表 L1、
+  [宿主更新说明](<HOST_UPDATE_20261204.md>) 与 [验收记录](<VERIFICATION.md>)。

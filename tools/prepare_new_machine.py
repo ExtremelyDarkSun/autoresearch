@@ -1,8 +1,8 @@
 # GENERATED-BY: new-machine recovery integration, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-13（当前框架同步）
+# LAST-EDIT: 2026-12-04（发现新增源码组件，生成关闭模板）
 # PURPOSE: Render machine-specific plugin deployment without modifying the host.
 # ORIGIN: existing DSH deployment generator and explicit project filter policy
-# CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导航。 Bind installed workspace paths, preserve global preferences and emit verifiable setup receipts.
+# CUMULATIVE-DELTA: 2026-12-04 为已交付的作者、修复与提问源码生成默认关闭配置，不安装不启用。2026-11-13 接入观察者、补足推进器与当前读取导航。 Bind installed workspace paths, preserve global preferences and emit verifiable setup receipts.
 """Prepare deployment inputs. Does not install plugins, register tasks or connect to services."""
 from __future__ import annotations
 import argparse
@@ -80,6 +80,16 @@ def prepare(workspace, *, framework=ROOT, original=False):
          'autodl-events': {'enabled': True, 'pluginPath': entries['autodl-events'].as_posix(),
                           'pollMs': 5000, 'maxTargets': 1, 'fallback': 'hold',
                           'delivery': 'steer', 'projects': [root.as_posix()]}}}
+    author_entry = plugins / 'plan-author/index.mjs'
+    if author_entry.is_file():
+        deployment['plugins']['plan-author'] = {
+            'enabled': False, 'pluginPath': author_entry.as_posix(),
+            'projectRoot': root.as_posix(),
+        }
+    for component, filename in [('question-handoff', 'index.js'), ('framework-repair', 'index.mjs')]:
+        entry = plugins / component / filename
+        if entry.is_file():
+            deployment['plugins'][component] = {'enabled': False, 'pluginPath': entry.as_posix()}
     if original:
         events = root / 'temp/autodl_events'
         config = deployment['plugins']['autodl-events']

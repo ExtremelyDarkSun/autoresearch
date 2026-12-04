@@ -71,6 +71,19 @@
     },
     "goal-observer-ui": {
       "enabled": false
+    },
+    "plan-author": {
+      "enabled": false,
+      "pluginPath": "C:/path/to/your/project/kernel/hosts/dsh/plugins/plan-author/index.mjs"
+    },
+    "framework-repair": {
+      "enabled": false,
+      "pluginPath": "C:/path/to/your/project/kernel/hosts/dsh/plugins/framework-repair/index.mjs",
+      "repairSandboxMode": "workspace-write"
+    },
+    "question-handoff": {
+      "enabled": false,
+      "pluginPath": "C:/path/to/your/project/kernel/hosts/dsh/plugins/question-handoff/index.js"
     }
   }
 }

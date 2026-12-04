@@ -1,0 +1,5974 @@
+{
+  "format": 1,
+  "kind": "dsh-host-source-snapshot",
+  "generated_at_utc": "2026-12-04T13:27:51Z",
+  "deployable": false,
+  "portable": false,
+  "status": "source-only",
+  "note": "源快照，未部署、未安装、未移植；参数化占位未还原。",
+  "components": [
+    {
+      "component": "dsh-communication",
+      "source_component": "install/dsh-communication",
+      "source_revision": "4fc9e0fa5c75be9870263d29b75445b28a6fdabdaf8bd41b44fc61a136e8428d",
+      "version": "0.3.0",
+      "files": [
+        {
+          "path": "install/dsh-communication/README.md",
+          "export_path": "dsh-communication/README.md",
+          "status": "included",
+          "source_sha256": "edfa23bf5d20ad19b85ef0adcc7bd0bcab8cf85d6657d457d70e440b81aca896",
+          "export_sha256": "bbf474120357bed039b9d3813bc52f05c4f68ef5d69f519cc07e06c7614be551",
+          "bytes": 20510,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "workspace-root",
+              "count": 1,
+              "replacement": "<WORKSPACE_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 1,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/client.js",
+          "export_path": "dsh-communication/client.js",
+          "status": "included",
+          "source_sha256": "2fd97bce1dd18bd09a7f511c34b1f335611fed37428d411362ae688f2d7fdc2d",
+          "export_sha256": "ccb47f6fce1854f9c02580d404181728672ebd93a2b0d0c821b491539129b7a2",
+          "bytes": 9285,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/client.test.mjs",
+          "export_path": "dsh-communication/client.test.mjs",
+          "status": "included",
+          "source_sha256": "aec6bb4bfde54fc4607cd1797a77b8e5d7e1768d862d7f83ffdeffc0561f0c99",
+          "export_sha256": "cc66dfdc3f63a4271945e39c9d6ce8459a33dc6d615b706bb79bd6305c50fe91",
+          "bytes": 10163,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/cordis.patch.yml",
+          "export_path": "dsh-communication/cordis.patch.yml",
+          "status": "included",
+          "source_sha256": "554b58e22c2bc96b0df3f8e2d05eb67fe259d00c0f8c6995da284185b6bd44b0",
+          "export_sha256": "a2ab8e7bed89d20766393fd383a56601ec2bbcdaad974cd89444453b2611d8a9",
+          "bytes": 1236,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "workspace-root",
+              "count": 1,
+              "replacement": "<WORKSPACE_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/core.mjs",
+          "export_path": "dsh-communication/core.mjs",
+          "status": "included",
+          "source_sha256": "bd209fe55e2ace07aa7eb985aacf3289317880fe5b58cb3b9256cc06d66a102a",
+          "export_sha256": "b58df987aa04d1f3837fc2d727c197dd6de85334add38afe321ec4205661a8cb",
+          "bytes": 1251,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/core.test.mjs",
+          "export_path": "dsh-communication/core.test.mjs",
+          "status": "included",
+          "source_sha256": "04257b10ee759f9a9bbeb50410e971b888bfcc94d4d3673ad121616a07796fe0",
+          "export_sha256": "94000b8e3b56ded0857b368368bef95f6795a645c448e0e6e45619f818806f80",
+          "bytes": 1812,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/entry-0.2.0.mjs",
+          "export_path": "dsh-communication/entry-0.2.0.mjs",
+          "status": "included",
+          "source_sha256": "90379980451feb4fa9df0b78fe78009e3232d8849a82713b7f5b73119e337de0",
+          "export_sha256": "66aa5c7df39e05e905cbca187a5f9d94b69dfc17808d8abbe6da29d28348d7a6",
+          "bytes": 735,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/entry-0.3.0.mjs",
+          "export_path": "dsh-communication/entry-0.3.0.mjs",
+          "status": "included",
+          "source_sha256": "93d1aa0dc356f814205ea5205f18314fbac9dedbfe00e48960c2ee422c617cb1",
+          "export_sha256": "93d1aa0dc356f814205ea5205f18314fbac9dedbfe00e48960c2ee422c617cb1",
+          "bytes": 633,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/host.test.mjs",
+          "export_path": "dsh-communication/host.test.mjs",
+          "status": "included",
+          "source_sha256": "2cf0e31b0f11aa7a01d90c428268de677a24f2e94fa9fdc00c556f6494313e8c",
+          "export_sha256": "bf7ef76df7f65a551c01b94f858ee98001d25c0fba0640e7338eb77999919dfa",
+          "bytes": 11432,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/index.js",
+          "export_path": "dsh-communication/index.js",
+          "status": "included",
+          "source_sha256": "967dd13c7b57da150cf9380612c8fe2b02ed935b1c7841fd6d554e80f7174893",
+          "export_sha256": "14d5dbe8050efb9da97d227c4550e83cdf1e6773aefe19fc1e09a056aac8eb15",
+          "bytes": 4144,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/package.json",
+          "export_path": "dsh-communication/package.json",
+          "status": "included",
+          "source_sha256": "87771613eafb7df9de2004fcaf265d6322e32d7d5039dcbe53883efb47410c8b",
+          "export_sha256": "87771613eafb7df9de2004fcaf265d6322e32d7d5039dcbe53883efb47410c8b",
+          "bytes": 647,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/package.json.README.md",
+          "export_path": "dsh-communication/package.json.README.md",
+          "status": "included",
+          "source_sha256": "33b4e6a11532b286afba12893b8ad47e5eb9af1eeeee56502bff3d6c8420a866",
+          "export_sha256": "2749f27c143a0686afbaae637a67628b7189aa3eb6cf0f8fbe652b5e7cca8153",
+          "bytes": 743,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/prompt.mjs",
+          "export_path": "dsh-communication/prompt.mjs",
+          "status": "included",
+          "source_sha256": "ef7e12ceadd20cd12de7c98127488f64c014813e15f15f260d09c7a2035b10e1",
+          "export_sha256": "01fab9c382850f7fd3edc07e59056ee82c9f2b1f8da99c53cedaada2aebc2ffb",
+          "bytes": 3438,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/question-bridge.mjs",
+          "export_path": "dsh-communication/question-bridge.mjs",
+          "status": "included",
+          "source_sha256": "fd13ac3b3ddd9d595422af9a925bdcd11bcecc92249206fb7b55d63eec39d27a",
+          "export_sha256": "e63d3fd4fd4ba5000521707e9cb22580cf6425fd0e9a83aeed5da2d40aebc318",
+          "bytes": 27324,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/question-bridge.test.mjs",
+          "export_path": "dsh-communication/question-bridge.test.mjs",
+          "status": "included",
+          "source_sha256": "f3ce3a3f8bc54f940197d4c334a7ae63270c33fa17995fbae28fe3861a8efe1d",
+          "export_sha256": "ea20fe3db724e5df5f02675788a70212a0334c94396246cc7dd6cda137494fa5",
+          "bytes": 27090,
+          "transformations": [
+            {
+              "kind": "local-program-root",
+              "count": 2,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 1,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/test-fixtures.mjs",
+          "export_path": "dsh-communication/test-fixtures.mjs",
+          "status": "included",
+          "source_sha256": "cfa287ee26045434498216bd8f69ff9529d10e5b4429ef264ec386c1fd0f70b1",
+          "export_sha256": "4bed7cfde75e458d856ea74ced8ccf8a8d3d75d99aa98749c7d25c21cde737c3",
+          "bytes": 5140,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/topic-binding.mjs",
+          "export_path": "dsh-communication/topic-binding.mjs",
+          "status": "included",
+          "source_sha256": "ad361c13e572c4fa92910d631ab7816229089c027b23ebcb6826abfd3d1bd34c",
+          "export_sha256": "af462060d2bbac37e4016f66154138334e43a18a708ef37a354cf0f4a94ea1b3",
+          "bytes": 2810,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/topic-binding.test.mjs",
+          "export_path": "dsh-communication/topic-binding.test.mjs",
+          "status": "included",
+          "source_sha256": "255b33d81a68c6d9ea49a65798373827abb4e0c362d27605b9df0bd0e564d67a",
+          "export_sha256": "17afc9a1dadec436a29df958e00aae277ec594393ccc582a0fb651cd3ae4dc0f",
+          "bytes": 8005,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/usage-view.mjs",
+          "export_path": "dsh-communication/usage-view.mjs",
+          "status": "included",
+          "source_sha256": "567f321a03052ac6d7983f70c5fbdf43da86a26c4ce18365891bf9001dae460f",
+          "export_sha256": "aae65637a25150bb20a02118b953b233c1e8fa00a0b2d6c22698fc30b4bed800",
+          "bytes": 21715,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-communication/usage-view.test.mjs",
+          "export_path": "dsh-communication/usage-view.test.mjs",
+          "status": "included",
+          "source_sha256": "82c5bc13a2ca8d11099f11dce4c8f35e758287b89c0600adfa5f2007de601a95",
+          "export_sha256": "db7ad619186b3f18fc9ee2449928d855dce634826f0e9c42b128fc92da8a1e20",
+          "bytes": 17804,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [
+        {
+          "path": "install/dsh-communication/archive/",
+          "reason": "excluded-directory",
+          "files": 20
+        }
+      ],
+      "dependencies": {
+        "local": [
+          "core.mjs",
+          "entry-0.3.0.mjs",
+          "index.js",
+          "prompt.mjs",
+          "question-bridge.mjs",
+          "test-fixtures.mjs",
+          "topic-binding.mjs",
+          "usage-view.mjs"
+        ],
+        "host": [],
+        "builtin": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:os",
+          "node:path",
+          "node:sqlite",
+          "node:test",
+          "node:url",
+          "node:vm"
+        ],
+        "package": [
+          "react"
+        ],
+        "file_url": [],
+        "parameterized": [],
+        "env": [],
+        "unresolved_local": [
+          "..\\dsh-status-review\\binding.mjs",
+          "core.mjs?v=0.3.0",
+          "index.js?v=0.2.0",
+          "index.js?v=0.3.0",
+          "question-bridge.mjs?v=0.3.0",
+          "usage-view.mjs?v=0.3.0"
+        ]
+      }
+    },
+    {
+      "component": "dsh-framework-repair",
+      "source_component": "install/dsh-framework-repair",
+      "source_revision": "1b8bcd0df3c130366c07c3c27de60520b3572db438be9059644459a7ad79a7af",
+      "version": null,
+      "files": [
+        {
+          "path": "install/dsh-framework-repair/README.md",
+          "export_path": "dsh-framework-repair/README.md",
+          "status": "included",
+          "source_sha256": "685f23553981c706403c19e76ecb9095fd3d188e1b6a079470d07c79a1fa4173",
+          "export_sha256": "b8f0d60b1f064ef6ad264b09358f9c1ae1daf96eb45829d69d8f4be931feef22",
+          "bytes": 12202,
+          "transformations": [
+            {
+              "kind": "local-user-root",
+              "count": 2,
+              "replacement": "<LOCAL_USER_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-framework-repair/core.mjs",
+          "export_path": "dsh-framework-repair/core.mjs",
+          "status": "included",
+          "source_sha256": "81a80f5bc8d422fa53aa8f9955a68f8f8635d346b449b73e00643a0be5aa7459",
+          "export_sha256": "81a80f5bc8d422fa53aa8f9955a68f8f8635d346b449b73e00643a0be5aa7459",
+          "bytes": 42085,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-framework-repair/core.test.mjs",
+          "export_path": "dsh-framework-repair/core.test.mjs",
+          "status": "included",
+          "source_sha256": "0839062aa9225bb520db388f3c9d5ecf295ed2bfc3ff3286a34858f9c18ea61d",
+          "export_sha256": "0839062aa9225bb520db388f3c9d5ecf295ed2bfc3ff3286a34858f9c18ea61d",
+          "bytes": 25888,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-framework-repair/index.mjs",
+          "export_path": "dsh-framework-repair/index.mjs",
+          "status": "included",
+          "source_sha256": "dbe95ccf74ed1a6006dd96d02321dbccf9d08f1ccb6be639dcbd0be8bed4e6bb",
+          "export_sha256": "dbe95ccf74ed1a6006dd96d02321dbccf9d08f1ccb6be639dcbd0be8bed4e6bb",
+          "bytes": 37185,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-framework-repair/index.test.mjs",
+          "export_path": "dsh-framework-repair/index.test.mjs",
+          "status": "included",
+          "source_sha256": "7daab3dd2e232adb0f0f5ced89a1be6d578c2f5be229fc337063ad17388231f0",
+          "export_sha256": "7daab3dd2e232adb0f0f5ced89a1be6d578c2f5be229fc337063ad17388231f0",
+          "bytes": 21569,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-framework-repair/install.mjs",
+          "export_path": "dsh-framework-repair/install.mjs",
+          "status": "included",
+          "source_sha256": "3fabc313b900a6d4901d7cff6539d0e22a48a2917d3395d004ab196ba7cb71a7",
+          "export_sha256": "3fabc313b900a6d4901d7cff6539d0e22a48a2917d3395d004ab196ba7cb71a7",
+          "bytes": 7535,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-framework-repair/install.test.mjs",
+          "export_path": "dsh-framework-repair/install.test.mjs",
+          "status": "included",
+          "source_sha256": "df1ad209cf06de53086711ca8b078a17141113c48e5e833e2ec8a6691dcfa5f9",
+          "export_sha256": "df1ad209cf06de53086711ca8b078a17141113c48e5e833e2ec8a6691dcfa5f9",
+          "bytes": 7904,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-framework-repair/integration.test.mjs",
+          "export_path": "dsh-framework-repair/integration.test.mjs",
+          "status": "included",
+          "source_sha256": "28e58b32d6c61cdc7832d225fd7a4cf1fdb4afd9563b8b541142a50fda84cee2",
+          "export_sha256": "28e58b32d6c61cdc7832d225fd7a4cf1fdb4afd9563b8b541142a50fda84cee2",
+          "bytes": 23499,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [
+        {
+          "path": "install/dsh-framework-repair/releases/",
+          "reason": "excluded-directory",
+          "files": 15
+        }
+      ],
+      "dependencies": {
+        "local": [
+          "core.mjs",
+          "index.mjs",
+          "install.mjs"
+        ],
+        "host": [],
+        "builtin": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:path",
+          "node:test",
+          "node:url"
+        ],
+        "package": [],
+        "file_url": [],
+        "parameterized": [
+          "<repo>/install/dsh-framework-repair/install.mjs"
+        ],
+        "env": [
+          "DSH_PROFILE_DIR"
+        ],
+        "unresolved_local": [
+          "..\\dsh-goal-observer\\continuable.mjs",
+          "..\\dsh-plan-author\\install.mjs"
+        ]
+      }
+    },
+    {
+      "component": "dsh-goal-observer",
+      "source_component": "install/dsh-goal-observer",
+      "source_revision": "cc079023c6e08e747919143d16a638d8602e713d3c6c414fa41625d755e02b36",
+      "version": null,
+      "files": [
+        {
+          "path": "install/dsh-goal-observer/README.md",
+          "export_path": "dsh-goal-observer/README.md",
+          "status": "included",
+          "source_sha256": "385e3f5337b4e321508e2ffe42c315ea1c269f358ef01b2bc2be3c3e9783d489",
+          "export_sha256": "91b7fe9a36647f1edce2ae04bc98d975a14cf595d07af93108af121673b9902f",
+          "bytes": 75904,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 7,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "local-root",
+              "count": 2,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/apply-framework-input.mjs",
+          "export_path": "dsh-goal-observer/apply-framework-input.mjs",
+          "status": "included",
+          "source_sha256": "2a6b4ba01749ee72ab3a807cc2442ffd613116604894f5aedb8b53cdd9b21b7b",
+          "export_sha256": "2a6b4ba01749ee72ab3a807cc2442ffd613116604894f5aedb8b53cdd9b21b7b",
+          "bytes": 4656,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/continuable-observer.mjs",
+          "export_path": "dsh-goal-observer/continuable-observer.mjs",
+          "status": "included",
+          "source_sha256": "9dfac70f32443cf8a7f0b77a0b423e1d4eda7ea7d7cd03834149f3744c04bf5f",
+          "export_sha256": "9c94f05275b57db19f49675525a9ce848a947f018fcc11a4bca64325eb6c655f",
+          "bytes": 246326,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 5,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "message-id",
+              "count": 1,
+              "replacement": "om_<redacted>"
+            },
+            {
+              "kind": "channel-id",
+              "count": 1,
+              "replacement": "<PRIVATE_CHANNEL_ID>",
+              "lines": [
+                69
+              ]
+            },
+            {
+              "kind": "local-python-root",
+              "count": 2,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 2,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 3,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/continuable-observer.test.mjs",
+          "export_path": "dsh-goal-observer/continuable-observer.test.mjs",
+          "status": "included",
+          "source_sha256": "82ac8f515d601fe650792917d92b508a5ef2030e8d85a96439c487d345ca5e1f",
+          "export_sha256": "c0b11c65480383de09ebffd0a22a46f54a8875f8634982016f717e9c20f72ac7",
+          "bytes": 240727,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/continuable-pool.test.mjs",
+          "export_path": "dsh-goal-observer/continuable-pool.test.mjs",
+          "status": "included",
+          "source_sha256": "c19a77f0f7c2791e14eed1e9f5846d41c1d26dd07e93ea19ef338d5d525f75e4",
+          "export_sha256": "4dfec3a6bbe46f127f0db32bcfb127254df3debbc89104520a19a584929710f3",
+          "bytes": 67785,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 8,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/continuable.mjs",
+          "export_path": "dsh-goal-observer/continuable.mjs",
+          "status": "included",
+          "source_sha256": "1e5637502e1c71b320117a77b22f1ff64eaa0bf810b8f35720e85b8bedb7576b",
+          "export_sha256": "396c701c9a74f1fb1a9ed4c9469ed40e04a9d5f7121ffd514d9821ecf0c5499b",
+          "bytes": 55420,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/framework-input.mjs",
+          "export_path": "dsh-goal-observer/framework-input.mjs",
+          "status": "included",
+          "source_sha256": "67df63d66e7fc8bc602418f7fd2dd69b898f7f065f4b4aa7f3c4b63c0460a8f8",
+          "export_sha256": "67df63d66e7fc8bc602418f7fd2dd69b898f7f065f4b4aa7f3c4b63c0460a8f8",
+          "bytes": 7633,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/framework-input.test.mjs",
+          "export_path": "dsh-goal-observer/framework-input.test.mjs",
+          "status": "included",
+          "source_sha256": "a42f55dee55bf5c69367e6836ea6868f216515d131fae681e54002f34cd4e958",
+          "export_sha256": "7caeea9fabb1e8f7c60851efded4ccf0f82319a326c5339443fc83db552938fe",
+          "bytes": 8115,
+          "transformations": [
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/install-continuable.mjs",
+          "export_path": "dsh-goal-observer/install-continuable.mjs",
+          "status": "included",
+          "source_sha256": "d60e0e7df65391aa64ba0a35a30cb628b54a60fc76ecf0e1533f94b4c74f8adb",
+          "export_sha256": "d60e0e7df65391aa64ba0a35a30cb628b54a60fc76ecf0e1533f94b4c74f8adb",
+          "bytes": 8980,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-goal-observer/install-continuable.test.mjs",
+          "export_path": "dsh-goal-observer/install-continuable.test.mjs",
+          "status": "included",
+          "source_sha256": "a7accb1c2c3e6c9b28ab80ae78160e2d64ef0cd2b57eb60edf7107668b82f8d1",
+          "export_sha256": "a90aac8dd9380d19426d2003d032a47dd03f7cc1e67fe6e36dc9f648c9f978f0",
+          "bytes": 9631,
+          "transformations": [
+            {
+              "kind": "workspace-root",
+              "count": 1,
+              "replacement": "<WORKSPACE_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 2,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [
+        {
+          "path": "install/dsh-goal-observer/.gitignore",
+          "reason": "not-source"
+        },
+        {
+          "path": "install/dsh-goal-observer/archive/",
+          "reason": "excluded-directory",
+          "files": 4439
+        },
+        {
+          "path": "install/dsh-goal-observer/dsh-goal-observer-v013-0.1.3.tgz",
+          "reason": "artifact"
+        },
+        {
+          "path": "install/dsh-goal-observer/integration-test-results.json",
+          "reason": "runtime-output"
+        },
+        {
+          "path": "install/dsh-goal-observer/live-probe-v3.json",
+          "reason": "runtime-output"
+        },
+        {
+          "path": "install/dsh-goal-observer/releases/",
+          "reason": "excluded-directory",
+          "files": 115
+        }
+      ],
+      "dependencies": {
+        "local": [
+          "continuable-observer.mjs",
+          "continuable.mjs",
+          "framework-input.mjs"
+        ],
+        "host": [],
+        "builtin": [
+          "node:assert/strict",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:path",
+          "node:test",
+          "node:url",
+          "node:util"
+        ],
+        "package": [
+          "${helper}"
+        ],
+        "file_url": [],
+        "parameterized": [],
+        "env": [
+          "DSH_OBSERVER_CHAT_ID",
+          "DSH_OBSERVER_PYTHON",
+          "DSH_OBSERVER_TOPIC",
+          "DSH_PROFILE_DIR",
+          "OBSERVER_ENTRY"
+        ],
+        "unresolved_local": [
+          "continuable-observer.mjs?copy=2"
+        ]
+      }
+    },
+    {
+      "component": "dsh-plan-author",
+      "source_component": "install/dsh-plan-author",
+      "source_revision": "f3040844eaa0d455615c60f6119b42c1b4add7ff2f9b3d8ed7018043fd2115b5",
+      "version": null,
+      "files": [
+        {
+          "path": "install/dsh-plan-author/README.md",
+          "export_path": "dsh-plan-author/README.md",
+          "status": "included",
+          "source_sha256": "48b3b9df96c3d90378c50b7f3ce9e3f638f0a47145c654a04d5274a0607274cc",
+          "export_sha256": "8fd858b07f591e5b0997ac95c5e44b253d80e32f41d6634fecd92b7eef073d54",
+          "bytes": 21964,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 5,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/index.mjs",
+          "export_path": "dsh-plan-author/index.mjs",
+          "status": "included",
+          "source_sha256": "f7f5788d314f53dd750a7c894e27b0c867e92aac49ffb252307f398b871b177d",
+          "export_sha256": "993edb925857d2a1ecea491c67eed13e09fdf2e0f20c33c5d796b8d499d1ae4d",
+          "bytes": 66341,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/index.test.mjs",
+          "export_path": "dsh-plan-author/index.test.mjs",
+          "status": "included",
+          "source_sha256": "d849a203bde393f48dc81a20f89cc8e5478eed235b44b6374c7e1c0e36224c13",
+          "export_sha256": "e448f2bfe84624ad97fb4b23cd6ef02d2fc1d33ef4990344e4ae667c1db53f79",
+          "bytes": 28842,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 10,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/install.mjs",
+          "export_path": "dsh-plan-author/install.mjs",
+          "status": "included",
+          "source_sha256": "8d978931a27997975522ee5e20c9769af0615a1c2f5801eb81609f907c3a3364",
+          "export_sha256": "b762c69dab8181bcae085ad6ac319393e583932a6cdd4f6fb58e00e136532614",
+          "bytes": 26056,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/install.test.mjs",
+          "export_path": "dsh-plan-author/install.test.mjs",
+          "status": "included",
+          "source_sha256": "16ba91ac6ad7da3230590dcb01e6908ac2075f8a1261703fd48161da87e8bdbe",
+          "export_sha256": "2fb619e1ea3cb9c8cd0c033910654cc655cafeddc693271529d520c8a7447230",
+          "bytes": 14231,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "workspace-root",
+              "count": 9,
+              "replacement": "<WORKSPACE_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 2,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/prompt.mjs",
+          "export_path": "dsh-plan-author/prompt.mjs",
+          "status": "included",
+          "source_sha256": "1ce990573566cb8328a52280eed52be95b94a1313de77e8141fbd1cc946fefc7",
+          "export_sha256": "9f432c7cce5f7bada1eefeec4a557f0525c3bff4517d962eb08fbef92d525138",
+          "bytes": 43420,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/prompt.test.mjs",
+          "export_path": "dsh-plan-author/prompt.test.mjs",
+          "status": "included",
+          "source_sha256": "3806e45fe3da053fe9c49230257d47bc3772deb7b331c432a5f577b1bba7582e",
+          "export_sha256": "5938df148322c111b2aa49c90bffffa170f22a7984bbff8e4f64327a9ce2e3d4",
+          "bytes": 10613,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/result.mjs",
+          "export_path": "dsh-plan-author/result.mjs",
+          "status": "included",
+          "source_sha256": "8f089aabcb17607948630d914baef2e36b286bd4511ec54f6922bdd563cfb00c",
+          "export_sha256": "e3999cfb975a669b4fa6da6cec760e70525079567346713542a71fa05abbc641",
+          "bytes": 24568,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/result.test.mjs",
+          "export_path": "dsh-plan-author/result.test.mjs",
+          "status": "included",
+          "source_sha256": "4dc36769b729d8152437a5832eccd2759b53e39b8e8c101e1f6b4ed0eecd1e58",
+          "export_sha256": "427431b7cb1e42c4e127141296beb8a1e329ccff9ad2b1934d25231e52e7c1e5",
+          "bytes": 9434,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-plan-author/testing-fixture.mjs",
+          "export_path": "dsh-plan-author/testing-fixture.mjs",
+          "status": "included",
+          "source_sha256": "5cf392933fa3999646053e58ca4324683ccbbb2a0c1a6e39fb686507ff247fa0",
+          "export_sha256": "699f7d609c04012933f997835556251f278470533eca3733d1b2181606435193",
+          "bytes": 16642,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [
+        {
+          "path": "install/dsh-plan-author/archive/",
+          "reason": "excluded-directory",
+          "files": 11
+        },
+        {
+          "path": "install/dsh-plan-author/releases/",
+          "reason": "excluded-directory",
+          "files": 20
+        },
+        {
+          "path": "install/dsh-plan-author/verification/",
+          "reason": "excluded-directory",
+          "files": 7
+        }
+      ],
+      "dependencies": {
+        "local": [
+          "index.mjs",
+          "install.mjs",
+          "prompt.mjs",
+          "result.mjs",
+          "testing-fixture.mjs"
+        ],
+        "host": [],
+        "builtin": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs/promises",
+          "node:module",
+          "node:path",
+          "node:test",
+          "node:url"
+        ],
+        "package": [],
+        "file_url": [],
+        "parameterized": [],
+        "env": [
+          "DSH_PROFILE_DIR"
+        ],
+        "unresolved_local": []
+      }
+    },
+    {
+      "component": "dsh-self-repair",
+      "source_component": "install/dsh-self-repair",
+      "source_revision": "a4c09c754c5ea60fe52f942842d96fe2fff9c9234ec662cd087dcbb5685fe29e",
+      "version": null,
+      "files": [
+        {
+          "path": "install/dsh-self-repair/README.md",
+          "export_path": "dsh-self-repair/README.md",
+          "status": "included",
+          "source_sha256": "3dff946989b684cdb4774ec9bcef6f2bbfe2f7db80bb51bcefca7e94f013abdd",
+          "export_sha256": "d679c791b1b98b5bd51c456933dd2ca09948993c57cc74df005d52ed331bbefc",
+          "bytes": 16068,
+          "transformations": [
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-self-repair/adapters.mjs",
+          "export_path": "dsh-self-repair/adapters.mjs",
+          "status": "included",
+          "source_sha256": "816bba13d0088b2df598265065ac3e23e7b84f8d9b19492706306344c7439233",
+          "export_sha256": "816bba13d0088b2df598265065ac3e23e7b84f8d9b19492706306344c7439233",
+          "bytes": 10307,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-self-repair/chain.test.mjs",
+          "export_path": "dsh-self-repair/chain.test.mjs",
+          "status": "included",
+          "source_sha256": "952691445740be26f56af1a7d93cd1da8e96057f1ffcf38ca9aa1ab58f4b54dd",
+          "export_sha256": "8576ee7902807e9fe33ed63ccdba1ba649d9434857982977ec0a91505e77486e",
+          "bytes": 21445,
+          "transformations": [
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-self-repair/core.mjs",
+          "export_path": "dsh-self-repair/core.mjs",
+          "status": "included",
+          "source_sha256": "d827c4cf09f160f4b7a291cb22500b95edf789864a9eab00bd3dcfefea8419b7",
+          "export_sha256": "d827c4cf09f160f4b7a291cb22500b95edf789864a9eab00bd3dcfefea8419b7",
+          "bytes": 57657,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-self-repair/core.test.mjs",
+          "export_path": "dsh-self-repair/core.test.mjs",
+          "status": "included",
+          "source_sha256": "5e4148cd5a350b3af0c97c201aa9828d68c08446b5bd403e6395d06bf2b2a244",
+          "export_sha256": "76e3294a11001c234523d1ff7f1cd62fcc8066d18e2b4d0aee6f98b64d81989e",
+          "bytes": 19593,
+          "transformations": [
+            {
+              "kind": "workspace-root",
+              "count": 4,
+              "replacement": "<WORKSPACE_ROOT>"
+            },
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 5,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 2,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-self-repair/host.mjs",
+          "export_path": "dsh-self-repair/host.mjs",
+          "status": "included",
+          "source_sha256": "5a089b5bf75945ed6183d243b2d6948bda301a030bf057231b9812d0231ab72d",
+          "export_sha256": "1f702bb4eb0cbaeb076aef88a67acd88ecfaac7d477419159225132ac1389143",
+          "bytes": 43175,
+          "transformations": [
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-self-repair/index.mjs",
+          "export_path": "dsh-self-repair/index.mjs",
+          "status": "included",
+          "source_sha256": "709db00e0fa8f2fba8d596a1f5fdd163db0d337d8310b6cb6f2dc7b443761d9f",
+          "export_sha256": "709db00e0fa8f2fba8d596a1f5fdd163db0d337d8310b6cb6f2dc7b443761d9f",
+          "bytes": 14616,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-self-repair/install.mjs",
+          "export_path": "dsh-self-repair/install.mjs",
+          "status": "included",
+          "source_sha256": "2bed640492653fb4ea30a1039c24c33f2195c0d2f9b10dc505917d1bd7e60e0a",
+          "export_sha256": "2bed640492653fb4ea30a1039c24c33f2195c0d2f9b10dc505917d1bd7e60e0a",
+          "bytes": 44025,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-self-repair/installer.test.mjs",
+          "export_path": "dsh-self-repair/installer.test.mjs",
+          "status": "included",
+          "source_sha256": "7bab6890cbce49b9f41738aa6e72cd927a396ce58b0191ea53e879c89967ca2d",
+          "export_sha256": "a8412d90cba0e7ba5c1882f8da5a0bbb5c856c10ff5ca7b8d6102cf0befbc891",
+          "bytes": 16982,
+          "transformations": [
+            {
+              "kind": "local-user-root",
+              "count": 1,
+              "replacement": "<LOCAL_USER_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [
+        {
+          "path": "install/dsh-self-repair/archive/",
+          "reason": "excluded-directory",
+          "files": 2
+        },
+        {
+          "path": "install/dsh-self-repair/releases/",
+          "reason": "excluded-directory",
+          "files": 5
+        }
+      ],
+      "dependencies": {
+        "local": [
+          "adapters.mjs",
+          "core.mjs",
+          "host.mjs",
+          "index.mjs"
+        ],
+        "host": [],
+        "builtin": [
+          "node:assert/strict",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "node:test",
+          "node:url",
+          "node:util"
+        ],
+        "package": [],
+        "file_url": [],
+        "parameterized": [],
+        "env": [
+          "DSH_HOME",
+          "DSH_NODE_EXECUTABLE",
+          "DSH_PROFILE_DIR",
+          "DSH_RUNTIME_ROOT",
+          "DSH_SELF_REPAIR_NODE",
+          "SELF_REPAIR_ATOMIC_WRITE",
+          "SELF_REPAIR_NODE_EXECUTABLE"
+        ],
+        "unresolved_local": []
+      }
+    },
+    {
+      "component": "dsh-status-review",
+      "source_component": "install/dsh-status-review",
+      "source_revision": "3c29e8439a8106404f3ff92bbb270c21bf337db0fa55c482e029ebf3a028c363",
+      "version": null,
+      "files": [
+        {
+          "path": "install/dsh-status-review/README.md",
+          "export_path": "dsh-status-review/README.md",
+          "status": "included",
+          "source_sha256": "ae5053fd4e4d0dfdbc48cb43003a0a068a2c452225622387ee8c102c1bfebfff",
+          "export_sha256": "2f62c22ed1f6bf11d5df2eba5b0ab1ad98f464c288762396ac89ba09d5ee3d3e",
+          "bytes": 56824,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 4,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/binding.mjs",
+          "export_path": "dsh-status-review/binding.mjs",
+          "status": "included",
+          "source_sha256": "7970c2fa002a289b7a2b85a33698ee618b881c77c39b99fe1a5d29c0af04c6d2",
+          "export_sha256": "7970c2fa002a289b7a2b85a33698ee618b881c77c39b99fe1a5d29c0af04c6d2",
+          "bytes": 1756,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/binding.test.mjs",
+          "export_path": "dsh-status-review/binding.test.mjs",
+          "status": "included",
+          "source_sha256": "55bfedc39a9f7e425d3f6044c9cbb9b2f52c4d443b99bf72c342663a7be570a3",
+          "export_sha256": "55bfedc39a9f7e425d3f6044c9cbb9b2f52c4d443b99bf72c342663a7be570a3",
+          "bytes": 2418,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/continuable.mjs",
+          "export_path": "dsh-status-review/continuable.mjs",
+          "status": "included",
+          "source_sha256": "4161300a8d532e0c31bd39bbfddfc5baab104a8ce0efbe026f6f39c66867a55b",
+          "export_sha256": "0a7a63dd9798e5f952239fa4524f39975434377e421a7d4b79c75f68a682a3a9",
+          "bytes": 44040,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/continuable.test.mjs",
+          "export_path": "dsh-status-review/continuable.test.mjs",
+          "status": "included",
+          "source_sha256": "2de961384c9d24665aecb22d7b93e71e4cd7bfaffe9562cc7bfbe88ce7b1e053",
+          "export_sha256": "71bb913838fcc02eb10468a0b7d0edc7c0e62a00b550410b88a22b6954197674",
+          "bytes": 35257,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/core.mjs",
+          "export_path": "dsh-status-review/core.mjs",
+          "status": "included",
+          "source_sha256": "b5205f9c759897080cea36c6c4335206d142f2b4deba7c720ee84b8ebd263b45",
+          "export_sha256": "c717b46b47aa51cfc0213f457c15bcf52029e46afece1a264baf5694f7f82a39",
+          "bytes": 55953,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/core.test.mjs",
+          "export_path": "dsh-status-review/core.test.mjs",
+          "status": "included",
+          "source_sha256": "d091dc3cd614c40237629fc795c2426342b5f70bd8ae819c2f8f5c357057beda",
+          "export_sha256": "f6a2bd03125a0cb7d5577b1e9c698004c5e4a17e63d23422d1d1e0d85a981b34",
+          "bytes": 50063,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 5,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/focus-events.mjs",
+          "export_path": "dsh-status-review/focus-events.mjs",
+          "status": "included",
+          "source_sha256": "858455e9b4b4d3269bcfe94a0e58a87055ebd0e304615f83875205544b6b84a4",
+          "export_sha256": "d80a1bde9c764a32e5af1e076420f0d77570676f159d84b9e17c604f0f35a2a4",
+          "bytes": 10083,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/focus-events.test.mjs",
+          "export_path": "dsh-status-review/focus-events.test.mjs",
+          "status": "included",
+          "source_sha256": "b9b89fb776b23406b80a7fc618b26426059d116ed8ded242564b27497bfb9be6",
+          "export_sha256": "718bf3f7e1c4ddb13945dea9106841a5edaf64fd3e90bdac283c6599200fe162",
+          "bytes": 11717,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/focus-hook.mjs",
+          "export_path": "dsh-status-review/focus-hook.mjs",
+          "status": "included",
+          "source_sha256": "d39ace724716de34bf7ef5be7f0503ff0519509f35673279bba837c89a1415d1",
+          "export_sha256": "d39ace724716de34bf7ef5be7f0503ff0519509f35673279bba837c89a1415d1",
+          "bytes": 17649,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/focus-hook.test.mjs",
+          "export_path": "dsh-status-review/focus-hook.test.mjs",
+          "status": "included",
+          "source_sha256": "f477231a25fd15a0acc89b4ba3f2a8e1ee927697cf12a97aa0f45826d78043aa",
+          "export_sha256": "f477231a25fd15a0acc89b4ba3f2a8e1ee927697cf12a97aa0f45826d78043aa",
+          "bytes": 15858,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/focus.mjs",
+          "export_path": "dsh-status-review/focus.mjs",
+          "status": "included",
+          "source_sha256": "397042cf0d95dd78daab0e5875626ec6157a2b32b1a79180971df54b367fa5db",
+          "export_sha256": "784ca82eda628a70f71322b785f99bfdc0025fd20ec42b9cb223577f202b0935",
+          "bytes": 59907,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/focus.test.mjs",
+          "export_path": "dsh-status-review/focus.test.mjs",
+          "status": "included",
+          "source_sha256": "6bb75fde1eed2e134333557bd3838691a623b307d9f4b8969493cc437ae523b4",
+          "export_sha256": "04b8d20ca938e36df7c37755e1bb7cd801e7a35660517b75c79d73c1ab68ccb6",
+          "bytes": 52685,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/host.mjs",
+          "export_path": "dsh-status-review/host.mjs",
+          "status": "included",
+          "source_sha256": "e9f36d06c085ce4c8895a4f7cd73f2260c201e896457bbcde3c1b31244b81150",
+          "export_sha256": "c1df58729142c307fbcbe6c2b13adc12bf7d968790653c356b7a91aa7a3efd73",
+          "bytes": 46145,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/host.test.mjs",
+          "export_path": "dsh-status-review/host.test.mjs",
+          "status": "included",
+          "source_sha256": "2c6585e9f8ee002d2c4953e5a3d4f1f6012332a54e7468787f3707705f7224e9",
+          "export_sha256": "3662259fbd248572129280afa2f97501af7976e686386a7bd5a96b51032969f3",
+          "bytes": 44216,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/index.mjs",
+          "export_path": "dsh-status-review/index.mjs",
+          "status": "included",
+          "source_sha256": "bd2aa53e3a3add38fa8b85472c7931b8d9cc8a03b563a54d9dbfc5c632c82050",
+          "export_sha256": "4690734d481f0cdb5a8f251d13479084329aaa73d7f8155054d1d50a9261c2e3",
+          "bytes": 67174,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/index.test.mjs",
+          "export_path": "dsh-status-review/index.test.mjs",
+          "status": "included",
+          "source_sha256": "f487cd08ba3daf75ba1f225f05456d624933eb832875b46fa1ea9a669186789e",
+          "export_sha256": "53d5449497f1541d978548bc733eace4c227df8095ddf3d5a491e5bf930184de",
+          "bytes": 67577,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/install.mjs",
+          "export_path": "dsh-status-review/install.mjs",
+          "status": "included",
+          "source_sha256": "2bf6f7174f7ea3fed9c7b454faeb86c01d0deb6514c4b3d14d91179f22443227",
+          "export_sha256": "4af424ced4baca50159ead695239288b327700c7e3025f016447e0758e564b65",
+          "bytes": 9262,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/operation-guard.mjs",
+          "export_path": "dsh-status-review/operation-guard.mjs",
+          "status": "included",
+          "source_sha256": "454435447d6e4de6095fadb9dbaf0f533e288ae2c7631cbb1b810be697e8e8c4",
+          "export_sha256": "454435447d6e4de6095fadb9dbaf0f533e288ae2c7631cbb1b810be697e8e8c4",
+          "bytes": 10985,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/operation-guard.test.mjs",
+          "export_path": "dsh-status-review/operation-guard.test.mjs",
+          "status": "included",
+          "source_sha256": "27024ddb7d28f978da34ca517f1c480c7438e7dbcf70657a3cd1ac20171f9310",
+          "export_sha256": "3f3e8edeec5785df43368182f94111c5d0be30560e0425a2ced9235f987ea76e",
+          "bytes": 11127,
+          "transformations": [
+            {
+              "kind": "machine-name-fixture",
+              "count": 3,
+              "replacement": "M1机"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 2,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/stream.mjs",
+          "export_path": "dsh-status-review/stream.mjs",
+          "status": "included",
+          "source_sha256": "18b448f6ba8868cfe0d03ee76190a6c116b44fa7f82827be1df62947573113c4",
+          "export_sha256": "d01568fb778d5096580828aa7c6d981bee8ea96cd061186cea8d02bb091726c6",
+          "bytes": 22057,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 3,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-status-review/stream.test.mjs",
+          "export_path": "dsh-status-review/stream.test.mjs",
+          "status": "included",
+          "source_sha256": "ff71e161abdc280d81e016997195254786c50add65c45351051cfc8f9418da31",
+          "export_sha256": "c52f0ce6525720cf906e51239d335649410a2ff12d3716da6b13a4bbf7938b2b",
+          "bytes": 20962,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "workspace-root",
+              "count": 5,
+              "replacement": "<WORKSPACE_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 4,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 4,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [
+        {
+          "path": "install/dsh-status-review/archive/",
+          "reason": "excluded-directory",
+          "files": 117
+        },
+        {
+          "path": "install/dsh-status-review/releases/",
+          "reason": "excluded-directory",
+          "files": 196
+        },
+        {
+          "path": "install/dsh-status-review/temp/",
+          "reason": "excluded-directory",
+          "files": 63
+        },
+        {
+          "path": "install/dsh-status-review/verification/",
+          "reason": "excluded-directory",
+          "files": 44
+        }
+      ],
+      "dependencies": {
+        "local": [
+          "binding.mjs",
+          "continuable.mjs",
+          "core.mjs",
+          "focus-events.mjs",
+          "focus-hook.mjs",
+          "focus.mjs",
+          "host.mjs",
+          "index.mjs",
+          "operation-guard.mjs",
+          "stream.mjs"
+        ],
+        "host": [],
+        "builtin": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "node:sqlite",
+          "node:test",
+          "node:url"
+        ],
+        "package": [],
+        "file_url": [],
+        "parameterized": [],
+        "env": [
+          "DSH_PROFILE_DIR",
+          "DSH_STATUS_REVIEW_LIVE_RESOLVE"
+        ],
+        "unresolved_local": [
+          "focus.mjs?instance=a",
+          "focus.mjs?instance=b"
+        ]
+      }
+    },
+    {
+      "component": "dsh-tool-catalog",
+      "source_component": "install/dsh-tool-catalog",
+      "source_revision": "7564027b45e058bf836ebe174077d33ed6b175af053878a17d0ddac71c9d057c",
+      "version": null,
+      "files": [
+        {
+          "path": "install/dsh-tool-catalog/README.md",
+          "export_path": "dsh-tool-catalog/README.md",
+          "status": "included",
+          "source_sha256": "46ddd9ed596c3cacc149fa1426719c11a5cf6fb65f24a78b6e67fcde1be2ca56",
+          "export_sha256": "8bcca86bbfd0a0d0898dadc62feae6803d1a4d4ba4eebb83220fdfd1a8df972a",
+          "bytes": 19449,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/DESIGN.md",
+          "export_path": "dsh-tool-catalog/DESIGN.md",
+          "status": "included",
+          "source_sha256": "d365caca62be855e1c1609f7bbbe69c22f0fba09a60f9dbef0c6fe7219f04722",
+          "export_sha256": "bee5cd8e061b8ebeab05bb8d43422bd052277fe60aed23abb02707de3c7ace2e",
+          "bytes": 31654,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 4,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/adopt.mjs",
+          "export_path": "dsh-tool-catalog/adopt.mjs",
+          "status": "included",
+          "source_sha256": "c41c2385cf27c9eb2f3ad9d43ec001c812ebe3e81b1033d0ad8d370f9f3499e0",
+          "export_sha256": "e818b89015fcc780101a3a53d7745d772e56871eb68b5933c6822426d7a9c793",
+          "bytes": 9420,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/adopt.test.mjs",
+          "export_path": "dsh-tool-catalog/adopt.test.mjs",
+          "status": "included",
+          "source_sha256": "057475cec390d49ee589fff8a6fbaa7ee5ea5af8506c2e7a29aa408e70f513ea",
+          "export_sha256": "f1685a6bc76373065ab2e498fe5b6f438a1d5bc104afbf64893c41f459e55b39",
+          "bytes": 10602,
+          "transformations": [
+            {
+              "kind": "utf8-bom-stripped",
+              "count": 1
+            },
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/catalog-core.mjs",
+          "export_path": "dsh-tool-catalog/catalog-core.mjs",
+          "status": "included",
+          "source_sha256": "857ba289de1053a0371c72bb357942992fc57b657bd1a8cc5cc33a286b45d32b",
+          "export_sha256": "4846bd3bb06d31e28e17ac7d2f00ca5ea62acd904ae7b82417a8e4cfea7a96c8",
+          "bytes": 50753,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/catalog-core.test.mjs",
+          "export_path": "dsh-tool-catalog/catalog-core.test.mjs",
+          "status": "included",
+          "source_sha256": "167acb75e843b4b998487e66f5a9d3c6ebdc6f4b971a8845311a6ed07c9ccbd1",
+          "export_sha256": "79e84ccf4799af9cb1d6ba3c28aa3c532ef21315c2788bc832d5629640f301d0",
+          "bytes": 35858,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "machine-name-fixture",
+              "count": 8,
+              "replacement": "M1机"
+            },
+            {
+              "kind": "machine-name-fixture",
+              "count": 5,
+              "replacement": "M4机"
+            },
+            {
+              "kind": "local-user-root",
+              "count": 1,
+              "replacement": "<LOCAL_USER_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 8,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/index.js",
+          "export_path": "dsh-tool-catalog/index.js",
+          "status": "included",
+          "source_sha256": "f0e7487ce9b4c359dc250ba0f3e0a5c623017afc80d382689a108866c7309801",
+          "export_sha256": "b0e73eb7d709f23a4f43da6ec86a7d3d4b8a0547bbb479e6dfa4c3ba33951f48",
+          "bytes": 33979,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/index.tools.test.mjs",
+          "export_path": "dsh-tool-catalog/index.tools.test.mjs",
+          "status": "included",
+          "source_sha256": "a7231d39a27619ca4fbfa01301456a843935fbe4dc65504e6d0c4d822b84d85d",
+          "export_sha256": "02c379ebf4bd169eb8716aa3d602219dbe2099b38b7a80b3026a42838cb57678",
+          "bytes": 10958,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/index.wiring.test.mjs",
+          "export_path": "dsh-tool-catalog/index.wiring.test.mjs",
+          "status": "included",
+          "source_sha256": "636ff09ced42e8f72a6310c0249bdc4eb6289fb4a47a414aa57a1a646dd1396e",
+          "export_sha256": "aa139fdc96b86c519400b83558907c84426adb67c3452d0ffafd263380804a20",
+          "bytes": 17508,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "machine-name-fixture",
+              "count": 1,
+              "replacement": "M1机"
+            },
+            {
+              "kind": "machine-name-fixture",
+              "count": 1,
+              "replacement": "M4机"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 2,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/install-lib.mjs",
+          "export_path": "dsh-tool-catalog/install-lib.mjs",
+          "status": "included",
+          "source_sha256": "7f58fb1e9f7734ffc833419fc7443fb3c89cb508eb9e231aebe0a7223d3bf55e",
+          "export_sha256": "78721c121f528b5b8831fc768c7b100f5efe34ee35e68ead5f65bbfc6939c581",
+          "bytes": 8180,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/install.mjs",
+          "export_path": "dsh-tool-catalog/install.mjs",
+          "status": "included",
+          "source_sha256": "3bbc7fb5141a7414f30c46e196c1d82c12ad50e0d1de776a191ea57c7b63d2af",
+          "export_sha256": "0d4ebdf685ec911b54c692ac33b7ba60f8273f66e80e901929bb709862e6934f",
+          "bytes": 7191,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 3,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-tool-catalog/install.test.mjs",
+          "export_path": "dsh-tool-catalog/install.test.mjs",
+          "status": "included",
+          "source_sha256": "a5e232de210cf40d1c1f605e9f261b583501b87d6a715d1b1bd5becd6ee19745",
+          "export_sha256": "0a2dfa3173494d7ef93e1d0cd6896c01b7a91602344d49bba1638d83549b74fe",
+          "bytes": 13565,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "workspace-root",
+              "count": 6,
+              "replacement": "<WORKSPACE_ROOT>"
+            },
+            {
+              "kind": "local-user-root",
+              "count": 2,
+              "replacement": "<LOCAL_USER_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 2,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [
+        {
+          "path": "install/dsh-tool-catalog/_dbg.mjs",
+          "reason": "debug-helper"
+        },
+        {
+          "path": "install/dsh-tool-catalog/archive/",
+          "reason": "excluded-directory",
+          "files": 75
+        },
+        {
+          "path": "install/dsh-tool-catalog/releases/",
+          "reason": "excluded-directory",
+          "files": 19
+        }
+      ],
+      "dependencies": {
+        "local": [
+          "adopt.mjs",
+          "catalog-core.mjs",
+          "index.js",
+          "install-lib.mjs"
+        ],
+        "host": [],
+        "builtin": [
+          "node:assert/strict",
+          "node:child_process",
+          "node:crypto",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "node:test",
+          "node:url",
+          "node:util"
+        ],
+        "package": [],
+        "file_url": [],
+        "parameterized": [],
+        "env": [
+          "DSH_PROFILE_DIR",
+          "PYTHON"
+        ],
+        "unresolved_local": []
+      }
+    },
+    {
+      "component": "dsh-topic-admission",
+      "source_component": "install/dsh-topic-admission",
+      "source_revision": "4e741108ba86bbc2fbaec672543a20b4c0af5905caad7eb5f9a1dc3ca7394964",
+      "version": "0.1.0",
+      "files": [
+        {
+          "path": "install/dsh-topic-admission/README.md",
+          "export_path": "dsh-topic-admission/README.md",
+          "status": "included",
+          "source_sha256": "e3ed40cb1eef52590ab14ac764a9d94c7bde1ef63643a872d6cd8cf8b3582c1e",
+          "export_sha256": "29d1207217c68a26e30aa499544b49663ba7e9f80f4c728d209c719d4a5a3b49",
+          "bytes": 10097,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "workspace-root",
+              "count": 1,
+              "replacement": "<WORKSPACE_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 3,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 3,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-topic-admission/cordis.patch.yml",
+          "export_path": "dsh-topic-admission/cordis.patch.yml",
+          "status": "included",
+          "source_sha256": "ca8560137127058b44bc645b3b082e7e255419603582d5022f4f9b1954fe74aa",
+          "export_sha256": "d8b47b919d8bcd0929a5fe657f6b4621cc6f9b2056be8bc1705b8b2bcc8ff654",
+          "bytes": 582,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "workspace-root",
+              "count": 2,
+              "replacement": "<WORKSPACE_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-topic-admission/index.js",
+          "export_path": "dsh-topic-admission/index.js",
+          "status": "included",
+          "source_sha256": "a665f7a1df803d8e6ea453ec4c3c9e4a7448c09391429b65f18067558b4aa9d4",
+          "export_sha256": "90f9abe14d3fe12116f20d27159df222d8b581a61bf33c9e5a35ae6e56011ec8",
+          "bytes": 17455,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-topic-admission/package.json",
+          "export_path": "dsh-topic-admission/package.json",
+          "status": "included",
+          "source_sha256": "3cd22114ff9098c54f7640f97fd49490f6882da2e4206a9f710e8b60248bc24c",
+          "export_sha256": "3cd22114ff9098c54f7640f97fd49490f6882da2e4206a9f710e8b60248bc24c",
+          "bytes": 849,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-topic-admission/selftest.mjs",
+          "export_path": "dsh-topic-admission/selftest.mjs",
+          "status": "included",
+          "source_sha256": "355e3ba3d4f1e31716061d9991ac8067d322c9517b40efee16c460f4db65808a",
+          "export_sha256": "c6df5b3535db7c3b29f79ca19fdae7e1c11ad46751faf51e18633571e9620ccf",
+          "bytes": 23001,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 6,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "workspace-name",
+              "count": 2,
+              "replacement": "<WORKSPACE_NAME>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [],
+      "dependencies": {
+        "local": [
+          "index.js"
+        ],
+        "host": [],
+        "builtin": [
+          "node:assert/strict",
+          "node:crypto",
+          "node:fs/promises",
+          "node:os",
+          "node:path"
+        ],
+        "package": [],
+        "file_url": [],
+        "parameterized": [
+          "<WORKSPACE_ROOT>/install/dsh-topic-admission/index.js"
+        ],
+        "env": [],
+        "unresolved_local": []
+      }
+    },
+    {
+      "component": "dsh-work-round",
+      "source_component": "install/dsh-work-round",
+      "source_revision": "af0581847260c2c68ef14d8ab1f5da6310b7d9d5de88d3fed42e95c2f6481b38",
+      "version": null,
+      "files": [
+        {
+          "path": "install/dsh-work-round/README.md",
+          "export_path": "dsh-work-round/README.md",
+          "status": "included",
+          "source_sha256": "b5d88dcffb3f6bebf6da61be469c485d3f1186136d6b477ba533247b35c2de5d",
+          "export_sha256": "44e220fdaa85560d56886176f5eda8a8c95bb0ea63b71ad169705d40336cc4fa",
+          "bytes": 19957,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "workspace-root",
+              "count": 1,
+              "replacement": "<WORKSPACE_ROOT>"
+            },
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/cordis-load.test.mjs",
+          "export_path": "dsh-work-round/cordis-load.test.mjs",
+          "status": "included",
+          "source_sha256": "d6f1c7d70a8f2a837fa29f80d05af4b18dbdb28e21f3a6893d46d03c40201d39",
+          "export_sha256": "77cac1458dfe519a6b33264927db6f6d66cfc7bf59058be867139339670aedde",
+          "bytes": 17914,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 4,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/core.mjs",
+          "export_path": "dsh-work-round/core.mjs",
+          "status": "included",
+          "source_sha256": "258425c19a7d5e940db80b22dd1b8c6e56b0993054fd1a695e14b0b7f95b579a",
+          "export_sha256": "adb3dec593e80c0735ddd892d5daf450d53a2dea3e7d7eaf82b36f6b66a33884",
+          "bytes": 73163,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/core.test.mjs",
+          "export_path": "dsh-work-round/core.test.mjs",
+          "status": "included",
+          "source_sha256": "9ffe50dab3b044c9c23b79104cf10a3cf5c300af6ceaedca11d0dfb61c886da8",
+          "export_sha256": "53c6af385362ec3e99034d9dbfdcca2786658e93919b30a84d9153b510c49be5",
+          "bytes": 26535,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/index.mjs",
+          "export_path": "dsh-work-round/index.mjs",
+          "status": "included",
+          "source_sha256": "53ae87b35428dfe77e13cc2eaa4577f8f9385d73f216806db41069c187a2a329",
+          "export_sha256": "92a81dcb67ebdbafb802ce0aef65d7fbb5fca1175fc38f4d75f9336f45f0de00",
+          "bytes": 136184,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/index.test.mjs",
+          "export_path": "dsh-work-round/index.test.mjs",
+          "status": "included",
+          "source_sha256": "d32f20660bbddc53535d9c73fb60950918ea3391354b383c40cdab237a0d4855",
+          "export_sha256": "b83d82a8063c6c6b4db288c33e3ef503325d996c307b3b99db39898295f4553b",
+          "bytes": 78330,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "test-sentinel-secret",
+              "count": 1,
+              "replacement": "secret: '<redacted>'"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/install.mjs",
+          "export_path": "dsh-work-round/install.mjs",
+          "status": "included",
+          "source_sha256": "080c7000d74e19cbff2fd933750fe2cd3b83c0969554ffaaa0831144b928f8d9",
+          "export_sha256": "6de06d9efd80a40e25c23d6c45b4161f3163aeb92dec375c6e14440d02994dae",
+          "bytes": 27051,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 2,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/install.test.mjs",
+          "export_path": "dsh-work-round/install.test.mjs",
+          "status": "included",
+          "source_sha256": "60cc251055f0f1706f870fef4764933bedf30ae9fbe5cdd8c10746f54fbdb382",
+          "export_sha256": "c10048df07eb1c3d8d1a4f51c7ebcc3762158212d5579d0238ad23d046cb70db",
+          "bytes": 13841,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/interop.test.mjs",
+          "export_path": "dsh-work-round/interop.test.mjs",
+          "status": "included",
+          "source_sha256": "dd0393f279f852402fea43b5ec2832d5c90399900edde5ae62fcb1eaaa0052c5",
+          "export_sha256": "fbcf87ba4f6c4673a84a8df0607cb04a24662b54abbf6d3b471d3a07378cf51f",
+          "bytes": 10405,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/probe.mjs",
+          "export_path": "dsh-work-round/probe.mjs",
+          "status": "included",
+          "source_sha256": "099ed4164fc711f495b61e65bf49aa65ad18bf14af90b18ed6b9b51ddd89f197",
+          "export_sha256": "b0d07d37a5783a91a63039b8bfe961109fd1db5fe2e98502be9aaa1124f813d8",
+          "bytes": 9346,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/runner.mjs",
+          "export_path": "dsh-work-round/runner.mjs",
+          "status": "included",
+          "source_sha256": "08a529364621a8d59cb8a16043f804c70d60ef3ba22d4df5f26326634b96354a",
+          "export_sha256": "ce9827ea874ceed08e7385025aa4fab80bce2495c30a1e342d67a57b8398bd3a",
+          "bytes": 10201,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 2,
+              "replacement": "<UUID>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/runner.test.mjs",
+          "export_path": "dsh-work-round/runner.test.mjs",
+          "status": "included",
+          "source_sha256": "923880f98da6cc2536b92f8341c4889392e5d6bf1dbb77fbafb583a5d2884721",
+          "export_sha256": "1eea22429259735fd7aff511c5a2eb5647cd4b3c549a0267a611a96e66a9493b",
+          "bytes": 7088,
+          "transformations": [
+            {
+              "kind": "uuid",
+              "count": 1,
+              "replacement": "<UUID>"
+            },
+            {
+              "kind": "local-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/patches/dsh-incremental-compaction.patch",
+          "export_path": "dsh-work-round/patches/dsh-incremental-compaction.patch",
+          "status": "included",
+          "source_sha256": "064c55a25a770df4dbc5b5b8cdc40326fae050524020aeb62e5e30537d3dc826",
+          "export_sha256": "064c55a25a770df4dbc5b5b8cdc40326fae050524020aeb62e5e30537d3dc826",
+          "bytes": 144451,
+          "transformations": [],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        },
+        {
+          "path": "install/dsh-work-round/patches/manifest.json",
+          "export_path": "dsh-work-round/patches/manifest.json",
+          "status": "included",
+          "source_sha256": "b75ab66a91458e849a729370df47bb012289f468c71704f07ae0aec124b1794e",
+          "export_sha256": "1fa72504e684c61c299187f5fed2707d37dd0ffa83660eb5f14d642e1eb91c1c",
+          "bytes": 7452,
+          "transformations": [
+            {
+              "kind": "local-program-root",
+              "count": 1,
+              "replacement": "<LOCAL_ROOT>"
+            }
+          ],
+          "scan": {
+            "secret_patterns": [],
+            "private_labels": []
+          }
+        }
+      ],
+      "blocked": [],
+      "missing": [],
+      "excluded": [
+        {
+          "path": "install/dsh-work-round/acceptance.json",
+          "reason": "runtime-acceptance"
+        },
+        {
+          "path": "install/dsh-work-round/releases/",
+          "reason": "excluded-directory",
+          "files": 15
+        }
+      ],
+      "dependencies": {
+        "local": [
+          "core.mjs",
+          "index.mjs",
+          "install.mjs",
+          "runner.mjs"
+        ],
+        "host": [
+          "@deepseek-ai/cordis",
+          "@deepseek-ai/dsh-agent",
+          "@deepseek-ai/dsh-command-compact",
+          "@deepseek-ai/dsh-commands/brand",
+          "@deepseek-ai/dsh-compaction",
+          "@deepseek-ai/dsh-compaction-basic",
+          "@deepseek-ai/dsh-compaction-basic/src/region.ts",
+          "@deepseek-ai/dsh-compaction-basic/src/summarizer.ts",
+          "@deepseek-ai/dsh-llm",
+          "@deepseek-ai/dsh-session",
+          "@deepseek-ai/dsh-session-projection",
+          "@deepseek-ai/dsh-token-meter",
+          "@deepseek-ai/schemastery"
+        ],
+        "builtin": [
+          "node:assert/strict",
+          "node:child_process",
+          "node:crypto",
+          "node:events",
+          "node:fs",
+          "node:fs/promises",
+          "node:module",
+          "node:os",
+          "node:path",
+          "node:sqlite",
+          "node:test",
+          "node:url",
+          "node:util"
+        ],
+        "package": [
+          "vitest"
+        ],
+        "file_url": [],
+        "parameterized": [
+          "<WORKSPACE_ROOT>/install/dsh-work-round/install.mjs"
+        ],
+        "env": [
+          "CORDIS_MODULE",
+          "DSH_PROFILE_DIR",
+          "DSH_TOOLS_MODULE",
+          "USERPROFILE",
+          "WORK_ROUND_PYTHON"
+        ],
+        "unresolved_local": [
+          "..\\dsh-plan-author\\install.mjs",
+          "patches\\config.ts",
+          "patches\\region.ts",
+          "patches\\summarizer.ts",
+          "patches\\types.ts"
+        ]
+      }
+    }
+  ],
+  "files": [
+    {
+      "path": "install/dsh-communication/README.md",
+      "export_path": "dsh-communication/README.md",
+      "status": "included",
+      "source_sha256": "edfa23bf5d20ad19b85ef0adcc7bd0bcab8cf85d6657d457d70e440b81aca896",
+      "export_sha256": "bbf474120357bed039b9d3813bc52f05c4f68ef5d69f519cc07e06c7614be551",
+      "bytes": 20510,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "workspace-root",
+          "count": 1,
+          "replacement": "<WORKSPACE_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 1,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/client.js",
+      "export_path": "dsh-communication/client.js",
+      "status": "included",
+      "source_sha256": "2fd97bce1dd18bd09a7f511c34b1f335611fed37428d411362ae688f2d7fdc2d",
+      "export_sha256": "ccb47f6fce1854f9c02580d404181728672ebd93a2b0d0c821b491539129b7a2",
+      "bytes": 9285,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/client.test.mjs",
+      "export_path": "dsh-communication/client.test.mjs",
+      "status": "included",
+      "source_sha256": "aec6bb4bfde54fc4607cd1797a77b8e5d7e1768d862d7f83ffdeffc0561f0c99",
+      "export_sha256": "cc66dfdc3f63a4271945e39c9d6ce8459a33dc6d615b706bb79bd6305c50fe91",
+      "bytes": 10163,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/cordis.patch.yml",
+      "export_path": "dsh-communication/cordis.patch.yml",
+      "status": "included",
+      "source_sha256": "554b58e22c2bc96b0df3f8e2d05eb67fe259d00c0f8c6995da284185b6bd44b0",
+      "export_sha256": "a2ab8e7bed89d20766393fd383a56601ec2bbcdaad974cd89444453b2611d8a9",
+      "bytes": 1236,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "workspace-root",
+          "count": 1,
+          "replacement": "<WORKSPACE_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/core.mjs",
+      "export_path": "dsh-communication/core.mjs",
+      "status": "included",
+      "source_sha256": "bd209fe55e2ace07aa7eb985aacf3289317880fe5b58cb3b9256cc06d66a102a",
+      "export_sha256": "b58df987aa04d1f3837fc2d727c197dd6de85334add38afe321ec4205661a8cb",
+      "bytes": 1251,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/core.test.mjs",
+      "export_path": "dsh-communication/core.test.mjs",
+      "status": "included",
+      "source_sha256": "04257b10ee759f9a9bbeb50410e971b888bfcc94d4d3673ad121616a07796fe0",
+      "export_sha256": "94000b8e3b56ded0857b368368bef95f6795a645c448e0e6e45619f818806f80",
+      "bytes": 1812,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/entry-0.2.0.mjs",
+      "export_path": "dsh-communication/entry-0.2.0.mjs",
+      "status": "included",
+      "source_sha256": "90379980451feb4fa9df0b78fe78009e3232d8849a82713b7f5b73119e337de0",
+      "export_sha256": "66aa5c7df39e05e905cbca187a5f9d94b69dfc17808d8abbe6da29d28348d7a6",
+      "bytes": 735,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/entry-0.3.0.mjs",
+      "export_path": "dsh-communication/entry-0.3.0.mjs",
+      "status": "included",
+      "source_sha256": "93d1aa0dc356f814205ea5205f18314fbac9dedbfe00e48960c2ee422c617cb1",
+      "export_sha256": "93d1aa0dc356f814205ea5205f18314fbac9dedbfe00e48960c2ee422c617cb1",
+      "bytes": 633,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/host.test.mjs",
+      "export_path": "dsh-communication/host.test.mjs",
+      "status": "included",
+      "source_sha256": "2cf0e31b0f11aa7a01d90c428268de677a24f2e94fa9fdc00c556f6494313e8c",
+      "export_sha256": "bf7ef76df7f65a551c01b94f858ee98001d25c0fba0640e7338eb77999919dfa",
+      "bytes": 11432,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/index.js",
+      "export_path": "dsh-communication/index.js",
+      "status": "included",
+      "source_sha256": "967dd13c7b57da150cf9380612c8fe2b02ed935b1c7841fd6d554e80f7174893",
+      "export_sha256": "14d5dbe8050efb9da97d227c4550e83cdf1e6773aefe19fc1e09a056aac8eb15",
+      "bytes": 4144,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/package.json",
+      "export_path": "dsh-communication/package.json",
+      "status": "included",
+      "source_sha256": "87771613eafb7df9de2004fcaf265d6322e32d7d5039dcbe53883efb47410c8b",
+      "export_sha256": "87771613eafb7df9de2004fcaf265d6322e32d7d5039dcbe53883efb47410c8b",
+      "bytes": 647,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/package.json.README.md",
+      "export_path": "dsh-communication/package.json.README.md",
+      "status": "included",
+      "source_sha256": "33b4e6a11532b286afba12893b8ad47e5eb9af1eeeee56502bff3d6c8420a866",
+      "export_sha256": "2749f27c143a0686afbaae637a67628b7189aa3eb6cf0f8fbe652b5e7cca8153",
+      "bytes": 743,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/prompt.mjs",
+      "export_path": "dsh-communication/prompt.mjs",
+      "status": "included",
+      "source_sha256": "ef7e12ceadd20cd12de7c98127488f64c014813e15f15f260d09c7a2035b10e1",
+      "export_sha256": "01fab9c382850f7fd3edc07e59056ee82c9f2b1f8da99c53cedaada2aebc2ffb",
+      "bytes": 3438,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/question-bridge.mjs",
+      "export_path": "dsh-communication/question-bridge.mjs",
+      "status": "included",
+      "source_sha256": "fd13ac3b3ddd9d595422af9a925bdcd11bcecc92249206fb7b55d63eec39d27a",
+      "export_sha256": "e63d3fd4fd4ba5000521707e9cb22580cf6425fd0e9a83aeed5da2d40aebc318",
+      "bytes": 27324,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/question-bridge.test.mjs",
+      "export_path": "dsh-communication/question-bridge.test.mjs",
+      "status": "included",
+      "source_sha256": "f3ce3a3f8bc54f940197d4c334a7ae63270c33fa17995fbae28fe3861a8efe1d",
+      "export_sha256": "ea20fe3db724e5df5f02675788a70212a0334c94396246cc7dd6cda137494fa5",
+      "bytes": 27090,
+      "transformations": [
+        {
+          "kind": "local-program-root",
+          "count": 2,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 1,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/test-fixtures.mjs",
+      "export_path": "dsh-communication/test-fixtures.mjs",
+      "status": "included",
+      "source_sha256": "cfa287ee26045434498216bd8f69ff9529d10e5b4429ef264ec386c1fd0f70b1",
+      "export_sha256": "4bed7cfde75e458d856ea74ced8ccf8a8d3d75d99aa98749c7d25c21cde737c3",
+      "bytes": 5140,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/topic-binding.mjs",
+      "export_path": "dsh-communication/topic-binding.mjs",
+      "status": "included",
+      "source_sha256": "ad361c13e572c4fa92910d631ab7816229089c027b23ebcb6826abfd3d1bd34c",
+      "export_sha256": "af462060d2bbac37e4016f66154138334e43a18a708ef37a354cf0f4a94ea1b3",
+      "bytes": 2810,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/topic-binding.test.mjs",
+      "export_path": "dsh-communication/topic-binding.test.mjs",
+      "status": "included",
+      "source_sha256": "255b33d81a68c6d9ea49a65798373827abb4e0c362d27605b9df0bd0e564d67a",
+      "export_sha256": "17afc9a1dadec436a29df958e00aae277ec594393ccc582a0fb651cd3ae4dc0f",
+      "bytes": 8005,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/usage-view.mjs",
+      "export_path": "dsh-communication/usage-view.mjs",
+      "status": "included",
+      "source_sha256": "567f321a03052ac6d7983f70c5fbdf43da86a26c4ce18365891bf9001dae460f",
+      "export_sha256": "aae65637a25150bb20a02118b953b233c1e8fa00a0b2d6c22698fc30b4bed800",
+      "bytes": 21715,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-communication/usage-view.test.mjs",
+      "export_path": "dsh-communication/usage-view.test.mjs",
+      "status": "included",
+      "source_sha256": "82c5bc13a2ca8d11099f11dce4c8f35e758287b89c0600adfa5f2007de601a95",
+      "export_sha256": "db7ad619186b3f18fc9ee2449928d855dce634826f0e9c42b128fc92da8a1e20",
+      "bytes": 17804,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-framework-repair/README.md",
+      "export_path": "dsh-framework-repair/README.md",
+      "status": "included",
+      "source_sha256": "685f23553981c706403c19e76ecb9095fd3d188e1b6a079470d07c79a1fa4173",
+      "export_sha256": "b8f0d60b1f064ef6ad264b09358f9c1ae1daf96eb45829d69d8f4be931feef22",
+      "bytes": 12202,
+      "transformations": [
+        {
+          "kind": "local-user-root",
+          "count": 2,
+          "replacement": "<LOCAL_USER_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-framework-repair/core.mjs",
+      "export_path": "dsh-framework-repair/core.mjs",
+      "status": "included",
+      "source_sha256": "81a80f5bc8d422fa53aa8f9955a68f8f8635d346b449b73e00643a0be5aa7459",
+      "export_sha256": "81a80f5bc8d422fa53aa8f9955a68f8f8635d346b449b73e00643a0be5aa7459",
+      "bytes": 42085,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-framework-repair/core.test.mjs",
+      "export_path": "dsh-framework-repair/core.test.mjs",
+      "status": "included",
+      "source_sha256": "0839062aa9225bb520db388f3c9d5ecf295ed2bfc3ff3286a34858f9c18ea61d",
+      "export_sha256": "0839062aa9225bb520db388f3c9d5ecf295ed2bfc3ff3286a34858f9c18ea61d",
+      "bytes": 25888,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-framework-repair/index.mjs",
+      "export_path": "dsh-framework-repair/index.mjs",
+      "status": "included",
+      "source_sha256": "dbe95ccf74ed1a6006dd96d02321dbccf9d08f1ccb6be639dcbd0be8bed4e6bb",
+      "export_sha256": "dbe95ccf74ed1a6006dd96d02321dbccf9d08f1ccb6be639dcbd0be8bed4e6bb",
+      "bytes": 37185,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-framework-repair/index.test.mjs",
+      "export_path": "dsh-framework-repair/index.test.mjs",
+      "status": "included",
+      "source_sha256": "7daab3dd2e232adb0f0f5ced89a1be6d578c2f5be229fc337063ad17388231f0",
+      "export_sha256": "7daab3dd2e232adb0f0f5ced89a1be6d578c2f5be229fc337063ad17388231f0",
+      "bytes": 21569,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-framework-repair/install.mjs",
+      "export_path": "dsh-framework-repair/install.mjs",
+      "status": "included",
+      "source_sha256": "3fabc313b900a6d4901d7cff6539d0e22a48a2917d3395d004ab196ba7cb71a7",
+      "export_sha256": "3fabc313b900a6d4901d7cff6539d0e22a48a2917d3395d004ab196ba7cb71a7",
+      "bytes": 7535,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-framework-repair/install.test.mjs",
+      "export_path": "dsh-framework-repair/install.test.mjs",
+      "status": "included",
+      "source_sha256": "df1ad209cf06de53086711ca8b078a17141113c48e5e833e2ec8a6691dcfa5f9",
+      "export_sha256": "df1ad209cf06de53086711ca8b078a17141113c48e5e833e2ec8a6691dcfa5f9",
+      "bytes": 7904,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-framework-repair/integration.test.mjs",
+      "export_path": "dsh-framework-repair/integration.test.mjs",
+      "status": "included",
+      "source_sha256": "28e58b32d6c61cdc7832d225fd7a4cf1fdb4afd9563b8b541142a50fda84cee2",
+      "export_sha256": "28e58b32d6c61cdc7832d225fd7a4cf1fdb4afd9563b8b541142a50fda84cee2",
+      "bytes": 23499,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/README.md",
+      "export_path": "dsh-goal-observer/README.md",
+      "status": "included",
+      "source_sha256": "385e3f5337b4e321508e2ffe42c315ea1c269f358ef01b2bc2be3c3e9783d489",
+      "export_sha256": "91b7fe9a36647f1edce2ae04bc98d975a14cf595d07af93108af121673b9902f",
+      "bytes": 75904,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 7,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "local-root",
+          "count": 2,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/apply-framework-input.mjs",
+      "export_path": "dsh-goal-observer/apply-framework-input.mjs",
+      "status": "included",
+      "source_sha256": "2a6b4ba01749ee72ab3a807cc2442ffd613116604894f5aedb8b53cdd9b21b7b",
+      "export_sha256": "2a6b4ba01749ee72ab3a807cc2442ffd613116604894f5aedb8b53cdd9b21b7b",
+      "bytes": 4656,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.mjs",
+      "export_path": "dsh-goal-observer/continuable-observer.mjs",
+      "status": "included",
+      "source_sha256": "9dfac70f32443cf8a7f0b77a0b423e1d4eda7ea7d7cd03834149f3744c04bf5f",
+      "export_sha256": "9c94f05275b57db19f49675525a9ce848a947f018fcc11a4bca64325eb6c655f",
+      "bytes": 246326,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 5,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "message-id",
+          "count": 1,
+          "replacement": "om_<redacted>"
+        },
+        {
+          "kind": "channel-id",
+          "count": 1,
+          "replacement": "<PRIVATE_CHANNEL_ID>",
+          "lines": [
+            69
+          ]
+        },
+        {
+          "kind": "local-python-root",
+          "count": 2,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 2,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 3,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.test.mjs",
+      "export_path": "dsh-goal-observer/continuable-observer.test.mjs",
+      "status": "included",
+      "source_sha256": "82ac8f515d601fe650792917d92b508a5ef2030e8d85a96439c487d345ca5e1f",
+      "export_sha256": "c0b11c65480383de09ebffd0a22a46f54a8875f8634982016f717e9c20f72ac7",
+      "bytes": 240727,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-pool.test.mjs",
+      "export_path": "dsh-goal-observer/continuable-pool.test.mjs",
+      "status": "included",
+      "source_sha256": "c19a77f0f7c2791e14eed1e9f5846d41c1d26dd07e93ea19ef338d5d525f75e4",
+      "export_sha256": "4dfec3a6bbe46f127f0db32bcfb127254df3debbc89104520a19a584929710f3",
+      "bytes": 67785,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 8,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable.mjs",
+      "export_path": "dsh-goal-observer/continuable.mjs",
+      "status": "included",
+      "source_sha256": "1e5637502e1c71b320117a77b22f1ff64eaa0bf810b8f35720e85b8bedb7576b",
+      "export_sha256": "396c701c9a74f1fb1a9ed4c9469ed40e04a9d5f7121ffd514d9821ecf0c5499b",
+      "bytes": 55420,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/framework-input.mjs",
+      "export_path": "dsh-goal-observer/framework-input.mjs",
+      "status": "included",
+      "source_sha256": "67df63d66e7fc8bc602418f7fd2dd69b898f7f065f4b4aa7f3c4b63c0460a8f8",
+      "export_sha256": "67df63d66e7fc8bc602418f7fd2dd69b898f7f065f4b4aa7f3c4b63c0460a8f8",
+      "bytes": 7633,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/framework-input.test.mjs",
+      "export_path": "dsh-goal-observer/framework-input.test.mjs",
+      "status": "included",
+      "source_sha256": "a42f55dee55bf5c69367e6836ea6868f216515d131fae681e54002f34cd4e958",
+      "export_sha256": "7caeea9fabb1e8f7c60851efded4ccf0f82319a326c5339443fc83db552938fe",
+      "bytes": 8115,
+      "transformations": [
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/install-continuable.mjs",
+      "export_path": "dsh-goal-observer/install-continuable.mjs",
+      "status": "included",
+      "source_sha256": "d60e0e7df65391aa64ba0a35a30cb628b54a60fc76ecf0e1533f94b4c74f8adb",
+      "export_sha256": "d60e0e7df65391aa64ba0a35a30cb628b54a60fc76ecf0e1533f94b4c74f8adb",
+      "bytes": 8980,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-goal-observer/install-continuable.test.mjs",
+      "export_path": "dsh-goal-observer/install-continuable.test.mjs",
+      "status": "included",
+      "source_sha256": "a7accb1c2c3e6c9b28ab80ae78160e2d64ef0cd2b57eb60edf7107668b82f8d1",
+      "export_sha256": "a90aac8dd9380d19426d2003d032a47dd03f7cc1e67fe6e36dc9f648c9f978f0",
+      "bytes": 9631,
+      "transformations": [
+        {
+          "kind": "workspace-root",
+          "count": 1,
+          "replacement": "<WORKSPACE_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 2,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/README.md",
+      "export_path": "dsh-plan-author/README.md",
+      "status": "included",
+      "source_sha256": "48b3b9df96c3d90378c50b7f3ce9e3f638f0a47145c654a04d5274a0607274cc",
+      "export_sha256": "8fd858b07f591e5b0997ac95c5e44b253d80e32f41d6634fecd92b7eef073d54",
+      "bytes": 21964,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 5,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/index.mjs",
+      "export_path": "dsh-plan-author/index.mjs",
+      "status": "included",
+      "source_sha256": "f7f5788d314f53dd750a7c894e27b0c867e92aac49ffb252307f398b871b177d",
+      "export_sha256": "993edb925857d2a1ecea491c67eed13e09fdf2e0f20c33c5d796b8d499d1ae4d",
+      "bytes": 66341,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/index.test.mjs",
+      "export_path": "dsh-plan-author/index.test.mjs",
+      "status": "included",
+      "source_sha256": "d849a203bde393f48dc81a20f89cc8e5478eed235b44b6374c7e1c0e36224c13",
+      "export_sha256": "e448f2bfe84624ad97fb4b23cd6ef02d2fc1d33ef4990344e4ae667c1db53f79",
+      "bytes": 28842,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 10,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/install.mjs",
+      "export_path": "dsh-plan-author/install.mjs",
+      "status": "included",
+      "source_sha256": "8d978931a27997975522ee5e20c9769af0615a1c2f5801eb81609f907c3a3364",
+      "export_sha256": "b762c69dab8181bcae085ad6ac319393e583932a6cdd4f6fb58e00e136532614",
+      "bytes": 26056,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/install.test.mjs",
+      "export_path": "dsh-plan-author/install.test.mjs",
+      "status": "included",
+      "source_sha256": "16ba91ac6ad7da3230590dcb01e6908ac2075f8a1261703fd48161da87e8bdbe",
+      "export_sha256": "2fb619e1ea3cb9c8cd0c033910654cc655cafeddc693271529d520c8a7447230",
+      "bytes": 14231,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "workspace-root",
+          "count": 9,
+          "replacement": "<WORKSPACE_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 2,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/prompt.mjs",
+      "export_path": "dsh-plan-author/prompt.mjs",
+      "status": "included",
+      "source_sha256": "1ce990573566cb8328a52280eed52be95b94a1313de77e8141fbd1cc946fefc7",
+      "export_sha256": "9f432c7cce5f7bada1eefeec4a557f0525c3bff4517d962eb08fbef92d525138",
+      "bytes": 43420,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/prompt.test.mjs",
+      "export_path": "dsh-plan-author/prompt.test.mjs",
+      "status": "included",
+      "source_sha256": "3806e45fe3da053fe9c49230257d47bc3772deb7b331c432a5f577b1bba7582e",
+      "export_sha256": "5938df148322c111b2aa49c90bffffa170f22a7984bbff8e4f64327a9ce2e3d4",
+      "bytes": 10613,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/result.mjs",
+      "export_path": "dsh-plan-author/result.mjs",
+      "status": "included",
+      "source_sha256": "8f089aabcb17607948630d914baef2e36b286bd4511ec54f6922bdd563cfb00c",
+      "export_sha256": "e3999cfb975a669b4fa6da6cec760e70525079567346713542a71fa05abbc641",
+      "bytes": 24568,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/result.test.mjs",
+      "export_path": "dsh-plan-author/result.test.mjs",
+      "status": "included",
+      "source_sha256": "4dc36769b729d8152437a5832eccd2759b53e39b8e8c101e1f6b4ed0eecd1e58",
+      "export_sha256": "427431b7cb1e42c4e127141296beb8a1e329ccff9ad2b1934d25231e52e7c1e5",
+      "bytes": 9434,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-plan-author/testing-fixture.mjs",
+      "export_path": "dsh-plan-author/testing-fixture.mjs",
+      "status": "included",
+      "source_sha256": "5cf392933fa3999646053e58ca4324683ccbbb2a0c1a6e39fb686507ff247fa0",
+      "export_sha256": "699f7d609c04012933f997835556251f278470533eca3733d1b2181606435193",
+      "bytes": 16642,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/README.md",
+      "export_path": "dsh-self-repair/README.md",
+      "status": "included",
+      "source_sha256": "3dff946989b684cdb4774ec9bcef6f2bbfe2f7db80bb51bcefca7e94f013abdd",
+      "export_sha256": "d679c791b1b98b5bd51c456933dd2ca09948993c57cc74df005d52ed331bbefc",
+      "bytes": 16068,
+      "transformations": [
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/adapters.mjs",
+      "export_path": "dsh-self-repair/adapters.mjs",
+      "status": "included",
+      "source_sha256": "816bba13d0088b2df598265065ac3e23e7b84f8d9b19492706306344c7439233",
+      "export_sha256": "816bba13d0088b2df598265065ac3e23e7b84f8d9b19492706306344c7439233",
+      "bytes": 10307,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/chain.test.mjs",
+      "export_path": "dsh-self-repair/chain.test.mjs",
+      "status": "included",
+      "source_sha256": "952691445740be26f56af1a7d93cd1da8e96057f1ffcf38ca9aa1ab58f4b54dd",
+      "export_sha256": "8576ee7902807e9fe33ed63ccdba1ba649d9434857982977ec0a91505e77486e",
+      "bytes": 21445,
+      "transformations": [
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/core.mjs",
+      "export_path": "dsh-self-repair/core.mjs",
+      "status": "included",
+      "source_sha256": "d827c4cf09f160f4b7a291cb22500b95edf789864a9eab00bd3dcfefea8419b7",
+      "export_sha256": "d827c4cf09f160f4b7a291cb22500b95edf789864a9eab00bd3dcfefea8419b7",
+      "bytes": 57657,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/core.test.mjs",
+      "export_path": "dsh-self-repair/core.test.mjs",
+      "status": "included",
+      "source_sha256": "5e4148cd5a350b3af0c97c201aa9828d68c08446b5bd403e6395d06bf2b2a244",
+      "export_sha256": "76e3294a11001c234523d1ff7f1cd62fcc8066d18e2b4d0aee6f98b64d81989e",
+      "bytes": 19593,
+      "transformations": [
+        {
+          "kind": "workspace-root",
+          "count": 4,
+          "replacement": "<WORKSPACE_ROOT>"
+        },
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 5,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 2,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/host.mjs",
+      "export_path": "dsh-self-repair/host.mjs",
+      "status": "included",
+      "source_sha256": "5a089b5bf75945ed6183d243b2d6948bda301a030bf057231b9812d0231ab72d",
+      "export_sha256": "1f702bb4eb0cbaeb076aef88a67acd88ecfaac7d477419159225132ac1389143",
+      "bytes": 43175,
+      "transformations": [
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/index.mjs",
+      "export_path": "dsh-self-repair/index.mjs",
+      "status": "included",
+      "source_sha256": "709db00e0fa8f2fba8d596a1f5fdd163db0d337d8310b6cb6f2dc7b443761d9f",
+      "export_sha256": "709db00e0fa8f2fba8d596a1f5fdd163db0d337d8310b6cb6f2dc7b443761d9f",
+      "bytes": 14616,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/install.mjs",
+      "export_path": "dsh-self-repair/install.mjs",
+      "status": "included",
+      "source_sha256": "2bed640492653fb4ea30a1039c24c33f2195c0d2f9b10dc505917d1bd7e60e0a",
+      "export_sha256": "2bed640492653fb4ea30a1039c24c33f2195c0d2f9b10dc505917d1bd7e60e0a",
+      "bytes": 44025,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-self-repair/installer.test.mjs",
+      "export_path": "dsh-self-repair/installer.test.mjs",
+      "status": "included",
+      "source_sha256": "7bab6890cbce49b9f41738aa6e72cd927a396ce58b0191ea53e879c89967ca2d",
+      "export_sha256": "a8412d90cba0e7ba5c1882f8da5a0bbb5c856c10ff5ca7b8d6102cf0befbc891",
+      "bytes": 16982,
+      "transformations": [
+        {
+          "kind": "local-user-root",
+          "count": 1,
+          "replacement": "<LOCAL_USER_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/README.md",
+      "export_path": "dsh-status-review/README.md",
+      "status": "included",
+      "source_sha256": "ae5053fd4e4d0dfdbc48cb43003a0a068a2c452225622387ee8c102c1bfebfff",
+      "export_sha256": "2f62c22ed1f6bf11d5df2eba5b0ab1ad98f464c288762396ac89ba09d5ee3d3e",
+      "bytes": 56824,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 4,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/binding.mjs",
+      "export_path": "dsh-status-review/binding.mjs",
+      "status": "included",
+      "source_sha256": "7970c2fa002a289b7a2b85a33698ee618b881c77c39b99fe1a5d29c0af04c6d2",
+      "export_sha256": "7970c2fa002a289b7a2b85a33698ee618b881c77c39b99fe1a5d29c0af04c6d2",
+      "bytes": 1756,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/binding.test.mjs",
+      "export_path": "dsh-status-review/binding.test.mjs",
+      "status": "included",
+      "source_sha256": "55bfedc39a9f7e425d3f6044c9cbb9b2f52c4d443b99bf72c342663a7be570a3",
+      "export_sha256": "55bfedc39a9f7e425d3f6044c9cbb9b2f52c4d443b99bf72c342663a7be570a3",
+      "bytes": 2418,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/continuable.mjs",
+      "export_path": "dsh-status-review/continuable.mjs",
+      "status": "included",
+      "source_sha256": "4161300a8d532e0c31bd39bbfddfc5baab104a8ce0efbe026f6f39c66867a55b",
+      "export_sha256": "0a7a63dd9798e5f952239fa4524f39975434377e421a7d4b79c75f68a682a3a9",
+      "bytes": 44040,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/continuable.test.mjs",
+      "export_path": "dsh-status-review/continuable.test.mjs",
+      "status": "included",
+      "source_sha256": "2de961384c9d24665aecb22d7b93e71e4cd7bfaffe9562cc7bfbe88ce7b1e053",
+      "export_sha256": "71bb913838fcc02eb10468a0b7d0edc7c0e62a00b550410b88a22b6954197674",
+      "bytes": 35257,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/core.mjs",
+      "export_path": "dsh-status-review/core.mjs",
+      "status": "included",
+      "source_sha256": "b5205f9c759897080cea36c6c4335206d142f2b4deba7c720ee84b8ebd263b45",
+      "export_sha256": "c717b46b47aa51cfc0213f457c15bcf52029e46afece1a264baf5694f7f82a39",
+      "bytes": 55953,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/core.test.mjs",
+      "export_path": "dsh-status-review/core.test.mjs",
+      "status": "included",
+      "source_sha256": "d091dc3cd614c40237629fc795c2426342b5f70bd8ae819c2f8f5c357057beda",
+      "export_sha256": "f6a2bd03125a0cb7d5577b1e9c698004c5e4a17e63d23422d1d1e0d85a981b34",
+      "bytes": 50063,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 5,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/focus-events.mjs",
+      "export_path": "dsh-status-review/focus-events.mjs",
+      "status": "included",
+      "source_sha256": "858455e9b4b4d3269bcfe94a0e58a87055ebd0e304615f83875205544b6b84a4",
+      "export_sha256": "d80a1bde9c764a32e5af1e076420f0d77570676f159d84b9e17c604f0f35a2a4",
+      "bytes": 10083,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/focus-events.test.mjs",
+      "export_path": "dsh-status-review/focus-events.test.mjs",
+      "status": "included",
+      "source_sha256": "b9b89fb776b23406b80a7fc618b26426059d116ed8ded242564b27497bfb9be6",
+      "export_sha256": "718bf3f7e1c4ddb13945dea9106841a5edaf64fd3e90bdac283c6599200fe162",
+      "bytes": 11717,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/focus-hook.mjs",
+      "export_path": "dsh-status-review/focus-hook.mjs",
+      "status": "included",
+      "source_sha256": "d39ace724716de34bf7ef5be7f0503ff0519509f35673279bba837c89a1415d1",
+      "export_sha256": "d39ace724716de34bf7ef5be7f0503ff0519509f35673279bba837c89a1415d1",
+      "bytes": 17649,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/focus-hook.test.mjs",
+      "export_path": "dsh-status-review/focus-hook.test.mjs",
+      "status": "included",
+      "source_sha256": "f477231a25fd15a0acc89b4ba3f2a8e1ee927697cf12a97aa0f45826d78043aa",
+      "export_sha256": "f477231a25fd15a0acc89b4ba3f2a8e1ee927697cf12a97aa0f45826d78043aa",
+      "bytes": 15858,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/focus.mjs",
+      "export_path": "dsh-status-review/focus.mjs",
+      "status": "included",
+      "source_sha256": "397042cf0d95dd78daab0e5875626ec6157a2b32b1a79180971df54b367fa5db",
+      "export_sha256": "784ca82eda628a70f71322b785f99bfdc0025fd20ec42b9cb223577f202b0935",
+      "bytes": 59907,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/focus.test.mjs",
+      "export_path": "dsh-status-review/focus.test.mjs",
+      "status": "included",
+      "source_sha256": "6bb75fde1eed2e134333557bd3838691a623b307d9f4b8969493cc437ae523b4",
+      "export_sha256": "04b8d20ca938e36df7c37755e1bb7cd801e7a35660517b75c79d73c1ab68ccb6",
+      "bytes": 52685,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/host.mjs",
+      "export_path": "dsh-status-review/host.mjs",
+      "status": "included",
+      "source_sha256": "e9f36d06c085ce4c8895a4f7cd73f2260c201e896457bbcde3c1b31244b81150",
+      "export_sha256": "c1df58729142c307fbcbe6c2b13adc12bf7d968790653c356b7a91aa7a3efd73",
+      "bytes": 46145,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/host.test.mjs",
+      "export_path": "dsh-status-review/host.test.mjs",
+      "status": "included",
+      "source_sha256": "2c6585e9f8ee002d2c4953e5a3d4f1f6012332a54e7468787f3707705f7224e9",
+      "export_sha256": "3662259fbd248572129280afa2f97501af7976e686386a7bd5a96b51032969f3",
+      "bytes": 44216,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/index.mjs",
+      "export_path": "dsh-status-review/index.mjs",
+      "status": "included",
+      "source_sha256": "bd2aa53e3a3add38fa8b85472c7931b8d9cc8a03b563a54d9dbfc5c632c82050",
+      "export_sha256": "4690734d481f0cdb5a8f251d13479084329aaa73d7f8155054d1d50a9261c2e3",
+      "bytes": 67174,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/index.test.mjs",
+      "export_path": "dsh-status-review/index.test.mjs",
+      "status": "included",
+      "source_sha256": "f487cd08ba3daf75ba1f225f05456d624933eb832875b46fa1ea9a669186789e",
+      "export_sha256": "53d5449497f1541d978548bc733eace4c227df8095ddf3d5a491e5bf930184de",
+      "bytes": 67577,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/install.mjs",
+      "export_path": "dsh-status-review/install.mjs",
+      "status": "included",
+      "source_sha256": "2bf6f7174f7ea3fed9c7b454faeb86c01d0deb6514c4b3d14d91179f22443227",
+      "export_sha256": "4af424ced4baca50159ead695239288b327700c7e3025f016447e0758e564b65",
+      "bytes": 9262,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/operation-guard.mjs",
+      "export_path": "dsh-status-review/operation-guard.mjs",
+      "status": "included",
+      "source_sha256": "454435447d6e4de6095fadb9dbaf0f533e288ae2c7631cbb1b810be697e8e8c4",
+      "export_sha256": "454435447d6e4de6095fadb9dbaf0f533e288ae2c7631cbb1b810be697e8e8c4",
+      "bytes": 10985,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/operation-guard.test.mjs",
+      "export_path": "dsh-status-review/operation-guard.test.mjs",
+      "status": "included",
+      "source_sha256": "27024ddb7d28f978da34ca517f1c480c7438e7dbcf70657a3cd1ac20171f9310",
+      "export_sha256": "3f3e8edeec5785df43368182f94111c5d0be30560e0425a2ced9235f987ea76e",
+      "bytes": 11127,
+      "transformations": [
+        {
+          "kind": "machine-name-fixture",
+          "count": 3,
+          "replacement": "M1机"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 2,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/stream.mjs",
+      "export_path": "dsh-status-review/stream.mjs",
+      "status": "included",
+      "source_sha256": "18b448f6ba8868cfe0d03ee76190a6c116b44fa7f82827be1df62947573113c4",
+      "export_sha256": "d01568fb778d5096580828aa7c6d981bee8ea96cd061186cea8d02bb091726c6",
+      "bytes": 22057,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 3,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-status-review/stream.test.mjs",
+      "export_path": "dsh-status-review/stream.test.mjs",
+      "status": "included",
+      "source_sha256": "ff71e161abdc280d81e016997195254786c50add65c45351051cfc8f9418da31",
+      "export_sha256": "c52f0ce6525720cf906e51239d335649410a2ff12d3716da6b13a4bbf7938b2b",
+      "bytes": 20962,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "workspace-root",
+          "count": 5,
+          "replacement": "<WORKSPACE_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 4,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 4,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/README.md",
+      "export_path": "dsh-tool-catalog/README.md",
+      "status": "included",
+      "source_sha256": "46ddd9ed596c3cacc149fa1426719c11a5cf6fb65f24a78b6e67fcde1be2ca56",
+      "export_sha256": "8bcca86bbfd0a0d0898dadc62feae6803d1a4d4ba4eebb83220fdfd1a8df972a",
+      "bytes": 19449,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/DESIGN.md",
+      "export_path": "dsh-tool-catalog/DESIGN.md",
+      "status": "included",
+      "source_sha256": "d365caca62be855e1c1609f7bbbe69c22f0fba09a60f9dbef0c6fe7219f04722",
+      "export_sha256": "bee5cd8e061b8ebeab05bb8d43422bd052277fe60aed23abb02707de3c7ace2e",
+      "bytes": 31654,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 4,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/adopt.mjs",
+      "export_path": "dsh-tool-catalog/adopt.mjs",
+      "status": "included",
+      "source_sha256": "c41c2385cf27c9eb2f3ad9d43ec001c812ebe3e81b1033d0ad8d370f9f3499e0",
+      "export_sha256": "e818b89015fcc780101a3a53d7745d772e56871eb68b5933c6822426d7a9c793",
+      "bytes": 9420,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/adopt.test.mjs",
+      "export_path": "dsh-tool-catalog/adopt.test.mjs",
+      "status": "included",
+      "source_sha256": "057475cec390d49ee589fff8a6fbaa7ee5ea5af8506c2e7a29aa408e70f513ea",
+      "export_sha256": "f1685a6bc76373065ab2e498fe5b6f438a1d5bc104afbf64893c41f459e55b39",
+      "bytes": 10602,
+      "transformations": [
+        {
+          "kind": "utf8-bom-stripped",
+          "count": 1
+        },
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/catalog-core.mjs",
+      "export_path": "dsh-tool-catalog/catalog-core.mjs",
+      "status": "included",
+      "source_sha256": "857ba289de1053a0371c72bb357942992fc57b657bd1a8cc5cc33a286b45d32b",
+      "export_sha256": "4846bd3bb06d31e28e17ac7d2f00ca5ea62acd904ae7b82417a8e4cfea7a96c8",
+      "bytes": 50753,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/catalog-core.test.mjs",
+      "export_path": "dsh-tool-catalog/catalog-core.test.mjs",
+      "status": "included",
+      "source_sha256": "167acb75e843b4b998487e66f5a9d3c6ebdc6f4b971a8845311a6ed07c9ccbd1",
+      "export_sha256": "79e84ccf4799af9cb1d6ba3c28aa3c532ef21315c2788bc832d5629640f301d0",
+      "bytes": 35858,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "machine-name-fixture",
+          "count": 8,
+          "replacement": "M1机"
+        },
+        {
+          "kind": "machine-name-fixture",
+          "count": 5,
+          "replacement": "M4机"
+        },
+        {
+          "kind": "local-user-root",
+          "count": 1,
+          "replacement": "<LOCAL_USER_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 8,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.js",
+      "export_path": "dsh-tool-catalog/index.js",
+      "status": "included",
+      "source_sha256": "f0e7487ce9b4c359dc250ba0f3e0a5c623017afc80d382689a108866c7309801",
+      "export_sha256": "b0e73eb7d709f23a4f43da6ec86a7d3d4b8a0547bbb479e6dfa4c3ba33951f48",
+      "bytes": 33979,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.tools.test.mjs",
+      "export_path": "dsh-tool-catalog/index.tools.test.mjs",
+      "status": "included",
+      "source_sha256": "a7231d39a27619ca4fbfa01301456a843935fbe4dc65504e6d0c4d822b84d85d",
+      "export_sha256": "02c379ebf4bd169eb8716aa3d602219dbe2099b38b7a80b3026a42838cb57678",
+      "bytes": 10958,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.wiring.test.mjs",
+      "export_path": "dsh-tool-catalog/index.wiring.test.mjs",
+      "status": "included",
+      "source_sha256": "636ff09ced42e8f72a6310c0249bdc4eb6289fb4a47a414aa57a1a646dd1396e",
+      "export_sha256": "aa139fdc96b86c519400b83558907c84426adb67c3452d0ffafd263380804a20",
+      "bytes": 17508,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "machine-name-fixture",
+          "count": 1,
+          "replacement": "M1机"
+        },
+        {
+          "kind": "machine-name-fixture",
+          "count": 1,
+          "replacement": "M4机"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 2,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/install-lib.mjs",
+      "export_path": "dsh-tool-catalog/install-lib.mjs",
+      "status": "included",
+      "source_sha256": "7f58fb1e9f7734ffc833419fc7443fb3c89cb508eb9e231aebe0a7223d3bf55e",
+      "export_sha256": "78721c121f528b5b8831fc768c7b100f5efe34ee35e68ead5f65bbfc6939c581",
+      "bytes": 8180,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/install.mjs",
+      "export_path": "dsh-tool-catalog/install.mjs",
+      "status": "included",
+      "source_sha256": "3bbc7fb5141a7414f30c46e196c1d82c12ad50e0d1de776a191ea57c7b63d2af",
+      "export_sha256": "0d4ebdf685ec911b54c692ac33b7ba60f8273f66e80e901929bb709862e6934f",
+      "bytes": 7191,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 3,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-tool-catalog/install.test.mjs",
+      "export_path": "dsh-tool-catalog/install.test.mjs",
+      "status": "included",
+      "source_sha256": "a5e232de210cf40d1c1f605e9f261b583501b87d6a715d1b1bd5becd6ee19745",
+      "export_sha256": "0a2dfa3173494d7ef93e1d0cd6896c01b7a91602344d49bba1638d83549b74fe",
+      "bytes": 13565,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "workspace-root",
+          "count": 6,
+          "replacement": "<WORKSPACE_ROOT>"
+        },
+        {
+          "kind": "local-user-root",
+          "count": 2,
+          "replacement": "<LOCAL_USER_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 2,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-topic-admission/README.md",
+      "export_path": "dsh-topic-admission/README.md",
+      "status": "included",
+      "source_sha256": "e3ed40cb1eef52590ab14ac764a9d94c7bde1ef63643a872d6cd8cf8b3582c1e",
+      "export_sha256": "29d1207217c68a26e30aa499544b49663ba7e9f80f4c728d209c719d4a5a3b49",
+      "bytes": 10097,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "workspace-root",
+          "count": 1,
+          "replacement": "<WORKSPACE_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 3,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 3,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-topic-admission/cordis.patch.yml",
+      "export_path": "dsh-topic-admission/cordis.patch.yml",
+      "status": "included",
+      "source_sha256": "ca8560137127058b44bc645b3b082e7e255419603582d5022f4f9b1954fe74aa",
+      "export_sha256": "d8b47b919d8bcd0929a5fe657f6b4621cc6f9b2056be8bc1705b8b2bcc8ff654",
+      "bytes": 582,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "workspace-root",
+          "count": 2,
+          "replacement": "<WORKSPACE_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-topic-admission/index.js",
+      "export_path": "dsh-topic-admission/index.js",
+      "status": "included",
+      "source_sha256": "a665f7a1df803d8e6ea453ec4c3c9e4a7448c09391429b65f18067558b4aa9d4",
+      "export_sha256": "90f9abe14d3fe12116f20d27159df222d8b581a61bf33c9e5a35ae6e56011ec8",
+      "bytes": 17455,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-topic-admission/package.json",
+      "export_path": "dsh-topic-admission/package.json",
+      "status": "included",
+      "source_sha256": "3cd22114ff9098c54f7640f97fd49490f6882da2e4206a9f710e8b60248bc24c",
+      "export_sha256": "3cd22114ff9098c54f7640f97fd49490f6882da2e4206a9f710e8b60248bc24c",
+      "bytes": 849,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-topic-admission/selftest.mjs",
+      "export_path": "dsh-topic-admission/selftest.mjs",
+      "status": "included",
+      "source_sha256": "355e3ba3d4f1e31716061d9991ac8067d322c9517b40efee16c460f4db65808a",
+      "export_sha256": "c6df5b3535db7c3b29f79ca19fdae7e1c11ad46751faf51e18633571e9620ccf",
+      "bytes": 23001,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 6,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "workspace-name",
+          "count": 2,
+          "replacement": "<WORKSPACE_NAME>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/README.md",
+      "export_path": "dsh-work-round/README.md",
+      "status": "included",
+      "source_sha256": "b5d88dcffb3f6bebf6da61be469c485d3f1186136d6b477ba533247b35c2de5d",
+      "export_sha256": "44e220fdaa85560d56886176f5eda8a8c95bb0ea63b71ad169705d40336cc4fa",
+      "bytes": 19957,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "workspace-root",
+          "count": 1,
+          "replacement": "<WORKSPACE_ROOT>"
+        },
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/cordis-load.test.mjs",
+      "export_path": "dsh-work-round/cordis-load.test.mjs",
+      "status": "included",
+      "source_sha256": "d6f1c7d70a8f2a837fa29f80d05af4b18dbdb28e21f3a6893d46d03c40201d39",
+      "export_sha256": "77cac1458dfe519a6b33264927db6f6d66cfc7bf59058be867139339670aedde",
+      "bytes": 17914,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 4,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/core.mjs",
+      "export_path": "dsh-work-round/core.mjs",
+      "status": "included",
+      "source_sha256": "258425c19a7d5e940db80b22dd1b8c6e56b0993054fd1a695e14b0b7f95b579a",
+      "export_sha256": "adb3dec593e80c0735ddd892d5daf450d53a2dea3e7d7eaf82b36f6b66a33884",
+      "bytes": 73163,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/core.test.mjs",
+      "export_path": "dsh-work-round/core.test.mjs",
+      "status": "included",
+      "source_sha256": "9ffe50dab3b044c9c23b79104cf10a3cf5c300af6ceaedca11d0dfb61c886da8",
+      "export_sha256": "53c6af385362ec3e99034d9dbfdcca2786658e93919b30a84d9153b510c49be5",
+      "bytes": 26535,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/index.mjs",
+      "export_path": "dsh-work-round/index.mjs",
+      "status": "included",
+      "source_sha256": "53ae87b35428dfe77e13cc2eaa4577f8f9385d73f216806db41069c187a2a329",
+      "export_sha256": "92a81dcb67ebdbafb802ce0aef65d7fbb5fca1175fc38f4d75f9336f45f0de00",
+      "bytes": 136184,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/index.test.mjs",
+      "export_path": "dsh-work-round/index.test.mjs",
+      "status": "included",
+      "source_sha256": "d32f20660bbddc53535d9c73fb60950918ea3391354b383c40cdab237a0d4855",
+      "export_sha256": "b83d82a8063c6c6b4db288c33e3ef503325d996c307b3b99db39898295f4553b",
+      "bytes": 78330,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "test-sentinel-secret",
+          "count": 1,
+          "replacement": "secret: '<redacted>'"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/install.mjs",
+      "export_path": "dsh-work-round/install.mjs",
+      "status": "included",
+      "source_sha256": "080c7000d74e19cbff2fd933750fe2cd3b83c0969554ffaaa0831144b928f8d9",
+      "export_sha256": "6de06d9efd80a40e25c23d6c45b4161f3163aeb92dec375c6e14440d02994dae",
+      "bytes": 27051,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 2,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/install.test.mjs",
+      "export_path": "dsh-work-round/install.test.mjs",
+      "status": "included",
+      "source_sha256": "60cc251055f0f1706f870fef4764933bedf30ae9fbe5cdd8c10746f54fbdb382",
+      "export_sha256": "c10048df07eb1c3d8d1a4f51c7ebcc3762158212d5579d0238ad23d046cb70db",
+      "bytes": 13841,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/interop.test.mjs",
+      "export_path": "dsh-work-round/interop.test.mjs",
+      "status": "included",
+      "source_sha256": "dd0393f279f852402fea43b5ec2832d5c90399900edde5ae62fcb1eaaa0052c5",
+      "export_sha256": "fbcf87ba4f6c4673a84a8df0607cb04a24662b54abbf6d3b471d3a07378cf51f",
+      "bytes": 10405,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/probe.mjs",
+      "export_path": "dsh-work-round/probe.mjs",
+      "status": "included",
+      "source_sha256": "099ed4164fc711f495b61e65bf49aa65ad18bf14af90b18ed6b9b51ddd89f197",
+      "export_sha256": "b0d07d37a5783a91a63039b8bfe961109fd1db5fe2e98502be9aaa1124f813d8",
+      "bytes": 9346,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/runner.mjs",
+      "export_path": "dsh-work-round/runner.mjs",
+      "status": "included",
+      "source_sha256": "08a529364621a8d59cb8a16043f804c70d60ef3ba22d4df5f26326634b96354a",
+      "export_sha256": "ce9827ea874ceed08e7385025aa4fab80bce2495c30a1e342d67a57b8398bd3a",
+      "bytes": 10201,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 2,
+          "replacement": "<UUID>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/runner.test.mjs",
+      "export_path": "dsh-work-round/runner.test.mjs",
+      "status": "included",
+      "source_sha256": "923880f98da6cc2536b92f8341c4889392e5d6bf1dbb77fbafb583a5d2884721",
+      "export_sha256": "1eea22429259735fd7aff511c5a2eb5647cd4b3c549a0267a611a96e66a9493b",
+      "bytes": 7088,
+      "transformations": [
+        {
+          "kind": "uuid",
+          "count": 1,
+          "replacement": "<UUID>"
+        },
+        {
+          "kind": "local-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/patches/dsh-incremental-compaction.patch",
+      "export_path": "dsh-work-round/patches/dsh-incremental-compaction.patch",
+      "status": "included",
+      "source_sha256": "064c55a25a770df4dbc5b5b8cdc40326fae050524020aeb62e5e30537d3dc826",
+      "export_sha256": "064c55a25a770df4dbc5b5b8cdc40326fae050524020aeb62e5e30537d3dc826",
+      "bytes": 144451,
+      "transformations": [],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    },
+    {
+      "path": "install/dsh-work-round/patches/manifest.json",
+      "export_path": "dsh-work-round/patches/manifest.json",
+      "status": "included",
+      "source_sha256": "b75ab66a91458e849a729370df47bb012289f468c71704f07ae0aec124b1794e",
+      "export_sha256": "1fa72504e684c61c299187f5fed2707d37dd0ffa83660eb5f14d642e1eb91c1c",
+      "bytes": 7452,
+      "transformations": [
+        {
+          "kind": "local-program-root",
+          "count": 1,
+          "replacement": "<LOCAL_ROOT>"
+        }
+      ],
+      "scan": {
+        "secret_patterns": [],
+        "private_labels": []
+      }
+    }
+  ],
+  "conversions": [
+    {
+      "path": "install/dsh-communication/README.md",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/README.md",
+      "kind": "workspace-root",
+      "count": 1,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-communication/README.md",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-communication/README.md",
+      "kind": "workspace-name",
+      "count": 1,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-communication/client.js",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/client.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/cordis.patch.yml",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/cordis.patch.yml",
+      "kind": "workspace-root",
+      "count": 1,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-communication/core.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/core.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/entry-0.2.0.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/host.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/index.js",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/package.json.README.md",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/prompt.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/question-bridge.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/question-bridge.test.mjs",
+      "kind": "local-program-root",
+      "count": 2,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-communication/question-bridge.test.mjs",
+      "kind": "workspace-name",
+      "count": 1,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-communication/test-fixtures.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/topic-binding.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/topic-binding.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/usage-view.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-communication/usage-view.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-framework-repair/README.md",
+      "kind": "local-user-root",
+      "count": 2,
+      "replacement": "<LOCAL_USER_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/README.md",
+      "kind": "uuid",
+      "count": 7,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-goal-observer/README.md",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/README.md",
+      "kind": "local-root",
+      "count": 2,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/README.md",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.mjs",
+      "kind": "uuid",
+      "count": 5,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.mjs",
+      "kind": "message-id",
+      "count": 1,
+      "replacement": "om_<redacted>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.mjs",
+      "kind": "channel-id",
+      "count": 1,
+      "replacement": "<PRIVATE_CHANNEL_ID>",
+      "lines": [
+        69
+      ]
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.mjs",
+      "kind": "local-python-root",
+      "count": 2,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.mjs",
+      "kind": "local-program-root",
+      "count": 2,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.mjs",
+      "kind": "workspace-name",
+      "count": 3,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-observer.test.mjs",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-pool.test.mjs",
+      "kind": "uuid",
+      "count": 8,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable.mjs",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/framework-input.test.mjs",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/install-continuable.test.mjs",
+      "kind": "workspace-root",
+      "count": 1,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/install-continuable.test.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/install-continuable.test.mjs",
+      "kind": "workspace-name",
+      "count": 2,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-plan-author/README.md",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/README.md",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-plan-author/README.md",
+      "kind": "local-program-root",
+      "count": 5,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-plan-author/index.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/index.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-plan-author/index.test.mjs",
+      "kind": "uuid",
+      "count": 10,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/install.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/install.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/install.test.mjs",
+      "kind": "workspace-root",
+      "count": 9,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-plan-author/install.test.mjs",
+      "kind": "workspace-name",
+      "count": 2,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-plan-author/prompt.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/prompt.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/result.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/result.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-plan-author/testing-fixture.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-self-repair/README.md",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-self-repair/README.md",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-self-repair/chain.test.mjs",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-self-repair/chain.test.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-self-repair/core.test.mjs",
+      "kind": "workspace-root",
+      "count": 4,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-self-repair/core.test.mjs",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-self-repair/core.test.mjs",
+      "kind": "local-program-root",
+      "count": 5,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-self-repair/core.test.mjs",
+      "kind": "workspace-name",
+      "count": 2,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-self-repair/host.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-self-repair/installer.test.mjs",
+      "kind": "local-user-root",
+      "count": 1,
+      "replacement": "<LOCAL_USER_ROOT>"
+    },
+    {
+      "path": "install/dsh-status-review/README.md",
+      "kind": "uuid",
+      "count": 4,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/continuable.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/continuable.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-status-review/continuable.test.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/core.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/core.test.mjs",
+      "kind": "uuid",
+      "count": 5,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/focus-events.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/focus-events.test.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/focus.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/focus.test.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/host.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/host.test.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/index.mjs",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/index.test.mjs",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/install.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/operation-guard.test.mjs",
+      "kind": "machine-name-fixture",
+      "count": 3,
+      "replacement": "M1机"
+    },
+    {
+      "path": "install/dsh-status-review/operation-guard.test.mjs",
+      "kind": "local-program-root",
+      "count": 2,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-status-review/stream.mjs",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/stream.mjs",
+      "kind": "local-program-root",
+      "count": 3,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-status-review/stream.test.mjs",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/stream.test.mjs",
+      "kind": "workspace-root",
+      "count": 5,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-status-review/stream.test.mjs",
+      "kind": "local-program-root",
+      "count": 4,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-status-review/stream.test.mjs",
+      "kind": "workspace-name",
+      "count": 4,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/README.md",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/DESIGN.md",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/DESIGN.md",
+      "kind": "local-program-root",
+      "count": 4,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/adopt.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/adopt.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/catalog-core.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/catalog-core.test.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/catalog-core.test.mjs",
+      "kind": "machine-name-fixture",
+      "count": 8,
+      "replacement": "M1机"
+    },
+    {
+      "path": "install/dsh-tool-catalog/catalog-core.test.mjs",
+      "kind": "machine-name-fixture",
+      "count": 5,
+      "replacement": "M4机"
+    },
+    {
+      "path": "install/dsh-tool-catalog/catalog-core.test.mjs",
+      "kind": "local-user-root",
+      "count": 1,
+      "replacement": "<LOCAL_USER_ROOT>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/catalog-core.test.mjs",
+      "kind": "local-program-root",
+      "count": 8,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.js",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.tools.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.wiring.test.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.wiring.test.mjs",
+      "kind": "machine-name-fixture",
+      "count": 1,
+      "replacement": "M1机"
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.wiring.test.mjs",
+      "kind": "machine-name-fixture",
+      "count": 1,
+      "replacement": "M4机"
+    },
+    {
+      "path": "install/dsh-tool-catalog/index.wiring.test.mjs",
+      "kind": "local-program-root",
+      "count": 2,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/install-lib.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/install-lib.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/install.mjs",
+      "kind": "uuid",
+      "count": 3,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/install.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/install.test.mjs",
+      "kind": "workspace-root",
+      "count": 6,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/install.test.mjs",
+      "kind": "local-user-root",
+      "count": 2,
+      "replacement": "<LOCAL_USER_ROOT>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/install.test.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-tool-catalog/install.test.mjs",
+      "kind": "workspace-name",
+      "count": 2,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-topic-admission/README.md",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-topic-admission/README.md",
+      "kind": "workspace-root",
+      "count": 1,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-topic-admission/README.md",
+      "kind": "local-program-root",
+      "count": 3,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-topic-admission/README.md",
+      "kind": "workspace-name",
+      "count": 3,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-topic-admission/cordis.patch.yml",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-topic-admission/cordis.patch.yml",
+      "kind": "workspace-root",
+      "count": 2,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-topic-admission/index.js",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-topic-admission/selftest.mjs",
+      "kind": "uuid",
+      "count": 6,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-topic-admission/selftest.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-topic-admission/selftest.mjs",
+      "kind": "workspace-name",
+      "count": 2,
+      "replacement": "<WORKSPACE_NAME>"
+    },
+    {
+      "path": "install/dsh-work-round/README.md",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/README.md",
+      "kind": "workspace-root",
+      "count": 1,
+      "replacement": "<WORKSPACE_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/README.md",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/cordis-load.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/cordis-load.test.mjs",
+      "kind": "local-program-root",
+      "count": 4,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/core.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/core.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/index.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/index.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/index.test.mjs",
+      "kind": "test-sentinel-secret",
+      "count": 1,
+      "replacement": "secret: '<redacted>'"
+    },
+    {
+      "path": "install/dsh-work-round/index.test.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/install.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/install.mjs",
+      "kind": "local-program-root",
+      "count": 2,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/install.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/interop.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/interop.test.mjs",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/probe.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/probe.mjs",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/probe.mjs",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/runner.mjs",
+      "kind": "uuid",
+      "count": 2,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/runner.test.mjs",
+      "kind": "uuid",
+      "count": 1,
+      "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-work-round/runner.test.mjs",
+      "kind": "local-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-work-round/patches/manifest.json",
+      "kind": "local-program-root",
+      "count": 1,
+      "replacement": "<LOCAL_ROOT>"
+    }
+  ],
+  "summary": {
+    "whitelisted": 110,
+    "included": 110,
+    "blocked": 0,
+    "missing": 0,
+    "excluded_files": 5169,
+    "components_with_blockers": [],
+    "complete": true
+  },
+  "snapshot_id": "02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883",
+  "generated": [
+    {
+      "path": "README.md",
+      "sha256": "e44a52dc4d1153280440b9dc084ae5d50726182111fd63ac55a4fe053a60b937",
+      "bytes": 1909
+    }
+  ]
+}

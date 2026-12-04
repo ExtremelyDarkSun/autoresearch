@@ -1,0 +1,29 @@
+{
+  "name": "@autoresearch/dsh-question-handoff",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Host plugin: hand the full ask_user_question payload to the original observer at event time, while the GUI still shows the question and returns the human answer unchanged. Disabled by default; needs a host-injected authoritative binding service and an observer exposing questionHandoffApi='1'.",
+  "exports": {
+    ".": "./index.js",
+    "./core": "./handoff-core.mjs",
+    "./scope": "./handoff-scope.mjs"
+  },
+  "files": [
+    "index.js",
+    "handoff-core.mjs",
+    "handoff-scope.mjs",
+    "cordis.patch.yml",
+    "README.md",
+    "package.json.README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20.3"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@autoresearch/dsh-plan-author",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Host 插件：模型工具 propose_experiment_plan —— 派独立、只读、无工具的方案作者子会话，按 workflow_id 续接同一 childId，版本逐轮递增，返回完整研究框架正文。出厂关闭。",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./prompt": "./prompt.mjs",
+    "./result": "./result.mjs",
+    "./install": "./install.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "prompt.mjs",
+    "result.mjs",
+    "continuable.mjs",
+    "install.mjs",
+    "cordis.patch.yml",
+    "README.md",
+    "package.json.README.md"
+  ],
+  "engines": {
+    "node": ">=20.3"
+  },
+  "license": "MIT"
+}

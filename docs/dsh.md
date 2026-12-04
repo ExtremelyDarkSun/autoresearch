@@ -1,15 +1,15 @@
 <!--
 GENERATED-BY: portable extraction (agent, 2026-11-09 01:20 +08:00)
-LAST-EDIT: 2026-11-13（当前框架同步）
-PURPOSE: DSH 宿主侧五套插件 + 加载配置生成器 + 定时任务脚本的说明：版本能力契约、装载、三层验收、回滚、缺口
+LAST-EDIT: 2026-12-04（新增源码组件与验收边界）
+PURPOSE: DSH 宿主侧宿主插件 + 加载配置生成器 + 定时任务脚本的说明：版本能力契约、装载、三层验收、回滚、缺口
 ORIGIN: install/agent-instruction-filter/* · install/dsh-doc-gap/* · install/autodl-events/* · INSTALL.md 的装法与验收口径
         （重写为通用说明；实例路径、会话数量、机器名与历史读数全部剥离）
-CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导航。 首版。⛔ 不含任何本机绝对路径、项目名、会话 ID 与历史结论；
-  明确「文件在磁盘上 ≠ 已加载」「HMR 不保证旧会话切换」两条验收纪律。五套插件的**出厂默认**是「不启用 / 不注册 / hold」；
+CUMULATIVE-DELTA: 2026-12-04 新增作者、框架修复与提问桥说明，保留默认关闭与未验依赖。2026-11-13 接入观察者、补足推进器与当前读取导航。 首版。⛔ 不含任何本机绝对路径、项目名、会话 ID 与历史结论；
+  明确「文件在磁盘上 ≠ 已加载」「HMR 不保证旧会话切换」两条验收纪律。宿主插件的**出厂默认**是「不启用 / 不注册 / hold」；
 生成器会**照抄**部署参数里的值 —— 抄成 `enabled: true` 也只表示「配置这么写」，⛔ 不等于已加载、更不等于目标会话已用到。
 -->
 
-# DSH 宿主侧：五套插件与加载工具
+# DSH 宿主侧：宿主插件与加载工具
 
 > 本文件说明**这一套东西怎么装、怎么验、怎么退**，以及它依赖 DSH 的哪些能力。
 > ⛔ **本次交付没有在运行宿主上安装、启用或重启任何插件。** 所有插件都在 `kernel/hosts/dsh/plugins/` 里，
@@ -17,7 +17,7 @@ CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导
 
 ---
 
-## 1. 五套插件（全部随内核交付，启用与否由部署配置决定）
+## 1. 宿主插件（全部随内核交付，启用与否由部署配置决定）
 
 | 插件 | 做什么 | 出厂默认 | 关键配置 |
 |---|---|---|---|
@@ -26,6 +26,11 @@ CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导
 | `autodl-events` | 轮询事件队列，把「机器从开不了变成能开」的事件投给**绑定的那个**会话 | `fallback: hold` + `maxTargets: 1` + 无内置项目路径 | `eventDir` / `targetsFile` / `logFile` / `delivery` / `projects` |
 | `goal-observer` | 为前缀匹配的原生goal生成后续自动轮指令，失败继续、完成核宿主接受 | `enabled:false`，通知关闭；Node20.3+ | `objectivePrefix` / `provider` / `model` / `timeoutMs` / `maxTokens` / `notification` |
 | `goal-observer-ui` | 按goal id、revision、round匹配并显示观察记录，不改原件 | Loader `disabled:true`；配置enabled不是浏览器开关 | Loader的`disabled` / 浏览器插件加载日志 |
+| `plan-author` | 独立方案作者按工作流续接并返回完整版本 | `enabled:false`；真实加载另验 | 显式本地 `pluginPath` / `profileDir` / 项目与状态路径 |
+| `framework-repair` | 真实派修与测试核验，父会话原操作复试后才恢复 | `enabled:false`；生成器只给 workspace-write 模板 | 显式本地 `pluginPath` / `stateDir` / `timeoutMs` |
+| `question-handoff` | 完整提问转交原观察者，GUI 原样保留，故障反馈派修 | 仅生成关闭模板；缺兼容观察者与权威绑定 provider | 详见[插件说明](<../kernel/hosts/dsh/plugins/question-handoff/README.md>)，不得当作全链可用 |
+
+新增源码及复现范围见[宿主更新说明](<HOST_UPDATE_20261204.md>)。源码快照不进入本表的可安装入口。
 
 **默认都不联网、不查云机**：指令过滤与事件投递不发起任何网络请求；`dsh-doc-gap` 在**显式启用**后才可能调模型 ——
 `session` 后端复用本回合主模型（不新增端点），`openai` / `jev` 后端会向**部署方配置的 `baseURL`** 发 HTTP 请求。
@@ -84,7 +89,7 @@ CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导
 | `ctx.llm.stream` / `llm` 服务 | doc-gap 的 `session` 后端 | 同上 |
 | `ctx.effect(disposer)` | 事件插件的定时器随插件卸载停止 | 卸载后不再投递 |
 | `session.seq` / `agent.status` | 事件插件挑目标时的排序键 | 回执 `pickSummary` |
-| 插件 `config` 按**键替换**（不保证递归深合并） | 五套插件的 config 都要写全或依赖插件内部默认 | 读宿主版本说明；本内核的插件内部都有默认合并 |
+| 插件 `config` 按**键替换**（不保证递归深合并） | 宿主插件的 config 都要写全或依赖插件内部默认 | 读宿主版本说明；本内核的插件内部都有默认合并 |
 
 ### 2.1 关于「热加载」与「旧会话」
 
@@ -178,7 +183,7 @@ $node = (Get-Command node).Source   # 用部署机现有的 Node，⛔ 不复制
 & $node kernel\hosts\dsh\plugins\autodl-events\selftest-plugin.mjs
 ```
 
-也可直接运行 `python research.py selftest --plugins`，统一包含五个插件与UI消息测试。
+也可直接运行 `python research.py selftest --plugins`，统一发现已交付插件的离线自检与 UI 消息测试。完整测试依赖须先按开发依赖清单安装到隔离环境。
 
 期望：每条都 `PASS: …` 且 exit 0。这些只证明**代码与接线**对，⛔ 不证明宿主已加载。
 
@@ -220,7 +225,7 @@ $node = (Get-Command node).Source   # 用部署机现有的 Node，⛔ 不复制
 
 ## 7. 缺口与不承诺（⛔ 读之前别当成已验证）
 
-1. **本次没有在运行宿主上安装/加载/重启任何插件**：五套插件的「真机加载」与「目标会话实际使用」都**未验**。
+1. **本次没有在运行宿主上安装/加载/重启任何插件**：宿主插件的「真机加载」与「目标会话实际使用」都**未验**。
 2. **过滤插件的真实接线未验**：离线假 ctx 只复现「谁在什么时候被调用」，不复现宿主的事件分发与 scope。
 3. **doc-gap 的真实回合未验**：它需要一次真实模型调用；本次只验了纯函数、接线与超限诊断。
 4. **事件插件的 `apply` 回执是「已加载」的间接证据**：它证明 `apply()` 跑过，⛔ 不证明目标会话收到。

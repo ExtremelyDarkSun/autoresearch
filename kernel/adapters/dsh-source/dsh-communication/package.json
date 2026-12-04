@@ -1,0 +1,16 @@
+{
+  "name": "@local/dsh-communication",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "主 agent 情境化沟通（仅当前有效绑定专题的主会话）与透明用量显示；提问事件转交观察者",
+  "exports": { ".": "./index.js", "./entry": "./entry-0.3.0.mjs", "./client": "./client.js", "./package.json": "./package.json" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-chat", "@deepseek-ai/dsh-client-ui-session", "@deepseek-ai/dsh-api-session-controller"]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+# GENERATED-BY: portable migration (DSH agent, 2026-12-04 +08:00)
+# LAST-EDIT: portable migration (DSH agent, 2026-12-04 +08:00)
+# PURPOSE: 本插件的 Loader 补丁**模板** —— 往 profile 插一行 Host 插件。安装由部署侧生成器/安装器完成，⛔ 不手改 profile。
+# ORIGIN: install/dsh-communication/entry-0.3.0.mjs 的接线形状（补丁 id 改为 question-handoff）
+# CUMULATIVE-DELTA: 首版。①出厂 `enabled: false` 且 `projects: []`（双保险 fail closed）：未显式启用、或启用但没配项目范围，
+#     都不会注册监听器，也就不会转交任何提问；②`name` 用**本地源码绝对路径占位符**，⛔ 不是包名：本包是 private、未打包也未发布，
+#     写成 `@autoresearch/dsh-question-handoff` 这类包名在多数部署里解析不到；
+#     **优先用 `tools/gen-profile-patch.mjs` 生成**（它按部署参数的 pluginPath 写出真实绝对路径 + `/index.js`），
+#     手工装才需要把 `<ABSOLUTE_PLUGIN_DIR>` 换成这台机器上的插件目录绝对路径。
+#   ⚠️ 打开 enabled 之前必须同时具备两件事，否则每次提问都会判失败并派修（等于制造噪音）：
+#     1) 观察者提供 `questionHandoffApi === '1'` 与 `notifyQuestion(agent, payload)`；
+#        本仓库已发布的观察者 0.2.0 **没有**该接口（只 provide 了 { version }）。
+#     2) 有插件通过 ctx.provide 提供 `config.bindingService` 指向的权威有效绑定函数
+#        （函数本身，或带 bindTopics/bind/query/boundTopics 方法的对象）；本仓库**尚无 provider**。
+#   只插入自己的行，⛔ 不覆盖任何出货行（覆盖会把那一行的 config 整份替换）。
+- insert:
+    - id: question-handoff
+      # ⚠️ 占位符：手工装时替换成这台机器上 plugins/question-handoff 的**绝对目录**，生成器会自动补 /index.js。
+      name: '<ABSOLUTE_PLUGIN_DIR>/index.js'
+      config:
+        # 必须显式 true；缺省 / false / "true" 都按关闭处理（不注册监听器）。
+        enabled: false
+        # 项目范围：**绝对路径**前缀列表（可多项目，最长前缀优先；相对路径一律丢弃）。
+        # ⛔ 空列表 = fail closed（不注册监听器、不转交任何提问），不是「不限项目」。部署侧填项目根绝对路径。
+        projects: []
+        # 观察者服务名：该服务必须提供 questionHandoffApi==='1' 与 notifyQuestion(agent, payload)。
+        observerService: goalObserver
+        # 权威有效绑定服务名：由宿主注入（ctx.provide），未提供 ⇒ 事件级 fail closed（只告警一次）。
+        bindingService: questionHandoffBindings
+        # 失败派修服务名：submit({ parent, input, wait:false })。缺省仍是 frameworkRepair。
+        repairService: frameworkRepair
+        # 去重/反馈节流保留窗口（毫秒），<1000 回落 30 分钟。
+        retentionMs: 1800000
+        # 去重表上限（条），<1 回落 200。
+        maxEntries: 200
+        # 绑定查询允许返回 Promise；此处是**有界等待**上限（毫秒，>=50）。超时按未绑定处理并告警一次，
+        # ⛔ 不让卡住的 provider 冻住 GUI。
+        bindingTimeoutMs: 2000
+        # debug / info / warn / error；只影响本插件日志。
+        logLevel: info

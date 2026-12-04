@@ -1,0 +1,14 @@
+# GENERATED-BY: session-<UUID>（DSH agent，2026-12-02 17:12 +08:00）
+# LAST-EDIT: DSH 子 agent，2026-12-04 +08:00（0.3.0：新 entry id communication-question-bridge + entry-0.3.0.mjs；桥未部署）。
+# PURPOSE: 向当前 profile 插入沟通插件自己的独立项，由 plugin_manager 处理。
+# ORIGIN: install/dsh-goal-observer-ui/cordis.patch.yml 的 bundle 形式。
+# CUMULATIVE-DELTA: 第三版（0.3.0）。id 从 communication-topic-gate 改为 communication-question-bridge：新 id 让官方
+#   setBundleEnabled 的同一次 reconcile 先移除旧 entry 再插入新 entry；name 用相对路径 ./entry-0.3.0.mjs（app-boot 会按
+#   patch 文件位置锚成 file URL），该 URL 从未进过 Host 的 ESM loadCache，拿到的是磁盘上的 0.3.0 字节；index.js 内
+#   core/usage-view/question-bridge 都以 ?v=0.3.0 导入。行为由项目 root、主会话与「当前有效专题绑定」共同限制；
+#   仍不手改 profile。部署顺序：先更新 observer 到提供 questionHandoffApi=1 的版本，再启用本项；observer 未更新前不启用桥。
+- insert:
+    - id: communication-question-bridge
+      name: './entry-0.3.0.mjs'
+      config:
+        projectRoot: '<WORKSPACE_ROOT>'

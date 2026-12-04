@@ -1,0 +1,42 @@
+# GENERATED-BY: 干净克隆复现核对, 2026-12-04
+# LAST-EDIT: 2026-12-04，按复现读数收窄两处断言（24 项不全归因；版本范围只是保守声明）
+# PURPOSE: 只列「跑本地离线回归 `research.py selftest --plugins`」需要的开发依赖；运行时与评测依赖不在此列
+# ORIGIN: 2026-12-04 干净克隆（f41592b）实测——只带标准库的解释器下 `selftest --plugins` 有 24 项红（22 failures / 2 errors）；其中 23 项与缺 `pytest`、`cryptography` 有关，另 1 项（WinError 10053）原因未确证
+# CUMULATIVE-DELTA: 首版。只登记两个包：pytest 与（引用来的）cryptography。
+#
+# 装法（⛔ 不要装进共享或系统 Python —— 这些只是回归依赖）：
+#
+#     python -m venv <仓库外目录>\venv-dev
+#     <仓库外目录>\venv-dev\Scripts\python.exe -m pip install -r requirements-dev.txt
+#     <仓库外目录>\venv-dev\Scripts\python.exe -X utf8 -B research.py selftest --plugins
+#
+# 为什么需要它们：它们不是产品依赖，而是「测试内部会再起子进程」的依赖。
+#
+#   pytest        tests/test_unfix.py 与 tests/test_bench.py 把 `sys.executable` 当解释器传给
+#                 tools/unfix.py / tools/bench.py，后者再起 `python -m pytest ... --junitxml=...`
+#                 子进程。解释器里没有 pytest 时，这些用例会以「断言失败」的形态出现
+#                 （如 `恢复后仍不过（环境问题，pytest exit 1）`、`stats{total:0,passed:0}`），
+#                 读起来像代码坏了。tools/unfix.py 的 `--selftest` 有专门自检并打印
+#                 「这个解释器里没有 pytest」，但 unittest 侧没有等价护栏。
+#
+#   cryptography  tests/test_channels_cli.py 的 listen 用例需要 AES 解密后端；缺它时 listen 会
+#                 拒绝启动并报 `ChannelUnavailable`。生产路径同样需要（配置 Encrypt Key 时），
+#                 版本口径已在 requirements-feishu.txt 维护，这里用 -r 引用，避免两处漂移。
+#
+# 版本口径（实测日期 2026-12-04，Windows，Python 3.12.14）：
+#
+#   pytest>=9,<10   这个范围是**保守声明**：本轮只实测 9.2.0，其余 9.x 未逐版验证，9 以下与 10
+#                   以上同样未验证。上界偏保守的原因：tools/unfix.py 的 test_key() 只按
+#                   「类名 + 用例名」比较，正是为了兼容 pytest 9 把类名塞进 junit `file` 属性的
+#                   行为；主版本若再改 junit 报告形状会直接影响 fail_to_pass 判据，须重新验收
+#                   后才扩大范围。
+#   cryptography    由 requirements-feishu.txt 提供（`cryptography>=41`），本文件不另写版本。
+#
+# 边界：
+#   - 这是**开发/回归**依赖；不装不影响内核、配置与离线 demo 的正常使用，只是 selftest 会红。
+#   - 仓库 .gitignore 目前没有 `.venv/` 条目 ⇒ 请把 venv 建在仓库外；要建在仓库内，先自行加忽略规则。
+#   - 装了这两个包也不代表真实部署：宿主加载、真实通道、云机与平台提交仍需各自适配与现场验收；
+#     个别用例还依赖真实 Node 运行时（观察者 UI 与压缩日志），见 docs/dsh.md §2。
+
+-r requirements-feishu.txt
+pytest>=9,<10

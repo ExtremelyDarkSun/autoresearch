@@ -1,0 +1,2725 @@
+diff --git a/docs/event-producer-consumer.md b/docs/event-producer-consumer.md
+index c2b882cd95..0f53c5ee81 100644
+--- a/docs/event-producer-consumer.md
++++ b/docs/event-producer-consumer.md
+@@ -31,7 +31,7 @@ This matrix shows which packages dispatch each harness-owned event and which pac
+ | `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes` |
+ | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | [`authorization`](../packages/credentials/authorization) |
+ | `commands/change` | `emit` | [`packages/interaction/commands/src/types.ts:89`](../packages/interaction/commands/src/types.ts) | [`commands`](../packages/interaction/commands) (`events.dispatch`) | `remotes` |
+-| `compaction/summary-error` | `waterfall` | [`packages/compaction/compaction/src/index.ts:106`](../packages/compaction/compaction/src/index.ts) | [`compaction-basic`](../packages/compaction/compaction-basic) (`waterfall`) | [`compaction-image-offload`](../packages/compaction/compaction-image-offload) |
++| `compaction/summary-error` | `waterfall` | [`packages/compaction/compaction/src/index.ts:185`](../packages/compaction/compaction/src/index.ts) | [`compaction-basic`](../packages/compaction/compaction-basic) (`waterfall`) | [`compaction-image-offload`](../packages/compaction/compaction-image-offload) |
+ | `connection/request` | `waterfall` | [`packages/client/connection/src/index.ts:67`](../packages/client/connection/src/index.ts) | `connection` (`waterfall`) | - |
+ | `cordis/dynamic-package` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:383`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
+ | `cordis/dynamic-retract` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:389`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
+diff --git a/docs/event-producer-consumer.zh.md b/docs/event-producer-consumer.zh.md
+index 97e2cb197b..50cbca9b3c 100644
+--- a/docs/event-producer-consumer.zh.md
++++ b/docs/event-producer-consumer.zh.md
+@@ -33,7 +33,7 @@
+ | `approval/request` | `waterfall` | [`packages/interaction/user-approval/src/types.ts:87`](../packages/interaction/user-approval/src/types.ts) | [`user-approval`](../packages/interaction/user-approval) (`waterfall`) | [`acp`](../packages/acp/acp), `remotes` |
+ | `authorization/settled` | `emit` | [`packages/credentials/authorization/src/index.ts:57`](../packages/credentials/authorization/src/index.ts) | [`authorization`](../packages/credentials/authorization) (`events.dispatch`) | [`authorization`](../packages/credentials/authorization) |
+ | `commands/change` | `emit` | [`packages/interaction/commands/src/types.ts:89`](../packages/interaction/commands/src/types.ts) | [`commands`](../packages/interaction/commands) (`events.dispatch`) | `remotes` |
+-| `compaction/summary-error` | `waterfall` | [`packages/compaction/compaction/src/index.ts:106`](../packages/compaction/compaction/src/index.ts) | [`compaction-basic`](../packages/compaction/compaction-basic) (`waterfall`) | [`compaction-image-offload`](../packages/compaction/compaction-image-offload) |
++| `compaction/summary-error` | `waterfall` | [`packages/compaction/compaction/src/index.ts:185`](../packages/compaction/compaction/src/index.ts) | [`compaction-basic`](../packages/compaction/compaction-basic) (`waterfall`) | [`compaction-image-offload`](../packages/compaction/compaction-image-offload) |
+ | `connection/request` | `waterfall` | [`packages/client/connection/src/index.ts:67`](../packages/client/connection/src/index.ts) | `connection` (`waterfall`) | - |
+ | `cordis/dynamic-package` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:383`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
+ | `cordis/dynamic-retract` | `emit` | [`packages/extensions/cordis-host-runner/src/types.ts:389`](../packages/extensions/cordis-host-runner/src/types.ts) | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) (`emit`) | `remotes` |
+diff --git a/docs/subsystems/compaction.md b/docs/subsystems/compaction.md
+index 6e135025ab..17a9a42cbd 100644
+--- a/docs/subsystems/compaction.md
++++ b/docs/subsystems/compaction.md
+@@ -203,6 +203,43 @@ abstract compactNow( agent: ManualCompactAgentContext, signal: AbortSignal, sour
+  * @returns the appended event seqs, summary, replaced range, and token accounting.
+  */
+ abstract compactRegion( start: SessionSeq, end: SessionSeq, agent: CompactionAgentContext, signal?: AbortSignal, ): Promise<CompactionResult>
++
++/**
++ * Incrementally compact only the history appended after the latest
++ * checkpoint, keeping that earlier checkpoint node and everything before it.
++ * The span is the first compactable surface node after the latest checkpoint
++ * through `request.end` inclusive; without any checkpoint the span starts at
++ * the first non-system node, so the first segment still becomes a checkpoint.
++ * `request.after` raises the opening edge to a prefix the caller already
++ * handled, so retained material is not summarized twice; an `after` that a
++ * newer checkpoint absorbed stays valid, and one no checkpoint explains
++ * reports `stale-after`. A span whose replacement would not shrink the history
++ * is rejected exactly like a whole compaction. Runs inside the session's open
++ * turn.
++ *
++ * @param agent - agent whose open turn brackets the compaction markers.
++ * @param request - the boundaries the caller owns.
++ * @param signal - optional cancellation; model-backed implementations must forward it.
++ * @returns the committed checkpoint, or why no span was replaced.
++ * @throws when the session already has an active compaction, the boundary now
++ * lacks a compactable span, the summary does not shrink, or the commit fails.
++ */
++abstract compactIncremental( agent: CompactionAgentContext, request: IncrementalCompactionRequest, signal?: AbortSignal, ): Promise<IncrementalCompactionOutcome>
++
++/**
++ * Incrementally compact after the latest checkpoint while the agent is idle,
++ * claiming the same maintenance slot and standalone marker bracket as
++ * {@link compactNow}. Resolves only after the bracket is durably checkpointed.
++ *
++ * @param agent - idle agent whose next-turn admission this call reserves.
++ * @param request - the inclusive boundary the caller owns.
++ * @param signal - optional cancellation scoped to this request; an agent-owned
++ * cancellation signal is composed with it.
++ * @returns the committed checkpoint, or why no span was replaced.
++ * @throws {@link ManualCompactionError} for expected busy, cancellation,
++ * changed-span, summarization/shrink, commit-stage, or persistence failures.
++ */
++abstract compactIncrementalNow( agent: ManualCompactAgentContext, request: IncrementalCompactionRequest, signal?: AbortSignal, ): Promise<IncrementalCompactionOutcome>
+ ```
+ 
+ Types: [CommandId](commands.md) · [SessionSeq](session.md)
+diff --git a/docs/subsystems/compaction.zh.md b/docs/subsystems/compaction.zh.md
+index 9b82fb7a7b..88b95ddded 100644
+--- a/docs/subsystems/compaction.zh.md
++++ b/docs/subsystems/compaction.zh.md
+@@ -203,6 +203,43 @@ abstract compactNow( agent: ManualCompactAgentContext, signal: AbortSignal, sour
+  * @returns the appended event seqs, summary, replaced range, and token accounting.
+  */
+ abstract compactRegion( start: SessionSeq, end: SessionSeq, agent: CompactionAgentContext, signal?: AbortSignal, ): Promise<CompactionResult>
++
++/**
++ * Incrementally compact only the history appended after the latest
++ * checkpoint, keeping that earlier checkpoint node and everything before it.
++ * The span is the first compactable surface node after the latest checkpoint
++ * through `request.end` inclusive; without any checkpoint the span starts at
++ * the first non-system node, so the first segment still becomes a checkpoint.
++ * `request.after` raises the opening edge to a prefix the caller already
++ * handled, so retained material is not summarized twice; an `after` that a
++ * newer checkpoint absorbed stays valid, and one no checkpoint explains
++ * reports `stale-after`. A span whose replacement would not shrink the history
++ * is rejected exactly like a whole compaction. Runs inside the session's open
++ * turn.
++ *
++ * @param agent - agent whose open turn brackets the compaction markers.
++ * @param request - the boundaries the caller owns.
++ * @param signal - optional cancellation; model-backed implementations must forward it.
++ * @returns the committed checkpoint, or why no span was replaced.
++ * @throws when the session already has an active compaction, the boundary now
++ * lacks a compactable span, the summary does not shrink, or the commit fails.
++ */
++abstract compactIncremental( agent: CompactionAgentContext, request: IncrementalCompactionRequest, signal?: AbortSignal, ): Promise<IncrementalCompactionOutcome>
++
++/**
++ * Incrementally compact after the latest checkpoint while the agent is idle,
++ * claiming the same maintenance slot and standalone marker bracket as
++ * {@link compactNow}. Resolves only after the bracket is durably checkpointed.
++ *
++ * @param agent - idle agent whose next-turn admission this call reserves.
++ * @param request - the inclusive boundary the caller owns.
++ * @param signal - optional cancellation scoped to this request; an agent-owned
++ * cancellation signal is composed with it.
++ * @returns the committed checkpoint, or why no span was replaced.
++ * @throws {@link ManualCompactionError} for expected busy, cancellation,
++ * changed-span, summarization/shrink, commit-stage, or persistence failures.
++ */
++abstract compactIncrementalNow( agent: ManualCompactAgentContext, request: IncrementalCompactionRequest, signal?: AbortSignal, ): Promise<IncrementalCompactionOutcome>
+ ```
+ 
+ Types: [CommandId](commands.zh.md) · [SessionSeq](session.zh.md)
+diff --git a/packages/compaction/command-compact/tests/command-compact.spec.ts b/packages/compaction/command-compact/tests/command-compact.spec.ts
+index 73f0cf9728..54dda3a9dc 100644
+--- a/packages/compaction/command-compact/tests/command-compact.spec.ts
++++ b/packages/compaction/command-compact/tests/command-compact.spec.ts
+@@ -10,6 +10,8 @@ import {
+   type CompactionAgentContext,
+   type CompactionResult,
+   type CompactionTrigger,
++  type IncrementalCompactionOutcome,
++  type IncrementalCompactionRequest,
+   type ManualCompactAgentContext,
+ } from '@deepseek-ai/dsh-compaction'
+ import { Session, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+@@ -46,6 +48,20 @@ class StubCompactionEngine extends CompactionEngine {
+     return Promise.resolve(RESULT)
+   }
+ 
++  override compactIncremental(
++    _agent: CompactionAgentContext,
++    _request: IncrementalCompactionRequest,
++  ): Promise<IncrementalCompactionOutcome> {
++    return Promise.resolve({ status: 'skipped', reason: 'no-new-material' })
++  }
++
++  override compactIncrementalNow(
++    _agent: ManualCompactAgentContext,
++    _request: IncrementalCompactionRequest,
++  ): Promise<IncrementalCompactionOutcome> {
++    return Promise.resolve({ status: 'skipped', reason: 'no-new-material' })
++  }
++
+   override compactNow(
+     agent: ManualCompactAgentContext,
+     signal: AbortSignal,
+diff --git a/packages/compaction/command-compact/tests/loader-composition.spec.ts b/packages/compaction/command-compact/tests/loader-composition.spec.ts
+index d37448d5ad..94e298b8a3 100644
+--- a/packages/compaction/command-compact/tests/loader-composition.spec.ts
++++ b/packages/compaction/command-compact/tests/loader-composition.spec.ts
+@@ -14,6 +14,8 @@ import {
+   type CompactionAgentContext,
+   type CompactionResult,
+   type CompactionTrigger,
++  type IncrementalCompactionOutcome,
++  type IncrementalCompactionRequest,
+   type ManualCompactAgentContext,
+ } from '@deepseek-ai/dsh-compaction'
+ import * as commandCompact from '@deepseek-ai/dsh-command-compact'
+@@ -45,6 +47,20 @@ class LoaderCompactionEngine extends CompactionEngine {
+     return Promise.resolve(RESULT)
+   }
+ 
++  override compactIncremental(
++    _agent: CompactionAgentContext,
++    _request: IncrementalCompactionRequest,
++  ): Promise<IncrementalCompactionOutcome> {
++    return Promise.resolve({ status: 'skipped', reason: 'no-new-material' })
++  }
++
++  override compactIncrementalNow(
++    _agent: ManualCompactAgentContext,
++    _request: IncrementalCompactionRequest,
++  ): Promise<IncrementalCompactionOutcome> {
++    return Promise.resolve({ status: 'skipped', reason: 'no-new-material' })
++  }
++
+   override compactNow(
+     agent: ManualCompactAgentContext,
+     _signal: AbortSignal,
+diff --git a/packages/compaction/compaction-basic/README.i18n.yaml b/packages/compaction/compaction-basic/README.i18n.yaml
+index aca17e342e..389cd9d30c 100644
+--- a/packages/compaction/compaction-basic/README.i18n.yaml
++++ b/packages/compaction/compaction-basic/README.i18n.yaml
+@@ -29,6 +29,9 @@
+ /deepseek-ai-dsh-compaction-basic/use-this-package/what-happens-when-condensation-runs:
+   en: c872a8ef069596f0
+   zh: b3a48e309ae830d4
++/deepseek-ai-dsh-compaction-basic/use-this-package/incremental-condensation-after-a-checkpoint:
++  en: e10957e051d4a4c1
++  zh: ed39c611b0428679
+ /deepseek-ai-dsh-compaction-basic/use-this-package/on-demand-condensation-with-compact:
+   en: 4c5067e4c57ca708
+   zh: 1c0e70319b9b2112
+@@ -92,9 +95,39 @@
+ /deepseek-ai-dsh-compaction-basic/model-experience/auxiliary-summarizer-request/kv-cache-effect:
+   en: d31d3e3d46542c91
+   zh: 5a42f873993e0c79
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-segment-checkpoint:
++  en: eab3f50262f7a0de
++  zh: 827e936ecc24661c
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-segment-checkpoint/what-the-model-sees:
++  en: c91f8d30e0749ada
++  zh: 8e8b5720a1b03378
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-segment-checkpoint/what-the-model-sees/incremental-checkpoint-preamble:
++  en: 286220fef4813894
++  zh: 1922fc9df84db70b
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-segment-checkpoint/token-effect:
++  en: ee854577d58e6cd6
++  zh: c53dd8a34c5f069d
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-segment-checkpoint/kv-cache-effect:
++  en: ddb375e50a038de7
++  zh: 689639d6e562d09d
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-summarizer-directive:
++  en: 8e0bb9849b693627
++  zh: 41ed14836c1d5f82
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-summarizer-directive/what-the-model-sees:
++  en: e34ad8870d624c12
++  zh: 0d5aaabd317055f9
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-summarizer-directive/what-the-model-sees/incremental-instruction-final-user-message:
++  en: 015f5cb26889ceba
++  zh: 758a6fc3d249d0f0
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-summarizer-directive/token-effect:
++  en: 4187a4854600db68
++  zh: 81b0bf4903dad352
++/deepseek-ai-dsh-compaction-basic/model-experience/incremental-summarizer-directive/kv-cache-effect:
++  en: 5873b02675215c29
++  zh: 7b52d6745bad3a52
+ /deepseek-ai-dsh-compaction-basic/known-limitations-and-deferred-work:
+-  en: 8f459fa26e079883
+-  zh: 4acdcefa71ebb409
++  en: e2fb91c3d04fa30e
++  zh: eb9c43f3e1fc651e
+ /deepseek-ai-dsh-compaction-basic/known-limitations-and-deferred-work/dev-note:
+   en: 1fec7b90c3b68c49
+   zh: ad9ae54a598846d0
+diff --git a/packages/compaction/compaction-basic/README.md b/packages/compaction/compaction-basic/README.md
+index fa4ae2fb48..dd9cf8ced0 100644
+--- a/packages/compaction/compaction-basic/README.md
++++ b/packages/compaction/compaction-basic/README.md
+@@ -81,6 +81,16 @@ Misconfiguration fails fast: unknown settings, duplicate per-model overrides, in
+ 
+ The oldest balanced span is replaced by one summary message and the recent tail stays verbatim; the conversation continues from the summary. The operation reports how many history items were condensed and the estimated tokens freed. If nothing can be condensed safely — for example the whole conversation is one indivisible unit — nothing changes and nothing is written to the session log. If no model is available to write the summary (no configured target and no routed request yet), condensation fails with a clear error telling you to configure the summarization provider and model or route one request.
+ 
++### Incremental condensation after a checkpoint
++
++`runIncrementalCompaction({ ctx, agent, end, owner })` condenses only the history appended after the latest checkpoint and leaves that checkpoint — and its summary — in place; the same two modes exist on the engine as `compactIncremental` and `compactIncrementalNow`. The span starts at the first surface node after the latest checkpoint and ends at the inclusive `end` boundary the caller owns; with no checkpoint yet it starts at the first node that is not a `system/message`, so a first segment still becomes a checkpoint.
++
++A boundary that a finished tool call closed is the ordinary turn-end case. If `end` still sits inside an open tool call, the closing edge retreats to the previous balanced cut instead of splitting the call from its result, and never moves before the checkpoint. `owner: 'turn'` brackets the markers inside the session's open turn; `owner: 'idle'` claims the agent's maintenance slot, writes a `turn: null` bracket, and flushes before it resolves. Both share the durable lock with automatic and on-demand condensation, and appends after `end` stay visible without invalidating the summary. The optional `policy` carries only the summary target and cap, so an incremental call never changes the deployment's whole-condensation thresholds.
++
++The optional `after` boundary keeps a prefix the caller already handled out of the span: the span starts after the later of that node and the latest checkpoint. A caller that recorded a non-shrinking segment as retained passes its last node as `after`, so the next call summarizes only the material added since. When a whole compaction has since absorbed that prefix, `after` no longer names a surface node and the call continues after the newer checkpoint; an `after` that no committed summary accounts for reports `skipped: 'stale-after'` rather than guessing a wider span.
++
++The call resolves to `{ status: 'compacted', result }` or to `{ status: 'skipped', reason }`, where `reason` is one of `empty-surface`, `stale-boundary`, `stale-after`, `no-new-material`, or `unbalanced-boundary`; a skip writes nothing. A segment whose summary would not be smaller throws `IncrementalCompactionNoShrinkError` with the selected `shadowedRange`, its `shadowedSeqs`, `shadowedRouteTokenCount`, and `summaryTokenCount`, and leaves the surface unchanged. That span is uncompressed history, not an earlier summary: without an `after` boundary the next incremental call starts after the same checkpoint and covers that material again together with anything newer.
++
+ ### On-demand condensation with /compact
+ 
+ With `dsh-command-compact` mounted, type `/compact` in a chat UI to condense immediately, even below the pressure threshold. The command reports how many history items were condensed and the estimated tokens saved. While the agent is mid-turn or condensation is already running, `/compact` reports that condensation is unavailable; prompts you send while it runs are accepted and start after it finishes.
+@@ -233,6 +243,81 @@ This is a separate model call: the replayed conversation prefix plus the fixed i
+ 
+ The replayed system prompt, tools, and shadowed-region messages match the conversation's last routed request byte-for-byte, so the provider's warm prefix cache is reused up to the trailing instruction; only that instruction, and the summary output, is uncached. Routing the summarizer to a different provider/model, or compacting a non-head range, forgoes this reuse.
+ 
++### Incremental segment checkpoint
++
++#### What the model sees
++
++An incremental replacement is a second checkpoint in the same conversation, framed as continuing the earlier one it left in place. The next request carries the earlier checkpoint, the new checkpoint, and the retained tail in that order, so the model reads the two summaries as consecutive established background.
++
++##### Incremental checkpoint preamble
++
++```markdown
++This is an automatically generated checkpoint condensing the span of the conversation that followed an earlier checkpoint, to free up context. Treat it as established background, together with that earlier checkpoint, and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.
++```
++
++#### Token effect
++
++Two framed summaries occupy the prefix instead of one. The saved history is the retired segment, so the net effect stays a reduction whenever the shrink check accepts the segment; below that bound the segment is retained and nothing changes.
++
++#### KV Cache effect
++
++Replacing the segment rather than appending to the conversation invalidates reuse from the first replaced token, while the earlier checkpoint and everything before it stay byte-identical and reusable. A later whole condensation that rewrites that prefix abandons the reuse from the first node it replaces.
++
++### Incremental summarizer directive
++
++#### What the model sees
++
++The segment summarizer receives only the segment, with the same system prompt, tools, and structure as the whole-history call, plus a directive stating that an earlier checkpoint covers the omitted prefix. The earlier summary is deliberately not replayed, so the model cannot restate or merge it into a consolidated history.
++
++##### Incremental instruction (final user message)
++
++```markdown
++You are now acting as a compaction engine for this AI coding assistant. Condense ONLY the new conversation segment ABOVE into a structured checkpoint that lets another model resume the work with no loss of essential context.
++
++An earlier checkpoint already covers everything before this segment and is deliberately not replayed here. Treat that earlier summary as established background: do not restate it, do not merge it, and do not write one consolidated summary of the whole conversation. Capture only what this segment adds.
++
++Output EXACTLY the Markdown structure below: keep every section, in order. Use terse bullets, not prose paragraphs. Write "(none)" for an empty section — never drop a section.
++
++## Primary Request and Intent
++- [the user's original and evolving goals; quote verbatim where the exact wording matters]
++
++## Key Technical Concepts
++- [technologies, frameworks, patterns, and conventions in play]
++
++## Files and Code
++- [exact path: why it matters, key changes or snippets]
++
++## Errors and Fixes
++- [error: how it was resolved, plus any related user feedback]
++
++## Pending Jobs
++- [explicitly requested work not yet completed]
++
++## Current Work
++- [precisely what was in progress at this checkpoint]
++
++## Next Step
++- [the single next action, directly in line with the most recent request, or "(none)"]
++
++## Critical Context
++- [decisions and their rationale, constraints, user preferences, open questions, data needed to continue]
++
++Rules:
++- Write concise English engineering prose. Preserve exact file paths, commands, error strings, identifiers, numeric values, function signatures, and syntax fragments.
++- Capture user feedback and explicit instructions faithfully, especially corrections.
++- Do NOT mention this summarization request or that the context was compacted.
++- Output only the checkpoint text: do not call any tool or take any other action.
++- The conversation may already contain a <compacted-summary> block from an earlier checkpoint. Never copy, extend, or merge it; this segment's checkpoint must stand on its own for the work that followed it.
++```
++
++#### Token effect
++
++This is a separate model call whose input is the segment rather than the whole replayed prefix, so its cost follows the segment size; a segment below the shrink bound is rejected after paying that call, and repeating the attempt without an `after` boundary pays it again.
++
++#### KV Cache effect
++
++The call still starts with the conversation's system head and tools, so reuse covers that head and the segment's own leading units; the earlier checkpoint is not part of this request and does not extend the reusable prefix.
++
+ ## Known Limitations and Deferred Work
+ 
+ <a id="known-limitations-and-deferred-work"></a>
+@@ -244,6 +329,7 @@ These limits define when automatic condensation is a poor fit or needs special c
+ - **Overflow classification is adapter-maintained** — provider wording can change; both DeepSeek adapters normalize recognized context-limit failures to `CONTEXT_WINDOW_EXCEEDED`.
+ - **Some indivisible-unit and envelope-only overflow remains outside surface compaction** — recovery cannot shrink system/tools/prefix, split an indivisible non-tool node, or repair a tool unit whose non-prunable remainder still exceeds the window. The optional pruner can shrink text-bearing tool-result bulk inside an otherwise indivisible pair.
+ - **`compactRegion` requires an open turn** — a manual call on a fully-closed session throws ("no open turn") rather than compacting.
++- **A retained incremental segment stays uncompressed material** — a non-shrinking segment keeps its history and is reported through `IncrementalCompactionNoShrinkError`. The next incremental call starts after the same checkpoint unless the caller passes an `after` boundary, so a caller that does not track the returned boundary pays one summarizer call per attempt until the segment shrinks or whole condensation absorbs it.
+ - **Summarization failure preserves the latest durable surface** — before any replacement, the auto path logs a warning and proceeds with full over-budget history. If pruning already landed, a later summarization failure proceeds from that durable pruned surface. Summarization truncation at `maxTokens`, which hidden reasoning tokens can consume, follows the same rule.
+ 
+ <a id="dev-note"></a>
+diff --git a/packages/compaction/compaction-basic/README.zh.md b/packages/compaction/compaction-basic/README.zh.md
+index 1cb48123cd..f747f6e980 100644
+--- a/packages/compaction/compaction-basic/README.zh.md
++++ b/packages/compaction/compaction-basic/README.zh.md
+@@ -81,6 +81,16 @@ kind: "package-reference"
+ 
+ 最旧的平衡范围会被替换为一条摘要消息，近期尾部保持逐字不变；对话从摘要继续。操作会报告压缩了多少历史项以及估算释放的 token 数。如果没有任何内容可以安全压缩——例如整个对话就是一个不可分单元——则不会有任何改变，也不会向会话日志写入任何内容。如果没有模型可以撰写摘要（既未配置目标，也还没有已路由请求），压缩会失败并给出清晰错误，提示你配置摘要提供方与模型，或先路由一次请求。
+ 
++### 检查点之后的增量压缩
++
++`runIncrementalCompaction({ ctx, agent, end, owner })` 只压缩最新检查点之后新增的历史，并让该检查点及其摘要留在原地；引擎上同样提供这两种模式：`compactIncremental` 与 `compactIncrementalNow`。范围从最新检查点之后的第一个表层节点开始，到调用方持有的闭区间 `end` 边界结束；尚无检查点时，从第一个不是 `system/message` 的节点开始，因此首个片段仍会成为检查点。
++
++结束边界落在已完成的工具调用上，就是普通的轮末情形。如果 `end` 仍位于未闭合的工具调用内，闭合边会回退到上一个平衡切点，而不会把调用与结果切开，并且绝不会越过检查点。`owner: 'turn'` 在会话当前打开的轮次内为标记对定界；`owner: 'idle'` 占用 agent 的维护槽位，写入 `turn: null` 标记对，并在 resolve 前完成 flush。两者与自动压缩、按需压缩共用同一把持久锁；`end` 之后追加的内容仍然可见，也不会让摘要失效。可选的 `policy` 只携带摘要目标与上限，因此增量调用绝不会改动部署的整段压缩阈值。
++
++可选的 `after` 边界把调用方已处理的前缀排除在范围之外：范围从该节点与最新检查点二者中较后的位置之后开始。把未收缩片段记为 retained 的调用方，把它的最后一个节点作为 `after` 传入，下一次调用就只摘要此后新增的材料。若此前发生的整段压缩已吸收该前缀，`after` 不再是表层节点，调用会继续从更新的检查点之后开始；而没有任何已提交摘要记录过的 `after` 会得到 `skipped: 'stale-after'`，不会去猜一个更宽的范围。
++
++调用解析为 `{ status: 'compacted', result }` 或 `{ status: 'skipped', reason }`，其中 `reason` 是 `empty-surface`、`stale-boundary`、`stale-after`、`no-new-material`、`unbalanced-boundary` 之一；跳过不会写入任何内容。摘要未变小的片段会抛出 `IncrementalCompactionNoShrinkError`，携带选中的 `shadowedRange`、其 `shadowedSeqs`、`shadowedRouteTokenCount` 与 `summaryTokenCount`，并保持表层不变。该片段属于未压缩历史，而不是旧摘要：未提供 `after` 边界时，下一次增量调用仍从同一检查点之后开始，并连同更新的内容再次覆盖该材料。
++
+ ### 通过 /compact 按需压缩
+ 
+ 挂载 `dsh-command-compact` 后，在聊天 UI 中输入 `/compact` 即可立即压缩，即使未达到压力阈值。命令会报告压缩了多少历史项以及估算节省的 token 数。当 agent 正在轮次中或压缩已在运行时，`/compact` 会报告压缩暂不可用；运行期间你发送的提示词会被接受，并在压缩结束后才开始。
+@@ -233,6 +243,81 @@ Rules:
+ 
+ 已回放系统提示词、工具与已遮蔽区域消息与会话最后一个已路由请求逐字匹配，因此提供方的热前缀 cache 可复用至尾随指令之前；只有该指令与摘要输出未缓存。将摘要器路由到不同提供方／模型，或压缩非头部范围，都会放弃该复用。
+ 
++### 增量片段检查点
++
++#### 模型看到的内容
++
++增量替换是同一对话中的第二个检查点，其前导说明它延续了留在原地的较早检查点。下一个请求按顺序携带较早检查点、新检查点与保留的尾部，因此模型把两段摘要读作连续的既有背景。
++
++##### 增量检查点前导
++
++```markdown
++This is an automatically generated checkpoint condensing the span of the conversation that followed an earlier checkpoint, to free up context. Treat it as established background, together with that earlier checkpoint, and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.
++```
++
++#### Token 影响
++
++前缀由一段 framed 摘要变为两段。被替换掉的那一段历史是节省部分，因此只要收缩校验接受该片段，净效果仍是缩减；低于该界限时片段被保留，什么也不会改变。
++
++#### KV Cache 影响
++
++替换而非追加，会从第一个被替换 token 起使复用失效；较早检查点及其之前的全部内容保持逐字不变、可继续复用。之后若发生整段压缩重写该前缀，则从它替换的第一个节点起放弃复用。
++
++### 增量摘要器指令
++
++#### 模型看到的内容
++
++片段摘要器只接收该片段，并使用与整段历史调用相同的系统提示词、工具与结构，另外附加一条指令说明较早检查点覆盖了被省略的前缀。较早的摘要被有意不回放，因此模型无法复述它或把它合并成一份统一历史。
++
++##### 增量指令（最终 user 消息）
++
++```markdown
++You are now acting as a compaction engine for this AI coding assistant. Condense ONLY the new conversation segment ABOVE into a structured checkpoint that lets another model resume the work with no loss of essential context.
++
++An earlier checkpoint already covers everything before this segment and is deliberately not replayed here. Treat that earlier summary as established background: do not restate it, do not merge it, and do not write one consolidated summary of the whole conversation. Capture only what this segment adds.
++
++Output EXACTLY the Markdown structure below: keep every section, in order. Use terse bullets, not prose paragraphs. Write "(none)" for an empty section — never drop a section.
++
++## Primary Request and Intent
++- [the user's original and evolving goals; quote verbatim where the exact wording matters]
++
++## Key Technical Concepts
++- [technologies, frameworks, patterns, and conventions in play]
++
++## Files and Code
++- [exact path: why it matters, key changes or snippets]
++
++## Errors and Fixes
++- [error: how it was resolved, plus any related user feedback]
++
++## Pending Jobs
++- [explicitly requested work not yet completed]
++
++## Current Work
++- [precisely what was in progress at this checkpoint]
++
++## Next Step
++- [the single next action, directly in line with the most recent request, or "(none)"]
++
++## Critical Context
++- [decisions and their rationale, constraints, user preferences, open questions, data needed to continue]
++
++Rules:
++- Write concise English engineering prose. Preserve exact file paths, commands, error strings, identifiers, numeric values, function signatures, and syntax fragments.
++- Capture user feedback and explicit instructions faithfully, especially corrections.
++- Do NOT mention this summarization request or that the context was compacted.
++- Output only the checkpoint text: do not call any tool or take any other action.
++- The conversation may already contain a <compacted-summary> block from an earlier checkpoint. Never copy, extend, or merge it; this segment's checkpoint must stand on its own for the work that followed it.
++```
++
++#### Token 影响
++
++这是一次独立的模型调用，输入是片段而非整段回放前缀，因此成本随片段大小变化；低于收缩界限的片段会在支付该调用后被拒绝，而在没有 `after` 边界的情况下重复尝试会再次支付。
++
++#### KV Cache 影响
++
++该调用仍以对话的系统头与工具开始，因此复用覆盖该系统头以及片段自身的前导单元；较早检查点不属于该请求，也不会延长可复用前缀。
++
+ ## 已知限制与暂缓事项
+ 
+ <a id="known-limitations-and-deferred-work"></a>
+@@ -244,6 +329,7 @@ Rules:
+ - **溢出分类由适配器维护**——提供方措辞可能改变；两个 DeepSeek 适配器将可识别的上下文限制失败规范化为 `CONTEXT_WINDOW_EXCEEDED`。
+ - **部分不可分单元与仅 envelope 溢出仍不在表层压缩范围内**——恢复无法缩减系统／工具／前缀、拆分不可分的非工具节点，或修复不可剪枝剩余部分仍超出窗口的工具单元。可选 pruner 可以缩减原本不可分工具对内的文本型工具结果主体。
+ - **`compactRegion` 要求存在未结束的轮次**——在完全关闭的会话上手动调用会抛出异常（「no open turn」），而不是执行压缩。
++- **被保留的增量片段仍属未压缩材料**——未收缩的片段保留其历史，并通过 `IncrementalCompactionNoShrinkError` 报告。除非调用方传入 `after` 边界，否则下一次增量调用仍从同一检查点之后开始；因此不跟踪返回边界的调用方会为每次尝试支付一次摘要调用，直到该片段能够收缩或被整段压缩吸收。
+ - **摘要失败会保留最新持久表层**——任何替换前，自动路径会记录警告，并携带完整超预算历史继续。如果剪枝已落地，后续摘要失败会从该持久剪枝表层继续。因达到 `maxTokens` 而发生的摘要截断（隐藏推理 token 可能会耗尽该额度）遵循同一规则。
+ 
+ <a id="dev-note"></a>
+diff --git a/packages/compaction/compaction-basic/src/index.ts b/packages/compaction/compaction-basic/src/index.ts
+index 163cec3810..9cf735526d 100644
+--- a/packages/compaction/compaction-basic/src/index.ts
++++ b/packages/compaction/compaction-basic/src/index.ts
+@@ -7,7 +7,13 @@
+ import { Context } from '@deepseek-ai/cordis'
+ import z from '@deepseek-ai/schemastery'
+ import { CompactionEngine, ManualCompactionError } from '@deepseek-ai/dsh-compaction'
+-import type { CompactionResult, CompactionTrigger } from '@deepseek-ai/dsh-compaction'
++import type {
++  CompactionResult,
++  CompactionTrigger,
++  IncrementalCompactionOutcome,
++  IncrementalCompactionRequest,
++  ManualCompactAgentContext,
++} from '@deepseek-ai/dsh-compaction'
+ import type { Session, SessionSeq } from '@deepseek-ai/dsh-session'
+ import { CONTEXT_WINDOW_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
+ import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
+@@ -24,13 +30,16 @@ import {
+ } from './config.ts'
+ import {
+   assertNoActiveCompaction,
++  compactIncrementalSurface,
+   compactSurfaceRegion,
+   selectCompactableRange,
+ } from './region.ts'
++import type { RegionDependencies } from './region.ts'
+ import { summarizeWithLlm } from './summarizer.ts'
+ import type { SummarizationInput, SummaryResult } from './summarizer.ts'
+ import type {
+   BasicCompactionConfig,
++  CompactionPolicyConfig,
+   ModelCompactPolicyConfig,
+   ResolvedConfig,
+ } from './types.ts'
+@@ -67,7 +76,9 @@ function reservedCompletionTokens(agent: Agent, defaultMaxTokens: number | undef
+   return configured ?? defaultMaxTokens ?? 0
+ }
+ 
+-/** Resolve the conversation target used to select an optional policy override. */
++/**
++ * Resolve the conversation target used to select an optional policy override.
++ */
+ function conversationTarget(
+   agent: Agent,
+ ): Pick<LlmCallConfig, 'provider' | 'model'> | undefined {
+@@ -78,6 +89,51 @@ function conversationTarget(
+   return { provider: agent.options.provider, model: agent.options.model }
+ }
+ 
++/**
++ * Run one compaction task under the agent's idle maintenance claim, classifying
++ * the expected failures. The task receives the cancellation signal composed from
++ * the agent's own and the caller's; an unavailable claim is the only `busy`
++ * source, so a task's own classified failure keeps its identity.
++ * @param agent - idle agent whose maintenance slot serializes the task.
++ * @param signal - caller cancellation scoped to this request.
++ * @param label - operation name used in the classified diagnostics.
++ * @param task - operation receiving the composed cancellation signal.
++ * @returns the task result.
++ */
++function runIdleCompaction<T>(
++  agent: ManualCompactAgentContext,
++  signal: AbortSignal,
++  label: string,
++  task: (operationSignal: AbortSignal) => Promise<T>,
++): Promise<T> {
++  signal.throwIfAborted()
++  try {
++    return agent.runMaintenance(async (agentSignal) => {
++      const operationSignal = AbortSignal.any([agentSignal, signal])
++      try {
++        operationSignal.throwIfAborted()
++        return await task(operationSignal)
++      } catch (error: unknown) {
++        if (agentSignal.aborted && operationSignal.reason === agentSignal.reason) {
++          throw new ManualCompactionError(
++            'cancelled',
++            `${label} was cancelled`,
++            { cause: error },
++          )
++        }
++        operationSignal.throwIfAborted()
++        throw error
++      }
++    })
++  } catch (error: unknown) {
++    throw new ManualCompactionError(
++      'busy',
++      `${label} requires an idle agent with no waking queued work`,
++      { cause: error },
++    )
++  }
++}
++
+ const thresholdRatioSchema = z.number()
+ const headroomTokensSchema = z.number().step(1).min(0)
+ const retainRatioSchema = z.number()
+@@ -367,7 +423,7 @@ export class BasicCompactionEngine extends CompactionEngine {
+       start,
+       end,
+       agent,
+-      { owner: 'current-turn', stability: 'whole-surface' },
++      { owner: 'current-turn', stability: 'whole-surface', scope: 'whole', incremental: false },
+       signal,
+     )
+   }
+@@ -385,57 +441,101 @@ export class BasicCompactionEngine extends CompactionEngine {
+     signal: AbortSignal,
+     sourceCommandId?: CommandId,
+   ): Promise<CompactionResult | null> {
+-    signal.throwIfAborted()
+-    try {
+-      return agent.runMaintenance(async (agentSignal) => {
+-        const operationSignal = AbortSignal.any([agentSignal, signal])
+-        try {
+-          operationSignal.throwIfAborted()
+-          const range = selectCompactableRange(
+-            agent.session,
+-            this.ctx.tokenMeter.measure(agent.session),
+-            0,
+-          )
+-          if (range === null) return null
+-          return await compactSurfaceRegion(
+-            this.regionDependencies(),
+-            agent.session,
+-            range.start,
+-            range.end,
+-            agent,
+-            {
+-              owner: null,
+-              stability: 'selected-span',
+-              ...sourceCommandId === undefined ? {} : { sourceCommandId },
+-              flush: async () => {
+-                await this.ctx.sessions.flush(agent.session)
+-              },
+-            },
+-            operationSignal,
+-          )
+-        } catch (error: unknown) {
+-          if (agentSignal.aborted && operationSignal.reason === agentSignal.reason) {
+-            throw new ManualCompactionError(
+-              'cancelled',
+-              'manual compaction was cancelled',
+-              { cause: error },
+-            )
+-          }
+-          operationSignal.throwIfAborted()
+-          throw error
+-        }
+-      })
+-    } catch (error: unknown) {
+-      throw new ManualCompactionError(
+-        'busy',
+-        'manual compaction requires an idle agent with no waking queued work',
+-        { cause: error },
++    return runIdleCompaction(agent, signal, 'manual compaction', async (operationSignal) => {
++      const range = selectCompactableRange(
++        agent.session,
++        this.ctx.tokenMeter.measure(agent.session),
++        0,
+       )
+-    }
++      if (range === null) return null
++      return compactSurfaceRegion(
++        this.regionDependencies(),
++        agent.session,
++        range.start,
++        range.end,
++        agent,
++        {
++          owner: null,
++          stability: 'selected-span',
++          scope: 'whole',
++          incremental: false,
++          ...sourceCommandId === undefined ? {} : { sourceCommandId },
++          flush: async () => {
++            await this.ctx.sessions.flush(agent.session)
++          },
++        },
++        operationSignal,
++      )
++    })
++  }
++
++  /**
++   * Replace only the span appended after the latest checkpoint, keeping that
++   * checkpoint node — and its summary — on the surface. Nodes appended after the
++   * caller's `end` boundary stay visible and do not invalidate the summary, so a
++   * turn that ends while a prompt is already queued still compacts.
++   * @param agent - agent whose open turn brackets the compaction markers.
++   * @param request - the inclusive boundary the caller owns.
++   * @param signal - optional cancellation forwarded to summarization.
++   * @returns the committed checkpoint, or why no span was replaced.
++   */
++  override compactIncremental(
++    agent: Agent,
++    request: IncrementalCompactionRequest,
++    signal?: AbortSignal,
++  ): Promise<IncrementalCompactionOutcome> {
++    return compactIncrementalSurface(
++      this.regionDependencies(),
++      agent.session,
++      request.end,
++      agent,
++      {
++        owner: 'current-turn',
++        ...request.after === undefined ? {} : { after: request.after },
++        ...request.sourceCommandId === undefined ? {} : { sourceCommandId: request.sourceCommandId },
++      },
++      signal,
++    )
++  }
++
++  /**
++   * Replace only the span appended after the latest checkpoint while the agent
++   * is idle, and resolve only after its standalone marker pair is durably
++   * checkpointed.
++   * @param agent - idle agent whose next-turn admission this call reserves.
++   * @param request - the inclusive boundary the caller owns.
++   * @param signal - optional cancellation scoped to this request.
++   * @returns the committed checkpoint, or why no span was replaced.
++   */
++  override compactIncrementalNow(
++    agent: Agent,
++    request: IncrementalCompactionRequest,
++    signal?: AbortSignal,
++  ): Promise<IncrementalCompactionOutcome> {
++    return runIdleCompaction(
++      agent,
++      signal ?? new AbortController().signal,
++      'incremental compaction',
++      operationSignal => compactIncrementalSurface(
++        this.regionDependencies(),
++        agent.session,
++        request.end,
++        agent,
++        {
++          owner: null,
++          ...request.after === undefined ? {} : { after: request.after },
++          ...request.sourceCommandId === undefined ? {} : { sourceCommandId: request.sourceCommandId },
++          flush: async () => {
++            await this.ctx.sessions.flush(agent.session)
++          },
++        },
++        operationSignal,
++      ),
++    )
+   }
+ 
+   /** Bind the effective token meter and dynamically dispatched summarizer hook. */
+-  private regionDependencies(): Parameters<typeof compactSurfaceRegion>[0] {
++  private regionDependencies(): RegionDependencies {
+     return {
+       meter: this.ctx.tokenMeter,
+       summarize: (input, owner, abort) => this.summarize(input, owner, abort),
+@@ -449,4 +549,80 @@ export class BasicCompactionEngine extends CompactionEngine {
+   }
+ }
+ 
++/**
++ * One standalone incremental compaction: everything a Host helper needs without
++ * owning the context's `ctx.compaction` service.
++ */
++export interface IncrementalCompactionTarget {
++  /** Context providing the token meter, the LLM seam, and the recovery waterfall. */
++  readonly ctx: Context
++  /** Agent owning the session and the envelope that routes summarization. */
++  readonly agent: Agent
++  /** Inclusive last surface node the span may cover. */
++  readonly end: SessionSeq
++  /**
++   * Optional exclusive lower boundary the caller already handled, such as the
++   * last node of a segment it recorded as retained. The span starts after the
++   * later of this node and the latest checkpoint, so that prefix is never
++   * summarized again.
++   */
++  readonly after?: SessionSeq
++  /** `turn` brackets inside the open turn; `idle` claims the agent's maintenance slot. */
++  readonly owner: 'turn' | 'idle'
++  /** Summary policy; absent uses the backend defaults. */
++  readonly policy?: CompactionPolicyConfig
++  /** Manual command that initiated this request, for presentation correlation. */
++  readonly sourceCommandId?: CommandId
++}
++
++/**
++ * Run one incremental compaction beside the deployment's whole-history backend,
++ * without touching that backend's instance, configuration, or thresholds. The
++ * same `ctx` keeps one token meter, one session store, and the durable
++ * `compaction/start` lock, so an incremental and a whole compaction of the same
++ * session still exclude each other.
++ * @param target - context, agent, boundary, and summary policy.
++ * @param signal - optional cancellation scoped to this request.
++ * @returns the committed checkpoint, or why no span was replaced.
++ */
++export function runIncrementalCompaction(
++  target: IncrementalCompactionTarget,
++  signal?: AbortSignal,
++): Promise<IncrementalCompactionOutcome> {
++  const { ctx, agent, end } = target
++  const config = resolveConfig(target.policy ?? {})
++  const requestSignal = signal ?? new AbortController().signal
++  const dependencies: RegionDependencies = {
++    meter: ctx.tokenMeter,
++    summarize: (input, owner, abort) => summarizeWithLlm(ctx, config, input, owner, abort),
++    recover: (error, owner, sourceEventSeqs, abort) => ctx.waterfall('compaction/summary-error', {
++      session: owner.session,
++      sourceEventSeqs,
++      error,
++      ...abort === undefined ? {} : { signal: abort },
++    }, () => false),
++  }
++  const run = (operationSignal?: AbortSignal): Promise<IncrementalCompactionOutcome> =>
++    compactIncrementalSurface(
++      dependencies,
++      agent.session,
++      end,
++      agent,
++      {
++        owner: target.owner === 'turn' ? 'current-turn' : null,
++        ...target.after === undefined ? {} : { after: target.after },
++        ...target.sourceCommandId === undefined ? {} : { sourceCommandId: target.sourceCommandId },
++        ...target.owner === 'turn' ? {} : {
++          flush: async () => {
++            await ctx.sessions.flush(agent.session)
++          },
++        },
++      },
++      operationSignal,
++    )
++  return target.owner === 'turn'
++    ? run(signal)
++    : runIdleCompaction(agent, requestSignal, 'incremental compaction', run)
++}
++
+ export default BasicCompactionEngine
+diff --git a/packages/compaction/compaction-basic/src/region.ts b/packages/compaction/compaction-basic/src/region.ts
+index 7b3d77d299..1cc7ba93ae 100644
+--- a/packages/compaction/compaction-basic/src/region.ts
++++ b/packages/compaction/compaction-basic/src/region.ts
+@@ -9,12 +9,14 @@ import { randomUUID } from 'node:crypto'
+ import { isDeepStrictEqual } from 'node:util'
+ import {
+   CompactionId,
++  IncrementalCompactionNoShrinkError,
+   ManualCompactionError,
+   compactCheckpointSource,
++  isCompactCheckpointSource,
+   toolPairingBalancedAfter,
+   toolPairingBalancedBefore,
+ } from '@deepseek-ai/dsh-compaction'
+-import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
++import type { CompactionResult, IncrementalCompactionOutcome, IncrementalCompactionSkipReason } from '@deepseek-ai/dsh-compaction'
+ import type { CommandId } from '@deepseek-ai/dsh-commands/brand'
+ import { createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
+ import type { Message, UserMessage } from '@deepseek-ai/dsh-llm'
+@@ -22,8 +24,13 @@ import type { TokenMeasurement, TokenMeter } from '@deepseek-ai/dsh-token-meter'
+ import { SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+ import type { Agent } from '@deepseek-ai/dsh-agent'
+ import { frameSummary } from './summarizer.ts'
+-import type { SummarizationInput, SummaryResult } from './summarizer.ts'
+-interface RegionDependencies {
++import type { SummarizationInput, SummarizationScope, SummaryResult } from './summarizer.ts'
++
++/**
++ * Collaborators one compaction transaction needs: the conversation meter and the
++ * backend's summarizer and recovery hooks.
++ */
++export interface RegionDependencies {
+   readonly meter: TokenMeter
+   summarize(input: SummarizationInput, agent: Agent, signal?: AbortSignal): Promise<SummaryResult>
+   recover(error: unknown, agent: Agent, sourceEventSeqs: readonly SessionSeq[], signal?: AbortSignal): boolean
+@@ -45,6 +52,10 @@ interface PreparedCompaction extends SurfaceSelection {
+   readonly shadowedTokenCount: number
+   /** Route-priced total of the selected span; the shrink comparison's unit. */
+   readonly shadowedRouteTokenCount: number
++  /** Which history the summarization call condenses, which fixes its directive and framing. */
++  readonly scope: SummarizationScope
++  /** Whether a non-shrinking summary reports the incremental no-shrink failure. */
++  readonly incremental: boolean
+   readonly input: SummarizationInput
+ }
+ 
+@@ -57,6 +68,10 @@ interface CompactionTransactionOptions {
+   readonly owner: 'current-turn' | null
+   /** Surface relationship that must survive asynchronous summarization. */
+   readonly stability: 'whole-surface' | 'selected-span'
++  /** Which history the summarization call condenses. */
++  readonly scope: SummarizationScope
++  /** Whether this transaction is an incremental compaction rather than a whole-history one. */
++  readonly incremental: boolean
+   /** Optional durability checkpoint after a successfully closed bracket. */
+   readonly flush?: () => Promise<void>
+   /** Manual command that initiated this transaction, when present. */
+@@ -154,6 +169,196 @@ export function selectCompactableRange(
+   return { start: first, end: cutoff }
+ }
+ 
++/**
++ * One incremental span selection, or the reason the current surface has none.
++ */
++export type IncrementalSelection =
++  | {
++    readonly kind: 'range'
++    readonly start: SessionSeq
++    readonly end: SessionSeq
++    /** Whether an earlier checkpoint covers the history before this span. */
++    readonly continuesCheckpoint: boolean
++  }
++  | { readonly kind: 'skipped'; readonly reason: IncrementalCompactionSkipReason }
++
++/**
++ * The surface position of the most recent compaction checkpoint, or -1 when no
++ * replacement carries a checkpoint source.
++ * @param session - session supplying the log behind the current surface.
++ * @param surfaceNodes - current surface sequences in surface order.
++ * @returns the checkpoint's surface index, or -1.
++ */
++function latestCheckpointIndex(session: Session, surfaceNodes: readonly SessionSeq[]): number {
++  for (let index = surfaceNodes.length - 1; index >= 0; index -= 1) {
++    // Existing Session history read; migration deferred.
++    // oxlint-disable-next-line typescript/no-non-null-assertion, typescript/no-deprecated
++    const event = session.eventAt(surfaceNodes[index]!)
++    if (event?.type === 'user/message' && isCompactCheckpointSource(event.data.source)) return index
++  }
++  return -1
++}
++
++/**
++ * The first surface index an incremental span may cover: the node after the
++ * latest checkpoint, or the first non-system node when no checkpoint exists yet.
++ * @param session - session supplying the log behind the current surface.
++ * @param surfaceNodes - current surface sequences in surface order.
++ * @param checkpointIdx - surface index of the latest checkpoint, or -1.
++ * @returns the first coverable surface index.
++ */
++function firstCoveredIndex(
++  session: Session,
++  surfaceNodes: readonly SessionSeq[],
++  checkpointIdx: number,
++): number {
++  if (checkpointIdx !== -1) return checkpointIdx + 1
++  // oxlint-disable-next-line typescript/no-non-null-assertion
++  return systemHead(session, surfaceNodes[0]!) === undefined ? 0 : 1
++}
++
++/**
++ * Whether any committed compaction recorded the given seq among the nodes it
++ * replaced, which proves a checkpoint absorbed that prefix.
++ * @param session - session supplying the log behind the current surface.
++ * @param absorbed - the seq the caller reported as already handled.
++ * @returns whether a recorded summary spans that seq.
++ */
++function checkpointAbsorbed(session: Session, absorbed: SessionSeq): boolean {
++  for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
++    // Existing Session history read; migration deferred.
++    // oxlint-disable-next-line typescript/no-non-null-assertion, typescript/no-deprecated
++    const event = session.eventAt(SessionSeq(seq))!
++    if (event.type !== 'compaction/summary') continue
++    if (event.data.shadowedSeqs.includes(absorbed)) return true
++  }
++  return false
++}
++
++/**
++ * Select the span appended after the latest compaction checkpoint, ending at the
++ * caller's inclusive boundary. The checkpoint node itself stays outside the
++ * span, so its summary survives as the established prefix; without any
++ * checkpoint the span starts at the first non-system node, so the first segment
++ * still becomes one. A caller-supplied `after` moves the opening edge to the
++ * later of that node and the latest checkpoint, so a prefix the caller keeps is
++ * never summarized again. The closing edge retreats toward the head until the cut
++ * is tool-pairing balanced, and never moves before the span's first node.
++ * @param session - session supplying authoritative current surface positions.
++ * @param measurement - unified pressure and surface measurement from the conversation meter.
++ * @param end - inclusive surface seq the caller owns as the closing boundary.
++ * @param after - optional exclusive lower boundary the caller already handled.
++ * @returns the selected span, or the reason no span exists.
++ * @throws when the priced surface is not the current surface.
++ */
++export function selectIncrementalRange(
++  session: Session,
++  measurement: TokenMeasurement,
++  end: SessionSeq,
++  after?: SessionSeq,
++): IncrementalSelection {
++  const pricedNodes = measurement.nodes
++  const surfaceNodes = session.surface.nodes
++  if (surfaceNodes.length !== pricedNodes.length
++    || surfaceNodes.some((seq, index) => seq !== pricedNodes[index]?.seq)) {
++    throw new Error('compaction: token-meter surface does not match the current session surface')
++  }
++  if (surfaceNodes.length === 0) return { kind: 'skipped', reason: 'empty-surface' }
++  const endIdx = surfaceNodes.indexOf(end)
++  if (endIdx === -1) return { kind: 'skipped', reason: 'stale-boundary' }
++
++  const checkpointIdx = latestCheckpointIndex(session, surfaceNodes)
++  let firstIdx = firstCoveredIndex(session, surfaceNodes, checkpointIdx)
++  if (after !== undefined) {
++    const afterIdx = surfaceNodes.indexOf(after)
++    if (afterIdx !== -1) {
++      firstIdx = Math.max(firstIdx, afterIdx + 1)
++    } else if (!checkpointAbsorbed(session, after)) {
++      // Neither on the surface nor recorded by any committed summary: the
++      // caller's boundary describes history this provider cannot account for.
++      return { kind: 'skipped', reason: 'stale-after' }
++    }
++  }
++  if (firstIdx > endIdx) return { kind: 'skipped', reason: 'no-new-material' }
++
++  let cutoffIdx = endIdx
++  while (cutoffIdx >= firstIdx) {
++    // oxlint-disable-next-line typescript/no-non-null-assertion
++    if (toolPairingBalancedAfter(session, surfaceNodes[cutoffIdx]!)) break
++    cutoffIdx -= 1
++  }
++  if (cutoffIdx < firstIdx) return { kind: 'skipped', reason: 'unbalanced-boundary' }
++
++  return {
++    kind: 'range',
++    // oxlint-disable-next-line typescript/no-non-null-assertion
++    start: surfaceNodes[firstIdx]!,
++    // oxlint-disable-next-line typescript/no-non-null-assertion
++    end: surfaceNodes[cutoffIdx]!,
++    continuesCheckpoint: checkpointIdx !== -1,
++  }
++}
++
++/**
++ * Transaction options shared by every incremental caller.
++ */
++export interface IncrementalTransactionOptions {
++  /** `current-turn` brackets inside the open turn; `null` writes a standalone bracket. */
++  readonly owner: 'current-turn' | null
++  /** Optional exclusive lower boundary the caller already handled. */
++  readonly after?: SessionSeq
++  /** Manual command that initiated this transaction, when present. */
++  readonly sourceCommandId?: CommandId
++  /** Optional durability checkpoint after a successfully closed bracket. */
++  readonly flush?: () => Promise<void>
++}
++
++/**
++ * Select and run one incremental compaction in a single call: the span after the
++ * latest checkpoint up to `end` is replaced by a new checkpoint, and the span is
++ * treated as retained when its summary would not be smaller.
++ * @param dependencies - conversation meter and dynamically dispatched summarizer hook.
++ * @param session - session whose surface is mutated.
++ * @param end - inclusive surface seq the caller owns as the closing boundary.
++ * @param agent - agent used by the summarizer.
++ * @param options - bracket owner, lower boundary, manual identity, and optional durability checkpoint.
++ * @param signal - optional summarization cancellation signal.
++ * @returns the committed checkpoint, or why no span was replaced.
++ */
++export async function compactIncrementalSurface(
++  dependencies: RegionDependencies,
++  session: Session,
++  end: SessionSeq,
++  agent: Agent,
++  options: IncrementalTransactionOptions,
++  signal?: AbortSignal,
++): Promise<IncrementalCompactionOutcome> {
++  const selection = selectIncrementalRange(
++    session,
++    dependencies.meter.measure(session),
++    end,
++    options.after,
++  )
++  if (selection.kind === 'skipped') return { status: 'skipped', reason: selection.reason }
++  const result = await compactSurfaceRegion(
++    dependencies,
++    session,
++    selection.start,
++    selection.end,
++    agent,
++    {
++      owner: options.owner,
++      stability: 'selected-span',
++      scope: selection.continuesCheckpoint ? 'incremental' : 'whole',
++      incremental: true,
++      ...options.sourceCommandId === undefined ? {} : { sourceCommandId: options.sourceCommandId },
++      ...options.flush === undefined ? {} : { flush: options.flush },
++    },
++    signal,
++  )
++  return { status: 'compacted', result }
++}
++
+ /**
+  * Run the single compaction transaction over one selected positional span.
+  * Selection and validation are read-only. Idle/log validation and
+@@ -219,7 +424,7 @@ export async function compactSurfaceRegion(
+   let stage: TransactionFailure['stage'] = 'summary'
+ 
+   try {
+-    const prepared = prepareCompaction(dependencies, session, selection)
++    const prepared = prepareCompaction(dependencies, session, selection, options)
+     const summarized = await summarizeCompaction(
+       dependencies,
+       prepared,
+@@ -362,6 +567,7 @@ function prepareCompaction(
+   dependencies: RegionDependencies,
+   session: Session,
+   selection: SurfaceSelection,
++  options: Pick<CompactionTransactionOptions, 'scope' | 'incremental'>,
+ ): PreparedCompaction {
+   const measurement = dependencies.meter.measure(session)
+   const selectedNodes = measurement.nodes.slice(selection.startIdx, selection.endIdx + 1)
+@@ -379,7 +585,9 @@ function prepareCompaction(
+     // route-priced `tokens` instead.
+     shadowedTokenCount: selectedNodes.reduce((total, node) => total + node.heuristicTokens, 0),
+     shadowedRouteTokenCount: selectedNodes.reduce((total, node) => total + node.tokens, 0),
+-    input: buildSummarizationInput(session, selection.shadowedSeqs),
++    scope: options.scope,
++    incremental: options.incremental,
++    input: buildSummarizationInput(session, selection.shadowedSeqs, options.scope),
+   }
+ }
+ 
+@@ -404,11 +612,11 @@ async function summarizeCompaction(
+       assertStable(dependencies, agent.session, prepared)
+       if (!dependencies.recover(error, agent, prepared.shadowedSeqs, signal)) throw error
+       prepared = prepareCompaction(dependencies, agent.session,
+-        validateSurfaceRegion(agent.session, prepared.start, prepared.end))
++        validateSurfaceRegion(agent.session, prepared.start, prepared.end), prepared)
+     }
+   }
+   const checkpointMessage = createUserMessage({
+-    content: frameSummary(summaryResult.summary),
++    content: frameSummary(summaryResult.summary, prepared.scope),
+     source: compactCheckpointSource(compactionId, sourceCommandId),
+   })
+   // The checkpoint is text-only, so its fixed-heuristic price IS its route
+@@ -416,9 +624,17 @@ async function summarizeCompaction(
+   // question — does the replacement lower the next request's pressure.
+   const framedSummaryTokenCount = dependencies.meter.estimateMessage(checkpointMessage)
+   if (framedSummaryTokenCount >= prepared.shadowedRouteTokenCount) {
+-    throw new Error(
+-      `summary is not smaller than the shadowed content (${framedSummaryTokenCount} estimated framed tokens >= ${prepared.shadowedRouteTokenCount})`,
+-    )
++    const message = `summary is not smaller than the shadowed content (${framedSummaryTokenCount} estimated framed tokens >= ${prepared.shadowedRouteTokenCount})`
++    // An incremental caller keeps the span and reports it as retained, so the
++    // failure carries the exact range and prices it compared.
++    throw prepared.incremental
++      ? new IncrementalCompactionNoShrinkError(
++        { start: prepared.start, end: prepared.end },
++        prepared.shadowedSeqs,
++        prepared.shadowedRouteTokenCount,
++        framedSummaryTokenCount,
++      )
++      : new Error(message)
+   }
+   return {
+     ...prepared,
+@@ -539,11 +755,13 @@ function completeCompaction(
+  * message, contributes no leading system message.
+  * @param session - session supplying the surface head, request header, and per-node projection.
+  * @param shadowedSeqs - the surface-node seqs, in order, being compacted.
++ * @param scope - which history the call condenses, selecting its directive.
+  * @returns the replayed conversation prefix to condense.
+  */
+ function buildSummarizationInput(
+   session: Session,
+   shadowedSeqs: readonly SessionSeq[],
++  scope: SummarizationScope,
+ ): SummarizationInput {
+   const header = session.requestHeader()
+   // shadowedSeqs are current surface seqs, so the surface has a node 0.
+@@ -559,6 +777,9 @@ function buildSummarizationInput(
+   return {
+     ...header?.tools === undefined ? {} : { tools: header.tools },
+     messages: system === null ? regionMessages : [system, ...regionMessages],
++    // Whole-history calls keep the historical input shape; only a segment scope
++    // adds the field, so a custom summarizer's existing inputs are unchanged.
++    ...scope === 'incremental' ? { scope } : {},
+   }
+ }
+ 
+diff --git a/packages/compaction/compaction-basic/src/summarizer.ts b/packages/compaction/compaction-basic/src/summarizer.ts
+index 2d258fa410..8cc6529334 100644
+--- a/packages/compaction/compaction-basic/src/summarizer.ts
++++ b/packages/compaction/compaction-basic/src/summarizer.ts
+@@ -23,15 +23,14 @@ const SUMMARY_OPEN_TAG = '<compacted-summary>'
+ const SUMMARY_CLOSE_TAG = '</compacted-summary>'
+ 
+ /**
+- * The summarization directive, delivered as the FINAL user message after the
+- * replayed conversation rather than as a distinct summarizer system prompt.
+- * Keeping the conversation's own system prompt, tools, and message prefix in
+- * front of it makes the auxiliary call a genuine prefix of the last routed
+- * request, so the provider's KV cache is reused instead of invalidated.
++ * Which history a summarization call condenses: the whole replayed prefix
++ * (`whole`), or only the segment appended after an earlier checkpoint
++ * (`incremental`).
+  */
+-const COMPACTION_INSTRUCTION = [
+-  'You are now acting as a compaction engine for this AI coding assistant. Condense the conversation ABOVE into a structured checkpoint that lets another model resume the work with no loss of essential context.',
+-  '',
++export type SummarizationScope = 'whole' | 'incremental'
++
++/** Section brief every checkpoint summary keeps, in order. */
++const SUMMARY_SECTIONS = [
+   'Output EXACTLY the Markdown structure below: keep every section, in order. Use terse bullets, not prose paragraphs. Write "(none)" for an empty section — never drop a section.',
+   '',
+   '## Primary Request and Intent',
+@@ -58,18 +57,57 @@ const COMPACTION_INSTRUCTION = [
+   '## Critical Context',
+   '- [decisions and their rationale, constraints, user preferences, open questions, data needed to continue]',
+   '',
+-  'Rules:',
++].join('\n')
++
++/** Behavioral rules both summarization scopes share. */
++const SUMMARY_RULES = [
+   '- Write concise English engineering prose. Preserve exact file paths, commands, error strings, identifiers, numeric values, function signatures, and syntax fragments.',
+   '- Capture user feedback and explicit instructions faithfully, especially corrections.',
+   '- Do NOT mention this summarization request or that the context was compacted.',
+   '- Output only the checkpoint text: do not call any tool or take any other action.',
++].join('\n')
++
++/**
++ * The whole-history summarization directive, delivered as the FINAL user
++ * message after the replayed conversation rather than as a distinct summarizer
++ * system prompt. Keeping the conversation's own system prompt, tools, and
++ * message prefix in front of it makes the auxiliary call a genuine prefix of
++ * the last routed request, so the provider's KV cache is reused instead of
++ * invalidated.
++ */
++const COMPACTION_INSTRUCTION = [
++  'You are now acting as a compaction engine for this AI coding assistant. Condense the conversation ABOVE into a structured checkpoint that lets another model resume the work with no loss of essential context.',
++  '',
++  SUMMARY_SECTIONS,
++  'Rules:',
++  SUMMARY_RULES,
+   `- If the conversation already contains a ${SUMMARY_OPEN_TAG} block, it is a PRIOR checkpoint. Do not copy it forward verbatim: preserve still-true facts, drop stale ones, and merge newer information into a single consolidated summary under the same structure.`,
+ ].join('\n')
+ 
++/**
++ * The segment directive: an earlier checkpoint already covers everything the
++ * replayed span intentionally omits, so this call must add a stand-alone
++ * continuation checkpoint instead of restating or merging that earlier one.
++ */
++const INCREMENTAL_COMPACTION_INSTRUCTION = [
++  'You are now acting as a compaction engine for this AI coding assistant. Condense ONLY the new conversation segment ABOVE into a structured checkpoint that lets another model resume the work with no loss of essential context.',
++  '',
++  'An earlier checkpoint already covers everything before this segment and is deliberately not replayed here. Treat that earlier summary as established background: do not restate it, do not merge it, and do not write one consolidated summary of the whole conversation. Capture only what this segment adds.',
++  '',
++  SUMMARY_SECTIONS,
++  'Rules:',
++  SUMMARY_RULES,
++  `- The conversation may already contain a ${SUMMARY_OPEN_TAG} block from an earlier checkpoint. Never copy, extend, or merge it; this segment's checkpoint must stand on its own for the work that followed it.`,
++].join('\n')
++
+ /** Framing that makes the replacement user message established context. */
+ const CHECKPOINT_PREAMBLE =
+   'This is an automatically generated checkpoint condensing an earlier span of the conversation to free up context. Treat the captured context as established background and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.'
+ 
++/** Framing for a checkpoint that continues an earlier, still-visible checkpoint. */
++const INCREMENTAL_CHECKPOINT_PREAMBLE =
++  'This is an automatically generated checkpoint condensing the span of the conversation that followed an earlier checkpoint, to free up context. Treat it as established background, together with that earlier checkpoint, and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.'
++
+ /**
+  * The replayed conversation surface the summarizer condenses. Reproducing the
+  * last routed request's system prompt, tools, and leading messages verbatim
+@@ -81,6 +119,12 @@ export interface SummarizationInput {
+   readonly tools?: readonly ToolSchema[]
+   /** The derived system head, when present, followed by the shadowed region in surface order. */
+   readonly messages: readonly Message[]
++  /**
++   * Which history this call condenses; `incremental` states that an earlier
++   * checkpoint covers the omitted prefix and must not be merged forward. Absent
++   * means `whole`.
++   */
++  readonly scope?: SummarizationScope
+ }
+ 
+ /** Safe summary content plus the exact auxiliary call envelope recorded with it. */
+@@ -146,7 +190,10 @@ export async function summarizeWithLlm(
+     ...input.messages,
+     deepFreeze({
+       role: 'user',
+-      content: [{ type: 'text', text: COMPACTION_INSTRUCTION }],
++      content: [{
++        type: 'text',
++        text: input.scope === 'incremental' ? INCREMENTAL_COMPACTION_INSTRUCTION : COMPACTION_INSTRUCTION,
++      }],
+     }),
+   ]
+   const options: GenerateOptions = {
+@@ -183,11 +230,17 @@ export async function summarizeWithLlm(
+ /**
+  * Wrap raw summary blocks in the durable checkpoint framing.
+  * @param summary - safe text-only model output.
++ * @param scope - which history the summary condenses; `incremental` frames it
++ * as continuing an earlier, still-visible checkpoint.
+  * @returns content for the synthesized replacement user message.
+  */
+-export function frameSummary(summary: readonly ContentBlock[]): ContentBlock[] {
++export function frameSummary(
++  summary: readonly ContentBlock[],
++  scope: SummarizationScope = 'whole',
++): ContentBlock[] {
++  const preamble = scope === 'incremental' ? INCREMENTAL_CHECKPOINT_PREAMBLE : CHECKPOINT_PREAMBLE
+   return [
+-    { type: 'text', text: `${CHECKPOINT_PREAMBLE}\n\n${SUMMARY_OPEN_TAG}` },
++    { type: 'text', text: `${preamble}\n\n${SUMMARY_OPEN_TAG}` },
+     ...summary,
+     { type: 'text', text: SUMMARY_CLOSE_TAG },
+   ]
+diff --git a/packages/compaction/compaction/README.i18n.yaml b/packages/compaction/compaction/README.i18n.yaml
+index 26d6405507..09ebfdb273 100644
+--- a/packages/compaction/compaction/README.i18n.yaml
++++ b/packages/compaction/compaction/README.i18n.yaml
+@@ -27,8 +27,8 @@
+   en: 8213b79c776f1a75
+   zh: 481c0dffd342426a
+ /deepseek-ai-dsh-compaction/use-this-package/implementing-a-backend:
+-  en: 280b5fda4c9b9c8b
+-  zh: 764ca79fccf98279
++  en: 831e14bf65348a4e
++  zh: cb6613e131914a1d
+ /deepseek-ai-dsh-compaction/use-this-package/recognizing-condensed-history:
+   en: 35502487f2850f05
+   zh: 333d2b86cc1d6eb0
+@@ -39,11 +39,11 @@
+   en: 83b841c2263c3661
+   zh: 2d75dba71717f681
+ /deepseek-ai-dsh-compaction/understand-the-implementation/service-api:
+-  en: d742d41c7eb5d406
+-  zh: 6ff26c23eba5dd59
++  en: 62819dde6097f5fe
++  zh: 6848b36fad142f11
+ /deepseek-ai-dsh-compaction/understand-the-implementation/manual-failure-taxonomy:
+-  en: 81449c88ba52f445
+-  zh: 2cdcce236bfbf284
++  en: 37c57360e80aff41
++  zh: bf6f511a0b91c12c
+ /deepseek-ai-dsh-compaction/understand-the-implementation/tool-pairing-boundaries:
+   en: 15dad68a04d6c86b
+   zh: 3b95acf1b7e503bf
+@@ -78,8 +78,8 @@
+   en: 40ba838a2309c44a
+   zh: c609fc1587a0d666
+ /deepseek-ai-dsh-compaction/known-limitations-and-deferred-work:
+-  en: fee9ba06d3e5f35c
+-  zh: 2bb5241e2447d15d
++  en: cbe09965ea5943a4
++  zh: a3c78b893727db91
+ /deepseek-ai-dsh-compaction/known-limitations-and-deferred-work/dev-note:
+   en: 270e23ae6414aff0
+   zh: c6d219b8a547dbca
+diff --git a/packages/compaction/compaction/README.md b/packages/compaction/compaction/README.md
+index fecb3b6731..284747eed5 100644
+--- a/packages/compaction/compaction/README.md
++++ b/packages/compaction/compaction/README.md
+@@ -48,7 +48,7 @@ With these two rows the feature is on: the conversation condenses automatically
+ 
+ ### Implementing a backend
+ 
+-Extend the provided base class and implement three operations: one that decides and performs condensation for an automatic trigger, one that condenses on demand, and one that condenses an explicit range of the conversation. Load your class as a plugin and it becomes the condensation service for the composition. The exact signatures, the failure rules, and the checkpoint marker every backend must produce are in the implementation section below and in the [compaction subsystem reference](../../../docs/subsystems/compaction.md).
++Extend the provided base class and implement five operations: one that decides and performs condensation for an automatic trigger, one that condenses on demand, one that condenses an explicit range of the conversation, and two that condense only the segment appended after the latest checkpoint — one bracketed inside the open turn and one that claims the agent's idle maintenance slot. Load your class as a plugin and it becomes the condensation service for the composition. The exact signatures, the failure rules, and the checkpoint marker every backend must produce are in the implementation section below and in the [compaction subsystem reference](../../../docs/subsystems/compaction.md).
+ 
+ ### Recognizing condensed history
+ 
+@@ -75,7 +75,7 @@ The seam is built on one split and three commitments:
+ 
+ ### Service API
+ 
+-The contract is three abstract operations a backend implements: `compactIfNeeded` for automatic `pressure` or `context-overflow` triggers, `compactNow` for one explicit on-demand reduction, and `compactRegion` for a caller-selected surface range. Reusable request measurement is a separate service, `ctx.tokenMeter`. The exhaustive per-operation semantics live in the [compaction subsystem reference](../../../docs/subsystems/compaction.md); the exact signatures are in [`src/index.ts`](src/index.ts).
++The contract is five abstract operations a backend implements: `compactIfNeeded` for automatic `pressure` or `context-overflow` triggers, `compactNow` for one explicit on-demand reduction, `compactRegion` for a caller-selected surface range, and `compactIncremental` / `compactIncrementalNow` for the surface appended after the latest checkpoint, called from an open turn or from the agent's idle maintenance slot. The incremental pair keeps the earlier checkpoint node on the surface, so its summary survives and only the newer segment is replaced; each call resolves to the committed `CompactionResult` or to a typed skip reason. Reusable request measurement is a separate service, `ctx.tokenMeter`. The exhaustive per-operation semantics live in the [compaction subsystem reference](../../../docs/subsystems/compaction.md); the exact signatures are in [`src/index.ts`](src/index.ts).
+ 
+ A backend that summarizes through `ctx.llm.stream()` must forward the abort signal into the call's `GenerateOptions.signal`, so an abort or fiber dispose tears down the in-flight summarization. Automatic and explicit-region brackets recover their numeric owner from the open turn; manual brackets require no open turn and stamp `turn: null`.
+ 
+@@ -83,7 +83,7 @@ A backend that summarizes through `ctx.llm.stream()` must forward the abort sign
+ 
+ The synchronous `compaction/summary-error` waterfall lets a backend request durable input recovery for a failed summary and an explicit selection. A listener returns true only after recording progress, or calls `next()` to delegate. The backend checks cancellation and selection stability before dispatch, then re-derives and re-prices input before retrying. The event declaration documents its payload; image policy belongs to `dsh-compaction-image-offload`.
+ 
+-Expected manual failures throw `ManualCompactionError` with a stable `code` from a small closed set; only failures after the `compaction/start` marker are recorded — as a `compaction/end` carrying the error — while a `busy` rejection or pre-start cancellation leaves no record. The per-code semantics live in the [compaction subsystem reference](../../../docs/subsystems/compaction.md).
++Expected manual failures throw `ManualCompactionError` with a stable `code` from a small closed set; only failures after the `compaction/start` marker are recorded — as a `compaction/end` carrying the error — while a `busy` rejection or pre-start cancellation leaves no record. The incremental pair adds one typed error of its own: a segment whose summary would not be smaller throws `IncrementalCompactionNoShrinkError`, which carries the selected `shadowedRange`, its `shadowedSeqs`, the span's route-priced `shadowedRouteTokenCount`, and the framed `summaryTokenCount`, and leaves the surface unchanged. The idle entry classifies that error as a `summary` failure with the typed error as the cause, so a caller can still recognize the retained span. The per-code semantics live in the [compaction subsystem reference](../../../docs/subsystems/compaction.md).
+ 
+ <a id="tool-pairing-boundaries"></a>
+ ### Tool-pairing boundaries
+@@ -158,6 +158,7 @@ A successful backend replacement invalidates reuse from the first shadowed histo
+ These limits describe what condensation cannot do, regardless of which backend is loaded; they are the current package constraints.
+ 
+ - **Human command, not a model tool** — condensation is triggered by the `/compact` command and by automatic pressure; no model-facing compaction tool is registered.
++- **An incremental span is never a whole-history rewrite** — the incremental operations replace the segment after the latest checkpoint only. A caller that keeps a prefix names it with `after`; an `after` no committed summary accounts for is a `stale-after` skip, never a silently wider span.
+ - **Some single-unit overflow is out of contract** — balanced summary compaction cannot split one indivisible unit. The optional pruning companion can still repair a closed tool pair when text-bearing tool-result bulk is removable; a large non-tool node or a tool unit whose non-prunable remainder is oversized cannot be compacted.
+ - **An envelope that alone approaches the window is not surface-compaction work** — compaction shrinks derived history, never the system prompt, tools, or session prefix.
+ 
+diff --git a/packages/compaction/compaction/README.zh.md b/packages/compaction/compaction/README.zh.md
+index 86e6a2935c..f431d027f1 100644
+--- a/packages/compaction/compaction/README.zh.md
++++ b/packages/compaction/compaction/README.zh.md
+@@ -48,7 +48,7 @@ kind: "package-reference"
+ 
+ ### 实现后端
+ 
+-继承提供的基类并实现三个操作：一个针对自动触发决定并执行压缩，一个按需压缩，一个压缩对话的显式范围。把你的类作为插件加载，它就会成为该组合的压缩服务。精确签名、失败规则以及每个后端必须生成的检查点标记，见下方实现章节与[压缩子系统参考](../../../docs/subsystems/compaction.zh.md)。
++继承提供的基类并实现五个操作：一个针对自动触发决定并执行压缩，一个按需压缩，一个压缩对话的显式范围，以及两个只压缩最新检查点之后新增段的操作——一个在打开的轮次内加标记对，一个占用 agent 的空闲维护槽位。把你的类作为插件加载，它就会成为该组合的压缩服务。精确签名、失败规则以及每个后端必须生成的检查点标记，见下方实现章节与[压缩子系统参考](../../../docs/subsystems/compaction.zh.md)。
+ 
+ ### 识别压缩后的历史
+ 
+@@ -75,7 +75,7 @@ kind: "package-reference"
+ 
+ ### 服务 API
+ 
+-该约定是后端实现的三个抽象操作：`compactIfNeeded` 针对自动 `pressure` 或 `context-overflow` 触发，`compactNow` 进行一次显式按需缩减，`compactRegion` 针对调用方选择的表层范围。可复用的请求测量是独立服务 `ctx.tokenMeter`。穷尽式逐操作语义见[压缩子系统参考](../../../docs/subsystems/compaction.zh.md)；精确签名见 [`src/index.ts`](src/index.ts)。
++该约定是后端实现的五个抽象操作：`compactIfNeeded` 针对自动 `pressure` 或 `context-overflow` 触发，`compactNow` 进行一次显式按需缩减，`compactRegion` 针对调用方选择的表层范围，`compactIncremental` / `compactIncrementalNow` 针对最新检查点之后新增的表层，分别从打开的轮次或 agent 的空闲维护槽位调用。增量对会把较早的检查点节点留在表层上，因此它的摘要得以保留，只替换更新的那一段；每次调用解析为已提交的 `CompactionResult` 或带类型的跳过原因。可复用的请求测量是独立服务 `ctx.tokenMeter`。穷尽式逐操作语义见[压缩子系统参考](../../../docs/subsystems/compaction.zh.md)；精确签名见 [`src/index.ts`](src/index.ts)。
+ 
+ 通过 `ctx.llm.stream()` 摘要的后端必须将 signal 转发到调用的 `GenerateOptions.signal`，因此 abort 或 fiber dispose（资源释放）会停止进行中的摘要。自动和显式范围标记对会从打开的轮次恢复其数字形式归属；手动标记对不要求存在打开的轮次，并标记 `turn: null`。
+ 
+@@ -83,7 +83,7 @@ kind: "package-reference"
+ 
+ 同步的 `compaction/summary-error` waterfall 让后端为失败的摘要及明确选区请求持久输入恢复。监听器只有在记录实际进展后才返回 true，否则调用 `next()` 委派后续处理。后端在触发事件前检查取消和选区稳定性，重试前重新派生输入并计价。事件声明说明其载荷；图片策略由 `dsh-compaction-image-offload` 负责。
+ 
+-预期手动失败会抛出 `ManualCompactionError`，携带来自小型封闭集合的稳定 `code`；只有 `compaction/start` 标记之后发生的失败才会被记录——以携带错误的 `compaction/end` 形式——而 `busy` 拒绝或 start 之前的取消不会留下记录。每个错误码的语义见[压缩子系统参考](../../../docs/subsystems/compaction.zh.md)。
++预期手动失败会抛出 `ManualCompactionError`，携带来自小型封闭集合的稳定 `code`；只有 `compaction/start` 标记之后发生的失败才会被记录——以携带错误的 `compaction/end` 形式——而 `busy` 拒绝或 start 之前的取消不会留下记录。增量对另有自己的带类型错误：摘要未变小的段会抛出 `IncrementalCompactionNoShrinkError`，它携带选中的 `shadowedRange`、其 `shadowedSeqs`、该范围的 route 计价 `shadowedRouteTokenCount` 以及 framed 摘要的 `summaryTokenCount`，并保持表层不变。空闲入口把该错误归类为 `summary` 失败，并以该带类型错误作为 cause，因此调用方仍能识别被保留的范围。每个错误码的语义见[压缩子系统参考](../../../docs/subsystems/compaction.zh.md)。
+ 
+ <a id="tool-pairing-boundaries"></a>
+ ### 工具配对边界
+@@ -158,6 +158,7 @@ kind: "package-reference"
+ 这些限制说明无论加载哪个后端，压缩都无法做到的事；它们是当前包约束。
+ 
+ - **面向用户的命令，而非模型工具**——压缩由 `/compact` 命令与自动压力触发；不会注册面向模型的压缩工具。
++- **增量范围绝不是整段历史重写**——增量操作只替换最新检查点之后的那一段。保留前缀的调用方用 `after` 指定该前缀；没有任何已提交摘要记录过的 `after` 会得到 `stale-after` 跳过，绝不会静默扩大范围。
+ - **部分单元溢出不在约定内**——平衡摘要压缩无法拆分一个不可分单元。当闭合工具对中可移除的主要部分是承载文本的工具结果时，可选剪枝配套服务仍可修复该工具对；无法压缩大型非工具节点，或不可剪枝剩余部分过大的工具单元。
+ - **单独接近窗口大小的 envelope 不属于表层压缩工作**——压缩缩减派生历史，绝不缩减系统提示词、工具或会话前缀。
+ 
+diff --git a/packages/compaction/compaction/src/index.ts b/packages/compaction/compaction/src/index.ts
+index 3efe4e87eb..f33dd3f2cc 100644
+--- a/packages/compaction/compaction/src/index.ts
++++ b/packages/compaction/compaction/src/index.ts
+@@ -69,6 +69,85 @@ export interface CompactionAgentContext {
+   options: { provider?: string; model?: string }
+ }
+ 
++/**
++ * One incremental compaction request: replace only the surface appended after
++ * the latest compaction checkpoint, so an earlier summary stays in place.
++ */
++export interface IncrementalCompactionRequest {
++  /**
++   * Inclusive last surface node of the span, named by the caller that owns the
++   * boundary (a turn end, a finished tool result). The provider retreats it
++   * toward the head only to keep tool pairing, never past the checkpoint or the
++   * configured `after` boundary.
++   */
++  readonly end: SessionSeq
++  /**
++   * Optional exclusive lower boundary the caller already handled. The span
++   * starts after the later of this node and the latest checkpoint, so a prefix
++   * the caller keeps is never summarized again. An `after` absorbed by a newer
++   * whole-compaction checkpoint stays valid; one that no current checkpoint
++   * explains reports `stale-after` instead of silently widening the span.
++   */
++  readonly after?: SessionSeq
++  /** Initiating command identity, when a manual command requested the compaction. */
++  readonly sourceCommandId?: CommandId
++}
++
++/**
++ * Why an incremental compaction wrote nothing. A skip is a no-op: it appends no
++ * marker, so the caller has nothing to acknowledge.
++ */
++export type IncrementalCompactionSkipReason =
++  /** The session surface holds no node to compact. */
++  | 'empty-surface'
++  /** The requested `end` is no longer a surface node, so its history was replaced. */
++  | 'stale-boundary'
++  /** The requested `after` is gone and no current checkpoint accounts for it. */
++  | 'stale-after'
++  /** The boundaries leave nothing after the latest checkpoint (or system head). */
++  | 'no-new-material'
++  /** The span holds no tool-pairing-balanced cut to replace. */
++  | 'unbalanced-boundary'
++
++/**
++ * Result of one incremental compaction: the committed checkpoint, or the reason
++ * nothing was replaced.
++ */
++export type IncrementalCompactionOutcome =
++  | { readonly status: 'compacted'; readonly result: CompactionResult }
++  | { readonly status: 'skipped'; readonly reason: IncrementalCompactionSkipReason }
++
++/**
++ * A summarized replacement that is not smaller than the span it would have
++ * replaced, raised only by incremental compaction. The span and every earlier
++ * checkpoint stay on the surface, so a caller can record the segment as
++ * retained; the durable bracket still records the failed attempt.
++ */
++export class IncrementalCompactionNoShrinkError extends Error {
++  override readonly name = 'IncrementalCompactionNoShrinkError'
++
++  /**
++   * Create one non-shrinking failure for a specific span.
++   * @param shadowedRange - the inclusive surface-position span the summary would have replaced.
++   * @param shadowedSeqs - the seqs of that span, in surface order.
++   * @param shadowedRouteTokenCount - route-priced tokens of the span.
++   * @param summaryTokenCount - priced tokens of the framed summary that lost.
++   * @param options - optional original failure.
++   */
++  constructor(
++    readonly shadowedRange: { start: SessionSeq; end: SessionSeq },
++    readonly shadowedSeqs: readonly SessionSeq[],
++    readonly shadowedRouteTokenCount: number,
++    readonly summaryTokenCount: number,
++    options?: ErrorOptions,
++  ) {
++    super(
++      `summary is not smaller than the shadowed content (${summaryTokenCount} estimated framed tokens >= ${shadowedRouteTokenCount})`,
++      options,
++    )
++  }
++}
++
+ /**
+  * Agent capability required to serialize an explicit idle-session compaction
+  * against driver turns. The durable `compaction/start` marker separately excludes
+@@ -190,6 +269,51 @@ export abstract class CompactionEngine extends Service {
+     agent: CompactionAgentContext,
+     signal?: AbortSignal,
+   ): Promise<CompactionResult>
++
++  /**
++   * Incrementally compact only the history appended after the latest
++   * checkpoint, keeping that earlier checkpoint node and everything before it.
++   * The span is the first compactable surface node after the latest checkpoint
++   * through `request.end` inclusive; without any checkpoint the span starts at
++   * the first non-system node, so the first segment still becomes a checkpoint.
++   * `request.after` raises the opening edge to a prefix the caller already
++   * handled, so retained material is not summarized twice; an `after` that a
++   * newer checkpoint absorbed stays valid, and one no checkpoint explains
++   * reports `stale-after`. A span whose replacement would not shrink the history
++   * is rejected exactly like a whole compaction. Runs inside the session's open
++   * turn.
++   *
++   * @param agent - agent whose open turn brackets the compaction markers.
++   * @param request - the boundaries the caller owns.
++   * @param signal - optional cancellation; model-backed implementations must forward it.
++   * @returns the committed checkpoint, or why no span was replaced.
++   * @throws when the session already has an active compaction, the boundary now
++   * lacks a compactable span, the summary does not shrink, or the commit fails.
++   */
++  abstract compactIncremental(
++    agent: CompactionAgentContext,
++    request: IncrementalCompactionRequest,
++    signal?: AbortSignal,
++  ): Promise<IncrementalCompactionOutcome>
++
++  /**
++   * Incrementally compact after the latest checkpoint while the agent is idle,
++   * claiming the same maintenance slot and standalone marker bracket as
++   * {@link compactNow}. Resolves only after the bracket is durably checkpointed.
++   *
++   * @param agent - idle agent whose next-turn admission this call reserves.
++   * @param request - the inclusive boundary the caller owns.
++   * @param signal - optional cancellation scoped to this request; an agent-owned
++   * cancellation signal is composed with it.
++   * @returns the committed checkpoint, or why no span was replaced.
++   * @throws {@link ManualCompactionError} for expected busy, cancellation,
++   * changed-span, summarization/shrink, commit-stage, or persistence failures.
++   */
++  abstract compactIncrementalNow(
++    agent: ManualCompactAgentContext,
++    request: IncrementalCompactionRequest,
++    signal?: AbortSignal,
++  ): Promise<IncrementalCompactionOutcome>
+ }
+ 
+ export default CompactionEngine
+diff --git a/packages/compaction/compaction/tests/compaction.spec.ts b/packages/compaction/compaction/tests/compaction.spec.ts
+index 3178125b1b..e09e3e40a9 100644
+--- a/packages/compaction/compaction/tests/compaction.spec.ts
++++ b/packages/compaction/compaction/tests/compaction.spec.ts
+@@ -8,7 +8,7 @@ import {
+   compactCheckpointSource,
+   isCompactCheckpointSource,
+ } from '@deepseek-ai/dsh-compaction'
+-import type { CompactionResult, CompactionTrigger } from '@deepseek-ai/dsh-compaction'
++import type { CompactionResult, CompactionTrigger, IncrementalCompactionOutcome, IncrementalCompactionRequest } from '@deepseek-ai/dsh-compaction'
+ import { Session, SessionId } from '@deepseek-ai/dsh-session'
+ import type { SessionSeq } from '@deepseek-ai/dsh-session'
+ import type { CompactionAgentContext } from '@deepseek-ai/dsh-compaction'
+@@ -47,6 +47,20 @@ class StubCompactionEngine extends CompactionEngine {
+     return null
+   }
+ 
++  override async compactIncremental(
++    _agent: CompactionAgentContext,
++    _request: IncrementalCompactionRequest,
++  ): Promise<IncrementalCompactionOutcome> {
++    return { status: 'skipped', reason: 'no-new-material' }
++  }
++
++  override async compactIncrementalNow(
++    _agent: ManualCompactAgentContext,
++    _request: IncrementalCompactionRequest,
++  ): Promise<IncrementalCompactionOutcome> {
++    return { status: 'skipped', reason: 'no-new-material' }
++  }
++
+   override async compactRegion(
+     start: SessionSeq,
+     end: SessionSeq,
+diff --git a/packages/extensions/tool-cordis/src/api-catalog.ts b/packages/extensions/tool-cordis/src/api-catalog.ts
+index a7043c75ef..756e5c73c7 100644
+--- a/packages/extensions/tool-cordis/src/api-catalog.ts
++++ b/packages/extensions/tool-cordis/src/api-catalog.ts
+@@ -666,6 +666,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
+         returns: 'the appended event seqs, summary, replaced range, and token accounting.',
+         throws: ['when compaction is active or the range is missing, reversed, or unbalanced.'],
+       },
++      {
++        signature: 'abstract compactIncremental( agent: CompactionAgentContext, request: IncrementalCompactionRequest, signal?: AbortSignal, ): Promise<IncrementalCompactionOutcome>',
++        description: 'Incrementally compact only the history appended after the latest checkpoint, keeping that earlier checkpoint node and everything before it. The span is the first compactable surface node after the latest checkpoint through `request.end` inclusive; without any checkpoint the span starts at the first non-system node, so the first segment still becomes a checkpoint. `request.after` raises the opening edge to a prefix the caller already handled, so retained material is not summarized twice; an `after` that a newer checkpoint absorbed stays valid, and one no checkpoint explains reports `stale-after`. A span whose replacement would not shrink the history is rejected exactly like a whole compaction. Runs inside the session\'s open turn.',
++        parameters: [{ name: 'agent', description: 'agent whose open turn brackets the compaction markers.' }, { name: 'request', description: 'the boundaries the caller owns.' }, { name: 'signal', description: 'optional cancellation; model-backed implementations must forward it.' }],
++        returns: 'the committed checkpoint, or why no span was replaced.',
++        throws: ['when the session already has an active compaction, the boundary now lacks a compactable span, the summary does not shrink, or the commit fails.'],
++      },
++      {
++        signature: 'abstract compactIncrementalNow( agent: ManualCompactAgentContext, request: IncrementalCompactionRequest, signal?: AbortSignal, ): Promise<IncrementalCompactionOutcome>',
++        description: 'Incrementally compact after the latest checkpoint while the agent is idle, claiming the same maintenance slot and standalone marker bracket as compactNow. Resolves only after the bracket is durably checkpointed.',
++        parameters: [{ name: 'agent', description: 'idle agent whose next-turn admission this call reserves.' }, { name: 'request', description: 'the inclusive boundary the caller owns.' }, { name: 'signal', description: 'optional cancellation scoped to this request; an agent-owned cancellation signal is composed with it.' }],
++        returns: 'the committed checkpoint, or why no span was replaced.',
++        throws: ['{@link ManualCompactionError} for expected busy, cancellation, changed-span, summarization/shrink, commit-stage, or persistence failures.'],
++      },
+     ],
+   },
+   {
+@@ -5353,6 +5367,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
+     name: 'IncompatiblePlugin',
+     declaration: 'export interface IncompatiblePlugin {\n    name: string;\n    version: string;\n    runtimeVersion: string;\n    peers: Record<string, string>;\n}',
+   },
++  {
++    name: 'IncrementalCompactionOutcome',
++    declaration: 'export type IncrementalCompactionOutcome = {\n    readonly status: \'compacted\';\n    readonly result: CompactionResult;\n} | {\n    readonly status: \'skipped\';\n    readonly reason: IncrementalCompactionSkipReason;\n};',
++  },
++  {
++    name: 'IncrementalCompactionRequest',
++    declaration: 'export interface IncrementalCompactionRequest {\n    readonly end: SessionSeq;\n    readonly after?: SessionSeq;\n    readonly sourceCommandId?: CommandId;\n}',
++  },
++  {
++    name: 'IncrementalCompactionSkipReason',
++    declaration: 'export type IncrementalCompactionSkipReason = \'empty-surface\' | \'stale-boundary\' | \'stale-after\' | \'no-new-material\' | \'unbalanced-boundary\';',
++  },
+   {
+     name: 'IndexInjection',
+     declaration: 'export type IndexInjection = {\n    kind: \'global\';\n    name: string;\n    value: unknown;\n} | {\n    kind: \'script\';\n    placement: IndexInjectionPlacement;\n    text: string;\n} | {\n    kind: \'script-src\';\n    placement: IndexInjectionPlacement;\n    src: string;\n} | {\n    kind: \'script-preload\';\n    src: string;\n} | {\n    kind: \'style\';\n    text: string;\n} | {\n    kind: \'html\';\n    placement: IndexInjectionPlacement;\n    html: string;\n};',
+diff --git a/scripts/gen-cordis-catalog.ts b/scripts/gen-cordis-catalog.ts
+index 9bcbcda614..f5f74416ac 100644
+--- a/scripts/gen-cordis-catalog.ts
++++ b/scripts/gen-cordis-catalog.ts
+@@ -471,6 +471,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
+   PtcRunResult: 'ptc-runtime.md',
+   CompactionResult: 'compaction.md',
+   CompactionTrigger: 'compaction.md',
++  IncrementalCompactionRequest: 'compaction.md',
++  IncrementalCompactionOutcome: 'compaction.md',
+   PruneResult: 'compaction.md',
+   FileReadOutcome: 'filesystem.md',
+   FsDirEntry: 'filesystem.md',
+diff --git a/packages/compaction/compaction-basic/tests/incremental-compaction.spec.ts b/packages/compaction/compaction-basic/tests/incremental-compaction.spec.ts
+new file mode 100644
+index 0000000000..7dc7535398
+--- /dev/null
++++ b/packages/compaction/compaction-basic/tests/incremental-compaction.spec.ts
+@@ -0,0 +1,1087 @@
++import { describe, expect, it, vi } from 'vitest'
++import { Context } from '@deepseek-ai/cordis'
++import BasicCompactionEngine, {
++  runIncrementalCompaction,
++} from '@deepseek-ai/dsh-compaction-basic'
++import type { BasicCompactionConfig } from '@deepseek-ai/dsh-compaction-basic'
++import { selectIncrementalRange } from '@deepseek-ai/dsh-compaction-basic/src/region.ts'
++import type { SummarizationInput, SummaryResult } from '@deepseek-ai/dsh-compaction-basic/src/summarizer.ts'
++import {
++  IncrementalCompactionNoShrinkError,
++  ManualCompactionError,
++  isCompactCheckpointSource,
++} from '@deepseek-ai/dsh-compaction'
++import type { CompactionResult, IncrementalCompactionOutcome } from '@deepseek-ai/dsh-compaction'
++import {
++  LlmAdapter,
++  ToolCallId,
++  createAssistantMessage,
++  createMessage,
++  createToolResultMessage,
++  createUserMessage,
++} from '@deepseek-ai/dsh-llm'
++import type { ContentBlock, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
++import SessionStore, { Session, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
++import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
++import TokenMeter from '@deepseek-ai/dsh-token-meter'
++import LlmRuntime from '@deepseek-ai/dsh-llm'
++import type { Agent } from '@deepseek-ai/dsh-agent'
++
++const MODEL = 'test-model'
++const SIGNAL = new AbortController().signal
++const TEXT = 'fixture '.repeat(40).trim()
++
++/** An adapter that resolves a fixed window and streams the next scripted summary. */
++class SummarizingAdapter extends LlmAdapter {
++  readonly instructions: string[] = []
++  private index = 0
++
++  constructor(
++    private readonly summaries: readonly string[] = [],
++    private readonly contextWindow = 100_000,
++  ) {
++    super()
++  }
++
++  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
++    return Promise.resolve({
++      provider,
++      id: model,
++      name: model,
++      context: { contextWindow: this.contextWindow },
++    })
++  }
++
++  override async * stream(options: { messages: readonly { content: readonly ContentBlock[] }[] }): AsyncIterable<StreamChunk> {
++    const instruction = options.messages.at(-1)?.content[0]
++    this.instructions.push(instruction?.type === 'text' ? instruction.text : '')
++    yield { type: 'block-start', index: 0, blockType: 'text' }
++    yield { type: 'block-end', index: 0, block: { type: 'text', text: this.summaries[this.index] ?? 'summary' } }
++    yield { type: 'finish', reason: { kind: 'stop' } }
++    this.index += 1
++  }
++}
++
++function createContext(
++  contextWindow = 100_000,
++  adapter: LlmAdapter = new SummarizingAdapter([], contextWindow),
++): Context {
++  const ctx = new Context()
++  void new LlmRuntime(ctx)
++  void new SessionStore(ctx)
++  new SessionProjectionRegistry(ctx)
++  void new TokenMeter(ctx)
++  ctx.llm.registerAdapter([MODEL], adapter)
++  return ctx
++}
++
++function agent(session: Session, model = MODEL): Agent {
++  return {
++    session,
++    options: { provider: model, model },
++  } as Agent
++}
++
++/** One complete closed turn appended to an existing session. */
++function appendTurn(
++  session: Session,
++  turn: number,
++  options: { system?: string; tool?: boolean } = {},
++): void {
++  session.append('turn/start', { turn })
++  if (turn === 1 && options.system !== undefined) {
++    session.append('system/message', {
++      turn,
++      step: 1,
++      message: createMessage({
++        role: 'system',
++        content: [{ type: 'text', text: options.system }],
++        source: { kind: 'model', provider: MODEL, model: MODEL },
++      } as never),
++    }, { surfaceOp: 'append' })
++  }
++  session.append('user/message', createUserMessage({
++    content: [{ type: 'text', text: `${TEXT} user ${turn}` }],
++    source: { kind: 'user' },
++  }), { surfaceOp: 'append' })
++  session.append('step/start', { turn, step: 1 })
++  if (turn === 1) {
++    session.append('request/header', {
++      header: { config: { provider: MODEL, model: MODEL } },
++      reason: 'initial',
++    })
++  }
++  if (options.tool === true) {
++    const callId = ToolCallId(`call-${turn}`)
++    session.append('assistant/message', {
++      stream: [],
++      turn,
++      step: 1,
++      message: createMessage({
++        role: 'assistant',
++        content: [
++          { type: 'text', text: `${TEXT} plan ${turn}` },
++          { type: 'tool-call', id: callId, name: 'read', arguments: '{}' },
++        ],
++        source: { kind: 'model', provider: MODEL, model: MODEL },
++      }),
++    }, { surfaceOp: 'append' })
++    session.append('tool/call', { turn, step: 1, callId, name: 'read', arguments: '{}' })
++    session.append('tool/result', {
++      turn,
++      step: 1,
++      message: createToolResultMessage({
++        callId,
++        content: [{ type: 'text', text: `${TEXT} result ${turn}` }],
++        isError: false,
++      }),
++    }, { surfaceOp: 'append' })
++  } else {
++    session.append('assistant/message', {
++      stream: [],
++      turn,
++      step: 1,
++      message: createAssistantMessage({
++        content: [{ type: 'text', text: `${TEXT} answer ${turn}` }],
++        source: { provider: MODEL, model: MODEL },
++      }),
++    }, { surfaceOp: 'append' })
++  }
++  session.append('step/end', { turn, step: 1 })
++  session.append('turn/end', { turn, reason: { kind: 'completed' } })
++}
++
++/** `turns` closed turns followed by one open turn for turn-scoped compaction. */
++function conversation(turns = 4, options: { system?: string; tool?: boolean } = {}): Session {
++  const session = Session.create(SessionId(`incremental-${turns}-${String(options.tool)}-${String(options.system)}`))
++  for (let turn = 1; turn <= turns; turn += 1) {
++    const system = turn === 1 ? options.system : undefined
++    appendTurn(session, turn, {
++      ...options.tool === undefined ? {} : { tool: options.tool },
++      ...system === undefined ? {} : { system },
++    })
++  }
++  session.append('turn/start', { turn: turns + 1 })
++  return session
++}
++
++/** A fully closed session with no open turn, for the idle entry. */
++function closedConversation(turns = 2): Session {
++  const session = Session.create(SessionId(`closed-incremental-${turns}`))
++  for (let turn = 1; turn <= turns; turn += 1) appendTurn(session, turn)
++  return session
++}
++
++class TestEngine extends BasicCompactionEngine {
++  summary: ContentBlock[] = [{ type: 'text', text: 'segment summary' }]
++  error: unknown
++  gate: Promise<undefined> | undefined
++  duringSummary: (() => void) | undefined
++  calls: SummarizationInput[] = []
++
++  override async summarize(
++    input: SummarizationInput,
++    _agent: Agent,
++    _signal?: AbortSignal,
++  ): Promise<SummaryResult> {
++    this.calls.push(input)
++    this.duringSummary?.()
++    if (this.gate !== undefined) await this.gate
++    if (this.error !== undefined) throw this.error
++    return {
++      summary: this.summary,
++      provider: 'summary-provider',
++      model: 'summary-model',
++    }
++  }
++}
++
++function engine(ctx = createContext(), config: BasicCompactionConfig = {}): TestEngine {
++  return new TestEngine(ctx, { auto: false, headroomTokens: 0, maxTokens: 8192, ...config })
++}
++
++/** A summarizer that fails its first `failures` calls, then streams a summary. */
++class FlakyAdapter extends SummarizingAdapter {
++  private remaining: number
++
++  constructor(failures: number) {
++    super(['recovered summary'])
++    this.remaining = failures
++  }
++
++  override async * stream(
++    options: { messages: readonly { content: readonly ContentBlock[] }[] },
++  ): AsyncIterable<StreamChunk> {
++    if (this.remaining > 0) {
++      this.remaining -= 1
++      throw new Error('summary provider failed')
++    }
++    yield* super.stream(options)
++  }
++}
++
++/** Surface positions of every checkpoint node, in surface order. */
++function checkpoints(session: Session): SessionSeq[] {
++  return session.surface.nodes.filter((seq) => {
++    const event = session.eventAt(seq)
++    return event !== undefined
++      && event.type === 'user/message'
++      && isCompactCheckpointSource(event.data.source)
++  })
++}
++
++/** Derived message text, in request order. */
++function derivedText(session: Session): string[] {
++  return session.deriveMessages().map(message => message.content
++    .map(block => block.type === 'text' ? block.text : '')
++    .join(''))
++}
++
++/** The last node of the current surface, used as a caller-owned boundary. */
++function lastNode(session: Session): SessionSeq {
++  return session.surface.nodes.at(-1)!
++}
++
++/** Await a rejection from either an async operation or a synchronously throwing one. */
++async function rejected(operation: Promise<unknown> | (() => Promise<unknown>)): Promise<unknown> {
++  try {
++    await (typeof operation === 'function' ? operation() : operation)
++  } catch (error: unknown) {
++    return error
++  }
++  throw new Error('expected a rejection')
++}
++
++/** The committed result of a compacted outcome. */
++function compacted(outcome: IncrementalCompactionOutcome): CompactionResult {
++  if (outcome.status !== 'compacted') throw new Error(`expected a compaction, got skip ${outcome.reason}`)
++  return outcome.result
++}
++
++describe('incremental span selection', () => {
++  it('compacts the first non-system segment when no checkpoint exists yet', () => {
++    const ctx = createContext()
++    const session = conversation(3)
++    const selection = selectIncrementalRange(session, ctx.tokenMeter.measure(session), lastNode(session))
++    if (selection.kind !== 'range') throw new Error(`unexpected skip ${selection.reason}`)
++    expect(selection.start).toBe(session.surface.nodes[0])
++    expect(selection.continuesCheckpoint).toBe(false)
++  })
++
++  it('keeps a system head at surface position 0 on the first segment', () => {
++    const ctx = createContext()
++    const session = conversation(3, { system: 'SYSTEM HEAD' })
++    const [head, firstUser] = session.surface.nodes
++    const selection = selectIncrementalRange(session, ctx.tokenMeter.measure(session), lastNode(session))
++    if (selection.kind !== 'range') throw new Error(`unexpected skip ${selection.reason}`)
++    expect(session.eventAt(head!)?.type).toBe('system/message')
++    expect(selection.start).toBe(firstUser)
++    expect(selection.continuesCheckpoint).toBe(false)
++  })
++
++  it('starts after the latest checkpoint and never includes it', async () => {
++    const ctx = createContext()
++    const compact = engine(ctx)
++    const session = conversation(3)
++    const first = await compact.compactRegion(
++      session.surface.nodes[0]!,
++      session.surface.nodes[1]!,
++      agent(session),
++      SIGNAL,
++    )
++    const checkpoint = session.surface.nodes[0]
++    expect(first.shadowedSeqs).not.toContain(checkpoint)
++
++    const selection = selectIncrementalRange(session, ctx.tokenMeter.measure(session), lastNode(session))
++    if (selection.kind !== 'range') throw new Error(`unexpected skip ${selection.reason}`)
++    expect(selection.start).toBe(session.surface.nodes[1])
++    expect(selection.continuesCheckpoint).toBe(true)
++    expect(checkpoints(session)).toEqual([checkpoint])
++  })
++
++  it('reports why a span is unavailable', () => {
++    const ctx = createContext()
++    const empty = Session.create(SessionId('empty-incremental'))
++    expect(selectIncrementalRange(empty, ctx.tokenMeter.measure(empty), SessionSeq(0)))
++      .toEqual({ kind: 'skipped', reason: 'empty-surface' })
++
++    const session = conversation(2)
++    expect(selectIncrementalRange(session, ctx.tokenMeter.measure(session), SessionSeq(9_999)))
++      .toEqual({ kind: 'skipped', reason: 'stale-boundary' })
++  })
++
++  it('reports no new material at or before the latest checkpoint', async () => {
++    const ctx = createContext()
++    const compact = engine(ctx)
++    const session = conversation(2)
++    const nodes = [...session.surface.nodes]
++    await compact.compactRegion(nodes[1]!, nodes[2]!, agent(session), SIGNAL)
++    const checkpoint = session.surface.nodes[1]!
++    const priced = ctx.tokenMeter.measure(session)
++
++    expect(selectIncrementalRange(session, priced, checkpoint))
++      .toEqual({ kind: 'skipped', reason: 'no-new-material' })
++    expect(selectIncrementalRange(session, priced, nodes[0]!))
++      .toEqual({ kind: 'skipped', reason: 'no-new-material' })
++  })
++
++  it('retreats an unfinished tool-call boundary without crossing the checkpoint', async () => {
++    const ctx = createContext()
++    const compact = engine(ctx)
++    const session = conversation(1)
++    await compact.compactRegion(
++      session.surface.nodes[0]!,
++      session.surface.nodes[1]!,
++      agent(session),
++      SIGNAL,
++    )
++    const checkpoint = session.surface.nodes[0]
++    const question = session.append('user/message', createUserMessage({
++      content: [{ type: 'text', text: 'next question' }],
++      source: { kind: 'user' },
++    }), { surfaceOp: 'append' })
++    session.append('step/start', { turn: 2, step: 1 })
++    const unfinished = session.append('assistant/message', {
++      stream: [],
++      turn: 2,
++      step: 1,
++      message: createMessage({
++        role: 'assistant',
++        content: [{ type: 'tool-call', id: ToolCallId('pending-call'), name: 'read', arguments: '{}' }],
++        source: { kind: 'model', provider: MODEL, model: MODEL },
++      }),
++    }, { surfaceOp: 'append' })
++
++    const selection = selectIncrementalRange(session, ctx.tokenMeter.measure(session), unfinished.seq)
++    if (selection.kind !== 'range') throw new Error(`unexpected skip ${selection.reason}`)
++    expect(selection.end).toBe(question.seq)
++    expect(selection.start).toBe(question.seq)
++    expect(selection.continuesCheckpoint).toBe(true)
++    expect([selection.start, selection.end]).not.toContain(checkpoint)
++  })
++
++  it('reports an unbalanced span when nothing inside it can be replaced', async () => {
++    const ctx = createContext()
++    const compact = engine(ctx)
++    const session = conversation(1)
++    await compact.compactRegion(
++      session.surface.nodes[0]!,
++      session.surface.nodes[1]!,
++      agent(session),
++      SIGNAL,
++    )
++    // One new step that ends at an open tool call: no balanced cut exists above
++    // the checkpoint, so the span cannot be replaced.
++    session.append('step/start', { turn: 2, step: 1 })
++    const unfinished = session.append('assistant/message', {
++      stream: [],
++      turn: 2,
++      step: 1,
++      message: createMessage({
++        role: 'assistant',
++        content: [{ type: 'tool-call', id: ToolCallId('only-call'), name: 'read', arguments: '{}' }],
++        source: { kind: 'model', provider: MODEL, model: MODEL },
++      }),
++    }, { surfaceOp: 'append' })
++
++    expect(selectIncrementalRange(session, ctx.tokenMeter.measure(session), unfinished.seq))
++      .toEqual({ kind: 'skipped', reason: 'unbalanced-boundary' })
++  })
++
++  it('rejects a priced surface that is not the current surface', () => {
++    const ctx = createContext()
++    const session = conversation(2)
++    const priced = ctx.tokenMeter.measure(session)
++    expect(() => selectIncrementalRange(session, {
++      ...priced,
++      nodes: priced.nodes.slice(1),
++    }, lastNode(session))).toThrow(/does not match/)
++  })
++
++  it('starts after a caller-confirmed prefix instead of the checkpoint', () => {
++    const ctx = createContext()
++    const session = conversation(2)
++    const nodes = session.surface.nodes
++    const after = nodes[2]!
++
++    const selection = selectIncrementalRange(session, ctx.tokenMeter.measure(session), lastNode(session), after)
++    if (selection.kind !== 'range') throw new Error(`unexpected skip ${selection.reason}`)
++    expect(selection.start).toBe(nodes[3])
++    expect(selection.continuesCheckpoint).toBe(false)
++
++    expect(selectIncrementalRange(session, ctx.tokenMeter.measure(session), after, after))
++      .toEqual({ kind: 'skipped', reason: 'no-new-material' })
++  })
++
++  it('rejects an after that neither survives nor was absorbed', async () => {
++    const ctx = createContext()
++    const session = conversation(2)
++    expect(selectIncrementalRange(
++      session,
++      ctx.tokenMeter.measure(session),
++      lastNode(session),
++      SessionSeq(9_999),
++    )).toEqual({ kind: 'skipped', reason: 'stale-after' })
++
++    // A committed checkpoint that does not span the claimed boundary is no proof.
++    const compact = engine(ctx)
++    const nodes = [...session.surface.nodes]
++    await compact.compactRegion(nodes[1]!, nodes[2]!, agent(session), SIGNAL)
++    expect(selectIncrementalRange(
++      session,
++      ctx.tokenMeter.measure(session),
++      lastNode(session),
++      SessionSeq(9_999),
++    )).toEqual({ kind: 'skipped', reason: 'stale-after' })
++  })
++
++  it('never reopens a prefix the checkpoint already covers', async () => {
++    const ctx = createContext()
++    const compact = engine(ctx)
++    const session = conversation(2)
++    const nodes = [...session.surface.nodes]
++    await compact.compactRegion(nodes[2]!, nodes[3]!, agent(session), SIGNAL)
++    appendTurn(session, 3)
++    session.append('turn/start', { turn: 4 })
++    const checkpoint = session.surface.nodes[2]
++    const fresh = session.surface.nodes.slice(3)
++
++    const selection = selectIncrementalRange(
++      session,
++      ctx.tokenMeter.measure(session),
++      lastNode(session),
++      nodes[1]!,
++    )
++    if (selection.kind !== 'range') throw new Error(`unexpected skip ${selection.reason}`)
++    expect(selection.start).toBe(fresh[0])
++    expect(selection.continuesCheckpoint).toBe(true)
++    expect(selection.start).not.toBe(checkpoint)
++  })
++})
++
++describe('turn-scoped incremental compaction', () => {
++  it('turns the first segment into a checkpoint below any pressure threshold', async () => {
++    const compact = engine()
++    const session = conversation(3)
++    const before = [...session.surface.nodes]
++    const sourceCommandId = { kind: 'command' } as never
++
++    const outcome = await compact.compactIncremental(
++      agent(session),
++      { end: lastNode(session), sourceCommandId },
++      SIGNAL,
++    )
++    const result = compacted(outcome)
++
++    expect(result.shadowedSeqs).toEqual(before)
++    expect(result.sourceCommandId).toEqual(sourceCommandId)
++    expect(checkpoints(session)).toEqual([session.surface.nodes[0]])
++    const start = session.snapshotEvents().findLast(event => event.type === 'compaction/start')
++    const end = session.snapshotEvents().findLast(event => event.type === 'compaction/end')
++    expect(start?.data.turn).toBe(4)
++    expect(end?.data).toMatchObject({ compactionId: result.compactionId, turn: 4 })
++    expect(derivedText(session)[0]).toContain('segment summary')
++  })
++
++  it('replaces only the new segment and keeps the earlier checkpoint', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    const first = compacted(await compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL))
++    const firstCheckpoint = session.surface.nodes[0]
++    appendTurn(session, 3)
++    session.append('turn/start', { turn: 4 })
++    const newSegment = session.surface.nodes.slice(1)
++
++    const second = compacted(await compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL))
++
++    expect(second.compactionId).not.toBe(first.compactionId)
++    expect(second.shadowedSeqs).toEqual(newSegment)
++    expect(second.shadowedSeqs).not.toContain(firstCheckpoint)
++    const all = checkpoints(session)
++    expect(all).toHaveLength(2)
++    expect(session.surface.nodes.indexOf(all[0]!)).toBe(0)
++    expect(session.surface.nodes.indexOf(all[1]!)).toBe(1)
++    const replay = Session.create(SessionId('replayed-incremental'), session.snapshotEvents())
++    expect(replay.deriveMessages()).toEqual(session.deriveMessages())
++    expect(checkpoints(replay)).toEqual(all)
++  })
++
++  it('tells the summarizer it condenses only the new segment', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    await compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL)
++    expect(compact.calls[0]?.scope).toBeUndefined()
++    expect(compact.calls[0]?.messages).toHaveLength(4)
++
++    appendTurn(session, 3)
++    session.append('turn/start', { turn: 4 })
++    await compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL)
++
++    const incremental = compact.calls[1]
++    expect(incremental?.scope).toBe('incremental')
++    const replayed = (incremental?.messages ?? [])
++      .map(message => message.content.map(block => block.type === 'text' ? block.text : '').join(''))
++      .join('\n')
++    expect(replayed).toContain('user 3')
++    expect(replayed).not.toContain('segment summary')
++    expect(replayed).not.toContain('user 1')
++  })
++
++  it('reports a non-shrinking segment as a typed retained outcome', async () => {
++    const compact = engine()
++    const session = conversation(3)
++    compact.summary = Array.from({ length: 200 }, (_, index) => ({ type: 'text', text: `verbose ${index}` }))
++    const before = [...session.surface.nodes]
++    const end = lastNode(session)
++
++    const failure = await rejected(compact.compactIncremental(agent(session), { end }, SIGNAL))
++
++    expect(failure).toBeInstanceOf(IncrementalCompactionNoShrinkError)
++    const noShrink = failure as IncrementalCompactionNoShrinkError
++    expect(noShrink.shadowedRange).toEqual({ start: before[0], end: before.at(-1) })
++    expect(noShrink.shadowedSeqs).toEqual(before)
++    expect(noShrink.summaryTokenCount).toBeGreaterThan(0)
++    expect(noShrink.shadowedRouteTokenCount).toBeGreaterThan(0)
++    expect(session.surface.nodes).toEqual(before)
++    expect(session.snapshotEvents().some(event => event.type === 'compaction/summary')).toBe(false)
++    expect(session.snapshotEvents().findLast(event => event.type === 'compaction/end')?.data.error)
++      .toContain('summary is not smaller')
++  })
++
++  it('keeps the plain failure for a whole-history compaction', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    compact.summary = Array.from({ length: 200 }, (_, index) => ({ type: 'text', text: `verbose ${index}` }))
++    const nodes = session.surface.nodes
++
++    const failure = await rejected(compact.compactRegion(nodes[0]!, nodes[1]!, agent(session), SIGNAL))
++    expect(failure).not.toBeInstanceOf(IncrementalCompactionNoShrinkError)
++    expect((failure as Error).message).toContain('summary is not smaller')
++  })
++
++  it('preserves the exact cancellation reason before summarizing', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    const controller = new AbortController()
++    const reason = new Error('cancelled before the segment')
++    controller.abort(reason)
++
++    await expect(compact.compactIncremental(agent(session), { end: lastNode(session) }, controller.signal))
++      .rejects.toBe(reason)
++    expect(compact.calls).toHaveLength(0)
++    expect(session.snapshotEvents().findLast(event => event.type === 'compaction/end')?.data.error)
++      .toBeDefined()
++    expect(session.surface.nodes).toEqual(conversation(2).surface.nodes)
++  })
++
++  it('reports a summarizer failure without mutating the surface', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    compact.error = new Error('summarizer unavailable')
++    const before = [...session.surface.nodes]
++
++    await expect(compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL))
++      .rejects.toThrow('summarizer unavailable')
++    expect(session.surface.nodes).toEqual(before)
++    expect(session.snapshotEvents().findLast(event => event.type === 'compaction/end')?.data.error)
++      .toContain('summarizer unavailable')
++  })
++
++  it('accepts a boundary that a concurrent surface append outgrew', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    const end = lastNode(session)
++    compact.duringSummary = () => {
++      session.append('user/message', createUserMessage({
++        content: [{ type: 'text', text: 'queued while summarizing' }],
++        source: { kind: 'user' },
++      }), { surfaceOp: 'append' })
++    }
++
++    const result = compacted(await compact.compactIncremental(agent(session), { end }, SIGNAL))
++
++    expect(result.shadowedRange.end).toBe(end)
++    expect(result.shadowedSeqs).not.toContain(lastNode(session))
++    expect(derivedText(session).at(-1)).toBe('queued while summarizing')
++  })
++
++  it('excludes a concurrent compaction of the same session', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    const gate = Promise.withResolvers<undefined>()
++    compact.gate = gate.promise
++
++    const running = compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL)
++    await Promise.resolve()
++
++    const failure = await rejected(compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL))
++    expect(failure).toBeInstanceOf(ManualCompactionError)
++    expect((failure as ManualCompactionError).code).toBe('busy')
++
++    compact.gate = undefined
++    gate.resolve(undefined)
++    await expect(running).resolves.toMatchObject({ status: 'compacted' })
++  })
++
++  it('requires an open turn for the turn-scoped entry', async () => {
++    const compact = engine()
++    const session = closedConversation(2)
++    await expect(compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL))
++      .rejects.toThrow(/no open turn/)
++    expect(session.snapshotEvents().some(event => event.type === 'compaction/start')).toBe(false)
++  })
++
++  it('writes nothing for a boundary that leaves no new material', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    await compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL)
++    const checkpoint = session.surface.nodes[0]!
++
++    const outcome = await compact.compactIncremental(agent(session), { end: checkpoint }, SIGNAL)
++    expect(outcome).toEqual({ status: 'skipped', reason: 'no-new-material' })
++    expect(session.snapshotEvents().filter(event => event.type === 'compaction/start')).toHaveLength(1)
++  })
++
++  it('compacts only the material added after a retained prefix', async () => {
++    const compact = engine()
++    const session = conversation(2)
++    compact.summary = Array.from({ length: 200 }, (_, index) => ({
++      type: 'text',
++      text: `verbose ${index}`,
++    }))
++    const retainedEnd = lastNode(session)
++    expect(await rejected(compact.compactIncremental(agent(session), { end: retainedEnd }, SIGNAL)))
++      .toBeInstanceOf(IncrementalCompactionNoShrinkError)
++    const retainedSurface = [...session.surface.nodes]
++    expect(session.surface.nodes).toEqual(retainedSurface)
++
++    compact.summary = [{ type: 'text', text: 'segment summary' }]
++    appendTurn(session, 3)
++    session.append('turn/start', { turn: 4 })
++    const fresh = session.surface.nodes.slice(retainedSurface.length)
++
++    const result = compacted(await compact.compactIncremental(
++      agent(session),
++      { end: lastNode(session), after: retainedEnd },
++      SIGNAL,
++    ))
++
++    expect(result.shadowedSeqs).toEqual(fresh)
++    expect(result.shadowedSeqs).not.toContain(retainedEnd)
++    const replayed = (compact.calls.at(-1)?.messages ?? [])
++      .map(message => message.content.map(block => block.type === 'text' ? block.text : '').join(''))
++      .join('\n')
++    expect(replayed).toContain('user 3')
++    expect(replayed).not.toContain('user 1')
++  })
++
++  it('accepts an after absorbed by a whole-compaction checkpoint', async () => {
++    const ctx = createContext(1_000)
++    const compact = new TestEngine(ctx, {
++      auto: false,
++      headroomTokens: 0,
++      maxTokens: 8192,
++      thresholdRatio: 0.5,
++      retainTokens: 120,
++    })
++    const session = conversation(4)
++    const after = session.surface.nodes[1]!
++    expect(await compact.compactIfNeeded(agent(session), 'pressure', SIGNAL)).not.toBeNull()
++    const absorbed = session.snapshotEvents()
++      .findLast(event => event.type === 'compaction/summary')?.data.shadowedSeqs ?? []
++    expect(absorbed).toContain(after)
++    expect(session.surface.nodes).not.toContain(after)
++
++    session.append('turn/end', { turn: 5, reason: { kind: 'completed' } })
++    appendTurn(session, 6)
++    session.append('turn/start', { turn: 7 })
++    const uncompressed = session.surface.nodes.slice(1)
++
++    const result = compacted(await compact.compactIncremental(
++      agent(session),
++      { end: lastNode(session), after },
++      SIGNAL,
++    ))
++
++    expect(result.shadowedSeqs).toEqual(uncompressed)
++    expect(checkpoints(session)).toHaveLength(2)
++  })
++
++  it('continues after an automatic pressure compaction checkpoint', async () => {
++    const ctx = createContext(1_000)
++    const compact = new TestEngine(ctx, {
++      auto: false,
++      headroomTokens: 0,
++      maxTokens: 8192,
++      thresholdRatio: 0.5,
++      retainTokens: 120,
++    })
++    const session = conversation(4)
++    const pressure = await compact.compactIfNeeded(agent(session), 'pressure', SIGNAL)
++    expect(pressure).not.toBeNull()
++    const checkpoint = session.surface.nodes[0]
++    expect(checkpoints(session)).toEqual([checkpoint])
++    // Close the turn the pressure pass ran inside, then start a fresh one.
++    session.append('turn/end', { turn: 5, reason: { kind: 'completed' } })
++    appendTurn(session, 6)
++    session.append('turn/start', { turn: 7 })
++    const uncompressed = session.surface.nodes.slice(1)
++
++    const result = compacted(await compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL))
++
++    expect(result.shadowedSeqs).toEqual(uncompressed)
++    expect(result.shadowedSeqs).not.toContain(checkpoint)
++    expect(checkpoints(session)).toHaveLength(2)
++  })
++
++  it('keeps tool-call/result pairs intact across the incremental cut', async () => {
++    const compact = engine()
++    const session = conversation(2, { tool: true })
++    const result = compacted(await compact.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL))
++
++    const replay = Session.create(SessionId('tool-pair-replay'), session.snapshotEvents())
++    const calls = new Set<string>()
++    for (const message of replay.deriveMessages()) {
++      for (const block of message.content) {
++        if (block.type === 'tool-call') calls.add(block.id)
++      }
++      if (message.role === 'tool') expect(calls.has(message.toolCallId)).toBe(true)
++    }
++    expect(result.shadowedSeqs.length).toBe(6)
++  })
++})
++
++describe('idle incremental compaction', () => {
++  /** A fake idle agent whose maintenance claim is scripted per test. */
++  function fakeAgent(
++    session: Session,
++    reserve: () => (() => void) | undefined,
++    maintenanceSignal = new AbortController().signal,
++  ): Agent {
++    return {
++      session,
++      options: { provider: MODEL, model: MODEL },
++      runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> {
++        const release = reserve()
++        if (release === undefined) throw new Error('agent already has active work')
++        return task(maintenanceSignal).finally(release)
++      },
++    } as unknown as Agent
++  }
++
++  function detachedService(): {
++    ctx: Context
++    compact: TestEngine
++    flushes: () => number
++    flushCalls: () => readonly unknown[][]
++    failNextFlush: (error: Error) => void
++  } {
++    const ctx = createContext()
++    let flushes = 0
++    const flush = vi.spyOn(ctx.sessions, 'flush').mockImplementation(() => {
++      flushes += 1
++      return Promise.resolve(false)
++    })
++    return {
++      ctx,
++      compact: new TestEngine(ctx, { auto: false }),
++      flushes: () => flushes,
++      flushCalls: () => flush.mock.calls,
++      failNextFlush: (error: Error) => { flush.mockRejectedValueOnce(error) },
++    }
++  }
++
++  it('commits a standalone bracket and checkpoints durability', async () => {
++    const { compact, flushes } = detachedService()
++    const session = closedConversation(2)
++    let released = 0
++    const sourceCommandId = { kind: 'command' } as never
++    const outcome = await compact.compactIncrementalNow(
++      fakeAgent(session, () => () => { released += 1 }),
++      { end: lastNode(session), sourceCommandId },
++    )
++
++    const result = compacted(outcome)
++    expect(released).toBe(1)
++    expect(flushes()).toBe(1)
++    expect(session.snapshotEvents().find(event => event.type === 'compaction/start')?.data)
++      .toMatchObject({ compactionId: result.compactionId, turn: null })
++    const checkpoint = session.snapshotEvents().findLast(event => event.type === 'user/message'
++      && isCompactCheckpointSource(event.data.source))
++    expect(checkpoint?.type === 'user/message'
++      && isCompactCheckpointSource(checkpoint.data.source)
++      && checkpoint.data.source.compactionId)
++      .toBe(result.compactionId)
++  })
++
++  it('reports busy when the maintenance slot is unavailable', async () => {
++    const { compact } = detachedService()
++    const session = closedConversation(2)
++    const failure = await rejected(() => compact.compactIncrementalNow(
++      fakeAgent(session, () => undefined),
++      { end: lastNode(session) },
++    ))
++
++    expect(failure).toBeInstanceOf(ManualCompactionError)
++    expect((failure as ManualCompactionError).code).toBe('busy')
++    expect(compact.calls).toHaveLength(0)
++  })
++
++  it('reports an agent cancellation as cancelled', async () => {
++    const { compact } = detachedService()
++    const controller = new AbortController()
++    const reason = new Error('agent cancelled maintenance')
++    const session = closedConversation(2)
++    compact.duringSummary = () => { controller.abort(reason) }
++    compact.error = new Error('summarizer observed cancellation')
++
++    const failure = await rejected(() => compact.compactIncrementalNow(
++      fakeAgent(session, () => () => undefined, controller.signal),
++      { end: lastNode(session) },
++    ))
++
++    expect(failure).toBeInstanceOf(ManualCompactionError)
++    expect((failure as ManualCompactionError).code).toBe('cancelled')
++    expect((failure as ManualCompactionError).cause).toBe(reason)
++  })
++
++  it('classifies summarizer, non-shrink, and persistence failures', async () => {
++    const summarizer = detachedService()
++    summarizer.compact.error = new Error('summarizer unavailable')
++    const session = closedConversation(2)
++    const summaryFailure = await rejected(() => summarizer.compact.compactIncrementalNow(
++      fakeAgent(session, () => () => undefined),
++      { end: lastNode(session) },
++    ))
++    expect((summaryFailure as ManualCompactionError).code).toBe('summary')
++
++    const shrink = detachedService()
++    shrink.compact.summary = Array.from({ length: 200 }, (_, index) => ({
++      type: 'text',
++      text: `verbose ${index}`,
++    }))
++    const bigSession = closedConversation(2)
++    const bigSurface = [...bigSession.surface.nodes]
++    const shrinkFailure = await rejected(() => shrink.compact.compactIncrementalNow(
++      fakeAgent(bigSession, () => () => undefined),
++      { end: lastNode(bigSession) },
++    ))
++    expect((shrinkFailure as ManualCompactionError).code).toBe('summary')
++    // The idle entry classifies the failure, so the typed retained outcome
++    // survives as the cause with its exact range and prices.
++    const cause = (shrinkFailure as ManualCompactionError).cause
++    expect(cause).toBeInstanceOf(IncrementalCompactionNoShrinkError)
++    const noShrink = cause as IncrementalCompactionNoShrinkError
++    expect(noShrink.shadowedSeqs).toEqual(bigSurface)
++    expect(noShrink.shadowedRange).toEqual({ start: bigSurface[0], end: bigSurface.at(-1) })
++    expect(noShrink.summaryTokenCount).toBeGreaterThanOrEqual(noShrink.shadowedRouteTokenCount)
++    expect(bigSession.surface.nodes).toEqual(bigSurface)
++    expect(bigSession.snapshotEvents().some(event => event.type === 'compaction/summary')).toBe(false)
++
++    const persistence = detachedService()
++    persistence.failNextFlush(new Error('disk full'))
++    const flushSession = closedConversation(2)
++    const flushFailure = await rejected(() => persistence.compact.compactIncrementalNow(
++      fakeAgent(flushSession, () => () => undefined),
++      { end: lastNode(flushSession) },
++    ))
++    expect((flushFailure as ManualCompactionError).code).toBe('persistence')
++    expect(persistence.flushCalls()).toEqual([[flushSession]])
++  })
++
++  it('honors a caller-confirmed after boundary from the idle entry', async () => {
++    const { compact } = detachedService()
++    const session = closedConversation(2)
++    const before = [...session.surface.nodes]
++
++    const result = compacted(await compact.compactIncrementalNow(
++      fakeAgent(session, () => () => undefined),
++      { end: lastNode(session), after: before[1]! },
++    ))
++
++    expect(result.shadowedSeqs).toEqual(before.slice(2))
++  })
++
++  it('returns a skip without writing or flushing', async () => {
++    const { compact, flushes } = detachedService()
++    const session = closedConversation(1)
++    const outcome = await compact.compactIncrementalNow(
++      fakeAgent(session, () => () => undefined),
++      { end: SessionSeq(9_999) },
++    )
++
++    expect(outcome).toEqual({ status: 'skipped', reason: 'stale-boundary' })
++    expect(flushes()).toBe(0)
++    expect(session.snapshotEvents().some(event => event.type === 'compaction/start')).toBe(false)
++  })
++})
++
++describe('standalone incremental entry', () => {
++  it('compacts through the turn bracket without owning ctx.compaction', async () => {
++    const ctx = createContext()
++    const session = conversation(3)
++    const before = [...session.surface.nodes]
++
++    const outcome = await runIncrementalCompaction({
++      ctx,
++      agent: agent(session),
++      end: lastNode(session),
++      owner: 'turn',
++      policy: { summarizationProvider: MODEL, summarizationModel: MODEL, maxTokens: 256 },
++    }, SIGNAL)
++
++    expect(compacted(outcome).shadowedSeqs).toEqual(before)
++    expect(session.snapshotEvents().findLast(event => event.type === 'compaction/start')?.data.turn).toBe(4)
++  })
++
++  it('honors a caller-confirmed after boundary', async () => {
++    const ctx = createContext()
++    const session = conversation(2)
++    const before = [...session.surface.nodes]
++    const after = before[1]!
++
++    const outcome = await runIncrementalCompaction({
++      ctx,
++      agent: agent(session),
++      end: lastNode(session),
++      after,
++      owner: 'turn',
++    }, SIGNAL)
++
++    expect(compacted(outcome).shadowedSeqs).toEqual(before.slice(2))
++  })
++
++  it('compacts through the idle bracket and reports skips', async () => {
++    const ctx = createContext()
++    vi.spyOn(ctx.sessions, 'flush').mockResolvedValue(false)
++    const session = closedConversation(2)
++    const idle = {
++      session,
++      options: { provider: MODEL, model: MODEL },
++      runMaintenance: <T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> =>
++        task(new AbortController().signal),
++    } as unknown as Agent
++
++    const outcome = await runIncrementalCompaction({ ctx, agent: idle, end: lastNode(session), owner: 'idle' })
++    expect(compacted(outcome).compactionId).toBeDefined()
++
++    const skipped = await runIncrementalCompaction({
++      ctx,
++      agent: idle,
++      end: SessionSeq(9_999),
++      owner: 'turn',
++    })
++    expect(skipped).toEqual({ status: 'skipped', reason: 'stale-boundary' })
++  })
++
++  it('recovers a failing segment summary through the public waterfall', async () => {
++    const ctx = createContext(100_000, new FlakyAdapter(1))
++    ctx.on('compaction/summary-error', () => true)
++    const session = conversation(2)
++    const before = [...session.surface.nodes]
++
++    const outcome = await runIncrementalCompaction({
++      ctx,
++      agent: agent(session),
++      end: lastNode(session),
++      owner: 'turn',
++      policy: { summarizationProvider: MODEL, summarizationModel: MODEL },
++    }, SIGNAL)
++
++    expect(compacted(outcome).shadowedSeqs).toEqual(before)
++  })
++
++  it('surfaces an unrecovered segment failure without mutating the surface', async () => {
++    const ctx = createContext(100_000, new FlakyAdapter(1))
++    const session = conversation(2)
++    const before = [...session.surface.nodes]
++
++    await expect(runIncrementalCompaction({
++      ctx,
++      agent: agent(session),
++      end: lastNode(session),
++      owner: 'turn',
++    }, SIGNAL)).rejects.toThrow('summary provider failed')
++    expect(session.surface.nodes).toEqual(before)
++  })
++
++  it('recovers without a caller signal and correlates a manual identity', async () => {
++    const ctx = createContext(100_000, new FlakyAdapter(1))
++    ctx.on('compaction/summary-error', () => true)
++    const session = conversation(2)
++    const sourceCommandId = { kind: 'command' } as never
++
++    const outcome = await runIncrementalCompaction({
++      ctx,
++      agent: agent(session),
++      end: lastNode(session),
++      owner: 'turn',
++      sourceCommandId,
++    })
++
++    expect(compacted(outcome).sourceCommandId).toEqual(sourceCommandId)
++  })
++})
++
++describe('isolated second engine beside the deployment backend', () => {
++  it('isolates the same service name while inheriting the shared services', async () => {
++    const ctx = createContext()
++    const session = conversation(2)
++    const original = engine(ctx, { thresholdRatio: 0.5, retainTokens: 120 })
++    const isolatedContext = ctx.isolate('compaction')
++    await isolatedContext.plugin(BasicCompactionEngine, { auto: false })
++    const measure = vi.spyOn(ctx.tokenMeter, 'measure')
++
++    const isolated = isolatedContext.get('compaction')
++    expect(isolated instanceof BasicCompactionEngine).toBe(true)
++    // Only the deployment backend is the test subclass, and each scope resolves
++    // its own instance: `ctx.get` wraps services, so identity is by subtype.
++    expect(ctx.get('compaction') instanceof TestEngine).toBe(true)
++    expect(isolated instanceof TestEngine).toBe(false)
++    expect((isolated as BasicCompactionEngine).config).toMatchObject({ auto: false })
++    expect(original.config).toMatchObject({ thresholdRatio: 0.5, retainTokens: 120 })
++    // Nothing outside `compaction` was isolated: the optional pruner keeps
++    // resolving from the shared chain (it has no provider here).
++    expect(isolatedContext.get('toolResultPruner')).toBeUndefined()
++
++    const outcome = await isolated!.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL)
++    expect(compacted(outcome).shadowedSeqs.length).toBeGreaterThan(0)
++    expect(session.snapshotEvents().some(event => event.type === 'compaction/summary')).toBe(true)
++    // The shared meter and the shared LLM seam served the isolated engine.
++    expect(measure).toHaveBeenCalledWith(session)
++    expect(ctx.get('compaction') instanceof TestEngine).toBe(true)
++  })
++
++  it('excludes a whole compaction of the same session and continues after it', async () => {
++    const ctx = createContext()
++    vi.spyOn(ctx.sessions, 'flush').mockResolvedValue(false)
++    const session = closedConversation(2)
++    const gate = Promise.withResolvers<undefined>()
++    const original = new TestEngine(ctx, { auto: false })
++    original.gate = gate.promise
++    const isolatedContext = ctx.isolate('compaction')
++    await isolatedContext.plugin(BasicCompactionEngine, { auto: false })
++    const isolated = isolatedContext.get('compaction')!
++    const idle = {
++      session,
++      options: { provider: MODEL, model: MODEL },
++      runMaintenance: <T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> =>
++        task(new AbortController().signal),
++    } as unknown as Agent
++
++    const whole = original.compactNow(idle, SIGNAL)
++    await Promise.resolve()
++
++    const failure = await rejected(isolated.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL))
++    expect(failure).toBeInstanceOf(ManualCompactionError)
++    expect((failure as ManualCompactionError).code).toBe('busy')
++
++    gate.resolve(undefined)
++    expect(await whole).not.toBeNull()
++    appendTurn(session, 3)
++    session.append('turn/start', { turn: 4 })
++    const outcome = await isolated.compactIncremental(agent(session), { end: lastNode(session) }, SIGNAL)
++    expect(compacted(outcome).shadowedSeqs.length).toBeGreaterThan(0)
++    expect(checkpoints(session)).toHaveLength(2)
++  })
++})

@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: repository creation, 2026-11-09 +08:00
-LAST-EDIT: 2026-11-13（当前框架同步）
+LAST-EDIT: 2026-12-04（宿主同步收尾：更新导航与自检前置）
 PURPOSE: 给首次查看项目的人说明用途、边界和可执行检查。
 ORIGIN: reusable research mechanisms and target-specific evaluation adapters
-CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录、空台账格式与新电脑恢复入口； 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 新增 [怎么跑](<docs/RUNNING.md>)（工作区 / 专题隔离 / 预算 / 执行主链 / 人读页 / 监控 / 审批 / 通道 / 远端 / 进度 / 问题台账的实际命令）；
+CUMULATIVE-DELTA: 2026-12-04 顶部导航加宿主更新说明与验收记录，自检前置补 venv 隔离与开发依赖清单，插件测试改为按目录发现（当前 8 个）。2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录、空台账格式与新电脑恢复入口； 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 新增 [怎么跑](<docs/RUNNING.md>)（工作区 / 专题隔离 / 预算 / 执行主链 / 人读页 / 监控 / 审批 / 通道 / 远端 / 进度 / 问题台账的实际命令）；
 改写迁移状态段：本地独立环境、完整服务链冷启动（含第二轮共享预算与未复盘阻断）及可信宿主探针已验；真实通道租户、真实 SSH/POSIX 停止/机器空闲、远端上传和平台仍待现场验收；
 把只登记 Topics 的首次隔离改成真实 worktree + 独立环境命令（claim 保留）；明确 demo 只是底层事务合成、不代科研主链；109 编号验收表继续保留。
 依赖口径：Python 内核只用标准库，飞书加密收件另需可选 cryptography（requirements-feishu.txt）；插件 Node 20+，可信 DSH 压缩日志 Node 24+。
@@ -17,7 +17,7 @@ CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导
 
 [通用 core 契约](<kernel/contracts/research_core.md>)规定八项能力与六类工作。领域规则以文本为主，专用实现可以由 AI 生成并测试。权限、预算和证据保护不能只靠文本。配置草稿不启动研究，也不授予外部操作权限。
 
-本轮新增能力、实际命令、测试与尚未迁移的宿主部分见[更新说明](<docs/CORE_UPDATE_20261203.md>)。下方保留原使用手册，若遇到三轮历史上限、整份叙述冻结或每轮报告等旧说法，以新契约和实际接口边界为准。旧 agent 评测 TOML 与新的领域 JSON 是不同配置，不自动互换。
+本轮新增能力、实际命令、测试与尚未迁移的宿主部分见[更新说明](<docs/CORE_UPDATE_20261203.md>)；本轮宿主同步的交付范围与未验边界见[宿主更新说明](<docs/HOST_UPDATE_20261204.md>)，实测读数见[验收记录](<docs/VERIFICATION.md>)。下方保留原使用手册，若遇到三轮历史上限、整份叙述冻结或每轮报告等旧说法，以新契约和实际接口边界为准。旧 agent 评测 TOML 与新的领域 JSON 是不同配置，不自动互换。
 
 这套项目的目标是让 AI 围绕一个研究目标持续工作：先写假设和判断标准，再安排实验，保存原始证据，核查结果，决定下一步。人负责目标、方向和需要批准的动作。
 
@@ -76,7 +76,9 @@ python -X utf8 -B research.py deps --workspace <ws> --topic <t> --requirements r
 
 ## 第一次检查：三条命令
 
-需要 Python 3.11 或更新版本。Python 内核与通用工具只用标准库；飞书**加密事件收件**另需可选 `cryptography`（`python -m pip install -r requirements-feishu.txt`）。五个插件的离线测试需要 Node.js 20 或更新版本；读取真实 DSH 压缩会话日志的可信核验需要支持 Zstandard 的 Node.js 24 或更新版本。
+需要 Python 3.11 或更新版本。Python 内核与通用工具只用标准库；飞书**加密事件收件**另需可选 `cryptography`（`python -m pip install -r requirements-feishu.txt`）。宿主插件的离线测试需要 Node.js 20 或更新版本；读取真实 DSH 压缩会话日志的可信核验需要支持 Zstandard 的 Node.js 24 或更新版本。
+
+跑 `selftest` 前建议先在仓库外建 venv 并装[开发依赖清单](<requirements-dev.txt>)（`pytest` 与 `cryptography`），**不要装进系统或共享 Python**；装上也只代表依赖就位，不代表宿主已加载或真实部署完成。
 
 在本仓库根目录运行：
 
@@ -91,7 +93,7 @@ python -X utf8 -B research.py selftest --plugins     # 需要 Node.js
 
 `demo` 从一个**尚不存在**的目录开始，走通登记、预算预留、模拟执行、结果取回、资源核对和结案，生成 `REPORT.md` 与 `REPORT.json`。⚠️ **它只是底层事务的合成演示**：没有事前四锚点、没有 argv 起跑闸、没有审计/监控/准入三闸、没有真实子进程、没有复盘与页面供料。**别拿它当统一科研主链已可用的证据**——主链看[怎么跑](<docs/RUNNING.md>)。第二次运行请换一个新目录。
 
-`selftest` 运行 Python 回归；加 `--plugins` 再跑五个插件的模拟宿主测试。测试不启动云机，不调用真实模型，不外发消息。
+`selftest` 运行 Python 回归；加 `--plugins` 会发现随仓库交付的宿主插件测试（当前 8 个目录）并逐个执行。测试不启动云机，不调用真实模型，不外发消息。
 
 **跑一轮完整的小型评测（造题 → 负控 → 正控 → 评补丁 → 汇总）：** `python -X utf8 -B tools/bench.py --repo <仓库> --limit 3 --out <目录> --patch-dir <补丁目录>`
 

@@ -1,0 +1,26 @@
+# GENERATED-BY: plan-author 移植（agent，主会话指派）
+# LAST-EDIT: 首次移植版本
+# PURPOSE: 本 bundle 的 Loader 补丁**模板**（出厂关闭）—— 往 profile 插一行 Host 插件
+# ORIGIN: 上游 plan-author 的 profile 项形状（去掉实例值：出厂 false，路径全部改成占位符）
+# CUMULATIVE-DELTA: 首版。占位符必须由部署方替换成**本机绝对路径**；⛔ 不改这里去换实现。
+#   `enabled` 出厂 false：**未显式启用不会注册任何工具、不会调用模型**。
+#   `projectRoot` 启用时必填且必须是绝对路径（缺/相对路径插件会直接抛错，不退化到宿主 cwd）。
+#   ⚠️ 装载前先复核；真实宿主加载未验证（见 README §6）。
+- insert:
+    - id: plan-author
+      # ⚠️ 占位符：替换为部署机上本目录 index.mjs 的绝对路径。
+      name: '<absolute path to>/kernel/hosts/dsh/plugins/plan-author/index.mjs'
+      config:
+        # ⚠️ 出厂 false。改成 true 之前先确认 projectRoot / profileDir 都填好，并读过 README §6。
+        enabled: false
+        # 项目根绝对路径（必填）：只给该项目根内的根会话注册工具。
+        projectRoot: '<absolute workspace root>'
+        # 宿主 profile 目录（解析 @deepseek-ai/dsh-tools 用）。
+        profileDir: '<absolute dsh profile dir>'
+        # 工作流状态（持久，别放 temp：temp 被清理会让同一 workflow 静默回到 v1）。
+        stateDir: '<absolute dsh profile dir>/.plugin-manager/state/plan-author'
+        # 诊断：events.jsonl + loaded.json。
+        diagnosticsDir: '<absolute workspace root>/temp/plan_author'
+        timeoutMs: 900000
+        # 方案作者的模型路由；两个要么都给，要么都不给。
+        # agentOptions: { provider: '<provider>', model: '<model>' }

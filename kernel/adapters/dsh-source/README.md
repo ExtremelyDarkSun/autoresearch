@@ -1,0 +1,44 @@
+# DSH 宿主源码快照（只读源，不是已部署插件）
+
+本目录由 `tools/export_dsh_source.py` 从本地工作区按白名单筛选导出。
+它**不是已部署插件，也不是可安装/可移植实现**；没有注册到宿主，
+也没有在目标机器上加载或运行过。参数化占位与未决项见下。
+
+- 快照 id：`02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883`
+- 组件：9；白名单 110；导出 110；阻断 0；缺失 0
+- 状态：`source-only`；deployable=false；portable=false
+
+## 参数化占位
+
+| 占位 | 含义 |
+| --- | --- |
+| `<WORKSPACE_ROOT>` | 原工作区根路径 |
+| `<LOCAL_ROOT>` | 原机器上的工具/用户/Program Files/Python 解释器根路径 |
+| `<LOCAL_USER_ROOT>` | 原机器上的其他用户目录 |
+| `<WORKSPACE_NAME>` | 原工作区目录名 |
+| `<PRIVATE_CHANNEL_ID>` | 已按显式转换替换的个人通道 id |
+| `<UUID>` | 所有完整 UUID（会话/子会话/回执中出现的统一占位） |
+| `om_<redacted>` | 飞书 message_id 回执 |
+
+这些占位没有还原成新项目路径，部分导入、项目匹配和断言因此改变语义；
+不要把本目录当成可直接运行或可直接部署的插件。
+
+## 阻断文件（未导出）
+
+本轮没有阻断文件。
+
+## 未决
+
+- 源快照未部署、未加载、未移植；不声称能在本机或新项目复现运行结果。
+- 路径与身份占位未还原，依赖里可能有指向原工作区的未解析项。
+- 本目录不是正式适配层；正式插件在 `kernel/hosts/dsh/plugins/`。
+
+## 重新生成
+
+目标必须是**新的空目录**；已有内容时工具会拒绝，不会自动清理或覆盖。
+
+```text
+python -X utf8 -B tools/export_dsh_source.py --src <本地工作区> --dest <新空目录> --apply --convert-channel-id --strict
+```
+
+`MANIFEST.json` 是逐文件 sha、来源版本、转换和依赖的权威记录。
