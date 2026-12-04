@@ -15,6 +15,14 @@ CUMULATIVE-DELTA: 2026-11-09 同步审计减负：审计只抓三件事（问题
 > 审计只抓**三件事**：这一轮问的是不是目标要问的 · 设计实现测量是否**基本正确** ·
 > 有没有**会改变决定**的历史证据或实际限制被漏掉。⛔ 不是逐项打分的七张表。
 
+## 2026-12-03 更新
+
+研究新方案保留独立首审。工程工作不要求完整研究方案。普通工程修复不默认新增研究复审，高风险动作仍须实际授权与执行检查。非研究工作“不需研究审阅”不表示获得执行许可。
+
+同一方案优先续接同一独立审阅者，独立不等于每轮更换会话。研究问题、干预、比较、指标或解释实变时按新设计处理。实现、参数、授权和样本变化仍须核当前版本，但不得把所有技术变化自动等同研究语义变化。旧链实际检查与已迁移边界见[更新说明](<../../docs/CORE_UPDATE_20261203.md>)。
+
+不按整份背景叙述的字节冻结研究判断。仍核授权边界、实际运行身份和比较条件。旧严格冻结记录不自动放宽。研究作者交完整研究框架，具体实现材料由主负责人准备。
+
 ## 1 政策：默认 required
 
 未配置仍为 `required`（删策略文件、删那一行都还是必审）。关闭必须带**宿主核过的真实用户证据**，
@@ -129,7 +137,9 @@ python research.py governance --db <ws>/.autoresearch/runtime.sqlite3 audit-decl
 
 - **要重新 prepare + 复审**：核心研究问题 / 假设 / 对照 / 判据机器读项 / 题单 / 执行参数 /
   实现文件路径或字节 / 装置身份变了。
-- **不因这些重审**：`title` / `notes` / 说明文字 / `locator` / 证据引用换文件 / 普通措辞。
+- **不因这些重审**：`title` / `notes` / 白名单说明文字 / 普通定位修正。`research` 和未知字段默认实质绑定。
+- `input_files`可能是真实输入，当前投影保留绑定。不要把更换实际输入解释为证据链接改字。
+- 工程修复 Python 接口需要可信宿主核验真实测试。没有该适配器时默认拒绝，不接受自写成功 JSON。执行参数和动作身份变化不能靠工程回执放行。
 
 ### 10.1 小修 `correct`：主会话自查，不占次数
 
@@ -138,7 +148,7 @@ python research.py governance --db <ws>/.autoresearch/runtime.sqlite3 audit-decl
 
 | 改动 | 怎么记 | 判据 |
 |---|---|---|
-| `locator` · `input_files` 证据引用换文件 · `criteria.source` · 说明文字（`why` / `note` / `rationale` / `summary` / `implication` / `goal_link` / `selection_reason` / `mechanism_step`） | 直接 `correct`，`sources` 可 `[]` | **自动小修** |
+| 普通 `locator` · `criteria.source` · 白名单说明文字 | 用 `correct` 自查，`sources` 可 `[]` | 纯文字不默认重审，实际输入和研究语义不能算措辞 |
 | 绑定字段的**说明文字**：`hypothesis(.text)` · `implementation` 五字段（`expected_behavior` / `load_path` / `trigger` / `observation` / `non_activation`）· `branches` 字符串叶子 | 逐字段 `wording_only: [{path, before, after, why}]`；`before`=被审版原文、`after`=当前原文 | 只核字段位置与前后原文；⛔ 判不了语义 |
 | 判据机器读项 / 题单 / 执行参数 / 实现路径或字节 / 装置身份 / 研究问题 / 对照 | ⛔ 谁都不能当小修 | 重新 prepare + 复审 |
 

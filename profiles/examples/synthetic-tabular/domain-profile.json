@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "kind": "domain-profile",
+  "profile_id": "synthetic-tabular",
+  "title": "合成示例：表格二分类（客户流失预警）领域约定",
+  "status": "confirmed",
+  "status_basis": {
+    "status_values": ["draft", "awaiting_review", "confirmed", "enabled", "retired"],
+    "confirmed_version_sha256": "3d050610d9705126e02c8a867322db9cf757685e9353c6446650e938ea3184dc",
+    "confirmed_data_sha256": "fc4a39f6a75156a6b06525fb9ac5095f16056e8766ab6ae3a077211cbb3d66d9",
+    "confirmed_by": "示例用户（合成夹具；非真人认证）",
+    "confirmed_at": "2026-03-02",
+    "enabled": false,
+    "enabled_by": null,
+    "enabled_at": null
+  },
+  "readiness": {
+    "complete": true,
+    "scope": "profile_contract_only",
+    "blocking_unknowns": [],
+    "checked_at": "2026-03-02",
+    "notes": "约定写全：分母、基线理由、无效条件、验收与停止条件都有答案。complete 不表示评测可跑，也不表示任何比较已成立。"
+  },
+  "domain": {
+    "question": {
+      "text": "只用历史静态特征时，二分类模型对流失客户的排序能力是否优于无信息基线？",
+      "source": "user_wording",
+      "evidence": ["requirements.md L3-L5（用户原话）"]
+    },
+    "objective": {
+      "text": "验证集 ROC-AUC 高于无信息基线，且能重复跑出同一下降幅度",
+      "source": "user_wording",
+      "evidence": ["requirements.md L7"]
+    },
+    "task_type": {
+      "text": "tabular",
+      "source": "user_wording",
+      "evidence": ["requirements.md L2"]
+    },
+    "success_definition": {
+      "text": "交出候选模型、预测文件、含分母与无效行计数的读数、可复现入口，并由人核过",
+      "source": "user_wording",
+      "evidence": ["requirements.md L11-L14"]
+    },
+    "in_scope": [
+      {
+        "text": "静态表格特征、传统模型、单次训练",
+        "source": "verified_fact",
+        "evidence": ["notes.md 范围声明"]
+      }
+    ],
+    "out_of_scope": [
+      {
+        "text": "序列模型、外部数据、线上提交",
+        "source": "user_wording",
+        "evidence": ["requirements.md L16"]
+      }
+    ]
+  },
+  "dataset": {
+    "identity": {
+      "text": "synthetic-churn-v1（仓库内合成的客户流失样本）",
+      "source": "verified_fact",
+      "evidence": ["fixtures/make_churn.py", "fixtures/manifest.json"]
+    },
+    "source": {
+      "text": "由仓库内脚本生成，无外网下载；生成日期 2026-02-20",
+      "source": "verified_fact",
+      "evidence": ["fixtures/make_churn.py 头部日期"]
+    },
+    "license_and_rules": {
+      "text": "合成数据，仓库内可自由使用；不得当作真实客户数据对外展示",
+      "source": "verified_fact",
+      "evidence": ["fixtures/README"]
+    },
+    "version": {
+      "text": "脚本 + 期望 sha256 记录在 fixtures/manifest.json",
+      "source": "verified_fact",
+      "evidence": ["fixtures/manifest.json"]
+    },
+    "splits": {
+      "text": "70/15/15 分层随机，固定种子 20260220；测试集只有评分脚本可读",
+      "source": "user_wording",
+      "evidence": ["requirements.md L9"]
+    },
+    "immutability": {
+      "text": "data/raw/ 只读副本；本轮不重新下载",
+      "source": "user_wording",
+      "evidence": ["requirements.md L10"]
+    },
+    "leakage_prohibitions": [
+      {
+        "text": "测试集标签 test_labels.csv 不得进入 agent 可见工作区",
+        "source": "user_wording",
+        "evidence": ["requirements.md L12"]
+      },
+      {
+        "text": "发布用参考 notebook（含答案后处理）不得进入工作区",
+        "source": "user_wording",
+        "evidence": ["requirements.md L13"]
+      }
+    ],
+    "access": {
+      "text": "本地文件，无凭据，无需网页操作",
+      "source": "verified_fact",
+      "evidence": ["fixtures/README"]
+    }
+  },
+  "baseline": {
+    "label": {
+      "text": "无信息基线：全样本预测训练集先验概率（常数）",
+      "source": "user_wording",
+      "evidence": ["requirements.md L18"]
+    },
+    "kind": "naive_control",
+    "selection_rationale": {
+      "text": "同一评分脚本、同一分母下可精确复现「什么都不知道」的水平；改动带来的增量必须跨过它才算数。⛔ 选择理由不是「它是最高分」。",
+      "source": "user_wording",
+      "evidence": ["requirements.md L19-L21"]
+    },
+    "fingerprint": {
+      "text": "评测脚本 eval-v1 + 常数先验 0.2657",
+      "source": "verified_fact",
+      "evidence": ["baseline/run.json"]
+    },
+    "reproduction": {
+      "text": "python baseline/run.py --seed 20260220",
+      "source": "verified_fact",
+      "evidence": ["baseline/run.json 中的命令与退出码 0"]
+    },
+    "excluded_candidates": [
+      {
+        "label": "示例台账里 AUC 最高的那次运行",
+        "reason": "没有配置与权重记录，复现不出来；选它等于把对照组换成历史最好成绩，比较会自我偏袒"
+      }
+    ]
+  },
+  "metrics": {
+    "primary": {
+      "name": {
+        "text": "验证集 ROC-AUC",
+        "source": "user_wording",
+        "evidence": ["requirements.md L7"]
+      },
+      "direction": "higher_is_better",
+      "measurement_source": {
+        "text": "local_proxy：仓库内 score.py，不是官方评分",
+        "source": "verified_fact",
+        "evidence": ["score.py 头部注释"]
+      },
+      "measurement_source_detail": {
+        "text": "score.py v1 读 pred.csv 与验证标签，写 metrics.json",
+        "source": "verified_fact",
+        "evidence": ["score.py"]
+      },
+      "numerator": {
+        "text": "正负样本得分对的正确排序数（AUC 的秩形式）",
+        "source": "verified_fact",
+        "evidence": ["score.py"]
+      },
+      "denominator": {
+        "policy_id": "tabular-auc-scored-rows-v1",
+        "definition": {
+          "text": "分数有限且标签可知的验证行数",
+          "source": "user_wording",
+          "evidence": ["requirements.md L23"]
+        },
+        "includes": [
+          {
+            "text": "模型给出有限得分且标签存在的行",
+            "source": "user_wording",
+            "evidence": ["requirements.md L24"]
+          }
+        ],
+        "excludes": [
+          {
+            "text": "特征缺失到无法预测的行；在数据检查阶段剔除并单独计数",
+            "source": "user_wording",
+            "evidence": ["requirements.md L25"]
+          }
+        ],
+        "infra_error_handling": "not_applicable",
+        "timed_out_handling": "not_applicable",
+        "rationale": {
+          "text": "本域只有一个确定性评分脚本，没有逐题状态机：崩溃或超时由 invalid_conditions 判整轮无效，因此不存在「进不进分母」的问题。⛔ 这不是通用口径，是本地评测的性质。",
+          "source": "user_wording",
+          "evidence": ["requirements.md L26-L28"]
+        },
+        "is_domain_choice": true
+      },
+      "aggregation": {
+        "text": "单次验证集读数，不做交叉验证聚合",
+        "source": "user_wording",
+        "evidence": ["requirements.md L29"]
+      },
+      "edge_cases": {
+        "text": "分母为 0 或验证集只有单一类别时，报「无读数」，不报 0 分",
+        "source": "user_wording",
+        "evidence": ["requirements.md L30"]
+      },
+      "tie_break": {
+        "text": "未定：并列时报区间还是取平均，用户尚未决定",
+        "source": "unknown",
+        "evidence": []
+      }
+    },
+    "secondary": [
+      {
+        "name": "验证集 logloss",
+        "role": "只作解释，不作判据",
+        "source": "user_wording",
+        "evidence": ["requirements.md L31"]
+      }
+    ],
+    "not_metrics": [
+      {
+        "name": "训练耗时",
+        "why_not": "不是本问题关心的观测量，只能作成本解释"
+      },
+      {
+        "name": "日志无报错",
+        "why_not": "说明进程没崩，不说明产物对"
+      }
+    ]
+  },
+  "invalid_conditions": [
+    {
+      "id": "IV1",
+      "condition": "测试行或标签进入训练",
+      "detection": "切分索引日志 + 特征文件哈希核对",
+      "consequence": "not_scored",
+      "source": "user_wording",
+      "evidence": ["requirements.md L33"]
+    },
+    {
+      "id": "IV2",
+      "condition": "切分或随机种子与对照不同",
+      "detection": "读 run.json 的种子与切分指纹",
+      "consequence": "rerun_required",
+      "source": "user_wording",
+      "evidence": ["requirements.md L34"]
+    },
+    {
+      "id": "IV3",
+      "condition": "score.py 崩溃或整轮超时",
+      "detection": "退出码非 0 且 metrics.json 缺失",
+      "consequence": "not_scored",
+      "source": "verified_fact",
+      "evidence": ["首次跑通时踩过：日志 2026-02-25"]
+    }
+  ],
+  "acceptance": {
+    "deliverables": [
+      {
+        "item": "模型产物",
+        "evidence": "文件存在、sha256 记录、能重新加载并对验证集预测",
+        "source": "user_wording"
+      },
+      {
+        "item": "预测文件",
+        "evidence": "行数与验证集计分行数一致",
+        "source": "user_wording"
+      },
+      {
+        "item": "读数",
+        "evidence": "metrics.json 含分母行数与无效行计数",
+        "source": "user_wording"
+      },
+      {
+        "item": "复现入口",
+        "evidence": "一条命令能重跑出同读数（允许浮点末位差异）",
+        "source": "user_wording"
+      }
+    ],
+    "not_sufficient": [
+      {
+        "item": "训练完成日志",
+        "why": "只证明进程走完，不证明产物与读数"
+      },
+      {
+        "item": "loss 曲线下降",
+        "why": "中间量下降不保证验证集读数"
+      },
+      {
+        "item": "notebook 单元格无报错",
+        "why": "没跑到的单元格不会报错"
+      },
+      {
+        "item": "只在聊天里报了一个 AUC",
+        "why": "没有产物与分母，无法复核"
+      }
+    ],
+    "verification_steps": [
+      {
+        "step": "用同一 score.py 重跑预测，核对分母行数",
+        "source": "user_wording",
+        "evidence": ["requirements.md L36"]
+      },
+      {
+        "step": "核对产物 sha256 与记录一致",
+        "source": "user_wording",
+        "evidence": ["requirements.md L37"]
+      },
+      {
+        "step": "确认没有测试标签出现在工作区",
+        "source": "user_wording",
+        "evidence": ["requirements.md L38"]
+      }
+    ],
+    "owner": {
+      "text": "人负责核过并接受交付；agent 负责整理证据",
+      "source": "user_wording",
+      "evidence": ["requirements.md L39"]
+    }
+  },
+  "resources": {
+    "compute_scope": {
+      "text": "本地 CPU，≤4 核，≤8 GB 内存",
+      "source": "user_wording",
+      "evidence": ["requirements.md L41"]
+    },
+    "allowed_targets": [
+      {
+        "text": "本工作区路径",
+        "source": "user_wording",
+        "evidence": ["requirements.md L42"]
+      }
+    ],
+    "forbidden_targets": [
+      {
+        "text": "外部 GPU、同事机器、生产数据库",
+        "source": "user_wording",
+        "evidence": ["requirements.md L43"]
+      }
+    ],
+    "budget": {
+      "currency": "cny",
+      "max_total": 0,
+      "per_round_max": 0,
+      "duration_limit": "每轮 ≤ 30 分钟",
+      "basis": {
+        "text": "纯本地运行，无云费用；30 分钟覆盖数据检查 + 训练 + 评分 + 一次重跑",
+        "source": "user_wording",
+        "evidence": ["requirements.md L44-L45"]
+      }
+    },
+    "credentials": [],
+    "requires_explicit_approval": [
+      {
+        "text": "外发数据",
+        "source": "user_wording",
+        "evidence": ["requirements.md L46"]
+      },
+      {
+        "text": "上传任何产物到外部服务",
+        "source": "user_wording",
+        "evidence": ["requirements.md L46"]
+      },
+      {
+        "text": "安装新依赖",
+        "source": "user_wording",
+        "evidence": ["requirements.md L47"]
+      }
+    ],
+    "existing_authorization": {
+      "text": "none：当前没有任何长期授权",
+      "source": "verified_fact",
+      "evidence": ["对话记录 2026-03-02"]
+    }
+  },
+  "stop_conditions": [
+    {
+      "id": "ST1",
+      "condition": "连续 3 轮没有有效读数",
+      "action": "pause_and_ask",
+      "notify": "示例用户",
+      "source": "user_wording",
+      "evidence": ["requirements.md L49"]
+    },
+    {
+      "id": "ST2",
+      "condition": "发现数据泄漏",
+      "action": "safe_stop",
+      "notify": "示例用户",
+      "source": "user_wording",
+      "evidence": ["requirements.md L50"]
+    },
+    {
+      "id": "ST3",
+      "condition": "单轮超过 30 分钟",
+      "action": "finish_round",
+      "notify": "示例用户",
+      "source": "user_wording",
+      "evidence": ["requirements.md L51"]
+    }
+  ],
+  "confidentiality": {
+    "sensitive_items": [
+      {
+        "text": "无真实客户数据（全合成）；私有绝对路径与凭据引用不入报告",
+        "source": "user_wording",
+        "evidence": ["requirements.md L53"]
+      }
+    ],
+    "allowed_locations": [
+      {
+        "text": "本工作区与 .local/",
+        "source": "user_wording",
+        "evidence": ["requirements.md L54"]
+      }
+    ],
+    "prohibited": [
+      {
+        "text": "不进 git",
+        "source": "user_wording",
+        "evidence": ["requirements.md L55"]
+      },
+      {
+        "text": "不外发、不上传",
+        "source": "user_wording",
+        "evidence": ["requirements.md L55"]
+      }
+    ],
+    "retention": {
+      "text": "保留到专题结案；删除前先留存证据清单",
+      "source": "user_wording",
+      "evidence": ["requirements.md L56"]
+    }
+  },
+  "adaptation": {
+    "supported_now": [
+      {
+        "item": "本地 score.py 产出 JSON 读数",
+        "basis": "score.py v1 已跑通一次（2026-02-25）"
+      },
+      {
+        "item": "人读结果核对",
+        "basis": "metrics.json + 预测文件在示例中齐备"
+      }
+    ],
+    "requires_new_adapter": [
+      {
+        "item": "线上排行榜提交",
+        "missing": "比赛账号与官方提交入口；不在本示例范围"
+      }
+    ],
+    "not_supported": [
+      {
+        "item": "全空间自动调参",
+        "why": "超出本轮预算与研究问题"
+      }
+    ],
+    "profile_is_not": ["experiment_plan", "action_launcher", "scoring_result"],
+    "note": "现在能做的都有依据；「线上提交」是将来要接的，没有被写成现在能跑。"
+  },
+  "comparability": {
+    "fingerprint_fields": [
+      "dataset.version",
+      "dataset.splits",
+      "baseline.fingerprint",
+      "metrics.primary.measurement_source_detail",
+      "metrics.primary.denominator.policy_id"
+    ],
+    "recheck_triggers": ["dataset", "baseline", "metrics_denominator", "scorer_version", "split"],
+    "recheck_scope": "scope_limited",
+    "narrative_policy": "局部重检，不全局作废：只把受影响的比较标成「不同条件、不可直接对比」；旧观察、结论与解释范围原样保留并加注适用范围。删除历史叙述要用户同意。",
+    "pairing_requirement": {
+      "text": "两次读数要能比，必须同时满足：同一批验证行、同一 score.py 版本、同一分母口径",
+      "source": "user_wording",
+      "evidence": ["requirements.md L58"]
+    }
+  },
+  "provenance": {
+    "allowed_sources": ["user_wording", "ai_suggestion", "verified_fact", "unknown"],
+    "rules": "verified_fact 必须带 evidence；ai_suggestion 不得写成用户要求；unknown 不许在后续版本里变成未标注的事实；确认版不得残留未被采纳的 ai_suggestion。"
+  },
+  "open_unknowns": [
+    {
+      "id": "U1",
+      "topic": "本地验证集与线上分数的一致性",
+      "why_it_matters": "决定这个读数能不能外推到线上表现",
+      "affects": ["metrics", "comparability"],
+      "blocking": false,
+      "owner": "user",
+      "next_step": "有真实提交后再核，本轮不外推"
+    },
+    {
+      "id": "U2",
+      "topic": "主指标并列时怎么处理",
+      "why_it_matters": "影响两次读数完全相同时的结论写法",
+      "affects": ["metrics"],
+      "blocking": false,
+      "owner": "user",
+      "next_step": "遇到并列时再定，暂按报区间处理"
+    }
+  ],
+  "change_log": [
+    {
+      "version": "1",
+      "at": "2026-02-28",
+      "by": "agent",
+      "summary": "初稿：把用户口述整理成十项约定",
+      "affects": ["none"],
+      "recheck": ["none"],
+      "supersedes": null
+    },
+    {
+      "version": "2",
+      "at": "2026-03-02",
+      "by": "user",
+      "summary": "确认版：补分母口径（含 not_applicable 说明）、补基线选择理由、补被排除候选",
+      "affects": ["dataset", "baseline", "metrics"],
+      "recheck": ["none（确认版尚未用于任何比较）"],
+      "supersedes": "1"
+    }
+  ]
+}

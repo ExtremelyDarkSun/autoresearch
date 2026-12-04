@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "kind": "domain-profile",
+  "profile_id": "synthetic-blocked",
+  "title": "合成示例：时序异常检测领域约定（草稿，未就绪）",
+  "status": "draft",
+  "status_basis": {
+    "status_values": ["draft", "awaiting_review", "confirmed", "enabled", "retired"],
+    "confirmed_version_sha256": null,
+    "confirmed_data_sha256": null,
+    "confirmed_by": null,
+    "confirmed_at": null,
+    "enabled": false,
+    "enabled_by": null,
+    "enabled_at": null
+  },
+  "readiness": {
+    "complete": false,
+    "scope": "profile_contract_only",
+    "blocking_unknowns": [
+      "dataset.splits",
+      "baseline.fingerprint",
+      "metrics.primary.denominator.definition"
+    ],
+    "checked_at": null,
+    "notes": "草稿：缺数据切分、基线指纹、事件匹配口径。未知可以留着，但 complete=false，状态不得写成 confirmed/enabled。"
+  },
+  "domain": {
+    "question": {
+      "text": "设备异常能不能提前 10 分钟报出来？",
+      "source": "user_wording",
+      "evidence": ["对话记录 2026-03-08（用户原话）"]
+    },
+    "objective": {
+      "text": "提高提前预警的命中，同时压住误报",
+      "source": "user_wording",
+      "evidence": ["对话记录 2026-03-08（用户原话）"]
+    },
+    "task_type": {
+      "text": "custom：时序事件级检测，既不是表格分类也不是 harness 题单",
+      "source": "ai_suggestion",
+      "evidence": ["对话记录 2026-03-08（AI 提议，用户未表态）"]
+    },
+    "success_definition": {
+      "text": "待定：需要先定事件匹配规则，才谈得上什么算做成",
+      "source": "unknown",
+      "evidence": []
+    },
+    "in_scope": [
+      {
+        "text": "单台设备的振动信号",
+        "source": "user_wording",
+        "evidence": ["对话记录 2026-03-08"]
+      }
+    ],
+    "out_of_scope": [
+      {
+        "text": "多设备联合诊断",
+        "source": "user_wording",
+        "evidence": ["对话记录 2026-03-08"]
+      }
+    ]
+  },
+  "dataset": {
+    "identity": {
+      "text": "厂里给的振动数据（内部叫 vibration-dump）",
+      "source": "user_wording",
+      "evidence": ["对话记录 2026-03-08"]
+    },
+    "source": {
+      "text": "内部拷贝；具体来源与日期记不清",
+      "source": "unknown",
+      "evidence": []
+    },
+    "license_and_rules": {
+      "text": "厂内数据，不得外传",
+      "source": "user_wording",
+      "evidence": ["对话记录 2026-03-08"]
+    },
+    "version": {
+      "text": "未知：没有版本号，也没有文件哈希",
+      "source": "unknown",
+      "evidence": []
+    },
+    "splits": {
+      "text": "未知：按时间切还是按设备切还没定",
+      "source": "unknown",
+      "evidence": []
+    },
+    "immutability": {
+      "text": "未定",
+      "source": "unknown",
+      "evidence": []
+    },
+    "leakage_prohibitions": [
+      {
+        "text": "厂内数据不得外传、不得上传到任何外部服务",
+        "source": "user_wording",
+        "evidence": ["对话记录 2026-03-08"]
+      }
+    ],
+    "access": {
+      "text": "本地拷贝，待定",
+      "source": "unknown",
+      "evidence": []
+    }
+  },
+  "baseline": {
+    "label": {
+      "text": "「上次同事说的那个基线」，具体是哪一个没记",
+      "source": "user_wording",
+      "evidence": ["对话记录 2026-03-08"]
+    },
+    "kind": "human_defined",
+    "selection_rationale": {
+      "text": "未知：还没确认它能不能复现，因此现在不能把它当对照",
+      "source": "unknown",
+      "evidence": []
+    },
+    "fingerprint": {
+      "text": "未知：没有代码版本与权重记录",
+      "source": "unknown",
+      "evidence": []
+    },
+    "reproduction": {
+      "text": "未知",
+      "source": "unknown",
+      "evidence": []
+    },
+    "excluded_candidates": []
+  },
+  "metrics": {
+    "primary": {
+      "name": {
+        "text": "事件级 F1（按 ±1 个采样窗口容差匹配）—— AI 提议，用户未采纳",
+        "source": "ai_suggestion",
+        "evidence": ["对话记录 2026-03-08（AI 提议）"]
+      },
+      "direction": "higher_is_better",
+      "measurement_source": {
+        "text": "local_proxy：自写事件匹配器（尚未实现）—— AI 提议，用户未采纳",
+        "source": "ai_suggestion",
+        "evidence": ["对话记录 2026-03-08（AI 提议）"]
+      },
+      "measurement_source_detail": {
+        "text": "未知：匹配器还没写",
+        "source": "unknown",
+        "evidence": []
+      },
+      "numerator": {
+        "text": "未知：命中怎么算还没定",
+        "source": "unknown",
+        "evidence": []
+      },
+      "denominator": {
+        "policy_id": "pending-matching-rule-v0",
+        "definition": {
+          "text": "未知：事件总数还是可预警事件总数，还没定",
+          "source": "unknown",
+          "evidence": []
+        },
+        "includes": [],
+        "excludes": [],
+        "infra_error_handling": "undecided",
+        "timed_out_handling": "undecided",
+        "rationale": {
+          "text": "未知：先要定容差规则，才谈得上分母",
+          "source": "unknown",
+          "evidence": []
+        },
+        "is_domain_choice": true
+      },
+      "aggregation": {
+        "text": "未知",
+        "source": "unknown",
+        "evidence": []
+      },
+      "edge_cases": {
+        "text": "未知",
+        "source": "unknown",
+        "evidence": []
+      },
+      "tie_break": {
+        "text": "未知",
+        "source": "unknown",
+        "evidence": []
+      }
+    },
+    "secondary": [],
+    "not_metrics": []
+  },
+  "invalid_conditions": [
+    {
+      "id": "IV1",
+      "condition": "事件容差与对照不同",
+      "detection": "比匹配器配置",
+      "consequence": "needs_review",
+      "source": "unknown",
+      "evidence": []
+    }
+  ],
+  "acceptance": {
+    "deliverables": [
+      {
+        "item": "事件级读数",
+        "evidence": "未知：取决于匹配器",
+        "source": "unknown"
+      }
+    ],
+    "not_sufficient": [],
+    "verification_steps": [],
+    "owner": {
+      "text": "人来定验收口径",
+      "source": "user_wording",
+      "evidence": ["对话记录 2026-03-08"]
+    }
+  },
+  "resources": {
+    "compute_scope": {
+      "text": "本地 + 一台实验机（型号待定）",
+      "source": "user_wording",
+      "evidence": ["对话记录 2026-03-08"]
+    },
+    "allowed_targets": [],
+    "forbidden_targets": [],
+    "budget": {
+      "currency": "cny",
+      "max_total": null,
+      "per_round_max": null,
+      "duration_limit": "none",
+      "basis": {
+        "text": "未知：未设上限不等于已获批；用到实验机前必须问",
+        "source": "unknown",
+        "evidence": []
+      }
+    },
+    "credentials": [],
+    "requires_explicit_approval": [
+      {
+        "text": "使用实验机之前先问用户",
+        "source": "user_wording",
+        "evidence": ["对话记录 2026-03-08"]
+      }
+    ],
+    "existing_authorization": {
+      "text": "none",
+      "source": "verified_fact",
+      "evidence": ["对话记录 2026-03-08：用户未授权任何长期动作"]
+    }
+  },
+  "stop_conditions": [
+    {
+      "id": "ST1",
+      "condition": "额度未知时不得自己起长任务",
+      "action": "pause_and_ask",
+      "notify": "用户",
+      "source": "user_wording",
+      "evidence": ["对话记录 2026-03-08"]
+    }
+  ],
+  "confidentiality": {
+    "sensitive_items": [
+      {
+        "text": "厂内数据",
+        "source": "user_wording",
+        "evidence": ["对话记录 2026-03-08"]
+      }
+    ],
+    "allowed_locations": [
+      {
+        "text": "本地工作区",
+        "source": "user_wording",
+        "evidence": ["对话记录 2026-03-08"]
+      }
+    ],
+    "prohibited": [
+      {
+        "text": "不外传、不上传",
+        "source": "user_wording",
+        "evidence": ["对话记录 2026-03-08"]
+      }
+    ],
+    "retention": {
+      "text": "未知",
+      "source": "unknown",
+      "evidence": []
+    }
+  },
+  "adaptation": {
+    "supported_now": [],
+    "requires_new_adapter": [
+      {
+        "item": "事件级匹配器",
+        "missing": "容差规则与标签定义；当前没有任何实现"
+      }
+    ],
+    "not_supported": [],
+    "profile_is_not": ["experiment_plan", "action_launcher", "scoring_result"],
+    "note": "现在能做的：没有已核实的项。不写「将来会做」来兜底。"
+  },
+  "comparability": {
+    "fingerprint_fields": [
+      "dataset.version",
+      "dataset.splits",
+      "baseline.fingerprint",
+      "metrics.primary.measurement_source_detail",
+      "metrics.primary.denominator.policy_id"
+    ],
+    "recheck_triggers": ["dataset", "baseline", "metrics_denominator", "scorer_version", "split"],
+    "recheck_scope": "scope_limited",
+    "narrative_policy": "局部重检，不全局作废：受影响的比较标注条件不同，旧叙述保留。",
+    "pairing_requirement": {
+      "text": "未知：还没定匹配口径，无法描述配对条件",
+      "source": "unknown",
+      "evidence": []
+    }
+  },
+  "provenance": {
+    "allowed_sources": ["user_wording", "ai_suggestion", "verified_fact", "unknown"],
+    "rules": "verified_fact 必须带 evidence；ai_suggestion 不得写成用户要求；unknown 不许在后续版本里变成未标注的事实。"
+  },
+  "open_unknowns": [
+    {
+      "id": "U1",
+      "topic": "数据版本与切分方式",
+      "why_it_matters": "决定两次读数能不能配对",
+      "affects": ["dataset", "comparability"],
+      "blocking": true,
+      "owner": "user",
+      "next_step": "问数据提供方，定切分口径"
+    },
+    {
+      "id": "U2",
+      "topic": "基线到底是哪一份",
+      "why_it_matters": "没有指纹就无法形成对照",
+      "affects": ["baseline"],
+      "blocking": true,
+      "owner": "user",
+      "next_step": "找出代码与权重，核能否复现"
+    },
+    {
+      "id": "U3",
+      "topic": "事件匹配容差",
+      "why_it_matters": "决定分子分母怎么数",
+      "affects": ["metrics"],
+      "blocking": true,
+      "owner": "user",
+      "next_step": "先写匹配规则，再谈分母"
+    },
+    {
+      "id": "U4",
+      "topic": "实验机额度",
+      "why_it_matters": "影响能否开工与停手",
+      "affects": ["resources"],
+      "blocking": false,
+      "owner": "user",
+      "next_step": "用到时再问"
+    }
+  ],
+  "change_log": [
+    {
+      "version": "1",
+      "at": "2026-03-08",
+      "by": "agent",
+      "summary": "初稿：AI 起草，用户只答了领域与保密两类问题",
+      "affects": ["none"],
+      "recheck": ["none（尚未形成任何比较）"],
+      "supersedes": null
+    }
+  ]
+}

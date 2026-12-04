@@ -1,7 +1,7 @@
 # 复现性边界：这个项目能自动做到哪一层
 
 > 本文回答三个问题：**能自动复现到哪？边界为什么在那？边界之后需要什么？**
-> 结论来自 2026-11-10 ~ 11-22 在 Windows 11 上的一次完整实测（105 轮执行记录），不是推演。
+> 分层结论来自 2026-11-10 至 11-22 的历史实测。测试发现数量按当前代码同步，不表示本轮重验全部真实部署。当前新增能力与测试见[core 更新说明](<CORE_UPDATE_20261203.md>)。
 
 ---
 
@@ -16,7 +16,7 @@
 | 层 | 内容 | 判定 | 判据（可复算） |
 |---|---|---|---|
 | **L0** | clone | ✅ 通过 | `HEAD` 与公开提交逐字相等 |
-| **L1** | 零依赖自检 | ✅ 通过 | `selftest` exit 0：`Ran 272 tests OK` + `Ran 1505 tests OK (skipped=11)`；`--plugins` 末行 `51 passed`；**未装任何依赖** |
+| **L1** | 零依赖自检 | ✅ 通过 | `selftest` exit 0：`Ran 272 tests OK` + `Ran 1589 tests OK (skipped=11)`；`--plugins` 末行 `51 passed`；**未装任何依赖** |
 | **L2** | `init` 工作区 | ✅ 通过 | exit 0；约 53 目录 / 125 文件；`state.empty=true`、`workspace_layout.ok=true` |
 | **L3** | 建专题 + 负责人 | ✅ 通过 | `provision.json`: `status=provisioned`、`isolation=empty-independent-git`；`owner_session` 已绑定 |
 | **L4** | 独立 venv | ✅ 通过 | `pyvenv.cfg`: `version`、`include-system-site-packages=false`、`command` 含 `--without-pip`；`environment_verified=true` |

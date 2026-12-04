@@ -9,7 +9,7 @@ CUMULATIVE-DELTA: 2026-11-09 固定分层项目模板与默认初始化，保留
 
 本仓库提供可复用的研究机制和 agent harness 目标配置。[固定项目组织](<project/AGENTS.md>)随仓库交付；`init` 默认确定复制分层目录，不让 AI 重新设计。工作区、真实数据、结果和部署参数另建。
 
-**迁移尚未完成。** 开局整份读取[框架行为预期](<kernel/contracts/framework_expectations.md>)；核对已实现范围时读取[功能迁移验收表](<docs/EXPECTATIONS_ACCEPTANCE.md>)。该表逐项保留缺口；生成指令、登记资料或局部测试通过均不能代替实际功能验收。
+**迁移尚未完成。** 开局整份读取[通用 core](<kernel/contracts/research_core.md>)。首次配置领域时读取[配置对话指令](<kernel/instructions/profile_authoring.md>)。较早的[框架行为预期](<kernel/contracts/framework_expectations.md>)保留迁移编号，冲突按其最新更新段处理。当前改动与未迁移边界见[同步说明](<docs/CORE_UPDATE_20261203.md>)。历史逐项缺口仍见[功能迁移验收表](<docs/EXPECTATIONS_ACCEPTANCE.md>)。文件、登记和局部测试不代替实际验收。
 
 动手前，先查现有要求和未完成工作。读取 `kernel/instructions/` 与 `kernel/contracts/` 中适用的现行正文，再合并所选 profile 的 `[instructions].required`。根入口不取代这些正文。
 

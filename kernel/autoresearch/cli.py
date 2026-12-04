@@ -33,7 +33,11 @@ def main(argv=None):
                'progress': '.progress_cli', 'workspace': '.workspace_cli', 'budget': '.budget_cli',
                'issues': '.issues_cli', 'progress-host': '.progress_host_cli',
                'channels': '.channels_cli', 'remote': '.remote_cli', 'recovery': '.recovery_cli',
-               'assurance': '.assurance_cli', 'questions': '.questions_cli'}
+               'assurance': '.assurance_cli', 'questions': '.questions_cli',
+               # 六类工作与通用工作轮次（独立模块；与既有 workflow 主链共用同一个 SQLite 库，
+               # ⛔ 不替换 prepare/check/start/finish/review 的既有行为）。
+               'work-round': '.work_round', 'work-types': '.work_types',
+               'domain-profile': '.domain_profile'}
     if args and args[0] in modules:
         from importlib import import_module
         return import_module(modules[args[0]], __package__).main(args[1:])
@@ -62,6 +66,9 @@ def main(argv=None):
         ('remote', '受管远端运行与资源租约'),
         ('assurance', '按实验汇总当前检查、证据与未解决事项'),
         ('questions', '保存普通提问并关联已认证的用户回复'),
+        ('work-types', '六类工作类型与最小工作契约（只决定成果标准，不给权限）'),
+        ('work-round', '通用工作轮 begin/pause/resume/finish/status（机械证据，不判科学）'),
+        ('domain-profile', '领域配置检查与只读投影'),
         ('budget', '真实用户预算授权、共享额度预留、结算和只读状态')):
         sub.add_parser(name, help=help_text)
     a = sub.add_parser('doctor', help='检查代码、配置和实际部署边界')

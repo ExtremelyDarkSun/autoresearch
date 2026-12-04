@@ -1,12 +1,32 @@
 # GENERATED-BY: portable extraction / repository bootstrap (2026-11-09 +08:00)
-# LAST-EDIT: 判据可分辨性门槛（R394）并入 validate_plan，2026-11-13（显式 gate/control 或 confirmatory 才新增义务）
+# LAST-EDIT: 2026-11-26 执行投影 / 研究投影分层（叙述变动不再作废审计与来源字节；授权/实现/argv/题单/
+#   判据机器读项仍逐项绑定）+ 工程修复记录（不新增研究复审、不占审计额度、不发执行许可）+ 非研究工作最小契约投影
+#   + 现状页取消 3 轮硬上限（同轮去重只提示 scribe）。
 # PURPOSE: 通用研究治理层 —— 事前方案校验与冻结哈希、独立方案审计的版本绑定与次数上限、专项意图的来源与节点监控、
 #          经验候选的四处置与修订失效、角色包/委派登记、必读与文档冷件台账。全部是本地 append-only 登记，不联网、不伪造授权。
 # ORIGIN: none（新文件）。机制抽取自上游组件 plan_audit.md / plan_audit.py / plan_audit_host.py / intent_monitor.md /
 #         research_lessons.md / trajectory_review.md / reading_required.json / CONTRACT.md / CONTEXT_LOADING.md /
 #         DOC_MAINTENANCE.md 与 EXPERIMENT_RULES.md 的事前设计、三类对照、结果分支表；只保留与具体赛事无关的通用部分，
 #         源头的个人渠道与实例值一律不带。
-# CUMULATIVE-DELTA: 2026-11-13 判据可分辨性（R394）：`criterion_distinguishability_problems()` 并入 `validate_plan()` ——
+# CUMULATIVE-DELTA: 2026-11-26 治理与报告行为更新：
+#         ① 新增**投影分层**（照源 `plan_audit.py` 的 projection / exec_projection 语义，不搬整个文件）：
+#            `plan_projection(plan, scope)` 把关键字段展平成逐叶表，`research` 侧 = 关键叶子去掉
+#            `implementation` / `execution` / `execution_argv` 与**纯叙述叶子**（窄口径来自
+#            `audit_support.auto_minor`：locator、证据引用、why/note/rationale/summary/…
+#            /open_questions），`execution` 侧 = 执行参数与实现身份/动作/字节（含说明文字）。
+#            `plan_fingerprint()` 改为**实质**指纹（研究 + 执行，去掉纯叙述）；审计绑定用更窄的
+#            `plan_research_fingerprint()`：改一句动机/说明文字不再让上一轮审计作废，
+#            而授权、题单、判据机器读项、实现与执行参数照样逐项绑定（⛔ 没放宽任何安全入口）。
+#         ② `freeze_plan()` 同时报 `execution_review_required` 与 `narration_only`：执行侧变了要
+#            实现/工程复核，不是研究复审。
+#         ③ 新增 `record_engineering_fix()`：普通工程修复只记一条自查回执（带真实测试证据、绑当前源码
+#            字节、研究投影必须未变、动作/argv/授权一律不许动），**不新增研究复审、不占审计额度**，
+#            也不发执行许可；`_assert_implementation_current()` 认这条回执，但只认它覆盖得住的实现侧改动。
+#         ④ 新增 `work_review_requirement()`：非研究工作 + 无高风险动作 ⇒ 只要最小 work 目标与验收，
+#            明确写「仅表示不需要研究审阅，不授予执行许可」（⛔ 不进三态判词、不发许可）。
+#         ⑤ `validate_status_page()` 取消「第 3 节最多最近 3 轮」硬上限，历史按需保留；
+#            `status_page_notes()` 只把同轮重复块提示给 scribe（去重由 scribe 做，⛔ 不静默合并）。
+#         判据可分辨性（R394）并入 validate_plan（2026-11-13）：
 #         计划显式写 `criteria.gate` / `criteria.control`（或 `research.criterion` 下）或显式 `mode=confirmatory` 时，
 #         核 k/n 有限数值与界、方向只认 le/ge（可沿用 criteria.direction 的 increase/decrease 映射）、对照必须有 source，
 #         且门槛不得被对照读数满足（相等也算没有分辨力）；缺/非法材料一律出错误。探索性与旧格式（没写 mode）不新增义务。
@@ -41,8 +61,16 @@
 
     validate_plan(plan) -> list[str]              # 纯函数，不碰 store
     criterion_distinguishability_problems(plan)   # 纯函数：门槛不得被对照读数满足（R394）
-    plan_fingerprint(plan) -> str                 # 只哈希「关键字段」
     plan_key_fields(plan) -> dict
+    plan_leaves(plan) -> dict                     # 关键字段展平成 {叶路径: 值}
+    plan_projection(plan, scope=…) -> dict        # 纯函数：研究投影 / 执行投影
+    plan_fingerprint(plan) -> str                 # 实质指纹（研究 + 执行，去掉纯叙述）
+    plan_research_fingerprint(plan) -> str        # 研究投影指纹（审计绑定 / key_fingerprint）
+    plan_execution_fingerprint(plan) -> str       # 执行侧投影指纹（实现/工程复核绑定）
+    plan_substantive_fingerprint(plan) -> str     # 两侧合起来的实质指纹（报告侧用）
+    projection_changes(before, after) -> dict     # research / execution / narration 分类
+    is_governance_plan(document) -> bool          # 不是本层计划就按字节核（fail-closed）
+    work_review_requirement(plan) -> dict         # 非研究工作最小契约（⛔ 不发执行许可）
     Governance(store, *, verifier=None, policy=None, experiment_id=None)
     Governance.__init__ 会建自己的表（幂等），不改 store 的表与触发器。
 
@@ -65,9 +93,15 @@
 只说明「不追溯新审计要求」，`audited` 恒为 False；新轮次或做不到可信历史时 fail-closed
 并保留显式 `unimplemented` 标记，不伪造豁免。
 
-`plan` 的关键字段集合 = `KEY_FIELDS`。改这些字段 ⇒ 必须重新审计；
-改 `WORDING_FIELDS` 或其它字段 ⇒ 指纹不变 ⇒ **不要求重新审计**（来源：上游
-plan_audit.md §6.1 的教训 —— 改一句动机就让上一轮审计作废，反过来压制了修改）。
+`plan` 的关键字段集合 = `KEY_FIELDS`，但**审计绑定用的是研究投影**（`plan_projection`）：
+改关键字段里的实质叶子（目标 / 假设 / 运算单元 / 判据机器读项 / 题单 / 授权 / 预算 / 分支）
+⇒ 指纹变 ⇒ 必须重新审计；只改纯叙述叶子（`locator`、证据引用换文件、`why` / `note` /
+`rationale` / `summary` 一类说明文字）⇒ 研究投影不变 ⇒ **不要求重新审计**
+（来源：上游 plan_audit.md §6.1 的教训 —— 改一句动机就让上一轮审计作废，反过来压制了修改；
+投影口径见源 `plan_audit.py` 的 `projection` / `exec_projection`）。
+执行侧（`execution` / `execution_argv` / `implementation` 与实现文件字节）单独走执行投影：
+它变了要的是**实现/工程复核**（`record_engineering_fix`）或重新 prepare，不是研究复审；
+但 `authorization` 仍在研究投影里（⛔ 授权变化不能当叙述）。
 
 审计报告（2026-11-09 减负）
 ===========================
@@ -127,6 +161,49 @@ REQUIRED_KEY_FIELDS = tuple(key for key in KEY_FIELDS if key not in ('authorizat
 
 #: 只影响叙述的字段。改它们**不**触发重新审计。
 WORDING_FIELDS = ("title", "notes", "rationale", "summary", "open_questions", "why")
+
+#: 投影协议版本（进指纹）。投影是**本层新口径**：旧记录没有它 ⇒ 仍按旧的全绑定口径复验，
+#: ⛔ 不自动迁移旧行、不拿当前计划补造历史快照。
+PROJECTION_VERSION = "plan-v1"
+
+#: **执行侧**的顶层字段：执行参数与实现（含实现说明文字）。
+#: 研究投影**不**绑它们（改它们要的是实现/工程复核，不是研究复审）；
+#: 执行投影只绑它们（⛔ 研究侧叶子不进执行投影）。
+EXECUTION_SIDE_FIELDS = ("execution", "execution_argv", "implementation")
+
+#: 执行侧里的**动作身份**叶子：`id` / `tool` / `argv` / `command` / `cwd` / `env` 一变，
+#: ⛔ 普通工程修复回执兜不住，必须重新 prepare + 复审（源 plan_audit.py 的 M7 口径）。
+ACTION_IDENTITY_LEAVES = frozenset({
+    "id", "tool", "argv", "command", "cwd", "env", "action", "mode",
+})
+
+#: 非研究工作、且没有高风险动作材料时的**最小成果标准**判词。
+#: ⚠️ 它**不是**审计三态判词（⛔ 不进 `DECISIONS` / `proceed`），也**不是**执行许可。
+WORK_NOT_REQUIRED = "not_required"
+WORK_NOT_REQUIRED_LABEL = "本类工作不需要研究审阅（⛔ 没有执行判词，不代表可执行）"
+
+#: **纯叙述叶子白名单（显式，⛔ 不递归、不按“常见叙述键”猜）**。
+#: 只有这里列出的路径才**不**进研究投影 ⇒ 改它不作废审计。别的一律照旧绑定。
+NARRATION_EXACT_PATHS = frozenset({
+    "criteria.source",          # 判据出处引用（判据机器读项仍绑）
+})
+#: 叶子名恰好是定位：同一个文件里的行号修正，不改变「验什么」。
+#: ⚠️ `research.*` 与 `__unknown_top_level.*` 下**一律不**适用（未知/研究字段整块绑）。
+NARRATION_LEAF_NAMES = frozenset({"locator"})
+#: 整棵子树是纯解释的字段（当前为空：`input_files` 可能是**真实执行输入**，
+#: 不能默认当证据引用 ⇒ 一律绑定；要换证据引用请走 `correct` 的自动小修，那不改审计指纹）。
+NARRATION_PREFIXES = ()
+#: `criteria.*` 下确知只改解释的说明叶子。⚠️ `criteria.gate.*` / `criteria.control.*`（比较条件）
+#: 与 `k` / `n` / `direction` / `source` 一律**不进**这里 ⇒ 比较条件永远进研究投影。
+CRITERIA_TEXT_LEAVES = frozenset({"why", "note", "rationale", "summary", "implication"})
+
+#: 出现即算「带高风险动作材料」的字段：此时**不**适用「非研究 ⇒ 不需研究审阅」的便利口径，
+#: 执行前仍要走既有计划动作/放行入口（本层不发任何许可）。
+HIGH_RISK_ACTION_FIELDS = ("authorization", "execution", "execution_argv")
+
+#: 工程修复回执只认这些**执行类**工具调用（宿主回传的 tool_calls）；写文件类调用不算跑测。
+ENGINEERING_TEST_TOOLS = ("exec", "shell", "bash", "pwsh", "powershell", "run", "test",
+                          "command")
 
 CASE_SET_KINDS = ("target", "regression", "control")
 BRANCH_KINDS = ("support", "contradict", "inconclusive")
@@ -753,6 +830,69 @@ def validate_plan(plan: dict) -> list[str]:
     return errors
 
 
+def work_review_requirement(plan: dict) -> dict:
+    """非研究工作 + 无高风险动作 ⇒ 只要最小 `work` 目标与验收。**只读投影，不写记录。**
+
+    返回的 `decision="not_required"` 只表示**不需要研究审阅**：
+    `permission_granted` / `execution_permission` 恒为 False，⛔ 它不是审计三态判词
+    （不进 `proceed`）、不是执行许可、也不能让「只被打了标签」的工作绕过既有计划动作入口。
+
+    fail-closed 口径：缺 / 未知 `work_type`、不是研究工作但 `work.objective` +
+    `work.acceptance` 不成立、`work_types` 模块不可用 ⇒ 一律按 `research` 处理（需要研究审阅）。
+    显式写了 `authorization` / `execution` / `execution_argv` 或实现动作材料 ⇒ 标
+    `action_material=True`：仍需既有计划动作审查，⛔ 本层不因此放宽。
+    """
+    result = {
+        "work_type": "research",
+        "research_review_required": True,
+        "decision": None,
+        "label": "需要研究审阅（走既有 prepare_audit + record_audit）",
+        "permission_granted": False,
+        "execution_permission": False,
+        "action_material": False,
+        "work": None,
+        "problems": [],
+        "claim": "mechanical_only",
+    }
+    if not isinstance(plan, dict):
+        result["problems"].append("计划必须是 JSON 对象")
+        return result
+    try:
+        from .work_types import WorkTypeError, classify, requires_action_audit, validate_work
+    except (ImportError, ModuleNotFoundError):  # pragma: no cover - 仅在裁剪内核上出现
+        result["problems"].append(
+            "未接入 work_types：工作类型不可判 ⇒ 按 research 处理（fail-closed）")
+        return result
+    try:
+        kind = classify(plan)
+        action_material = bool(requires_action_audit(plan))
+    except (WorkTypeError, ValueError) as exc:
+        result["problems"].append(f"工作类型不可判：{exc} ⇒ 按 research 处理")
+        return result
+    action_material = action_material or any(key in plan for key in HIGH_RISK_ACTION_FIELDS)
+    result.update(work_type=kind, action_material=action_material)
+    if kind == "research":
+        return result
+    try:
+        contract = validate_work(plan)
+    except (WorkTypeError, ValueError) as exc:
+        result["problems"].append(f"最小工作契约不成立：{exc} ⇒ 按 research 处理")
+        return result
+    result.update({
+        "decision": WORK_NOT_REQUIRED,
+        "label": WORK_NOT_REQUIRED_LABEL,
+        "research_review_required": False,
+        "work": {"objective": contract.get("objective"),
+                 "acceptance": contract.get("acceptance"),
+                 "completion_standard": contract.get("completion_standard")},
+    })
+    if action_material:
+        result["problems"].append(
+            "计划里带动作材料（execution / execution_argv / authorization / tool_actions）："
+            "执行前仍走既有计划动作审查，⛔ 本层不因此放宽，也不发执行许可")
+    return result
+
+
 def _normalize(value):
     """指纹归一化：只做「顺序不影响语义」的那几处排序，不改内容。"""
     if isinstance(value, dict):
@@ -792,9 +932,154 @@ def plan_key_fields(plan: dict) -> dict:
     return fields
 
 
+def plan_leaves(plan: dict) -> dict:
+    """把参与指纹的关键字段展平成 `{叶路径: 值}`。**纯函数、fail-closed**。
+
+    列表用 `.i` 下标（与 `audit_support.leaves` 同口径）：改第 2 题的题号与改整份题单都会各自
+    落成具体叶子路径，于是「这条改动是不是只改了措辞」可以逐条判，而不是整份计划一刀切。
+
+    ⚠️ **认不出的字段默认按实质绑**，⛔ 不静默忽略、也⛔ 不按字段名猜成叙述：
+
+    * `research`（及 `research.criterion` 下的门槛/对照）：整棵子树**原样进表**；
+    * 其它**不认识**的顶层字段：整块进 `__unknown_top_level.*`（任何改动都会换指纹）。
+    """
+    from .audit_support import leaves
+    if not isinstance(plan, dict):
+        return {}
+    fields = plan_key_fields(plan)
+    if "research" in plan:
+        # 本层可能把研究判据写在 `research.criterion` 下（兼容写法）：整棵绑定，⛔ 不逐键筛。
+        fields["research"] = _normalize(plan["research"])
+    unknown = {key: plan[key] for key in sorted(plan) if key not in _KNOWN_PLAN_KEYS}
+    if unknown:
+        fields["__unknown_top_level"] = _normalize(unknown)
+    return leaves(fields)
+
+
+def _execution_side(path: str) -> bool:
+    """这条叶子属于执行侧吗（实现 / 执行参数）。"""
+    return path.split(".")[0] in EXECUTION_SIDE_FIELDS
+
+
+def _narration_leaf(path: str) -> bool:
+    """纯叙述叶子：只改解释、定位或证据引用，不改「验什么 · 怎么判 · 怎么跑」。
+
+    ⚠️ 这是**显式白名单**（⛔ 不递归、⛔ 不按字段名猜、⛔ 不碰研究 / 未知字段）：
+
+    * 精确路径 `criteria.source`（判据出处引用；机器读项仍绑）；
+    * 叶子名恰好是 `locator`（行号修正）—— 但 `research.*` / `__unknown_top_level.*` 下**不**适用；
+    * `criteria.*` 下的 `why` / `note` / `rationale` / `summary` / `implication`（纯解释），
+      但 `criteria.gate.*` / `criteria.control.*`（比较条件）与 `k` / `n` / `direction` / `source`
+      **永远**不进这里 ⇒ 比较条件一定进研究投影。
+
+    白名单之外的路径一律按实质绑：未知顶层字段（`__unknown_top_level.*`）、`research.*`（整棵）、
+    `hypothesis.text`、`implementation.*`、`input_files`（可能是真实执行输入）、题单、授权、预算、
+    分支、假设编号都**不会**被当措辞删掉。
+    """
+    if _execution_side(path):
+        return False
+    parts = path.split(".")
+    if parts[0] in ("research", "__unknown_top_level"):
+        # fail-closed：研究语义与未知字段整块保留，⛔ 连 `.locator` 也不放过。
+        return False
+    if path in NARRATION_EXACT_PATHS:
+        return True
+    if parts[0] in NARRATION_PREFIXES:
+        return True
+    if parts[-1] in NARRATION_LEAF_NAMES:
+        return True
+    if parts[0] == "criteria" and len(parts) >= 2 and parts[1] not in ("gate", "control"):
+        return parts[-1] in CRITERIA_TEXT_LEAVES
+    return False
+
+
+def plan_projection(plan: dict, *, scope: str = "research") -> dict:
+    """研究 / 执行投影：`{'version', 'scope', 'leaves'}`。**纯函数**。
+
+    * `scope="research"`：参与研究审计绑定的叶子 = 关键叶子去掉执行侧与纯叙述叶子。
+      改动机 / 说明文字 / 证据引用换文件**不换**指纹；改授权、目标、假设、题单、判据机器读项、
+      对照、分支、预算仍换 —— ⛔ 没有放宽任何安全入口。
+    * `scope="execution"`：执行侧投影 = 执行参数 + 实现身份/动作/字节（含实现五项说明文字，
+      因为它们描述「跑的是不是这份改动」）。⛔ 研究侧叶子不进执行投影。
+
+    投影只决定「要不要重新审 / 复核」：⛔ 不判研究结论、⛔ 不发执行许可。
+    """
+    if scope not in ("research", "execution"):
+        raise GovernanceError(f"scope 必须是 research / execution，实际 {scope!r}")
+    leaves_all = plan_leaves(plan)
+    if scope == "research":
+        kept = {path: value for path, value in leaves_all.items()
+                if not _execution_side(path) and not _narration_leaf(path)}
+    else:
+        kept = {path: value for path, value in leaves_all.items() if _execution_side(path)}
+    return {"version": PROJECTION_VERSION, "scope": scope, "leaves": kept}
+
+
+def plan_research_fingerprint(plan: dict) -> str:
+    """**研究投影**指纹（审计绑定用：`gov_plans.key_fingerprint` / 报告绑定）。
+
+    改叙述字段 / 纯说明文字 ⇒ 不变（上一轮审计仍然覆盖这一版）；
+    改关键实质（目标 / 假设 / 对照 / 判据机器读项 / 题单 / 授权 / 预算 / 分支）⇒ 一定变。
+    ⚠️ 执行侧（执行参数 / 实现）**不**在这里：它们由 `plan_execution_fingerprint()` 绑，
+    并由 `_assert_implementation_current()` 在放行入口强制核对（⛔ 不是「移出指纹就放行」）。
+    """
+    return _digest(plan_projection(plan, scope="research"))
+
+
+def plan_execution_fingerprint(plan: dict) -> str:
+    """**执行投影**指纹：执行参数与实现身份/字节那一侧（实现/工程复核绑它）。"""
+    return _digest(plan_projection(plan, scope="execution"))
+
+
+def plan_substantive_fingerprint(plan: dict) -> str:
+    """研究投影 + 执行投影合起来的**实质指纹**（报告侧判「来源是不是真变了」用它）。"""
+    return _digest({"research": plan_projection(plan, scope="research"),
+                    "execution": plan_projection(plan, scope="execution")})
+
+
 def plan_fingerprint(plan: dict) -> str:
-    """关键字段的 sha256。**改叙述字段不会变**，改关键字段一定变。"""
-    return hashlib.sha256(canonical_json(plan_key_fields(plan)).encode("utf-8")).hexdigest()
+    """实质指纹（研究 + 执行，去掉纯叙述）：**任何**实质改动都会变。
+
+    与旧口径的差别只有一处：**纯叙述叶子**（显式白名单）不再计入。
+    要拿「审计绑定用」的那个更窄的研究指纹，用 `plan_research_fingerprint()`。
+    """
+    return plan_substantive_fingerprint(plan)
+
+
+def projection_changes(before: dict, after: dict) -> dict:
+    """两份计划之间的变化分类：`research` / `execution` / `narration`（含新增与删除叶子）。"""
+    old_leaves, new_leaves = plan_leaves(before), plan_leaves(after)
+    changed = sorted(path for path in set(old_leaves) | set(new_leaves)
+                     if old_leaves.get(path) != new_leaves.get(path))
+    execution = [path for path in changed if _execution_side(path)]
+    narration = [path for path in changed if not _execution_side(path) and _narration_leaf(path)]
+    research = [path for path in changed
+                if not _execution_side(path) and not _narration_leaf(path)]
+    return {"research": research, "execution": execution, "narration": narration,
+            "all": changed}
+
+
+#: 本层认识的计划顶层键（`is_governance_plan` 用它做 fail-closed：出现别的顶层键就不是本层计划，
+#: 于是不会被投影当成「没变」，而是按字节核）。
+_KNOWN_PLAN_KEYS = frozenset(KEY_FIELDS) | frozenset(WORDING_FIELDS) | {
+    "execution_argv", "research",
+}
+
+
+def is_governance_plan(document) -> bool:
+    """这份 JSON 是**本层可核的治理计划**吗。
+
+    其它 shape（工作流自己的 plan.json、任意配置）一律按字节核 ⇒ fail-closed：
+    ⛔ 不拿投影去判「没变」，否则形状不认识时会把实质改动误判成叙述。
+    """
+    if not isinstance(document, dict):
+        return False
+    if set(document) - _KNOWN_PLAN_KEYS:
+        return False
+    return (_text(document.get("id"))
+            and isinstance(document.get("criteria"), dict)
+            and isinstance(document.get("baseline"), dict)
+            and isinstance(document.get("case_sets"), dict))
 
 
 def _digest(value) -> str:
@@ -967,6 +1252,12 @@ _SCHEMA = (
     "  run_id TEXT NOT NULL, started_at REAL NOT NULL, basis TEXT NOT NULL,\n"
     "  evidence_json TEXT NOT NULL, reason TEXT NOT NULL, actor TEXT NOT NULL,\n"
     "  created_at REAL NOT NULL, UNIQUE(plan_id, run_id))",
+    "CREATE TABLE IF NOT EXISTS gov_engineering_fixes(\n"
+    "  fix_id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, plan_version INTEGER NOT NULL,\n"
+    "  prepared_id TEXT NOT NULL, research_fingerprint TEXT NOT NULL,\n"
+    "  implementation_json TEXT NOT NULL, changed_paths_json TEXT NOT NULL,\n"
+    "  tests_json TEXT NOT NULL, issue_id TEXT, basis TEXT NOT NULL,\n"
+    "  reason TEXT NOT NULL, actor TEXT NOT NULL, created_at REAL NOT NULL)",
     "CREATE TABLE IF NOT EXISTS gov_intents(\n"
     "  intent_id TEXT PRIMARY KEY, state TEXT NOT NULL, quote TEXT NOT NULL,\n"
     "  source_session TEXT NOT NULL, source_seq INTEGER NOT NULL,\n"
@@ -1029,6 +1320,7 @@ _APPEND_ONLY_TABLES = (
     "gov_waivers",
     "gov_audit_extensions",
     "gov_legacy_exemptions",
+    "gov_engineering_fixes",
     "gov_lesson_confirmations",
     "gov_roles",
     "gov_delegations",
@@ -1490,27 +1782,42 @@ class Governance:
     def freeze_plan(self, plan: dict, *, actor: str) -> dict:
         """校验并冻结一个方案版本。
 
-        返回 `{plan_id, version, fingerprint, key_fingerprint, reaudit_required}`。
+        返回 `{plan_id, version, fingerprint, key_fingerprint, reaudit_required,
+        execution_review_required, narration_only}`。
 
-        `reaudit_required=False` 表示**只有叙述字段变了**（关键字段指纹没变），
-        上一轮审计仍然覆盖这一版 —— 这是「改一句动机不该让审计作废」那条教训。
+        * `reaudit_required=False` ⇒ **研究投影**没变（只有叙述 / 说明文字变了，或根本没变），
+          上一轮审计仍然覆盖这一版 —— 这是「改一句动机不该让审计作废」那条教训；
+        * `execution_review_required=True` ⇒ 执行侧（执行参数 / 实现身份与字节）变了：
+          要的是实现/工程复核（`record_engineering_fix`）或重新 prepare，**不是**研究复审；
+        * `narration_only=True` ⇒ 这次只动了纯叙述叶子：不重新审、也不重新供料。
         """
         self._require_text(actor, "actor")
         errors = validate_plan(plan)
         if errors:
             raise GovernanceError("方案校验不通过，不能冻结：" + "；".join(errors), errors)
         plan_id = plan["id"]
-        key_fp = plan_fingerprint(plan)
+        key_fp = plan_research_fingerprint(plan)
+        exec_fp = plan_execution_fingerprint(plan)
         fingerprint = _digest(plan)
         with self.store.transaction() as conn:
             last = self._row(
                 conn,
-                "SELECT version, key_fingerprint FROM gov_plans WHERE plan_id=?"
+                "SELECT version, key_fingerprint, plan_json FROM gov_plans WHERE plan_id=?"
                 " ORDER BY version DESC LIMIT 1",
                 (plan_id,),
             )
             version = (last["version"] + 1) if last else 1
-            reaudit = True if last is None else last["key_fingerprint"] != key_fp
+            previous = json.loads(last["plan_json"]) if last else None
+            changes = projection_changes(previous, plan) if previous is not None else {
+                "research": [], "execution": [], "narration": [], "all": []}
+            execution_review = bool(changes["execution"])
+            research_changed = (True if last is None else last["key_fingerprint"] != key_fp)
+            # `reaudit_required` 仍是「这一版要不要重新走 prepare + 复审」的保守口径：
+            # 研究投影变了、或执行侧变了（要重新绑执行材料）都是 True；
+            # **只有纯叙述变动**才是 False（`narration_only=True`）。
+            reaudit = research_changed or execution_review
+            narration_only = bool(changes["narration"]) and not research_changed \
+                and not execution_review
             conn.execute(
                 "INSERT INTO gov_plans(plan_id,version,fingerprint,key_fingerprint,plan_json,actor,created_at)"
                 " VALUES(?,?,?,?,?,?,?)",
@@ -1518,13 +1825,22 @@ class Governance:
             )
             self._emit(conn, "governance_plan_frozen", actor,
                        {"plan_id": plan_id, "version": version,
-                        "key_fingerprint": key_fp, "reaudit_required": reaudit})
+                        "key_fingerprint": key_fp, "execution_fingerprint": exec_fp,
+                        "reaudit_required": reaudit,
+                        "research_reaudit_required": research_changed,
+                        "execution_review_required": execution_review,
+                        "narration_only": narration_only})
         return {
             "plan_id": plan_id,
             "version": version,
             "fingerprint": fingerprint,
             "key_fingerprint": key_fp,
+            "execution_fingerprint": exec_fp,
             "reaudit_required": reaudit,
+            "research_reaudit_required": research_changed,
+            "execution_review_required": execution_review,
+            "narration_only": narration_only,
+            "changed_paths": changes,
         }
 
     def latest_plan(self, plan_id: str) -> dict | None:
@@ -1560,7 +1876,7 @@ class Governance:
         plan = self.latest_plan(plan_id)
         if plan is None:
             raise GovernanceError(f"方案 {plan_id!r} 还没有冻结过：先 freeze_plan()")
-        snapshot = self._implementation_snapshot(plan["plan"])
+        materials = self._execution_materials(plan["plan"])
         policy = self.audit_policy(plan_id)
         if policy["mode"] == "off":
             raise GovernanceError(
@@ -1597,23 +1913,25 @@ class Governance:
             conn.execute(
                 "INSERT INTO gov_audit_materials(prepared_id,plan_id,plan_version,"
                 "implementation_json,created_at) VALUES(?,?,?,?,?)",
-                (prepared_id, plan_id, plan["version"], canonical_json(snapshot), self._now()),
+                (prepared_id, plan_id, plan["version"], canonical_json(materials), self._now()),
             )
             self._emit(conn, "governance_audit_prepared", actor,
                        {"prepared_id": prepared_id, "plan_id": plan_id,
                         "version": plan["version"], "key_fingerprint": key_fp,
+                        "execution_fingerprint": materials.get("execution_fingerprint"),
                         "index_no": index_no, "limit": limit})
         return {
             "prepared_id": prepared_id,
             "plan_id": plan_id,
             "plan_version": plan["version"],
             "key_fingerprint": key_fp,
+            "execution_fingerprint": materials.get("execution_fingerprint"),
             "audit_index": index_no,
             "limit": limit,
             "remaining": limit - index_no,
         }
 
-    # -- 实现文件字节绑定（2026-11-09）--------------------------------------
+    # -- 实现文件字节与执行侧投影绑定（2026-11-09 / 2026-11-26）---------------
 
     def _implementation_snapshot(self, plan: dict):
         """有 workspace 时算 `implementation.files` 的磁盘实际字节；没有返回 None。"""
@@ -1626,8 +1944,22 @@ class Governance:
         except ValueError as exc:
             raise GovernanceError(f"实现文件不可核：{exc}") from exc
 
+    def _execution_materials(self, plan: dict) -> dict:
+        """准备时绑定的**执行侧材料**：执行/实现投影的逐叶表 + 实现文件磁盘字节。
+
+        ⚠️ 旧行（本改造之前）只存了 `{相对路径: {sha256, bytes}}` 或 `None`；
+        `_stored_execution_materials()` 会把它们归一成同一形状（旧行没有投影 ⇒ 仍只核字节）。
+        """
+        projection = plan_projection(plan, scope="execution")
+        return {
+            "projection_version": PROJECTION_VERSION,
+            "execution_leaves": projection["leaves"],
+            "execution_fingerprint": _digest(projection),
+            "implementation_files": self._implementation_snapshot(plan),
+        }
+
     def _implementation_materials(self, conn, prepared_id: str):
-        """这次 prepare 绑定的实现文件字节快照（旧库缺表 / 没绑过 ⇒ None）。"""
+        """这次 prepare 绑定的材料原始行（旧库缺表 / 没绑过 ⇒ None）。"""
         if not self._table_exists(conn, "gov_audit_materials"):
             return None
         row = self._row(conn, "SELECT * FROM gov_audit_materials WHERE prepared_id=?",
@@ -1639,25 +1971,413 @@ class Governance:
         except ValueError:
             return None
 
-    def _assert_implementation_current(self, conn, prepared: dict) -> None:
-        """准备时绑定的实现文件字节必须仍是当前磁盘内容（真实变更 ⇒ 重新 prepare + 复审）。"""
-        stored = self._implementation_materials(conn, prepared["prepared_id"])
-        if stored is None:
-            return  # 准备时没有 workspace ⇒ 只绑声明内容，不冒充已核字节
-        workspace = getattr(self, "workspace", None)
-        if workspace is None:
+    @staticmethod
+    def _stored_execution_materials(stored):
+        """把新/旧两种材料形状归一：`{execution_leaves|None, implementation_files|None}`。
+
+        旧行（纯字节快照或 `null`）没有执行侧投影 ⇒ `execution_leaves=None`
+        （只核字节，⛔ 不拿当前计划补造历史投影）。
+        """
+        if isinstance(stored, dict) and "execution_leaves" in stored:
+            files = stored.get("implementation_files")
+            return {"execution_leaves": stored.get("execution_leaves") or {},
+                    "implementation_files": files if isinstance(files, dict) else None,
+                    "projection_version": stored.get("projection_version")}
+        if isinstance(stored, dict):
+            return {"execution_leaves": None, "implementation_files": stored,
+                    "projection_version": None}
+        return {"execution_leaves": None, "implementation_files": None,
+                "projection_version": None}
+
+    def _assert_implementation_current(self, conn, prepared: dict,
+                                       allow_implementation_paths=()) -> dict:
+        """**执行侧当前性**：被审版本的执行投影 / 实现字节必须仍等于最新方案的实际状态。
+
+        这是「改了代码就不能直接放行」的入口，专门堵住「执行参数与实现不在研究指纹里」这件事：
+
+        * 基线 = 被审版本（`prepared["plan_version"]`）的执行侧投影与实现字节；
+          基线优先用 prepare 时落下的材料，旧行没有投影时**从同一版本的 `plan_json` 现算**
+          （不拿当前计划补造历史，也不因此漏检）；
+        * 最新版本（`ORDER BY version DESC`）的执行侧投影或实现字节一变 ⇒ 失败，
+          **除非**有已登记的工程修复回执（`record_engineering_fix`）精确覆盖当前状态；
+        * `allow_implementation_paths` 只给 `correct` 的 `wording_only` 用（已逐字段核过前后原文
+          的说明文字），⛔ 不接受任意路径、⛔ 不覆盖执行参数与动作身份。
+
+        返回诊断字典；任何不匹配都抛 `GovernanceError`（调用方照旧 fail-closed）。
+        """
+        stored = self._stored_execution_materials(
+            self._implementation_materials(conn, prepared["prepared_id"]))
+        baseline_row = self._row(
+            conn, "SELECT plan_json FROM gov_plans WHERE plan_id=? AND version=?",
+            (prepared["plan_id"], prepared["plan_version"]))
+        if baseline_row is None:
+            raise GovernanceError("被审方案版本不存在 ⇒ 不能核对执行侧当前性")
+        latest_row = self._row(
+            conn, "SELECT plan_json, version FROM gov_plans WHERE plan_id=?"
+            " ORDER BY version DESC LIMIT 1", (prepared["plan_id"],))
+        if latest_row is None:
+            raise GovernanceError("被审方案不存在 ⇒ 不能核对执行侧当前性")
+        baseline_plan = json.loads(baseline_row["plan_json"])
+        latest_plan = json.loads(latest_row["plan_json"])
+
+        # 1) 实现文件字节（路径 + 磁盘实际内容）
+        baseline_files = stored["implementation_files"]
+        if baseline_files is None:
+            baseline_files = self._implementation_snapshot(baseline_plan)
+        if baseline_files is not None:
+            current_files = self._implementation_snapshot(latest_plan)
+            if current_files != baseline_files:
+                covered = self._engineering_fix_covering(conn, prepared["plan_id"], latest_plan)
+                if covered is None:
+                    raise GovernanceError(
+                        "实现文件路径或磁盘字节在准备后变过 ⇒ 旧审计不覆盖当前实现；"
+                        "普通工程修复请用 record_engineering_fix 记一条带测试证据的回执，"
+                        "否则重新 prepare + 复审（⛔ 不能当小修）")
+                return {"checked": True, "engineering_fix_id": covered["fix_id"],
+                        "execution_fingerprint": covered["execution_fingerprint"]}
+
+        # 2) 执行侧投影（执行参数 / 实现身份 / 动作 / 说明文字）
+        baseline_leaves = stored["execution_leaves"]
+        if baseline_leaves is None:
+            baseline_leaves = plan_projection(baseline_plan, scope="execution")["leaves"]
+        current_leaves = plan_projection(latest_plan, scope="execution")["leaves"]
+        allowed = {str(path) for path in allow_implementation_paths or ()}
+        changed = sorted(path for path in set(baseline_leaves) | set(current_leaves)
+                         if baseline_leaves.get(path) != current_leaves.get(path)
+                         and path not in allowed)
+        if changed:
+            covered = self._engineering_fix_covering(conn, prepared["plan_id"], latest_plan)
+            if covered is None:
+                raise GovernanceError(
+                    "执行参数或实现身份在准备后变过（" + "、".join(changed[:6])
+                    + ("…" if len(changed) > 6 else "") + "）⇒ 旧审计不覆盖当前实现；"
+                    "实现侧改动请用 record_engineering_fix 记一条回执，"
+                    "执行参数 / 动作改成别的则重新 prepare + 复审")
+            return {"checked": True, "engineering_fix_id": covered["fix_id"],
+                    "changed_paths": changed,
+                    "execution_fingerprint": covered["execution_fingerprint"]}
+        return {"checked": True, "execution_fingerprint": None}
+
+    # -- 普通工程修复回执（2026-11-26）：不新增研究复审、不占审计额度 ----------
+
+    def _engineering_fix_covering(self, conn, plan_id: str, plan: dict):
+        """有没有一条工程修复回执**覆盖当前实现状态**（⛔ 不覆盖执行参数 / 动作身份变化）。
+
+        三个绑定缺一不可：① 研究投影与研究审计时一致；② 执行侧投影等于回执记录的那一份；
+        ③ 实现文件磁盘字节等于回执记录的快照。缺一条返回 None（fail-closed）。
+        """
+        if not self._table_exists(conn, "gov_engineering_fixes"):
+            return None
+        current_research = plan_research_fingerprint(plan)
+        current_execution = plan_execution_fingerprint(plan)
+        current_bytes = self._implementation_snapshot(plan)
+        rows = self._rows(
+            conn,
+            "SELECT * FROM gov_engineering_fixes WHERE plan_id=?"
+            " ORDER BY created_at DESC, rowid DESC", (plan_id,))
+        for row in rows:
+            if row["research_fingerprint"] != current_research:
+                continue
+            try:
+                stored = json.loads(row["implementation_json"])
+            except ValueError:
+                continue
+            if not isinstance(stored, dict):
+                continue
+            if stored.get("execution_fingerprint") != current_execution:
+                continue
+            if stored.get("implementation_files") != current_bytes:
+                continue
+            return {"fix_id": row["fix_id"],
+                    "execution_fingerprint": stored.get("execution_fingerprint")}
+        return None
+
+    def _declared_engineering_tests(self, tests, current_bytes) -> list:
+        """把 `tests` 解析成**声明**（路径 / 文件哈希 / 命令 / 声明的被测源码哈希）。
+
+        ⚠️ 这里只核「声明写得规不规整、指向的源码哈希是不是当前实现」；
+        ⛔ 真实跑过的证明只能来自宿主（见 `_verify_engineering_evidence`）。
+        """
+        declared, seen = [], set()
+        authors = {meta["sha256"] for meta in (current_bytes or {}).values()}
+        root = Path(self.workspace).resolve()
+        for index, item in enumerate(tests):
+            if not isinstance(item, dict):
+                raise GovernanceError(f"tests[{index}] 必须是对象 {{path}}")
+            rel = item.get("path")
+            if not _relative_path(rel):
+                raise GovernanceError(
+                    f"tests[{index}].path 必须是工作区内相对路径（不许绝对路径、不许含 '..'）")
+            rel = rel.replace("\\", "/").strip()
+            if rel in seen:
+                raise GovernanceError(f"tests 里重复证据文件：{rel}")
+            seen.add(rel)
+            path = root / rel
+            if path.resolve() != root and root not in path.resolve().parents:
+                raise GovernanceError(f"tests[{index}] 证据文件不在工作区内：{rel}")
+            if not path.is_file():
+                raise GovernanceError(f"tests[{index}] 证据文件不存在：{rel}")
+            raw = path.read_bytes()
+            try:
+                document = json.loads(raw.decode("utf-8-sig"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise GovernanceError(
+                    f"tests[{index}] 证据必须是 UTF-8 JSON 对象：{rel}（{exc}）") from exc
+            if not isinstance(document, dict):
+                raise GovernanceError(f"tests[{index}] 证据必须是 JSON 对象：{rel}")
+            exit_code = document.get("exit_code")
+            if not isinstance(exit_code, int) or isinstance(exit_code, bool) or exit_code != 0:
+                raise GovernanceError(
+                    f"tests[{index}] 的 exit_code 必须是整数 0（失败/未知的测试不能当证据）：{rel}")
+            command = document.get("command")
+            if not _text(command):
+                raise GovernanceError(f"tests[{index}] 证据缺 command（跑了什么）：{rel}")
+            source_sha = document.get("source_sha256")
+            if not isinstance(source_sha, str) or not _SHA_RE.match(source_sha):
+                raise GovernanceError(
+                    f"tests[{index}] 证据缺 64 位 source_sha256（被测源码的哈希）：{rel}")
+            if source_sha not in authors:
+                raise GovernanceError(
+                    f"tests[{index}] 证据针对的源码字节不是当前实现"
+                    f"（source_sha256={source_sha[:12]}… 不在当前实现文件哈希里）：⛔ 拒绝")
+            declared.append({"path": rel, "sha256": hashlib.sha256(raw).hexdigest(),
+                             "exit_code": exit_code, "command": command,
+                             "source_sha256": source_sha})
+        return declared
+
+    def _verify_engineering_evidence(self, plan_id: str, declared: list, evidence) -> dict:
+        """工程修复证据必须由**注入的宿主核验器**核过；⛔ 自写 JSON 不算真实跑测。
+
+        宿主 `verify("engineering_fix", {proof, plan_id, tests})` 必须回传它真实见过的
+        **执行类** tool call：`command` 与声明相等、`exit_code == 0`、`source_sha256`
+        等于声明的当前实现字节。缺一条就拒，⛔ 不降级成「自述通过」。
+        """
+        if evidence is None:
             raise GovernanceError(
-                "这份准备绑定了实现文件的磁盘字节，但当前登记没有 workspace ⇒ 无法复核；"
-                "请用同一个 workspace 重新登记")
-        row = self._row(conn, "SELECT plan_json FROM gov_plans WHERE plan_id=? AND version=?",
-                        (prepared["plan_id"], prepared["plan_version"]))
-        if row is None:
-            raise GovernanceError("被审方案版本不存在 ⇒ 不能核对实现文件字节")
-        current = self._implementation_snapshot(json.loads(row["plan_json"]))
-        if current != stored:
+                "工程修复回执必须有宿主核过的测试证据 proof={session_id, seq}："
+                "自写 JSON（exit_code / command / source_sha256）不算真实跑测（⛔ 不接受自报）；"
+                "没有可信证据就重新 prepare + 复审")
+        if self.verifier is None:
             raise GovernanceError(
-                "实现文件路径或磁盘字节在准备后变过 ⇒ 旧审计不覆盖当前实现；"
-                "请重新 prepare + 复审（⛔ 不能当小修）")
+                "没有注入宿主核验器 ⇒ 工程修复回执 fail-closed 拒绝"
+                "（⛔ 本层不把自报证据当真）；请改用 prepare_audit + record_audit 重新复审")
+        proof = self._proof(evidence, "engineering_fix")
+        payload = {"proof": proof, "plan_id": plan_id, "tests": declared}
+        try:
+            result = self.verifier.verify("engineering_fix", payload)
+        except Exception as exc:  # noqa: BLE001 - 核验器坏掉不等于核过
+            raise GovernanceError(
+                f"工程修复的宿主核验失败：{type(exc).__name__}: {exc}") from exc
+        if not isinstance(result, dict) or result.get("verified") is not True:
+            raise GovernanceError("宿主没有核过这次工程修复的测试：不放行")
+        session = result.get("session_id")
+        if not _text(session) or not _same_identity(session, proof["session_id"]):
+            raise GovernanceError("宿主核过的会话与 proof 不一致 ⇒ 拒绝")
+        seq = result.get("seq")
+        if not _non_negative_int(seq) or seq != proof["seq"]:
+            raise GovernanceError("宿主核过的 seq 与 proof 不一致 ⇒ 拒绝")
+        calls = result.get("tool_calls")
+        if not isinstance(calls, list) or not calls:
+            raise GovernanceError(
+                "宿主没有回传核过的执行类 tool call（命令 / 退出码 / 源码哈希）⇒ 拒绝")
+        missing = []
+        matched = []
+        for item in declared:
+            hit = None
+            for call in calls:
+                if not isinstance(call, dict) or call.get("ok") is not True:
+                    continue
+                if str(call.get("tool") or "") not in ENGINEERING_TEST_TOOLS:
+                    continue
+                if str(call.get("command") or "") != item["command"]:
+                    continue
+                if call.get("exit_code") != 0:
+                    continue
+                if str(call.get("source_sha256") or "") != item["source_sha256"]:
+                    continue
+                hit = call
+                break
+            if hit is None:
+                missing.append(item["path"])
+            else:
+                matched.append({"tool": hit.get("tool"), "command": hit.get("command"),
+                                "exit_code": hit.get("exit_code"),
+                                "source_sha256": hit.get("source_sha256"),
+                                "tool_call_id": hit.get("tool_call_id"),
+                                "seq": hit.get("seq")})
+        if missing:
+            raise GovernanceError(
+                "宿主证据里没有这些测试的真实成功执行记录（同命令 / 退出码 0 / 当前源码哈希）："
+                + "、".join(missing[:5]) + " ⇒ ⛔ 拒绝（自写文件不能代替跑过的测试）")
+        return {"proof": proof, "session_id": session, "seq": seq,
+                "created_at": result.get("created_at"),
+                "source": result.get("source"), "tool_calls": matched}
+
+    def record_engineering_fix(self, plan_id: str, *, actor: str, reason: str,
+                               tests: list, issue_id: str | None = None,
+                               evidence=None) -> dict:
+        """登记一条**普通工程修复**回执（⛔ 不是独立研究复审，也⛔ 不是执行许可）。
+
+        只覆盖**实现侧**：实现文件字节、实现文件身份、实现说明文字。
+        ⛔ 动执行参数（`execution` / `execution_argv`）或动作身份（`tool_actions[i]` 的
+        id / tool / argv / cwd / env）一律拒 —— 那要重新 prepare + 复审。
+
+        硬要求（缺一条就拒）：
+
+        * 方案已冻结，且**已有一份研究审计报告**（工程回执不能替代研究首审）；
+        * 研究投影（问题 / 假设 / 依据 / 判据 / 题单 / 授权 / 预算 / 分支）与被审版本**完全一致**；
+        * 变了的核心字段必须全在实现侧，且没有动作身份变化；
+        * `tests` 非空，每条指向工作区内真实证据文件；文件里的 `exit_code` / `command` /
+          `source_sha256` 只是**声明**，⛔ 不拿它当跑测证明；
+        * **必须**给宿主核过的 `evidence={session_id, seq}`：宿主 `verify("engineering_fix", …)`
+          要回传它真实见过的执行类 tool call（同 `command`、`exit_code == 0`、`source_sha256`
+          等于当前实现字节）。没有注入核验器 ⇒ 直接拒 —— ⛔ 自写 JSON 不算真实跑测；
+        * 必须配 `workspace`（没有 workspace 就核不了字节，⛔ 不接受自述）。
+
+        边界写清：`research_review_added=False`、`research_audit_consumed=False`、
+        `permission_granted=False` —— ⛔ 这条回执不代表可执行，也不判断结果正确。
+        """
+        self._require_text(plan_id, "plan_id")
+        self._require_text(actor, "actor")
+        self._require_text(reason, "reason")
+        if not isinstance(tests, list) or not tests:
+            raise GovernanceError("工程修复必须给 tests 证据（至少一条本地证据文件）")
+        if getattr(self, "workspace", None) is None:
+            raise GovernanceError(
+                "工程修复必须配 workspace：没有 workspace 就核不了实现字节（⛔ 不接受自述）")
+        plan = self.latest_plan(plan_id)
+        if plan is None:
+            raise GovernanceError(f"方案 {plan_id!r} 还没有冻结过：先 freeze_plan()")
+        current_plan = plan["plan"]
+        current_bytes = self._implementation_snapshot(current_plan)
+        if not current_bytes:
+            raise GovernanceError(
+                "当前方案没有可核的实现文件（implementation.files）⇒ 工程修复没有字节可绑")
+        declared = self._declared_engineering_tests(tests, current_bytes)
+        host_evidence = self._verify_engineering_evidence(plan_id, declared, evidence)
+        with self.store.transaction() as conn:
+            report_row = self._row(
+                conn,
+                "SELECT * FROM gov_audit_reports WHERE plan_id=?"
+                " ORDER BY created_at DESC, rowid DESC LIMIT 1", (plan_id,))
+            if report_row is None:
+                raise GovernanceError(
+                    "这个方案还没有研究审计报告：工程修复不能替代研究审阅"
+                    "（先 prepare_audit + record_audit）")
+            prepared = self._row(conn, "SELECT * FROM gov_audits WHERE prepared_id=?",
+                                 (report_row["prepared_id"],))
+            baseline_row = None
+            if prepared is not None:
+                baseline_row = self._row(
+                    conn, "SELECT * FROM gov_plans WHERE plan_id=? AND version=?",
+                    (plan_id, prepared["plan_version"]))
+            if baseline_row is None:
+                raise GovernanceError("找不到被审版本 ⇒ 先重新 prepare + 复审")
+            baseline_plan = json.loads(baseline_row["plan_json"])
+            changes = projection_changes(baseline_plan, current_plan)
+            if changes["research"]:
+                raise GovernanceError(
+                    "研究投影也变过（" + "、".join(changes["research"][:6])
+                    + ("…" if len(changes["research"]) > 6 else "")
+                    + "）⇒ 工程修复不能替代研究复审，请重新 prepare + 复审")
+            forbidden = []
+            for path in changes["execution"]:
+                root = path.split(".")[0]
+                if root in ("execution", "execution_argv"):
+                    forbidden.append(path)
+                elif root == "implementation" and "tool_actions" in path \
+                        and path.rsplit(".", 1)[-1] in ACTION_IDENTITY_LEAVES:
+                    forbidden.append(path)
+            if forbidden:
+                raise GovernanceError(
+                    "执行参数 / 动作身份变了（" + "、".join(forbidden[:6])
+                    + ("…" if len(forbidden) > 6 else "")
+                    + "）⇒ 工程修复不能吞掉这些改动，请重新 prepare + 复审")
+            # 纯代码字节改动**不在**计划叶子里，但同样是实现变化：两次字节快照不等就算真实改动。
+            stored = self._stored_execution_materials(
+                self._implementation_materials(conn, prepared["prepared_id"])) \
+                if prepared is not None else {"implementation_files": None}
+            baseline_bytes = stored["implementation_files"]
+            if baseline_bytes is None:
+                baseline_bytes = self._implementation_snapshot(baseline_plan)
+            if not changes["execution"] and baseline_bytes == current_bytes:
+                raise GovernanceError(
+                    "实现侧没有任何变化：工程修复回执只用于记录**真实**实现改动"
+                    "（⛔ 不重复登记空回执）")
+            previous_fix = self._engineering_fix_covering(conn, plan_id, current_plan)
+            if previous_fix is not None:
+                raise GovernanceError(
+                    f"当前实现状态已经由 {previous_fix['fix_id']} 覆盖过："
+                    "同一次工程修复不重复登记")
+        research_fp = plan_research_fingerprint(current_plan)
+        execution_fp = plan_execution_fingerprint(current_plan)
+        materials = {"execution_fingerprint": execution_fp,
+                     "execution_leaves": plan_projection(current_plan, scope="execution")["leaves"],
+                     "implementation_files": current_bytes}
+        basis = "audited_issue" if _text(issue_id) else "autonomous"
+        fix_id = "FIX-" + _digest([plan_id, plan["version"], research_fp, execution_fp,
+                                  declared, host_evidence, basis])[:12]
+        with self.store.transaction() as conn:
+            conn.execute(
+                "INSERT INTO gov_engineering_fixes(fix_id,plan_id,plan_version,prepared_id,"
+                "research_fingerprint,implementation_json,changed_paths_json,tests_json,"
+                "issue_id,basis,reason,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (fix_id, plan_id, plan["version"], report_row["prepared_id"], research_fp,
+                 canonical_json(materials), canonical_json(changes["execution"]),
+                 canonical_json({"tests": declared, "host": host_evidence}),
+                 issue_id if _text(issue_id) else None, basis,
+                 reason, actor, self._now()),
+            )
+            self._emit(conn, "governance_engineering_fix", actor,
+                       {"fix_id": fix_id, "plan_id": plan_id,
+                        "changed_paths": len(changes["execution"]),
+                        "research_unchanged": True, "basis": basis})
+        return {
+            "fix_id": fix_id,
+            "plan_id": plan_id,
+            "plan_version": plan["version"],
+            "basis": basis,
+            "changed_paths": changes["execution"],
+            "research_unchanged": True,
+            "research_review_added": False,
+            "research_audit_consumed": False,
+            "permission_granted": False,
+            "note": "只表示这次工程修复已按回执留证并重新冻结实现，不新增研究复审、不占审计额度；"
+                    "⛔ 不等于可执行，也不判断结果正确",
+        }
+
+    def engineering_state(self, plan_id: str) -> dict:
+        """只读：这个方案的工程修复回执、当前实现是否已被覆盖、研究投影是否仍一致。"""
+        self._require_text(plan_id, "plan_id")
+        plan = self.latest_plan(plan_id)
+        base = {"plan_id": plan_id, "exists": plan is not None, "fixes": [],
+                "current_covered": None, "research_fingerprint": None,
+                "execution_fingerprint": None, "problems": []}
+        if plan is None:
+            base["problems"].append("方案不存在")
+            return base
+        current_plan = plan["plan"]
+        base["research_fingerprint"] = plan_research_fingerprint(current_plan)
+        base["execution_fingerprint"] = plan_execution_fingerprint(current_plan)
+        with self.store.transaction() as conn:
+            rows = self._rows(
+                conn, "SELECT * FROM gov_engineering_fixes WHERE plan_id=?"
+                " ORDER BY created_at, rowid", (plan_id,))
+            covered = self._engineering_fix_covering(conn, plan_id, current_plan)
+            report_row = self._row(
+                conn, "SELECT * FROM gov_audit_reports WHERE plan_id=?"
+                " ORDER BY created_at DESC, rowid DESC LIMIT 1", (plan_id,))
+        base["fixes"] = [{"fix_id": row["fix_id"], "plan_version": row["plan_version"],
+                          "basis": row["basis"], "issue_id": row["issue_id"],
+                          "changed_paths": json.loads(row["changed_paths_json"]),
+                          "tests": json.loads(row["tests_json"])} for row in rows]
+        base["current_covered"] = None if covered is None else covered["fix_id"]
+        if report_row is None:
+            base["problems"].append("还没有研究审计报告：工程回执不能替代研究审阅")
+        elif plan_research_fingerprint(current_plan) != report_row["key_fingerprint"]:
+            base["problems"].append(
+                "研究投影与最近一份审计报告不一致 ⇒ 需要重新 prepare + 复审（不是工程修复）")
+        return base
 
     def record_audit(self, prepared_id: str, report: dict, *, actor: str, evidence=None,
                      _host_document: dict | None = None) -> dict:
@@ -1807,8 +2527,6 @@ class Governance:
             old_plan, new_plan = json.loads(before["plan_json"]), json.loads(after["plan_json"])
             old_leaves, new_leaves = leaves(old_plan), leaves(new_plan)
             changed = changes(old_plan, new_plan)
-            # 准备时绑定过实现文件字节的：磁盘一变就不许记小修（真实实现变更必须复审）。
-            self._assert_implementation_current(conn, prepared)
             issues = {x["id"]: x for x in report.get("issues", [])}
             claims: dict[str, dict] = {}
             for item in corrections:
@@ -1845,6 +2563,11 @@ class Governance:
                         raise GovernanceError("wording_only.why 必须非空（为什么只是措辞）")
                     claims[path] = dict(path=path, before=before_text, after=after_text,
                                         why=raw["why"])
+            # 准备时绑定过实现字节 / 执行侧投影的：磁盘或执行参数一变就不许记小修
+            #（真实实现变更要 `record_engineering_fix` 或重新复审）。⛔ 只有已逐字段核过前后
+            # 原文的 `wording_only` 说明文字可以放行。
+            self._assert_implementation_current(conn, prepared,
+                                                allow_implementation_paths=claims.keys())
             key_changed = [path for path in changed
                            if path.split(".")[0] in KEY_FIELDS
                            or path.split(".")[0] in ("execution_argv", "implementation",
@@ -3356,6 +4079,10 @@ def validate_status_page(text: str, *, legacy: bool = False) -> list[str]:
 
     带 `> SCAFFOLD:` 标记的仍是待填写骨架（占位标题齐全也会通过结构检查）⇒ 一律不能验收。
     骨架由主会话/模板生成，scribe 写完正文后删除该标记。
+
+    ⚠️ 2026-11-26：**取消「第 3 节最多最近 3 轮」的硬上限** —— 历史按需保留（必要历史不能因为
+    轮数多就被判不合规）；页长同样不设硬限。同一轮重复块的取舍由 scribe 处理，
+    `status_page_notes()` 只把重复块**提示**出来，⛔ 本函数不因此报错、也不静默合并。
     """
     if isinstance(text, str) and re.search(r"(?m)^> SCAFFOLD:", text):
         return ["研究现状页仍是待填写骨架，不能验收"]
@@ -3375,8 +4102,6 @@ def validate_status_page(text: str, *, legacy: bool = False) -> list[str]:
         blocks = re.split(r'(?m)^###\s+', recent)[1:]
         if not blocks:
             errors.append("第 3 节实验须用三级标题分块")
-        if len(blocks) > 3:
-            errors.append("第 3 节最多保留最近 3 轮")
         for block in blocks:
             positions = [block.find(label) for label in ('假设', '判据', '设置', '结果')]
             if any(x < 0 for x in positions) or positions != sorted(positions):
@@ -3384,3 +4109,31 @@ def validate_status_page(text: str, *, legacy: bool = False) -> list[str]:
             if '来源' not in block:
                 errors.append("实验块缺来源")
     return errors
+
+
+def status_page_notes(text: str) -> list[str]:
+    """现状页的**非阻断**提示（只提示 scribe，⛔ 不当错误、⛔ 不自动合并）。
+
+    现在只做一件事：第 3 节同一轮出现重复块时提示「同轮去重由 scribe 处理」。
+    轮数 / 页长不再有硬上限，所以这里**不**报「超几轮」。
+    """
+    notes: list[str] = []
+    if not isinstance(text, str) or not text.strip():
+        return notes
+    matches = list(re.finditer(r"(?m)^##(?!#)\s+.*$", text))
+    if len(matches) != len(STATUS_SECTIONS):
+        return notes
+    recent = text[matches[2].end():matches[3].start()].strip()
+    if '暂无实验，未起跑' in recent:
+        return notes
+    titles = [block.splitlines()[0].strip() for block in
+              re.split(r'(?m)^###\s+', recent)[1:] if block.strip()]
+    seen: dict[str, int] = {}
+    for title in titles:
+        seen[title] = seen.get(title, 0) + 1
+    duplicates = sorted(title for title, count in seen.items() if count > 1)
+    if duplicates:
+        notes.append(
+            "第 3 节同一轮出现重复块（" + "、".join(duplicates[:5])
+            + "）：同一轮只留一块，去重由 scribe 处理（⛔ 本工具不自动合并、也不因此拒收）")
+    return notes

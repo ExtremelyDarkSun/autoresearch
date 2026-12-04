@@ -1,0 +1,421 @@
+{
+  "_template": "domain_profile.template.json",
+  "_usage": [
+    "复制成 <工作区>/<专题>/domain-profile.json 后逐项填写；填完删掉 _template 与 _usage。",
+    "每条实质陈述用同一形状：{\"text\": \"...\", \"source\": \"user_wording|ai_suggestion|verified_fact|unknown\", \"evidence\": [\"路径 / URL / 日期\"]}。",
+    "verified_fact 必须带 evidence 指针；unknown 保持 unknown，不许在下一次编辑里悄悄改写成建议或事实。",
+    "draft / awaiting_review 不得作为默认领域口径；confirmed 可被人工引用；从 confirmed 到 enabled 要用户明确说「启用」，并把被启用版本记进 status_basis。",
+    "enabled 的含义仅限于「这份约定允许作为 AI 的默认领域上下文采用」；它不表示允许执行任何动作、不表示评测已验证、也不表示比较已有效（比较是否成立看 comparability）。",
+    "readiness.complete 只表示「这份领域约定写全了没有」，不表示能执行、不表示评测已验证、不表示可以宣布胜负；⛔ 不要把它读成 can_run / executable。",
+    "status_basis.confirmed_version_sha256 的口径：被确认的 PROFILE.md 文件原始字节（UTF-8，不做换行归一）的 sha256，小写 hex。它只写在 JSON 里，不写进 PROFILE.md（否则自指）。",
+    "status_basis.confirmed_data_sha256 的口径：把本 JSON 去掉 status / status_basis / readiness.checked_at 后，按键排序、无空格序列化成 UTF-8 再取 sha256。确认后改任何其它字段（md 一字未改也一样）都要重新确认；两个摘要都对上才算确认版。",
+    "infra_error / timed_out 是否进分母由本领域定义：要写就在 metrics.primary.denominator 里写清并给理由；本域没有这类状态时可以省略，或写 not_applicable。本模板不给默认值，也不要求这两项都存在。",
+    "本文件是**领域长期约定**：问题可以写成问题族、可以跨多轮研究；它不要求「当前假设必须可被一次否掉」，也不写这一轮改什么（那是实验方案的事）。",
+    "基线可以由用户定为「当前最高分」，但必须写清可比性与选择理由（为什么这个分数在本域可比、能不能复现）；AI ⛔ 不得自行把它当默认选择。excluded_candidates 可以为空数组 —— 不要求用户把被排除的候选都列出来。",
+    "本阶段没有数据、没有基线、没有可测指标的领域（例如系统研发早期）可以显式写 not_applicable 并说明原因，不要为了凑字段编造对象。",
+    "resources.budget.max_total 为 null 只表示「未设上限 / 本域不涉及付费」（例如纯本地运行），不是阻断项；只有在要动付费资源时才向用户要额度。",
+    "⛔ 不要把凭据值、真实数据样本、模型权重、历史分数写进本文件；凭据只写引用（env:NAME 或 file:<私有路径>）。",
+    "⛔ 本文件是领域约定，不是实验方案，也不是执行入口；它不发起模型调用、不跑评测、不开机器。"
+  ],
+  "schema_version": 1,
+  "kind": "domain-profile",
+  "profile_id": "<小写短横线 id，例如 synthetic-tabular>",
+  "title": "<一句话：这份领域 profile 管什么>",
+  "status": "draft",
+  "status_basis": {
+    "status_values": ["draft", "awaiting_review", "confirmed", "enabled", "retired"],
+    "confirmed_version_sha256": null,
+    "confirmed_data_sha256": null,
+    "confirmed_by": null,
+    "confirmed_at": null,
+    "enabled": false,
+    "enabled_by": null,
+    "enabled_at": null
+  },
+  "readiness": {
+    "complete": false,
+    "scope": "profile_contract_only",
+    "blocking_unknowns": [],
+    "checked_at": null,
+    "notes": "<complete 只表示「约定写全了」；关键项缺答案、或 blocking_unknowns 非空时一律 false。它不表示能执行、不表示已验证>"
+  },
+  "domain": {
+    "question": {
+      "text": "<这一领域要长期回答的问题或问题族；不要求是可被一次否掉的当前假设>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "objective": {
+      "text": "<要优化的方向或目标；写得比一句话宽也可以，但要有可约束的边界>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "task_type": {
+      "text": "<task_type 取值：tabular / nlp / cv / agent_harness / offline_eval / custom>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "success_definition": {
+      "text": "<什么算这项工作做成了（不等于「进程起来了」）>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "in_scope": [
+      {
+        "text": "<本 profile 覆盖什么>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "out_of_scope": [
+      {
+        "text": "<本 profile 明确不覆盖什么>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ]
+  },
+  "dataset": {
+    "identity": {
+      "text": "<数据集/题单名称 + 唯一标识；本阶段没有数据时写 not_applicable 并说明>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "source": {
+      "text": "<从哪来；官方页面 URL 与获取日期>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "license_and_rules": {
+      "text": "<允许用途 / 再分发限制 / 比赛规则版本>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "version": {
+      "text": "<版本或快照标识；下载文件 sha256 可另记在证据里；没有版本管理时写 not_applicable 并说明>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "splits": {
+      "text": "<训练 / 验证 / 测试怎么分；是否时间切分或分组切分；测试集是否可见；本阶段没有切分时写 not_applicable 并说明>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "immutability": {
+      "text": "<原始数据只读副本放哪；本轮是否允许重新下载>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "leakage_prohibitions": [
+      {
+        "text": "<禁止进入 agent 可见工作区的内容：隐藏测试、答案、gold、未来数据、参考补丁>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "access": {
+      "text": "<访问方式与凭据引用；需要人亲自完成的网页动作>",
+      "source": "unknown",
+      "evidence": []
+    }
+  },
+  "baseline": {
+    "label": {
+      "text": "<这一领域对照的是谁；本阶段没有基线时写 not_applicable 并说明为什么还没有>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "kind": "<official_baseline | prior_run | naive_control | human_defined | not_applicable>",
+    "selection_rationale": {
+      "text": "<为什么是它：可比性、可复现性、适用范围。选「当前最高分」也可以，但要说明它在本域为什么可比、能不能复现>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "fingerprint": {
+      "text": "<基线件的内容指纹：代码版本 / 配置哈希 / 权重 sha256 / 提交号>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "reproduction": {
+      "text": "<怎么重跑出这份基线；不可复现的部分单独写>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "excluded_candidates": []
+  },
+  "metrics": {
+    "primary": {
+      "name": {
+        "text": "<主指标全名；写成评测器真正产出的那个量；本阶段没有可测指标时写 not_applicable，并说明这一阶段靠什么判断进展>",
+        "source": "unknown",
+        "evidence": []
+      },
+      "direction": "<higher_is_better | lower_is_better | not_applicable>",
+      "measurement_source": {
+        "text": "<official_scorer | local_proxy | harness_readout | custom；与官方评分是否同一个量>",
+        "source": "unknown",
+        "evidence": []
+      },
+      "measurement_source_detail": {
+        "text": "<具体由哪个脚本 / 服务 / 文件产出；版本怎么记>",
+        "source": "unknown",
+        "evidence": []
+      },
+      "numerator": {
+        "text": "<分子是什么>",
+        "source": "unknown",
+        "evidence": []
+      },
+      "denominator": {
+        "policy_id": "<本域给分母口径的稳定 id>",
+        "definition": {
+          "text": "<分母到底数什么>",
+          "source": "unknown",
+          "evidence": []
+        },
+        "includes": [
+          {
+            "text": "<哪些情况进分母>",
+            "source": "unknown",
+            "evidence": []
+          }
+        ],
+        "excludes": [
+          {
+            "text": "<哪些情况不进分母>",
+            "source": "unknown",
+            "evidence": []
+          }
+        ],
+        "infra_error_handling": "<exclude_from_denominator | count_as_failed | report_separately | not_applicable | undecided | null（可省略：本域没有这类状态时）>",
+        "timed_out_handling": "<exclude_from_denominator | count_as_failed | report_separately | not_applicable | undecided | null（可省略）>",
+        "rationale": {
+          "text": "<为什么本领域这样处理环境错误与超时；没有这类状态就说明为什么 not_applicable。⛔ 不要写成通用真理>",
+          "source": "unknown",
+          "evidence": []
+        },
+        "is_domain_choice": true
+      },
+      "aggregation": {
+        "text": "<跨题 / 跨折怎么聚合：宏平均、微平均、加权、逐题都报>",
+        "source": "unknown",
+        "evidence": []
+      },
+      "edge_cases": {
+        "text": "<分母为 0、全部无效、并列时怎么判>",
+        "source": "unknown",
+        "evidence": []
+      },
+      "tie_break": {
+        "text": "<并列怎么处理；没有规则就写没有>",
+        "source": "unknown",
+        "evidence": []
+      }
+    },
+    "secondary": [
+      {
+        "name": "<次要指标>",
+        "role": "<只作解释 / 只作监控 / 不作判据>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "not_metrics": [
+      {
+        "name": "<看着像指标但不作判据的量，例如提交耗时、日志无报错>",
+        "why_not": "<为什么不能当判据>"
+      }
+    ]
+  },
+  "invalid_conditions": [
+    {
+      "id": "IV1",
+      "condition": "<什么情况下这一轮结果无效>",
+      "detection": "<怎么看出来：哪个字段、哪个日志、哪条检查>",
+      "consequence": "<rerun_required | not_scored | stop | needs_review>",
+      "source": "unknown",
+      "evidence": []
+    }
+  ],
+  "acceptance": {
+    "deliverables": [
+      {
+        "item": "<本轮必须交出的产物>",
+        "evidence": "<怎么核：产物路径、字段、可加载性>",
+        "source": "unknown"
+      }
+    ],
+    "not_sufficient": [
+      {
+        "item": "<看起来像完成但不构成完成的证据>",
+        "why": "<为什么不算，例如「进程起来」「请求返回 200」「日志无报错」>"
+      }
+    ],
+    "verification_steps": [
+      {
+        "step": "<验收要实际跑的检查>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "owner": {
+      "text": "<谁负责验收；人还是 agent，各自判什么>",
+      "source": "unknown",
+      "evidence": []
+    }
+  },
+  "resources": {
+    "compute_scope": {
+      "text": "<可用算力范围：本地 / 指定机器 / 指定实例；GPU 与内存上限>",
+      "source": "unknown",
+      "evidence": []
+    },
+    "allowed_targets": [
+      {
+        "text": "<明确允许的目标，例如某实例名、某工作区路径>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "forbidden_targets": [
+      {
+        "text": "<明确禁止的目标，例如账户里其它机器、他人进程、生产环境>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "budget": {
+      "currency": "<cny | usd | gpu_hours | cost_units>",
+      "max_total": null,
+      "per_round_max": null,
+      "duration_limit": "<最长时长；没有就写 none>",
+      "basis": {
+        "text": "<这个额度从哪来、覆盖哪些步骤（准备 / 下载 / 两侧评测 / 收尾）。max_total=null 表示未设上限或本域不涉及付费（例如纯本地），不构成阻断>",
+        "source": "unknown",
+        "evidence": []
+      }
+    },
+    "credentials": [
+      {
+        "purpose": "<这份凭据给什么用>",
+        "reference": "<env:NAME | file:<私有路径>>",
+        "value_in_repo": false
+      }
+    ],
+    "requires_explicit_approval": [
+      {
+        "text": "<必须每次单独批准的动作：开机、付费、外发、提交、上传>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "existing_authorization": {
+      "text": "<当前仍然有效的授权原话或引用；没有就写 none>",
+      "source": "unknown",
+      "evidence": []
+    }
+  },
+  "stop_conditions": [
+    {
+      "id": "ST1",
+      "condition": "<什么情况下停>",
+      "action": "<safe_stop | pause_and_ask | finish_round | escalate>",
+      "notify": "<停之前通知谁、用什么通道>",
+      "source": "unknown",
+      "evidence": []
+    }
+  ],
+  "confidentiality": {
+    "sensitive_items": [
+      {
+        "text": "<不能外泄的内容：凭据、私有数据、客户信息、内部路径>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "allowed_locations": [
+      {
+        "text": "<允许存放 / 出现的范围>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "prohibited": [
+      {
+        "text": "<明确禁止：不进 git、不进日志、不回显、不外发、不上传>",
+        "source": "unknown",
+        "evidence": []
+      }
+    ],
+    "retention": {
+      "text": "<保留多久、谁可以删；删除前的证据要求>",
+      "source": "unknown",
+      "evidence": []
+    }
+  },
+  "adaptation": {
+    "supported_now": [
+      {
+        "item": "<现有入口就能做的事>",
+        "basis": "<依据：已有 CLI / 已有适配器 / 已有结果协议>"
+      }
+    ],
+    "requires_new_adapter": [
+      {
+        "item": "<现在做不到、要做才能做的事>",
+        "missing": "<缺什么：入口、协议、结果格式、凭据>"
+      }
+    ],
+    "not_supported": [
+      {
+        "item": "<明确不打算支持的事>",
+        "why": "<为什么不在范围内>"
+      }
+    ],
+    "profile_is_not": ["experiment_plan", "action_launcher", "scoring_result"],
+    "note": "<现有与未来的界限：⛔ 不把「将来会接」写成「现在能跑」>"
+  },
+  "comparability": {
+    "fingerprint_fields": [
+      "dataset.version",
+      "dataset.splits",
+      "baseline.fingerprint",
+      "metrics.primary.measurement_source_detail",
+      "metrics.primary.denominator.policy_id"
+    ],
+    "recheck_triggers": ["dataset", "baseline", "metrics_denominator", "scorer_version", "split"],
+    "recheck_scope": "scope_limited",
+    "narrative_policy": "<局部重检，不全局作废：只标注受影响的比较与结论适用范围；旧叙述保留，删除要用户同意>",
+    "pairing_requirement": {
+      "text": "<两次读数要能比，必须同时满足什么：题集相同、测量配置相同、分母口径相同>",
+      "source": "unknown",
+      "evidence": []
+    }
+  },
+  "provenance": {
+    "allowed_sources": ["user_wording", "ai_suggestion", "verified_fact", "unknown"],
+    "rules": "<verified_fact 必须带 evidence；ai_suggestion 不得写成用户要求；unknown 不许在后续版本里变成未标注的事实；status 到 confirmed 前，残留的 ai_suggestion 必须被用户明确采纳（改写并引用原话）或删除>"
+  },
+  "open_unknowns": [
+    {
+      "id": "U1",
+      "topic": "<哪一项还没答案>",
+      "why_it_matters": "<会影响哪个判断>",
+      "affects": ["<baseline | dataset | metrics | resources | ...>"],
+      "blocking": true,
+      "owner": "<user | agent>",
+      "next_step": "<怎么补：问谁、查哪份资料、跑哪条只读命令>"
+    }
+  ],
+  "change_log": [
+    {
+      "version": "1",
+      "at": "<YYYY-MM-DD>",
+      "by": "<user | agent>",
+      "summary": "<这一版改了什么>",
+      "affects": ["<none | dataset | baseline | metrics | resources | confidentiality>"],
+      "recheck": ["<受影响的比较条件，没有就写 none>"],
+      "supersedes": null
+    }
+  ]
+}

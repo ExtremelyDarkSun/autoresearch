@@ -9,7 +9,15 @@ CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导
 依赖口径：Python 内核只用标准库，飞书加密收件另需可选 cryptography（requirements-feishu.txt）；插件 Node 20+，可信 DSH 压缩日志 Node 24+。
 本批新增：review v2 交接、issues exp 关联、普通提问、assurance 清单、progress preflight/next-round/schedule 与 D2 回复绑定；assurance 共16个分项，复用真实预算判据；progress CLI 固定只读超期源与远端组合路径均已验。
 -->
-# AutoResearch：可复用研究内核与 agent 比赛配置
+# AutoResearch：通用研究 core 与领域配置
+
+## 2026-12-03：在新研究项目中测试
+
+先用[领域配置对话](<docs/PROFILE_CUSTOMIZATION.md>)，让 AI 解释配置项、提供跨领域例子，再与你确认数据、基线、指标与验收。复制其中的开场 prompt 即可开始。未知可以保留，但不能写成已经配置或验收。
+
+[通用 core 契约](<kernel/contracts/research_core.md>)规定八项能力与六类工作。领域规则以文本为主，专用实现可以由 AI 生成并测试。权限、预算和证据保护不能只靠文本。配置草稿不启动研究，也不授予外部操作权限。
+
+本轮新增能力、实际命令、测试与尚未迁移的宿主部分见[更新说明](<docs/CORE_UPDATE_20261203.md>)。下方保留原使用手册，若遇到三轮历史上限、整份叙述冻结或每轮报告等旧说法，以新契约和实际接口边界为准。旧 agent 评测 TOML 与新的领域 JSON 是不同配置，不自动互换。
 
 这套项目的目标是让 AI 围绕一个研究目标持续工作：先写假设和判断标准，再安排实验，保存原始证据，核查结果，决定下一步。人负责目标、方向和需要批准的动作。
 
@@ -156,7 +164,7 @@ python -X utf8 -B research.py topics --db ../my-research/.autoresearch/runtime.s
 
 ⚠️ 旧版只有 `topics create`：它只登记目录与分支字符串，**不会**建 worktree、不会建独立环境、也不证明远端隔离。真实实验仍需把这两步都做到；`claim` / 交接命令保留不变。
 
-实验前后各留一次专题主文档原始快照：
+主文档快照保留为可选工具，不再要求实验前后额外补做。结论、原始结果和实际运行身份仍须保存。需要快照时可运行：
 
 ```powershell
 python -X utf8 -B research.py workspace snapshot --workspace ../my-research --topic demo-topic --exp-id P1 --stage before

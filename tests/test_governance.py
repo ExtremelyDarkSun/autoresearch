@@ -205,10 +205,19 @@ class PlanValidationTests(unittest.TestCase):
                      'code_fingerprint': 'a' * 64, 'environment_fingerprint': 'b' * 64,
                      'task_fingerprint': 'c' * 64}
         plan = make_plan(execution=execution)
+        # 2026-11-26 投影分层：执行侧走**执行投影**（实现/工程复核），研究指纹不绑它；
+        # 但两边合起来的实质指纹（`plan_fingerprint`）必须换 ⇒ 执行参数变化绝不会被当成叙述。
+        self.assertEqual(gov.plan_research_fingerprint(old),
+                         gov.plan_research_fingerprint(plan))
+        self.assertNotEqual(gov.plan_execution_fingerprint(old),
+                            gov.plan_execution_fingerprint(plan))
         self.assertNotEqual(gov.plan_fingerprint(old), gov.plan_fingerprint(plan))
         for key in execution:
             changed = make_plan(execution=dict(execution, **{key: 'changed'}))
-            self.assertNotEqual(gov.plan_fingerprint(plan), gov.plan_fingerprint(changed), key)
+            self.assertNotEqual(gov.plan_execution_fingerprint(plan),
+                                gov.plan_execution_fingerprint(changed), key)
+            self.assertNotEqual(gov.plan_substantive_fingerprint(plan),
+                                gov.plan_substantive_fingerprint(changed), key)
             self.assertTrue(hard_path('execution.' + key), key)
         self.assertTrue(hard_path('execution.locator'))
 
@@ -1134,6 +1143,310 @@ class AppendOnlyTests(GovCase):
         finally:
             conn.close()
         self.assertIn("governance_plan_frozen", kinds)
+
+
+class PlanProjectionTests(unittest.TestCase):
+    """投影分层：只放过**显式**叙述路径，其余一律绑（尤其样本 / 指标 / 授权 / 比较条件 / research）。"""
+
+    def test_narration_only_fields_keep_fingerprint(self):
+        base = make_plan()
+        fingerprint = gov.plan_fingerprint(base)
+        narration = [
+            dict(notes="换一种说法"),
+            dict(title="新标题"),
+            dict(criteria=dict(base["criteria"], source="另一份出处 rules.md §9")),
+            dict(branches={key: dict(value, locator="L42")
+                           for key, value in base["branches"].items()}),
+        ]
+        for item in narration:
+            self.assertEqual(gov.plan_fingerprint(make_plan(**item)), fingerprint, item)
+            # 叙述不是「没发生」：整份字节必须变，只是不作废审计。
+            self.assertNotEqual(gov._digest(make_plan(**item)), gov._digest(base), item)
+
+    def test_samples_metrics_authorization_and_comparison_stay_bound(self):
+        base = make_plan()
+        fingerprint = gov.plan_fingerprint(base)
+        substantive = [
+            dict(case_sets={"target": ["t1", "t2"], "regression": ["r1", "r2"], "control": ["c2"]}),
+            dict(case_sets={"target": ["t1"], "regression": ["r1", "r2"], "control": ["c1"]}),
+            dict(previous_passes=["r1", "r2"]),
+            dict(criteria=dict(base["criteria"], metric="通过率")),
+            dict(criteria=dict(base["criteria"], threshold=2)),
+            dict(criteria=dict(base["criteria"], direction="decrease")),
+            dict(authorization={"scope": "large", "series_id": "S1"}),
+            dict(budget={"max_cost_units": 99, "max_seconds": 600}),
+            # input_files 可能是真实执行输入 ⇒ 绑定（要换证据引用走 correct 的自动小修）
+            dict(input_files=["docs/other.md"]),
+            # research / 未知字段里的 .locator 也不许被当叙述删掉
+            dict(research={"criterion": {"locator": "L9"}}),
+            dict(comparison={"locator": "L9"}),
+            dict(change_set=[{"id": "c1", "description": "收紧参数", "hypothesis_id": "H1"}]),
+            dict(hypothesis={"id": "H1", "text": "换一句假设"}),
+        ]
+        for item in substantive:
+            self.assertNotEqual(gov.plan_fingerprint(make_plan(**item)), fingerprint, item)
+
+    def test_unknown_and_research_fields_are_bound_fail_closed(self):
+        base = make_plan(research={"criterion": {"rationale": "为什么这样判"}})
+        self.assertNotEqual(
+            gov.plan_fingerprint(make_plan(research={"criterion": {"rationale": "换个说法"}})),
+            gov.plan_fingerprint(base),
+            "research 下任何字段都不许被当成叙述删掉")
+        self.assertNotEqual(
+            gov.plan_fingerprint(make_plan(comparison={"mode": "independent", "unit": "题"})),
+            gov.plan_fingerprint(make_plan(comparison={"mode": "paired", "unit": "题"})),
+            "未知顶层字段必须整块绑定")
+        self.assertNotEqual(
+            gov.plan_fingerprint(make_plan(comparison={"why": "另一个理由"})),
+            gov.plan_fingerprint(make_plan(comparison={"why": "原来的理由"})),
+            "未知字段里恰好叫 why 也不许被删")
+        self.assertTrue(gov.is_governance_plan(make_plan()))
+        self.assertFalse(gov.is_governance_plan(make_plan(comparison={"mode": "paired"})),
+                         "有未知顶层键 ⇒ 报告侧不得用投影，按字节核（fail-closed）")
+        self.assertIn("__unknown_top_level.comparison.mode",
+                      gov.plan_projection(make_plan(comparison={"mode": "paired"}),
+                                          scope="research")["leaves"])
+
+    def test_audit_binding_follows_research_projection_only(self):
+        base = make_plan()
+        # 执行侧变化不进研究投影（审计绑定），但实质指纹必须换（否则就是绕过放行）
+        plan = make_plan(execution={"scope": "remote", "unit_root": "/unit-a"})
+        self.assertEqual(gov.plan_research_fingerprint(base),
+                         gov.plan_research_fingerprint(plan))
+        self.assertNotEqual(gov.plan_execution_fingerprint(base),
+                            gov.plan_execution_fingerprint(plan))
+        self.assertNotEqual(gov.plan_fingerprint(base), gov.plan_fingerprint(plan))
+        self.assertNotEqual(gov.plan_substantive_fingerprint(base),
+                            gov.plan_substantive_fingerprint(plan))
+
+
+class StatusPageHistoryTests(unittest.TestCase):
+    """现状页：取消 3 轮硬上限；同轮重复只提示 scribe（⛔ 不拒收、不静默合并）。"""
+
+    @staticmethod
+    def page(blocks, titles=None):
+        body = '\n\n'.join(
+            '### ' + (titles[index] if titles else f'实验{index + 1}')
+            + '\n假设：x\n判据：条件与解释边界\n设置：同装置\n结果：尚不能外推\n来源：evidence.md'
+            for index in range(blocks))
+        parts = []
+        for index, name in enumerate(gov.STATUS_SECTIONS, 1):
+            parts.append(f'## {index} {name}\n' + (body if index == 3 else '研究内容'))
+        return '\n\n'.join(parts)
+
+    def test_more_than_three_rounds_is_allowed(self):
+        self.assertEqual(gov.validate_status_page(self.page(5)), [])
+        self.assertEqual(gov.validate_status_page(self.page(9)), [])
+        self.assertEqual(gov.status_page_notes(self.page(5)), [])
+
+    def test_same_round_duplicate_is_only_a_scribe_note(self):
+        duplicated = self.page(5, titles=['实验1', '实验1', '实验2', '实验3', '实验4'])
+        self.assertEqual(gov.validate_status_page(duplicated), [],
+                         "同轮去重是 scribe 的事：校验器不许因此拒收")
+        notes = gov.status_page_notes(duplicated)
+        self.assertTrue(any('重复' in note and 'scribe' in note for note in notes), notes)
+
+    def test_structure_errors_still_rejected(self):
+        self.assertTrue(gov.validate_status_page(self.page(2).replace('判据：条件与解释边界', '', 1)))
+        self.assertTrue(gov.validate_status_page(self.page(2).replace('来源：evidence.md', '', 1)))
+
+
+class EngineeringHost:
+    """假宿主：只回传它**声称**见过的执行类 tool call（证明「必须有宿主证据」这条路）。
+
+    ⚠️ 它不是真实日志核验器：真实可信性来自部署注入的 `DSHHost`。这里只证明本层**要求**
+    宿主证据，⛔ 不接受调用方自写的 JSON。
+    """
+
+    def __init__(self, calls=None, *, verified=True, drop_session=False):
+        self.calls = list(calls or [])
+        self.verified = verified
+        self.drop_session = drop_session
+        self.payloads = []
+
+    def verify(self, kind, payload):
+        self.payloads.append((kind, payload))
+        if kind != "engineering_fix":
+            return None
+        if self.verified is not True:
+            return {"verified": False, "reason": "宿主日志里没有这次执行"}
+        result = {"verified": True, "source": "fake-host",
+                  "session_id": payload["proof"]["session_id"],
+                  "seq": payload["proof"]["seq"],
+                  "tool_calls": [dict(call) for call in self.calls]}
+        if self.drop_session:
+            result.pop("session_id")
+        return result
+
+
+class EngineeringFixTests(GovCase):
+    """普通工程修复：不新增研究复审、不占审计额度，但**执行侧当前性**与**真实跑测证据**不许绕过。"""
+
+    COMMAND = "python -m pytest -q"
+
+    def _workspace(self):
+        root = pathlib.Path(self._tmp.name) / "ws"
+        (root / "submission").mkdir(parents=True)
+        (root / "evidence").mkdir()
+        (root / "submission" / "impl.py").write_text("x = 1\n", encoding="utf-8")
+        return root
+
+    def plan(self, **overrides):
+        plan = make_plan(implementation={"files": ["submission/impl.py"]},
+                         execution={"scope": "remote", "unit_root": "/unit-a"})
+        plan.update(overrides)
+        return plan
+
+    def audited(self):
+        workspace = self._workspace()
+        instance = gov.Governance(self.store, workspace=workspace)
+        instance.freeze_plan(self.plan(), actor="main")
+        prepared = instance.prepare_audit("P1", actor="main")
+        instance.record_audit(prepared["prepared_id"],
+                              audit_report(prepared["prepared_id"]), actor="reviewer")
+        self.assertTrue(instance.audit_state("P1")["ok"])
+        return workspace, instance
+
+    def fake_evidence(self, workspace, sha, *, exit_code=0, command=COMMAND):
+        """**调用方自己写**的证据文件：只当声明，⛔ 不能当真实跑测证明。"""
+        path = workspace / "evidence" / "fix.json"
+        path.write_text(__import__("json").dumps(
+            {"exit_code": exit_code, "command": command, "source_sha256": sha}),
+            encoding="utf-8")
+        return "evidence/fix.json"
+
+    def host(self, sha, *, command=COMMAND, ok=True, exit_code=0):
+        return EngineeringHost([{"tool": "exec", "ok": ok, "command": command,
+                                 "exit_code": exit_code, "source_sha256": sha,
+                                 "tool_call_id": "call-fix", "seq": 3}])
+
+    def test_code_change_keeps_launch_red_until_fix(self):
+        workspace, instance = self.audited()
+        used = instance.audit_state("P1")["audits_used"]
+        (workspace / "submission" / "impl.py").write_text("x = 2\n", encoding="utf-8")
+        state = instance.audit_state("P1")
+        self.assertFalse(state["ok"], "改了代码绝不能直接放行")
+        self.assertTrue(any("实现文件" in item for item in state["problems"]), state["problems"])
+
+        with self.assertRaises(gov.GovernanceError) as caught:
+            instance.record_engineering_fix("P1", actor="main", reason="修变量", tests=[])
+        self.assertIn("tests", str(caught.exception))
+
+        sha = __import__("hashlib").sha256(
+            (workspace / "submission" / "impl.py").read_bytes()).hexdigest()
+        rel = self.fake_evidence(workspace, sha)
+        # 负例①：没有宿主证据 ⇒ 拒（自写 JSON 不算真实跑测）
+        with self.assertRaises(gov.GovernanceError) as caught:
+            instance.record_engineering_fix("P1", actor="main", reason="修变量名",
+                                            tests=[{"path": rel}])
+        self.assertIn("宿主", str(caught.exception))
+        self.assertFalse(instance.audit_state("P1")["ok"])
+        # 负例②：有 proof 但没有注入核验器 ⇒ 拒
+        with self.assertRaises(gov.GovernanceError) as caught:
+            instance.record_engineering_fix(
+                "P1", actor="main", reason="修变量名", tests=[{"path": rel}],
+                evidence={"session_id": "session-owner", "seq": 1})
+        self.assertIn("核验器", str(caught.exception))
+        # 负例③：宿主说核过、但没有真实执行记录 / 源码哈希对不上 ⇒ 拒
+        for host in (EngineeringHost(), self.host("f" * 64), self.host(sha, exit_code=1),
+                     self.host(sha, command="python -m pytest -x")):
+            verifier_gov = gov.Governance(self.store, workspace=workspace, verifier=host)
+            with self.assertRaises(gov.GovernanceError) as caught:
+                verifier_gov.record_engineering_fix(
+                    "P1", actor="main", reason="修变量名", tests=[{"path": rel}],
+                    evidence={"session_id": "session-owner", "seq": 1})
+            self.assertIn("拒绝", str(caught.exception))
+            self.assertFalse(verifier_gov.audit_state("P1")["ok"])
+
+        # 正例：宿主核过同命令 / 退出码 0 / 当前源码哈希的执行记录
+        verifier_gov = gov.Governance(self.store, workspace=workspace,
+                                      verifier=self.host(sha))
+        fix = verifier_gov.record_engineering_fix(
+            "P1", actor="main", reason="修变量名", tests=[{"path": rel}],
+            evidence={"session_id": "session-owner", "seq": 1})
+        self.assertFalse(fix["research_review_added"])
+        self.assertFalse(fix["research_audit_consumed"])
+        self.assertFalse(fix["permission_granted"])
+        self.assertEqual(fix["basis"], "autonomous")
+        state = verifier_gov.audit_state("P1")
+        self.assertTrue(state["ok"], state["problems"])
+        self.assertEqual(state["audits_used"], used, "工程修复不许占研究审计额度")
+        self.assertEqual(verifier_gov.engineering_state("P1")["current_covered"], fix["fix_id"])
+
+        # 回执只覆盖它绑定的那份字节：再改一次代码 ⇒ 又红
+        (workspace / "submission" / "impl.py").write_text("x = 3\n", encoding="utf-8")
+        self.assertFalse(verifier_gov.audit_state("P1")["ok"])
+
+    def test_engineering_fix_cannot_swallow_execution_change(self):
+        workspace, instance = self.audited()
+        sha = __import__("hashlib").sha256(
+            (workspace / "submission" / "impl.py").read_bytes()).hexdigest()
+        rel = self.fake_evidence(workspace, sha)
+        changed = instance.freeze_plan(
+            self.plan(execution={"scope": "remote", "unit_root": "/unit-b"}), actor="main")
+        self.assertTrue(changed["execution_review_required"])
+        self.assertFalse(changed["research_reaudit_required"])
+        self.assertTrue(changed["reaudit_required"])
+        state = instance.audit_state("P1")
+        self.assertFalse(state["ok"], "执行参数变化必须让入口变红")
+        self.assertTrue(any("执行参数" in item for item in state["problems"]), state["problems"])
+        verifier_gov = gov.Governance(self.store, workspace=workspace, verifier=self.host(sha))
+        with self.assertRaises(gov.GovernanceError) as caught:
+            verifier_gov.record_engineering_fix(
+                "P1", actor="main", reason="换个单元", tests=[{"path": rel}],
+                evidence={"session_id": "session-owner", "seq": 1})
+        self.assertIn("执行参数", str(caught.exception))
+        self.assertFalse(verifier_gov.audit_state("P1")["ok"])
+
+    def test_narration_change_keeps_audit_green(self):
+        workspace, instance = self.audited()
+        base = self.plan()
+        narration = dict(base, notes="换一种说法")
+        narration["criteria"] = dict(base["criteria"], source="另一份出处")
+        frozen = instance.freeze_plan(narration, actor="main")
+        self.assertFalse(frozen["reaudit_required"])
+        self.assertTrue(frozen["narration_only"])
+        self.assertTrue(instance.audit_state("P1")["ok"])
+        instance.freeze_plan(dict(narration,
+                                  criteria=dict(narration["criteria"], threshold=2)), actor="main")
+        self.assertFalse(instance.audit_state("P1")["ok"], "比较条件变了必须复审")
+
+
+class WorkRequirementTests(unittest.TestCase):
+    """非研究工作 + 无高风险动作：只要最小 work 目标与验收；⛔ 不发执行许可。"""
+
+    def test_non_research_minimal_work_never_grants_execution(self):
+        plan = {"work_type": "environment_repair",
+                "work": {"objective": "把 CUDA 驱动对齐到声明版本",
+                         "acceptance": "最小样例能跑通并留下版本清单"}}
+        result = gov.work_review_requirement(plan)
+        self.assertEqual(result["work_type"], "environment_repair")
+        self.assertFalse(result["research_review_required"])
+        self.assertEqual(result["decision"], gov.WORK_NOT_REQUIRED)
+        self.assertIn("不需要研究审阅", result["label"])
+        self.assertIn("不代表可执行", result["label"])
+        self.assertFalse(result["permission_granted"])
+        self.assertFalse(result["execution_permission"])
+        self.assertEqual(result["work"]["objective"], "把 CUDA 驱动对齐到声明版本")
+        self.assertIn("acceptance", result["work"])
+        self.assertNotIn(gov.WORK_NOT_REQUIRED, ("proceed", "minor_fix", "blocked"))
+
+    def test_placeholder_action_material_and_research_fail_closed(self):
+        placeholder = {"work_type": "framework_repair",
+                       "work": {"objective": "待填", "acceptance": "TODO"}}
+        self.assertTrue(gov.work_review_requirement(placeholder)["research_review_required"])
+        action = {"work_type": "framework_repair",
+                  "work": {"objective": "修启动脚本", "acceptance": "同样的命令能跑通"},
+                  "execution_argv": ["python", "tool.py"]}
+        result = gov.work_review_requirement(action)
+        self.assertEqual(result["decision"], gov.WORK_NOT_REQUIRED)
+        self.assertTrue(result["action_material"])
+        self.assertFalse(result["permission_granted"])
+        self.assertTrue(any("执行许可" in item for item in result["problems"]),
+                        result["problems"])
+        self.assertTrue(gov.work_review_requirement(make_plan())["research_review_required"])
+        self.assertTrue(gov.work_review_requirement({"work_type": "made_up"})
+                        ["research_review_required"])
 
 
 if __name__ == "__main__":

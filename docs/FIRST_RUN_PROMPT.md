@@ -5,7 +5,11 @@ PURPOSE: 用户可直接交给执行型 AI 的首次接入 prompt，直到完成
 ORIGIN: repository CLI, profile interfaces and deployment documentation
 CUMULATIVE-DELTA: 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；补 workflow 主链与默认关闭适配层的边界、生产计划模板、以及「不要重复实现已有机制」的告诫。
 -->
-# 首次启动：让 AI 带你跑完一轮研究
+# 首次启动：配置领域，再进入研究
+
+**2026-12-03 新项目入口**：请先使用[领域配置对话](<PROFILE_CUSTOMIZATION.md>)。它先帮助用户确定领域、数据、基线、指标和验收，不启动模型或外部动作。配置确认后再进入本文件的执行阶段。
+
+下方保留的是 Kaggle + AutoDL + agent 的执行示例，不是通用领域默认。不要给其他领域预选平台、分母、题单或资源。通用规则见[core 契约](<../kernel/contracts/research_core.md>)。本文件中额外过程交付物和每轮强制报告的旧口径不再适用，实际执行接口的检查仍有效。
 
 这份 prompt 给有终端、文件和联网工具的 AI 使用。
 你不需要先手工填完所有配置。

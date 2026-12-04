@@ -8,7 +8,8 @@ CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导
 # 研究项目入口
 
 先整份读[共同规则](<RULES.md>)。写文档前整份读[文档维护](<../kernel/contracts/doc_maintenance.md>)。进入对应工作范围前，显式读相应入口，不能假定宿主已自动加载。
-本模板没有比赛结论、历史授权或实际运行状态。具体目标填入[项目说明](<PROJECT.md>)；材料留空不等于检查通过。
+本模板没有比赛结论、历史授权或实际运行状态。具体目标填入[项目说明](<PROJECT.md>)，材料留空不等于检查通过。
+新领域先执行[配置对话](<../kernel/instructions/profile_authoring.md>)。通用行为以[core 契约](<../kernel/contracts/research_core.md>)为准。目录保留历史中文名称，不表示所有领域都必须使用 Kaggle 或 AutoDL。
 
 ## 这份文档是什么
 

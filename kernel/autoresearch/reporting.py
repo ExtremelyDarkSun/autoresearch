@@ -1,5 +1,7 @@
 # GENERATED-BY: portable reporting migration, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-13 加只读接料检查 handoff_check()（复用既有 blocker，不另建台账）与供料包接料四条
+# LAST-EDIT: 2026-11-26 叙述变动不再作废整份来源与回执（新增实质指纹 substantive_fingerprint；
+#   计划类来源按 governance 的投影判叙述/实质）+ 取消第 3 节 3 轮硬上限（历史按需保留；同轮重复块
+#   只提示 scribe 去重）+ 报告事件式说明与不强制每轮一块的非阻断提示
 # PURPOSE: 研究现状页的完整供料、来源字节版本、正文验收回执、运行/整轮事件、只读诊断与流程状态投影。
 # ORIGIN: 上游供料与交付工具的通用机制（供料包、来源快照指纹、正文验收、只读诊断、流程状态分离、事件追加），
 #         去掉全部私人实例事实（机器名、会话号、比赛数据、历史台账与真实读数）。
@@ -14,6 +16,16 @@
 #         2026-11-13 scribe 交接：`handoff_check()` 只读复述 `request()`/`missing_items()` 已有的 blocker
 #         （缺用户要求来源、最新运行事件缺 leader_conclusion、来源清单缺件），供料包第 7 节写清
 #         接料检查 / 不代选下一轮 / 建议须单列并经负责人采纳留证；⛔ 不新增第二本台账，也不改验收判据。
+#         2026-11-26 叙述变动不再作废整份来源（新增实质指纹）：
+#         ① `source_snapshot()` 多给 `substantive` / `substantive_fingerprint` / `plan_projections`：
+#            计划类来源（治理计划 shape）按 `governance.plan_projection()` 判，改动机/说明文字
+#            **不**换实质指纹；其它来源一律按字节（fail-closed，⛔ 不靠猜）。
+#         ② `request()` / `prepare()` / `check()` / `acknowledge()` / `documentation_state()` 用
+#            **实质指纹**判「来源是不是真变了」：只有叙述变动 ⇒ 不要求重写正文，只给警告；
+#            授权 / 题单 / 判据 / 执行参数 / 实现字节变了仍按原来一样拒（⛔ 没放宽）。
+#         ③ 第 3 节**取消 3 轮硬上限**（`validate_status_page` 不再判轮数），历史按需保留；
+#            同轮重复块只由 `page_notes()` 提示 scribe 去重（⛔ 不自动合并、不因此拒收）。
+#         ④ 报告是**事件式**的：不强制每轮都产出一块（`missing_items()` 只给非阻断提示）。
 
 """研究现状页的供料、版本、验收回执与只读诊断。
 
@@ -23,8 +35,9 @@
 
 * **正文字节哈希** `body_sha256`（页面原始字节，不是去头去尾后的正文）；
 * **来源清单逐文件哈希** `sources` + `source_fingerprint`（按文件字节算，不按 mtime）；
+  外加 `substantive_fingerprint`（逐来源去掉纯叙述后的实质指纹）；
 * **事件截止** `event_cutoff`（事件文件当时的确切字节与条数）；
-* **版本回执** `version`（上面三样 + 任务号 + 写页角色与会话的联合哈希）。
+* **版本回执** `version`（上面几样 + 任务号 + 写页角色与会话的联合哈希）。
 
 另有两样**不能混同**的东西：写页**角色与会话来源**（`declared` = 调用方自述；
 `verified` = 注入的宿主验证器给过真实派工与写入证据），以及**流转状态**
@@ -80,6 +93,9 @@ from pathlib import Path
 from kernel.autoresearch.governance import (
     LEGACY_STATUS_SECTIONS,
     STATUS_SECTIONS,
+    is_governance_plan,
+    plan_substantive_fingerprint,
+    status_page_notes,
     validate_status_page,
 )
 from kernel.autoresearch.runtime.store import ReadonlyStore, StoreError  # noqa: E402
@@ -111,12 +127,14 @@ INPUT_KINDS = ('user_requirement', 'leader_conclusion')
 TASK_STATES = ('pending_owner', 'pending_writer', 'pending_writer_retry', 'accepted')
 LEGACY_TASK_STATES = {'pending_scribe': 'pending_writer', 'pending_scribe_retry': 'pending_writer_retry'}
 
-#: 第 3 节最多保留的轮数（**总量上限，含当前实验**）。
-#: 口径记录（2026-11-09 核对上游与本地）：上游 `TOPICS_RUNBOOK.md` §11.1 的「上限」行、
-#: `SCRIBE_STATUS_PROMPT.md` 与专题页模板都写「本页只留最近 3 轮」，其中「当前实验优先」是
-#: **取舍顺序**（先保当前实验），不是额外名额；目标仓库 `governance.validate_status_page` 同样判 ≤3。
-#: ⇒ 采用「总量 3 轮」，不自行改动校验器。
+#: 第 3 节**建议至少保留**的轮数（含当前实验）。
+#: ⚠️ 2026-11-26 起这**不是硬上限**：`governance.validate_status_page()` 不再判轮数，
+#: 历史按需保留（必要历史不能因为轮数多被判不合规）。这个名字只为兼容外部引用保留；
+#: 「该不该收口」看事件与回执，不看轮数。
 MAX_REPORTED_ROUNDS = 3
+
+#: 轮数是否有硬上限。恒 False（`MAX_REPORTED_ROUNDS` 只是建议值，别拿它当闸）。
+ROUND_HISTORY_ENFORCED = False
 
 #: checkpoint 时效阈值（小时）。超过它只能写「状态待核」。
 CHECKPOINT_MAX_AGE_HOURS = 2.0
@@ -633,8 +651,29 @@ def _manifest_paths(root, topic):
     return resolved, manifest
 
 
+def plan_source_projection(rel, data):
+    """计划类来源的**实质指纹**；不是本层可核的治理计划 ⇒ None（调用方按字节算）。
+
+    ⚠️ fail-closed：认不出来的 JSON（工作流自己的 plan.json、任意配置）一律返回 None，
+    ⛔ 不拿投影去猜它的实质，避免把真改动误判成叙述。
+    """
+    try:
+        document = json.loads(data.decode('utf-8-sig'))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not is_governance_plan(document):
+        return None
+    return plan_substantive_fingerprint(document)
+
+
+def _substantive_files(files, plan_projections):
+    """逐来源的**实质**哈希：计划类来源用投影指纹，其余用字节 sha256（fail-closed）。"""
+    return {rel: plan_projections.get(rel) or meta.get('sha256')
+            for rel, meta in (files or {}).items()}
+
+
 def source_snapshot(root, topic, *, extra_sources=None):
-    """来源快照：逐文件**字节**哈希 + 聚合指纹。
+    """来源快照：逐文件**字节**哈希 + 聚合指纹 + **实质指纹**。
 
     * 人读侧扫专题目录（`<topics>/<topic>/`，`<topics>` 由布局标记决定）：TOPIC / OBJECTIVE /
       REQUIREMENTS / EVIDENCE* / plans/ 与分支材料；
@@ -644,6 +683,9 @@ def source_snapshot(root, topic, *, extra_sources=None):
 
     ⚠️ 只用文件内容。mtime、心跳、页面自身都不参与指纹 ⇒ 同内容 touch 不作废回执。
     ⚠️ 声明过的追加来源清单（`extra`）也进指纹：改清单等于改来源，需要重新供料。
+
+    `substantive_fingerprint` 是**去掉纯叙述**的那一层：计划类来源按 `governance` 的投影算，
+    改动机 / 说明文字**不**让供料与回执过期；其余来源仍按字节（改了就算实质，⛔ 不猜）。
     """
     root = Path(root).resolve()
     extras = _extra_sources(root, topic) if extra_sources is None else list(extra_sources)
@@ -659,7 +701,7 @@ def source_snapshot(root, topic, *, extra_sources=None):
         path = inside(root, item)
         extra_paths.append(path)
         candidates.append(path)
-    files, missing, seen = {}, [], set()
+    files, missing, seen, plan_projections = {}, [], set(), {}
     for candidate in candidates:
         try:
             rel = relative(root, candidate)
@@ -680,15 +722,75 @@ def source_snapshot(root, topic, *, extra_sources=None):
             continue
         data = path.read_bytes()
         files[rel] = {'sha256': _digest(data), 'bytes': len(data)}
+        projection = plan_source_projection(rel, data)
+        if projection is not None:
+            plan_projections[rel] = projection
     declared = sorted(str(item) for item in extras)
+    substantive = _substantive_files(files, plan_projections)
     return {
         'topic': topic,
         'files': files,
         'missing': missing,
         'extra': declared,
         'manifest': manifest,
+        'plan_projections': plan_projections,
+        'substantive': substantive,
         'fingerprint': _digest({'files': files, 'extra': declared}),
+        'substantive_fingerprint': _digest({'files': substantive, 'extra': declared}),
     }
+
+
+def _change_split(record, snapshot):
+    """相对一份记录（供料 / 回执 / 任务）的逐来源变化分类。
+
+    * 双方都记了同一条计划类来源的投影，且投影相同 ⇒ `narration`（只改了叙述 / 说明文字）；
+    * 其余（新增 / 删除 / 非计划来源字节变了 / 旧记录没有投影）⇒ `substantive`（fail-closed）。
+    """
+    record = record or {}
+    old_files = record.get('files') or (record.get('sources') or {})
+    old_plans = record.get('plan_projections') or {}
+    new_files = (snapshot or {}).get('files') or {}
+    new_plans = (snapshot or {}).get('plan_projections') or {}
+    changed = [rel for rel in sorted(set(old_files) | set(new_files))
+               if old_files.get(rel) != new_files.get(rel)]
+    narration, substantive = [], []
+    for rel in changed:
+        if rel in old_files and rel in new_files and rel in old_plans \
+                and old_plans.get(rel) == new_plans.get(rel):
+            narration.append(rel)
+        else:
+            substantive.append(rel)
+    old_extra = sorted((record.get('spec') or {}).get('extra') or [])
+    if old_extra != sorted((snapshot or {}).get('extra') or []):
+        substantive.append('<额外来源清单变化>')
+    return {'changed': changed, 'narration': narration, 'substantive': substantive}
+
+
+def _sources_current(record, snapshot):
+    """这份记录（供料 / 回执 / 任务）是否仍覆盖当前来源的**实质**内容。
+
+    * 记录里带 `substantive_fingerprint` ⇒ 只比它（叙述变动不算过期）；
+    * 旧记录没有它 ⇒ 退回比整份字节指纹（fail-closed：⛔ 不把旧记录当成「只改了叙述」）。
+    """
+    if not isinstance(record, dict):
+        return False
+    substantive = record.get('substantive_fingerprint')
+    if substantive:
+        return substantive == (snapshot or {}).get('substantive_fingerprint')
+    full = (snapshot or {}).get('fingerprint')
+    return (record.get('source_fingerprint') == full) or (record.get('fingerprint') == full)
+
+
+def source_changes(root, topic, record=None):
+    """只读：相对一份记录（默认用上次供料记录）的逐来源变化分类。"""
+    root = Path(root).resolve()
+    require_topic(topic)
+    record = record if record is not None else (_load_json(sources_path(root, topic), {}) or {})
+    snapshot = source_snapshot(root, topic)
+    split = _change_split(record, snapshot)
+    split['snapshot'] = snapshot
+    split['current'] = _sources_current(record, snapshot)
+    return split
 
 
 def event_cutoff(root, topic):
@@ -861,13 +963,19 @@ def record_input(root, topic, kind, text, source, *, exp=None, input_id=None):
 
 
 def request(root, topic, *, extra_sources=None):
-    """按当前来源与事件算出交付任务。来源指纹没变就不重写（保住 attempts / 已验收状态）。"""
+    """按当前来源与事件算出交付任务。
+
+    **实质指纹**没变就不重写任务（保住 attempts / 已验收状态 / task_id）：只改了叙述 / 说明文字
+    的来源变动不会让上一张任务与回执作废（⛔ 但授权 / 题单 / 判据 / 执行参数 / 实现字节变了仍重算）。
+    """
     root = Path(root).resolve()
     directory = topic_dir(root, topic)
     directory.mkdir(parents=True, exist_ok=True)
     snapshot = source_snapshot(root, topic, extra_sources=extra_sources)
     old = _load_json(task_path(root, topic), {}) or {}
-    if old.get('source_fingerprint') == snapshot['fingerprint']:
+    if old.get('source_fingerprint') == snapshot['fingerprint'] \
+            or (old.get('substantive_fingerprint')
+                and old.get('substantive_fingerprint') == snapshot['substantive_fingerprint']):
         return old
     events = _event_rows(root, topic)
     inputs = _input_rows(root, topic)
@@ -890,7 +998,9 @@ def request(root, topic, *, extra_sources=None):
         'topic': topic,
         'task_id': _digest([topic, snapshot['fingerprint']]),
         'source_fingerprint': snapshot['fingerprint'],
+        'substantive_fingerprint': snapshot['substantive_fingerprint'],
         'sources': snapshot['files'],
+        'plan_projections': snapshot['plan_projections'],
         'event_cutoff': cutoff,
         'state': 'pending_owner' if missing else 'pending_writer',
         'missing': missing,
@@ -964,6 +1074,26 @@ def missing_items(root, topic, snapshot=None, task=None):
                       'why': checkpoint['why'],
                       'read': f'补读/补齐：{REPORTING_DIR}/{topic}/CHECKPOINT_<时间>.json；'
                               f'过期只能写「状态待核」'})
+    # 叙述变动：不要求重写正文（实质指纹没变），只是提示 scribe 复核。
+    prepared_record = _load_json(sources_path(root, topic), {}) or {}
+    if prepared_record:
+        split = _change_split(prepared_record, snapshot)
+        if split['narration'] and not split['substantive']:
+            items.append({'item': '来源只有叙述变动', 'level': 'info',
+                          'why': '这些来源只改了叙述 / 说明文字（实质指纹没变）⇒ '
+                                 '不要求重写正文，scribe 复核后重新 ack 即可',
+                          'read': '按需看：' + '、'.join(split['narration'][:5])})
+    # 报告是事件式的：不强制每轮都有一块，历史按需保留（同轮去重由 scribe 处理）。
+    page_file = page_path(root, topic)
+    if events and page_file.is_file():
+        blocks = _page_block_count(page_file.read_text(encoding='utf-8-sig'))
+        rounds = {row.get('exp') for row in events if row.get('exp')}
+        if blocks < len(rounds):
+            items.append({'item': '轮次未逐轮列入（正常）', 'level': 'info',
+                          'why': '报告是**事件式**的：不强制每轮都产出一块，只保留必要历史'
+                                 f'（当前 {blocks} 块 / 事件里 {len(rounds)} 个实验号）。'
+                                 '同一轮重复块由 scribe 去重',
+                          'read': '按事件与负责人判断取舍；⛔ 不要求补写每一轮，也不设轮数上限'})
     for item in snapshot['missing']:
         if item.get('kind') in ('extra', 'manifest'):
             items.append({'item': f'来源清单缺文件：{item["path"]}', 'level': 'blocker',
@@ -1047,10 +1177,33 @@ def research_page(text):
 
 
 def page_problems(text, *, legacy=None):
-    """研究正文验收：直接复用 `governance.validate_status_page`（八节、非空、四段、来源、≤3 轮）。"""
+    """研究正文验收：复用 `governance.validate_status_page`（八节、非空、四段、来源）。
+
+    ⚠️ 2026-11-26 起**不再判轮数**：第 3 节历史按需保留，没有 3 轮硬上限，也没有页长硬限。
+    """
     if legacy is None:
         legacy = legacy_page(text)
     return list(validate_status_page(text or '', legacy=bool(legacy)))
+
+
+def page_notes(text, *, legacy=None):
+    """研究正文的**非阻断**提示（同轮重复块等）：只提示 scribe，⛔ 不当作错误、不自动合并。"""
+    if legacy is None:
+        legacy = legacy_page(text)
+    if legacy:
+        return []
+    return list(status_page_notes(text or ''))
+
+
+def _page_block_count(text):
+    """第 3 节里 `### ` 块的个数；认不出八节结构返回 0（只用于非阻断提示）。"""
+    if not isinstance(text, str):
+        return 0
+    matches = list(re.finditer(r'(?m)^##(?!#)\s+.*$', text))
+    if len(matches) < 3:
+        return 0
+    body = text[matches[2].end():matches[3].start() if len(matches) > 3 else len(text)]
+    return len(re.findall(r'(?m)^###\s+\S', body))
 
 
 def separation_warnings(text):
@@ -1096,7 +1249,8 @@ def build_feed(root, topic, snapshot, task, *, inline_limit=INLINE_LIMIT_BYTES):
         '',
         '第 3 节每个实验用三级标题，按「假设 → 判据 → 设置 → 结果」写，每块附来源。'
         '判据写观察与解释边界；探索性实验可以不设通过门槛，确认性实验保留有依据的门槛（写清出处）。'
-        f'第 3 节**总量最多 {MAX_REPORTED_ROUNDS} 轮（含当前实验）**。'
+        '第 3 节保留**必要历史**（不设轮数硬上限）：历史实验本身不许省略；'
+        '报告是事件式的，**不强制每轮都有一块**，同一轮重复的块由 scribe 去重。'
         '没有实验就写「暂无实验，未起跑」及原因。',
         '',
         f'## 1 来源清单（完整，共 {len(files)} 个）',
@@ -1176,7 +1330,9 @@ def build_feed(root, topic, snapshot, task, *, inline_limit=INLINE_LIMIT_BYTES):
         '## 7 验收（写完再交）',
         '',
         '- 8 节都在，每节都有研究内容；空节或只有模板说明不收。',
-        f'- 第 3 节每块按 假设 → 判据 → 设置 → 结果 写，并标来源；总量最多 {MAX_REPORTED_ROUNDS} 轮（含当前实验）。',
+        f'- 第 3 节每块按 假设 → 判据 → 设置 → 结果 写，并标来源；保留必要历史，'
+        f'轮数不设硬上限（至少覆盖最近 {MAX_REPORTED_ROUNDS} 轮与当前实验），同一轮只留一块'
+        '（同轮去重由 scribe 做；⛔ 不强制每轮都有块）。',
         '- 没有实验写「暂无实验，未起跑」及原因；⛔ 不把「没看到差别」写成「一样好」。',
         '- 第 8 节只写未启动的研究动作；⛔ 不写审计额度、审批、登记、等人解决这类流程。',
         '- ⛔ 新页不写旧流程字段（拍板 / 正文覆盖版本 / 当前阶段 / 十一格 / 自推进心跳）；旧页只读兼容。',
@@ -1224,7 +1380,9 @@ def prepare(root, topic, *, extra_sources=None, inline_limit=INLINE_LIMIT_BYTES)
             'topic': topic,
             'spec': {'extra': list(snapshot['extra']), 'inline_limit': inline_limit},
             'files': snapshot['files'],
+            'plan_projections': snapshot['plan_projections'],
             'fingerprint': snapshot['fingerprint'],
+            'substantive_fingerprint': snapshot['substantive_fingerprint'],
             'event_cutoff': cutoff,
             'prepared_id': prepared_id,
             'feed': {'path': feed_rel(topic), 'bytes': len(text.encode('utf-8')), 'sha256': feed_sha},
@@ -1239,11 +1397,14 @@ def prepare(root, topic, *, extra_sources=None, inline_limit=INLINE_LIMIT_BYTES)
             'topic': topic,
             'prepared_id': prepared_id,
             'source_fingerprint': snapshot['fingerprint'],
+            'substantive_fingerprint': snapshot['substantive_fingerprint'],
             'sources': {
                 'count': len(snapshot['files']),
                 'total_bytes': sum(meta.get('bytes') or 0 for meta in snapshot['files'].values()),
                 'fingerprint': snapshot['fingerprint'],
+                'substantive_fingerprint': snapshot['substantive_fingerprint'],
                 'files': snapshot['files'],
+                'plan_projections': snapshot['plan_projections'],
                 'not_inlined': [rel for rel, meta in sorted(snapshot['files'].items())
                                 if (meta.get('bytes') or 0) > inline_limit],
             },
@@ -1319,12 +1480,18 @@ def check(root, topic, *, required=False):
         problems.append('缺正文来源验收回执；先 prepare 供料，再由派出的 scribe 子会话写页'
                         '（负责人不能自己写），最后 ack')
     else:
-        if receipt.get('source_fingerprint') != snapshot['fingerprint']:
-            was = (receipt.get('sources') or {})
-            now = snapshot['files']
-            changed = [rel for rel in sorted(set(was) | set(now)) if was.get(rel) != now.get(rel)]
-            problems.append('正文未整合最新来源（新增或变化：'
+        if not _sources_current(receipt, snapshot):
+            split = _change_split(receipt, snapshot)
+            changed = split['substantive'] or split['changed']
+            problems.append('正文未整合最新来源（实质变化：'
                             + ('、'.join(changed[:8]) if changed else '来源指纹变化') + '）')
+        elif receipt.get('source_fingerprint') != snapshot['fingerprint']:
+            # 只有叙述 / 说明文字变了：不要求重写正文，只提示 scribe 复核。
+            split = _change_split(receipt, snapshot)
+            warnings.append('来源只改了叙述（'
+                            + ('、'.join(split['narration'][:6]) or '说明文字')
+                            + '）：实质指纹没变 ⇒ 不要求重写正文；scribe 复核后重新 ack 即可'
+                              '（⛔ 别把它读成「页面已过期」）')
         body = _digest(page.read_bytes()) if page.is_file() else None
         if not page.is_file():
             problems.append(f'缺研究页正文：{page_rel(root, topic)}')
@@ -1343,6 +1510,7 @@ def check(root, topic, *, required=False):
             warnings.append('回执只是调用方自述（declared）：真实派工与真实送达未被核验')
     if page.is_file():
         problems.extend(page_problems(text))
+        warnings.extend(page_notes(text))
         warnings.extend(separation_warnings(text))
     elif not required and not problems:
         problems.append(f'缺研究页正文：{page_rel(root, topic)}')
@@ -1545,8 +1713,8 @@ def host_payload(root, topic, *, writer_session, proof=None, owner_session=None,
     if not page.is_file():
         raise ReportingError(f'缺研究页正文：{page_rel(root, topic)}；先让 scribe 写页再核验')
     snapshot = source_snapshot(root, topic)
-    if prepared.get('fingerprint') != snapshot['fingerprint']:
-        raise ReportingError('供料后来源已变化（写页用的来源 ≠ 现在的来源）；先重新 prepare')
+    if not _sources_current(prepared, snapshot):
+        raise ReportingError('供料后来源**实质**变化（写页用的来源 ≠ 现在的来源）；先重新 prepare')
     normalized = _normalize_proof(proof, session)
     return {
         'role': writer_role,
@@ -1572,8 +1740,10 @@ def acknowledge(root, topic, writer_session=None, *, writer_role=None, host_veri
 
     * `writer_role` **必须**是 `scribe`；负责人自写、或不声明角色，一律拒。
     * `writer_session` 必须非空。
-    * 正文结构复用 `governance.validate_status_page`（八节、四段顺序、来源、≤3 轮）。
-    * 供料后来源变过 ⇒ 拒；来源变过但正文没改 ⇒ 拒（「来源已变化但正文未变」）。
+    * 正文结构复用 `governance.validate_status_page`（八节、四段顺序、来源；⛔ 不再判轮数）。
+    * 供料后来源**实质**（授权 / 题单 / 判据 / 执行参数 / 实现字节 / 非计划来源字节）变过 ⇒ 拒；
+      只有叙述变动 ⇒ 允许验收（回执里两条指纹都记，`check()` 也不会因此判页面过期）；
+      来源实质变过但正文没改 ⇒ 拒（「来源已变化但正文未变」）。
     * 注入 `host_verifier` 时**必须**同时给 `proof={session_id, seq}`（scribe 可见回传的序号），
       证据齐全 ⇒ `verified`；否则只能是 `declared`，回执里明写
       「自述不证明真实派工或真实送达」。
@@ -1595,14 +1765,16 @@ def acknowledge(root, topic, writer_session=None, *, writer_role=None, host_veri
             raise ReportingError('还没有供料包与交付任务：先 prepare 供料，再让 scribe 写页；'
                                  f'命令示例：python research.py reporting prepare --topic {topic}')
         snapshot = source_snapshot(root, topic)
-        if prepared.get('fingerprint') != snapshot['fingerprint']:
-            was, now = prepared.get('files') or {}, snapshot['files']
-            changed = [rel for rel in sorted(set(was) | set(now)) if was.get(rel) != now.get(rel)]
+        if not _sources_current(prepared, snapshot):
+            split = _change_split(prepared, snapshot)
+            changed = split['substantive'] or split['changed']
             raise ReportingError(
-                '供料后来源已变化（写页用的来源 ≠ 现在的来源）；先重新 prepare，'
-                '再让 scribe 按新包复核/改页。变化：' + ('、'.join(changed[:8]) or '指纹变化'))
-        if task.get('source_fingerprint') != snapshot['fingerprint']:
-            raise ReportingError('任务记录的来源指纹与现在不一致；请重新 prepare')
+                '供料后来源已变化：这次是**实质**变动（授权 / 题单 / 判据 / 执行参数 / 实现字节 /'
+                '非计划来源字节）⇒ 写页用的来源 ≠ 现在的来源；先重新 prepare，'
+                '再让 scribe 按新包复核/改页。变化：'
+                + ('、'.join(changed[:8]) or '来源指纹变化'))
+        if not _sources_current(task, snapshot):
+            raise ReportingError('任务记录的来源与现在不一致；请重新 prepare')
         if task.get('missing'):
             raise ReportingError('负责人输入还缺：' + '；'.join(task['missing'])
                                  + '。缺项时 --ack 一定失败（正文结构可能全绿）')
@@ -1619,10 +1791,9 @@ def acknowledge(root, topic, writer_session=None, *, writer_role=None, host_veri
             raise ReportingError('供料包缺失或被改动；请重新 prepare（页面必须按同一版供料写）')
         body_sha = _digest(page.read_bytes())
         old = _load_json(receipt_path(root, topic), {}) or {}
-        if old.get('source_fingerprint') != snapshot['fingerprint'] \
-                and old.get('body_sha256') == body_sha:
-            raise ReportingError('来源已变化但正文未变；请写页的人实际整合新增来源后重试'
-                                 '（只读旧正文不能验收）')
+        if not _sources_current(old, snapshot) and old.get('body_sha256') == body_sha:
+            raise ReportingError('来源已变化但正文未变：这次是**实质**变动，请写页的人实际整合'
+                                 '新增来源后重试（只读旧正文不能验收；只改叙述不算实质变化）')
         page_sha = body_sha
         normalized = _normalize_proof(proof, session)
         payload = None
@@ -1679,7 +1850,9 @@ def acknowledge(root, topic, writer_session=None, *, writer_role=None, host_veri
             'task_id': task.get('task_id'),
             'prepared_id': prepared.get('prepared_id'),
             'source_fingerprint': snapshot['fingerprint'],
+            'substantive_fingerprint': snapshot['substantive_fingerprint'],
             'sources': snapshot['files'],
+            'plan_projections': snapshot['plan_projections'],
             'event_cutoff': cutoff,
             'body_sha256': body_sha,
             'page_bytes': len(page.read_bytes()),
@@ -1973,7 +2146,10 @@ def diagnose(root, topic, *, checkpoint_max_age_hours=CHECKPOINT_MAX_AGE_HOURS, 
 
 
 def documentation_state(root, topic):
-    """页面交付状态：只看来源字节、正文哈希与回执，不看 mtime / 心跳。"""
+    """页面交付状态：只看来源**实质**指纹、正文哈希与回执，不看 mtime / 心跳。
+
+    ⚠️ 只有叙述变动的来源变动**不**把状态打成「需重新供料」：回执仍算覆盖当前来源。
+    """
     root = Path(root).resolve()
     require_topic(topic)
     prepared = _load_json(sources_path(root, topic), {}) or {}
@@ -1983,11 +2159,11 @@ def documentation_state(root, topic):
     snapshot = source_snapshot(root, topic)
     body = _digest(page.read_bytes()) if page.is_file() else None
     legacy = page.is_file() and legacy_page(page.read_text(encoding='utf-8-sig'))
-    acknowledged = bool(receipt) and receipt.get('source_fingerprint') == snapshot['fingerprint'] \
+    acknowledged = bool(receipt) and _sources_current(receipt, snapshot) \
         and receipt.get('body_sha256') == body
     if not prepared and not task:
         state = '历史未接入' if legacy else '未供料'
-    elif snapshot['fingerprint'] != prepared.get('fingerprint'):
+    elif not _sources_current(prepared, snapshot):
         state = '来源已变，需重新供料'
     elif acknowledged:
         state = '已验收'
@@ -2002,10 +2178,11 @@ def documentation_state(root, topic):
         'prepared_id': prepared.get('prepared_id'),
         'body_sha256': body,
         'source_fingerprint': snapshot['fingerprint'],
+        'substantive_fingerprint': snapshot['substantive_fingerprint'],
         'verification': receipt.get('verification'),
         'writer_role': receipt.get('writer_role'),
         'writer_session': receipt.get('writer_session'),
-        'note': '心跳与 mtime 不参与这里的判断',
+        'note': '心跳与 mtime 不参与这里的判断；叙述变动不算「需重新供料」',
     }
 
 

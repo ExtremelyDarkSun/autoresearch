@@ -146,15 +146,23 @@ class Fixture:
         return self.write(name, text)
 
     def plan(self, exp=EXP):
+        """合成**治理计划**（id + criteria + baseline + case_sets）：
+        报告侧据此判「来源是叙述变动还是实质变动」。"""
         document = {
             'id': exp,
+            'goal': '验证一个入口参数改动是否改变同题单通过数',
             'hypothesis': {'id': 'H1', 'text': '改一个入口参数后通过数会变大'},
+            'change_set': [{'id': 'c1', 'description': '收紧入口参数'}],
             'criteria': {'metric': '通过题数', 'direction': 'increase', 'threshold': 1,
                          'source': '上一次读数（合成）'},
+            'baseline': {'label': '上一版工作区', 'fingerprint': 'sha256:baseline'},
+            'case_sets': {'target': ['t1'], 'regression': ['r1'], 'control': ['c1']},
+            'previous_passes': ['r1'],
             'branches': {'support': {'action': '继续同假设'},
                          'contradict': {'action': '回退改动'},
                          'inconclusive': {'action': '补一轮重复读数'}},
             'budget': {'max_cost_units': 1, 'max_seconds': 60},
+            'notes': '叙述字段：改它不该让整份来源与回执过期',
         }
         return self.write(f'plans/{exp}.json', json.dumps(document, ensure_ascii=False))
 
@@ -353,8 +361,11 @@ class FeedTests(ReportingTestCase):
         self.assertEqual(prepared['task']['state'], 'pending_owner')
         feed = (self.fx.dir / 'FEED.md').read_text(encoding='utf-8')
         self.assertIn('[blocker] 用户要求来源', feed)
-        self.assertIn('总量最多 3 轮（含当前实验）', feed)   # I3 口径：总量 3 含当前
-        self.assertNotIn('当前实验与最近 3 轮', feed)
+        # 2026-11-26：取消 3 轮硬上限；报告是事件式的，同轮去重由 scribe 做。
+        self.assertIn('保留**必要历史**（不设轮数硬上限', feed)
+        self.assertIn('不强制每轮都有一块', feed)
+        self.assertIn('scribe 去重', feed)
+        self.assertNotIn('总量最多 3 轮', feed)
 
     def test_prepare_is_stable_and_idempotent(self):
         first = self.prepared()
@@ -439,6 +450,62 @@ class VersionTests(ReportingTestCase):
         state = rep.check(self.root, TOPIC)
         self.assertTrue(state['ok'], state['problems'])
 
+    def test_narration_change_keeps_receipt_valid(self):
+        """计划里的纯叙述 / 出处变动：整份字节变了，但实质指纹没变 ⇒ 不要求重写正文。"""
+        receipt = self.acked()
+        plan_path = self.fx.human / 'plans' / f'{EXP}.json'
+        document = json.loads(plan_path.read_text(encoding='utf-8'))
+        document['notes'] = '换一种说法：只改叙述'
+        document['criteria']['source'] = '另一份出处（合成）'
+        plan_path.write_text(json.dumps(document, ensure_ascii=False), encoding='utf-8')
+        snapshot = rep.source_snapshot(self.root, TOPIC)
+        rel = f'topics/{TOPIC}/plans/{EXP}.json'
+        self.assertNotEqual(snapshot['fingerprint'], receipt['source_fingerprint'])
+        self.assertEqual(snapshot['substantive_fingerprint'],
+                         receipt['substantive_fingerprint'])
+        self.assertIn(rel, snapshot['files'])
+        self.assertIn(rel, snapshot['plan_projections'])
+        split = rep.source_changes(self.root, TOPIC)
+        self.assertTrue(split['current'])
+        self.assertIn(rel, split['narration'])
+        self.assertEqual(split['substantive'], [])
+        state = rep.check(self.root, TOPIC)
+        self.assertTrue(state['ok'], state['problems'])
+        self.assertTrue(any('叙述' in warning for warning in state['warnings']),
+                        state['warnings'])
+        self.assertEqual(rep.documentation_state(self.root, TOPIC)['state'], '已验收')
+        again = self.fx.ack()               # 不重写正文也能重新 ack
+        self.assertTrue(again)
+        self.assertEqual(again['substantive_fingerprint'],
+                         snapshot['substantive_fingerprint'])
+
+    def test_substantive_plan_change_still_expires_receipt(self):
+        """样本 / 指标 / 比较条件变了：⛔ 不许被当成叙述，回执与验收都要拒。"""
+        self.acked()
+        plan_path = self.fx.human / 'plans' / f'{EXP}.json'
+        original = plan_path.read_text(encoding='utf-8')
+        document = json.loads(original)
+        changes = [
+            {'criteria': dict(document['criteria'], threshold=5)},
+            {'criteria': dict(document['criteria'], metric='通过率')},
+            {'case_sets': {'target': ['t2'], 'regression': ['r1'], 'control': ['c1']}},
+            {'previous_passes': ['r1', 'r1'],
+             'case_sets': {'target': ['t1'], 'regression': ['r1', 'r2'], 'control': ['c1']}},
+        ]
+        for change in changes:
+            plan_path.write_text(json.dumps(dict(document, **change), ensure_ascii=False),
+                                 encoding='utf-8')
+            try:
+                state = rep.check(self.root, TOPIC)
+                self.assertFalse(state['ok'], change)
+                self.assertTrue(any('实质' in problem for problem in state['problems']), change)
+                with self.assertRaises(rep.ReportingError) as caught:
+                    self.fx.ack()
+                self.assertIn('实质', str(caught.exception))
+            finally:
+                plan_path.write_text(original, encoding='utf-8')
+        self.assertTrue(rep.check(self.root, TOPIC)['ok'])
+
     def test_appended_event_invalidates_receipt(self):
         self.acked()
         rep.record_event(self.root, TOPIC, EXP, 'running', 'evt-1',
@@ -510,21 +577,31 @@ class AckTests(ReportingTestCase):
         self.fx.page()
         self.assertTrue(self.fx.ack())
 
-    def test_three_blocks_accepted_four_rejected(self):
-        """I3 轮数口径记录。
+    def test_round_history_has_no_hard_cap_but_dedup_is_scribe_note(self):
+        """2026-11-26：第 3 节不再有 3 轮硬上限。
 
-        源侧 `TOPICS_RUNBOOK.md` §11.1「上限」行、`SCRIBE_STATUS_PROMPT.md` 与专题页模板都写
-        「本页只留最近 3 轮」，「当前实验优先」是取舍顺序而非额外名额；目标仓库
-        `governance.validate_status_page` 同样判 ≤3。⇒ 采用**总量 3 轮（含当前实验）**。
-        本测试把这条边界钉住：3 块收、4 块拒。
+        历史按需保留：5 轮、9 轮都收；页长不设硬限。
+        同一轮的重复块**不由工具合并、也不拒收** —— 只提示 scribe 去重。
         """
         self.prepared()
-        self.fx.page(page_text(blocks=4))
-        with self.assertRaises(rep.ReportingError) as caught:
+        for blocks in (4, 5, 9):
+            self.fx.page(page_text(blocks=blocks))
+            self.assertTrue(self.fx.ack(), f'{blocks} 轮应该收（没有硬上限）')
+        duplicate = page_text(blocks=0).replace(
+            '暂无实验，未起跑。原因：尚未形成可检验问题。',
+            block_text('实验1') + '\n\n' + block_text('实验1') + '\n\n' + block_text('实验2'))
+        self.fx.page(duplicate)
+        self.assertTrue(self.fx.ack())                  # 同轮重复不拒收
+        notes = rep.page_notes(duplicate)
+        self.assertTrue(any('重复' in note and 'scribe' in note for note in notes), notes)
+        state = rep.check(self.root, TOPIC)
+        self.assertTrue(state['ok'], state['problems'])
+        self.assertTrue(any('scribe' in warning for warning in state['warnings']),
+                        state['warnings'])
+        # 结构仍要合规：四段顺序 / 来源缺一不可
+        self.fx.page(page_text(orders={1: ('判据', '假设', '设置', '结果')}))
+        with self.assertRaises(rep.ReportingError):
             self.fx.ack()
-        self.assertIn('最近 3 轮', str(caught.exception))
-        self.fx.page(page_text(blocks=3))
-        self.assertTrue(self.fx.ack())
 
     def test_empty_experiment_body_is_rejected(self):
         self.prepared()

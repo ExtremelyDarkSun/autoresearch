@@ -1,0 +1,536 @@
+{
+  "schema_version": 1,
+  "kind": "domain-profile",
+  "profile_id": "synthetic-agent-eval",
+  "title": "合成示例：agent harness 题单通过率领域约定",
+  "status": "enabled",
+  "status_basis": {
+    "status_values": ["draft", "awaiting_review", "confirmed", "enabled", "retired"],
+    "confirmed_version_sha256": "5d8aab900901e70e430b3df954af5ad902cce78a729132ddfe223cc469ae6584",
+    "confirmed_data_sha256": "de924635118fe5bd67ab68043793f7618b20c160af9deae317dfb06d29dcc949",
+    "confirmed_by": "示例用户（合成夹具；非真人认证）",
+    "confirmed_at": "2026-03-06",
+    "enabled": true,
+    "enabled_by": "示例用户（合成夹具；非真人认证）",
+    "enabled_at": "2026-03-06"
+  },
+  "readiness": {
+    "complete": true,
+    "scope": "profile_contract_only",
+    "blocking_unknowns": [],
+    "checked_at": "2026-03-06",
+    "notes": "约定写全。enabled 仅表示可作默认领域上下文；不代表评测已验证、不代表允许执行任何动作、不代表比较已成立。"
+  },
+  "domain": {
+    "question": {
+      "text": "在固定题单与固定预算下，改动 harness 的检索工具后，通过率是否提升且不损失已通过题？",
+      "source": "user_wording",
+      "evidence": ["requirements.md L2-L4（用户原话）"]
+    },
+    "objective": {
+      "text": "提高题单通过率，同时证明没有把已通过的题改坏",
+      "source": "user_wording",
+      "evidence": ["requirements.md L5"]
+    },
+    "task_type": {
+      "text": "agent_harness",
+      "source": "user_wording",
+      "evidence": ["requirements.md L1"]
+    },
+    "success_definition": {
+      "text": "两侧逐题结果 + 轨迹 + 配对比较记录 + 解释边界，由人核过",
+      "source": "user_wording",
+      "evidence": ["requirements.md L7-L9"]
+    },
+    "in_scope": [
+      {
+        "text": "本仓库的 harness 题单执行与本地读数",
+        "source": "verified_fact",
+        "evidence": ["profiles/agent-harness/schemas/results.schema.json"]
+      }
+    ],
+    "out_of_scope": [
+      {
+        "text": "官方线上评测、平台提交",
+        "source": "user_wording",
+        "evidence": ["requirements.md L11"]
+      }
+    ]
+  },
+  "dataset": {
+    "identity": {
+      "text": "合成题单 synthetic-harness-12（12 题）",
+      "source": "verified_fact",
+      "evidence": ["tasks/tasklist.jsonl"]
+    },
+    "source": {
+      "text": "仓库内脚本生成的合成任务；2026-03-06 定版",
+      "source": "verified_fact",
+      "evidence": ["tasks/make_tasks.py 头部"]
+    },
+    "license_and_rules": {
+      "text": "合成任务，仓库内自由使用；不得当作任何真实题库样本",
+      "source": "verified_fact",
+      "evidence": ["tasks/README"]
+    },
+    "version": {
+      "text": "题单文件 sha256 冻结，两侧共用同一份",
+      "source": "user_wording",
+      "evidence": ["requirements.md L13"]
+    },
+    "splits": {
+      "text": "target 7 题 + regression 5 题（历史已通过，必须保留）",
+      "source": "user_wording",
+      "evidence": ["requirements.md L14"]
+    },
+    "immutability": {
+      "text": "题单只读；运行中不改题",
+      "source": "user_wording",
+      "evidence": ["requirements.md L15"]
+    },
+    "leakage_prohibitions": [
+      {
+        "text": "参考补丁不得进入 agent 可见工作区",
+        "source": "user_wording",
+        "evidence": ["requirements.md L16"]
+      },
+      {
+        "text": "隐藏测试与 gold 轨迹不得进入 agent 可见工作区",
+        "source": "user_wording",
+        "evidence": ["requirements.md L17"]
+      }
+    ],
+    "access": {
+      "text": "本地文件；凭据只用 env:EXAMPLE_TOKEN 引用（拉取示例题单包）",
+      "source": "user_wording",
+      "evidence": ["requirements.md L18"]
+    }
+  },
+  "baseline": {
+    "label": {
+      "text": "冻结的上一版 harness 配置（v0）在同一题单上的读数",
+      "source": "user_wording",
+      "evidence": ["requirements.md L20"]
+    },
+    "kind": "prior_run",
+    "selection_rationale": {
+      "text": "同题集、同预算、同测量配置，是唯一能形成配对对照的东西；不是「台账里最好的一次」。",
+      "source": "user_wording",
+      "evidence": ["requirements.md L21-L22"]
+    },
+    "fingerprint": {
+      "text": "harness 配置 sha256 + 题单 sha256",
+      "source": "verified_fact",
+      "evidence": ["runs/v0/run_meta.json"]
+    },
+    "reproduction": {
+      "text": "用同一配置与同一份题单重跑；不允许边跑边改配置",
+      "source": "user_wording",
+      "evidence": ["requirements.md L23"]
+    },
+    "excluded_candidates": []
+  },
+  "metrics": {
+    "primary": {
+      "name": {
+        "text": "题单通过率（配对口径）",
+        "source": "user_wording",
+        "evidence": ["requirements.md L25"]
+      },
+      "direction": "higher_is_better",
+      "measurement_source": {
+        "text": "harness_readout：本地读数，不是官方线上分",
+        "source": "verified_fact",
+        "evidence": ["runs/v0/run_meta.json 的 measurement 段"]
+      },
+      "measurement_source_detail": {
+        "text": "结果 JSONL 四态 + 配对比较记录；测量配置指纹随读数保存",
+        "source": "verified_fact",
+        "evidence": ["run_meta.json", "结果 schema"]
+      },
+      "numerator": {
+        "text": "通过题数",
+        "source": "user_wording",
+        "evidence": ["requirements.md L26"]
+      },
+      "denominator": {
+        "policy_id": "harness-paired-scored-tasks-v1",
+        "definition": {
+          "text": "两侧都进入计分的题（先配对，再算通过率）",
+          "source": "user_wording",
+          "evidence": ["requirements.md L27"]
+        },
+        "includes": [
+          {
+            "text": "两侧状态都是 passed / failed 的题",
+            "source": "user_wording",
+            "evidence": ["requirements.md L28"]
+          }
+        ],
+        "excludes": [
+          {
+            "text": "只有一侧计分的题（配对口径下不计）",
+            "source": "user_wording",
+            "evidence": ["requirements.md L29"]
+          }
+        ],
+        "infra_error_handling": "exclude_from_denominator",
+        "timed_out_handling": "count_as_failed",
+        "rationale": {
+          "text": "本域预算由 harness 自己消耗（每题时长 / 轮次 / 工具次数）：超时说明它在给定预算内没做完，是它的行为，算该题失败；依赖安装失败、容器崩溃属基础设施故障，排除在分母外并单列。⛔ 这是本域的选择，不是通用口径。",
+          "source": "user_wording",
+          "evidence": ["requirements.md L30-L32"]
+        },
+        "is_domain_choice": true
+      },
+      "aggregation": {
+        "text": "逐题都报，再报配对差异；不同题单的通过率不相加",
+        "source": "user_wording",
+        "evidence": ["requirements.md L33"]
+      },
+      "edge_cases": {
+        "text": "分母为 0 时报「没测成」不报 0 分；全部 infra_error 时判整轮无效",
+        "source": "user_wording",
+        "evidence": ["requirements.md L34"]
+      },
+      "tie_break": {
+        "text": "无并列规则",
+        "source": "user_wording",
+        "evidence": ["requirements.md L35"]
+      }
+    },
+    "secondary": [
+      {
+        "name": "每题墙钟耗时",
+        "role": "只作成本解释，不作判据",
+        "source": "user_wording",
+        "evidence": ["requirements.md L36"]
+      }
+    ],
+    "not_metrics": [
+      {
+        "name": "进程退出码 0",
+        "why_not": "只说明进程走完，不说明产物与读数"
+      },
+      {
+        "name": "请求返回 200",
+        "why_not": "只说明接口通"
+      },
+      {
+        "name": "日志无报错",
+        "why_not": "不说明产物更新"
+      }
+    ]
+  },
+  "invalid_conditions": [
+    {
+      "id": "IV1",
+      "condition": "题集或测量配置与对照不一致",
+      "detection": "比题单 sha256 与 run_meta.json 的 measurement",
+      "consequence": "rerun_required",
+      "source": "user_wording",
+      "evidence": ["requirements.md L38"]
+    },
+    {
+      "id": "IV2",
+      "condition": "轨迹命中泄漏规则（参考补丁片段）",
+      "detection": "轨迹检查命中",
+      "consequence": "not_scored",
+      "source": "user_wording",
+      "evidence": ["requirements.md L39"]
+    },
+    {
+      "id": "IV3",
+      "condition": "超过整批预算，或宿主中途重启",
+      "detection": "预算台账 + 运行记录",
+      "consequence": "needs_review",
+      "source": "user_wording",
+      "evidence": ["requirements.md L40"]
+    }
+  ],
+  "acceptance": {
+    "deliverables": [
+      {
+        "item": "逐题结果 JSONL",
+        "evidence": "四态齐全、每题一行",
+        "source": "user_wording"
+      },
+      {
+        "item": "轨迹目录",
+        "evidence": "每题一份，能按题号对上",
+        "source": "user_wording"
+      },
+      {
+        "item": "两侧读数",
+        "evidence": "各自分母 + 配对分母都给出",
+        "source": "user_wording"
+      },
+      {
+        "item": "配对比较记录",
+        "evidence": "翻正 / 翻负 / 不确定三类都列出",
+        "source": "user_wording"
+      }
+    ],
+    "not_sufficient": [
+      {
+        "item": "进程起来",
+        "why": "启动不等于跑通"
+      },
+      {
+        "item": "退出码 0",
+        "why": "单次退出正常不说明产物更新"
+      },
+      {
+        "item": "单题通过",
+        "why": "一题通过不构成题单读数"
+      },
+      {
+        "item": "日志无报错",
+        "why": "没有报错不等于有可用产物"
+      }
+    ],
+    "verification_steps": [
+      {
+        "step": "两侧题单 sha256 与测量配置一致",
+        "source": "user_wording",
+        "evidence": ["requirements.md L42"]
+      },
+      {
+        "step": "结果文件四态计数与配对分母对得上",
+        "source": "user_wording",
+        "evidence": ["requirements.md L43"]
+      },
+      {
+        "step": "轨迹里没有参考补丁片段",
+        "source": "user_wording",
+        "evidence": ["requirements.md L44"]
+      }
+    ],
+    "owner": {
+      "text": "人负责核过并接受交付；agent 负责整理证据与逐题对照",
+      "source": "user_wording",
+      "evidence": ["requirements.md L45"]
+    }
+  },
+  "resources": {
+    "compute_scope": {
+      "text": "一台示例实例 example-gpu-01（占位名）+ 本地",
+      "source": "user_wording",
+      "evidence": ["requirements.md L47"]
+    },
+    "allowed_targets": [
+      {
+        "text": "仅 example-gpu-01",
+        "source": "user_wording",
+        "evidence": ["requirements.md L48"]
+      }
+    ],
+    "forbidden_targets": [
+      {
+        "text": "账户里的其它机器",
+        "source": "user_wording",
+        "evidence": ["requirements.md L49"]
+      },
+      {
+        "text": "他人进程",
+        "source": "user_wording",
+        "evidence": ["requirements.md L49"]
+      }
+    ],
+    "budget": {
+      "currency": "gpu_hours",
+      "max_total": 2.0,
+      "per_round_max": 1.0,
+      "duration_limit": "整轮 ≤ 180 分钟",
+      "basis": {
+        "text": "用户给的整轮额度：两侧评测 + 数据准备 + 收尾；超预算即停，不自动扩额",
+        "source": "user_wording",
+        "evidence": ["requirements.md L50-L51"]
+      }
+    },
+    "credentials": [
+      {
+        "purpose": "拉取示例题单包",
+        "reference": "env:EXAMPLE_TOKEN",
+        "value_in_repo": false
+      }
+    ],
+    "requires_explicit_approval": [
+      {
+        "text": "开机 / 关机",
+        "source": "user_wording",
+        "evidence": ["requirements.md L52"]
+      },
+      {
+        "text": "超出整轮额度",
+        "source": "user_wording",
+        "evidence": ["requirements.md L52"]
+      },
+      {
+        "text": "外发数据",
+        "source": "user_wording",
+        "evidence": ["requirements.md L53"]
+      }
+    ],
+    "existing_authorization": {
+      "text": "none：当前没有长期授权，上述动作逐次批准",
+      "source": "verified_fact",
+      "evidence": ["对话记录 2026-03-06"]
+    }
+  },
+  "stop_conditions": [
+    {
+      "id": "ST1",
+      "condition": "整轮预算用尽",
+      "action": "safe_stop",
+      "notify": "示例用户",
+      "source": "user_wording",
+      "evidence": ["requirements.md L55"]
+    },
+    {
+      "id": "ST2",
+      "condition": "连续 3 题 infra_error",
+      "action": "pause_and_ask",
+      "notify": "示例用户",
+      "source": "user_wording",
+      "evidence": ["requirements.md L56"]
+    },
+    {
+      "id": "ST3",
+      "condition": "泄漏检查命中",
+      "action": "safe_stop",
+      "notify": "示例用户",
+      "source": "user_wording",
+      "evidence": ["requirements.md L57"]
+    }
+  ],
+  "confidentiality": {
+    "sensitive_items": [
+      {
+        "text": "隐藏测试、gold 轨迹、内部主机名",
+        "source": "user_wording",
+        "evidence": ["requirements.md L59"]
+      }
+    ],
+    "allowed_locations": [
+      {
+        "text": "本工作区与 .local/",
+        "source": "user_wording",
+        "evidence": ["requirements.md L60"]
+      }
+    ],
+    "prohibited": [
+      {
+        "text": "不进 git",
+        "source": "user_wording",
+        "evidence": ["requirements.md L61"]
+      },
+      {
+        "text": "不进日志、不外发",
+        "source": "user_wording",
+        "evidence": ["requirements.md L61"]
+      }
+    ],
+    "retention": {
+      "text": "保留到专题结案",
+      "source": "user_wording",
+      "evidence": ["requirements.md L62"]
+    }
+  },
+  "adaptation": {
+    "supported_now": [
+      {
+        "item": "题单 / 结果 / 轨迹三套协议与离线检查",
+        "basis": "profiles/agent-harness/schemas/ 与 checks/cli.py 已存在"
+      },
+      {
+        "item": "配对比较（同题集、同测量配置）",
+        "basis": "结果协议里已有测量配置指纹"
+      }
+    ],
+    "requires_new_adapter": [
+      {
+        "item": "官方线上评测",
+        "missing": "比赛账号与官方评测入口；本示例不接"
+      }
+    ],
+    "not_supported": [
+      {
+        "item": "平台自动提交",
+        "why": "需要账号与提交权限，且不属于「读一个读数」"
+      }
+    ],
+    "profile_is_not": ["experiment_plan", "action_launcher", "scoring_result"],
+    "note": "本地协议与配对比较是现在能做的；官方评测与提交是将来要接的，没有被写成现在能跑。"
+  },
+  "comparability": {
+    "fingerprint_fields": [
+      "dataset.version",
+      "dataset.splits",
+      "baseline.fingerprint",
+      "metrics.primary.measurement_source_detail",
+      "metrics.primary.denominator.policy_id"
+    ],
+    "recheck_triggers": ["dataset", "baseline", "metrics_denominator", "scorer_version", "split"],
+    "recheck_scope": "scope_limited",
+    "narrative_policy": "局部重检，不全局作废：题单变化只让受影响的那一对读数不可直接配对；旧观察与结论保留并加注「适用 24 题版」。删除历史叙述要用户同意。",
+    "pairing_requirement": {
+      "text": "两侧必须同题单 sha256、同测量配置指纹、同分母口径 id；缺一项即不可比。",
+      "source": "user_wording",
+      "evidence": ["requirements.md L64"]
+    }
+  },
+  "provenance": {
+    "allowed_sources": ["user_wording", "ai_suggestion", "verified_fact", "unknown"],
+    "rules": "verified_fact 必须带 evidence；ai_suggestion 不得写成用户要求；unknown 不许在后续版本里变成未标注的事实；enabled 版不得残留未被采纳的 ai_suggestion。"
+  },
+  "open_unknowns": [
+    {
+      "id": "U1",
+      "topic": "本地读数与官方评分的差幅",
+      "why_it_matters": "决定本地结论能外推多远",
+      "affects": ["metrics", "comparability"],
+      "blocking": false,
+      "owner": "user",
+      "next_step": "拿到官方读数后另核，本轮不外推"
+    }
+  ],
+  "change_log": [
+    {
+      "version": "1",
+      "at": "2026-03-01",
+      "by": "agent",
+      "summary": "初稿（24 题）",
+      "affects": ["none"],
+      "recheck": ["none"],
+      "supersedes": null
+    },
+    {
+      "version": "2",
+      "at": "2026-03-03",
+      "by": "user",
+      "summary": "用户确认 24 题版",
+      "affects": ["none"],
+      "recheck": ["none"],
+      "supersedes": "1"
+    },
+    {
+      "version": "3",
+      "at": "2026-03-06",
+      "by": "user",
+      "summary": "题单从 24 题缩到 12 题（同口径抽样）",
+      "affects": ["dataset"],
+      "recheck": ["通过率分母（12 题 vs 24 题）：旧 24 题读数不可与 12 题读数直接配对"],
+      "supersedes": null
+    },
+    {
+      "version": "4",
+      "at": "2026-03-06",
+      "by": "user",
+      "summary": "用户确认 12 题版并启用",
+      "affects": ["none"],
+      "recheck": ["none（局部重检已登记在 v3）"],
+      "supersedes": "3"
+    }
+  ]
+}
