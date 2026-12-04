@@ -1,4 +1,11 @@
-# 15 分钟跑通：从 clone 到四条自检全绿
+<!--
+GENERATED-BY: DSH agent（本轮一致性修，2026-12-04）
+LAST-EDIT: 2026-12-04（自检前置改为隔离 venv + 开发依赖；当前发现数与历史实跑读数分开；去掉「四条自检全绿」承诺）
+PURPOSE: 15 分钟从 clone 走到基础检查的手把手步骤与判据。
+ORIGIN: 仓库现有 CLI、验收记录与开发依赖清单；本轮按实际复现结果收敛措辞。
+CUMULATIVE-DELTA: 标题与第 2 节去掉「全绿/不需装任何东西」；新增「当前测试发现数量」标记行供 tests/test_doc_counts.py 对账；历史实跑数字保持原样。
+-->
+# 15 分钟跑通：从 clone 到基础检查（实际结果见报告）
 
 > 本文只讲**怎么装起来并验证**。装完之后能走多远、边界在哪，看 [REPRODUCIBILITY.md](REPRODUCIBILITY.md)。
 > 所有命令都在**仓库根目录**执行（脚本靠 `__file__` 反推仓库根，进子目录会失效）。
@@ -15,7 +22,9 @@
 | 网络 | 能访问 `github.com`（见 §附-坑 1） | `git ls-remote https://github.com/ExtremelyDarkSun/autoresearch.git` |
 | DSH | 可选。只有要用宿主联动/插件时才需要 | — |
 
-**内核与通用工具只用标准库**，所以第 2 步的四条自检**一个依赖都不用装**。
+**内核与通用工具只用标准库**；但第 2 步的 `selftest` **不等于「零依赖」**：仓库里有用例会起 `python -m pytest`、
+也有需要 `cryptography` 的用例。先在**仓库外**建隔离 venv 并装[开发依赖清单](<../requirements-dev.txt>)，
+再跑第 2 步；只核标准库（不装依赖）时，那几条会失败，不能当作 selftest 通过。
 
 ---
 
@@ -58,7 +67,7 @@ profile、把 argv 真的交给子进程、覆盖不全时读数变不可用、�
 
 ---
 
-## 2. 四条自检（这一步不需要装任何东西）
+## 2. 四条基础检查（Python 侧先建隔离 venv 并装开发依赖）
 
 先设两个环境变量，避免中文输出抛 `UnicodeEncodeError`：
 
@@ -82,14 +91,19 @@ python -X utf8 -B research.py selftest --plugins
 |---|---|
 | `doctor` | exit 0；JSON 里 `errors: []`；`evaluation.can_run: false`（**这是初始正常态**，不是故障） |
 | `demo` | exit 0；`.local/demo/` 下生成 `REPORT.md` / `REPORT.json` / `runtime.autoresearch/` |
-| `selftest` | exit 0；输出里出现 `Ran 272 tests ... OK` 和 `Ran 1589 tests ... OK (skipped=11)` |
-| `selftest --plugins` | exit 0；末行 `51 passed` |
+| `selftest` | exit 0；输出里出现 `Ran 272 tests ... OK` 和 `Ran 1604 tests ... OK`（当前发现数；历史实跑读数见[验收记录](<VERIFICATION.md>)） |
+| `selftest --plugins` | exit 0；按目录发现并逐个执行宿主插件测试（当前 8 个插件目录、21 个测试文件） |
 
-合计 **1861 个 Python 测试 + 51 个 Node 插件测试**。
+<!-- 当前测试发现数量（由 tests/test_doc_counts.py 严格对账；历史实跑数字不要写进这里） -->
+当前测试发现数量：runtime **272** · 仓库 **1604** · 合计 **1876**
 
-> ⚠️ **只看关键字会误判**：`selftest` 的 stderr 里有一行
+合计 **1876 个 Python 测试 + 8 个插件目录下的 21 个 Node 插件测试文件**。
+
+> ⚠️ **只看关键字会误判**：`selftest` 的 stderr 里可能出现
 > `decisions_cli: error: argument --channel-config: not allowed with argument --channel`，
-> 那是**参数互斥校验的负向测试**输出，紧接其后的汇总仍是 `OK (skipped=11)`。**不是失败。**
+> 该参数互斥输出**可来自负向测试**；它本身既不证明通过也不证明失败 ——
+> 是否通过必须同时核对**最终测试汇总与退出码**。当前复现**没有全通过**，见
+> [宿主更新说明](<HOST_UPDATE_20261204.md>) 与[验收记录](<VERIFICATION.md>)。
 
 ---
 

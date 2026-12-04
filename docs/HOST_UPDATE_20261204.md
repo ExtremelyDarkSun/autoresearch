@@ -28,9 +28,13 @@ CUMULATIVE-DELTA: 2026-12-04e 快照定稿：新 snapshot_id 02dae700…b4883、
 - **宿主源码快照**：按白名单导出 9 个组件、110 个文件；
   `whitelisted 110 / included 110 / blocked 0 / missing 0 / excluded_files 5169`（实读
   [`MANIFEST.json`](../kernel/adapters/dsh-source/MANIFEST.json) 的 `summary`），
-  `snapshot_id` = `02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883`；生成字节的 hash 由工具复核一致。
+  `snapshot_id` = `d0c0ebe58b63cb5c7ab96f33bd2c46108a90acbd72915c0235c09a1d8a41ace8`；生成字节的 hash 由工具复核一致。
   `complete: true` **只**表示白名单范围内已齐，不表示可移植或可部署：`portable: false`、`deployable: false`，
   依赖仍未决；源码快照不能当作已安装插件。
+  - **行尾口径修复（本轮）**：`171441a` 首轮在**新 clone** 上核 hash 时是 **96/110 相符、14 处不符**，
+    原因是 `.gitattributes` 检出时把行尾归一成 LF，而导出按源文件 CRLF 字节算 hash。修复为：导出 payload **统一 LF**，
+    `source_sha256` 保留**源文件真实字节**（可能 CRLF），`export_sha256` 与**写入磁盘的 LF 字节**一致，
+    避免 clone 归一后 hash 漂移；旧 `02dae700…` 随之作废。**当前只做了本地核对，尚未在新 clone 上复验。**
   - **隐私复审（已通过）**：本轮独立复审发现旧快照含**裸 UUID（缺 `session-` 前缀）**与 **`om_` 飞书 message 回执**，
     现有 `PRIVATE` 模式没覆盖这两类；已做**工具级修复并重生成**。对新的 112 个文件复扫
     `find_secrets` / `PRIVATE` / 裸 UUID / `om_` 真值**均 0 命中**，4 项原阻断已清。**没有凭据泄漏。**
@@ -38,7 +42,7 @@ CUMULATIVE-DELTA: 2026-12-04e 快照定稿：新 snapshot_id 02dae700…b4883、
     按白名单未导出）。这不是秘密命中，也不作为代码可用证明；`inspect` 不通过 ⇒ ⛔ 不能宣称「全仓静态检查通过」。
     重建完整原树仍是未决依赖。仓库静态检查当前共 **158** 条错误 = **60 条历史旧项 + 98 条本快照断链**；
     除上述源码快照断链外，本轮其余新增/修改路径 **0 条**。
-  - **exporter 工具本身**：最终 **14 项测试通过**；复现参数为
+  - **exporter 工具本身**：本轮 **15 项测试通过**（含行尾口径用例）；复现参数为
     `--dest <新的空目录> --apply --convert-channel-id --strict`，生成物 hash 由工具复核。
 - **本机专有服务**：需要宿主版本、权威专题绑定和压缩引擎配套接口。缺少接口时明确拒绝或保持关闭，不生成成功回执。
 

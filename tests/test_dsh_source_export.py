@@ -26,7 +26,8 @@ FIXTURE = "fixture-workspace"
 def _plugin_file(src: Path, component: str, rel: str, text: str) -> Path:
     path = src / "install" / component / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    # 固定写 LF，避免 Windows text mode 把夹具悄悄写成 CRLF。
+    path.write_bytes(text.encode("utf-8"))
     return path
 
 
@@ -257,6 +258,34 @@ class DshSourceExportTests(unittest.TestCase):
         self.assertIn("machine-name-fixture", kinds)
         self.assertTrue(_private_free(work))
         self.assertTrue(_private_free(status))
+
+    def test_crlf_source_is_exported_as_lf_with_consistent_manifest(self):
+        core = self.src / "install/dsh-framework-repair/core.mjs"
+        core.parent.mkdir(parents=True)
+        raw = b"export const a = 1\r\nexport const b = 2\r\n"
+        core.write_bytes(raw)
+        _plugin_file(self.src, "dsh-framework-repair", "README.md",
+                     "# framework fixture\n")
+
+        out = Path(self.tmp.name) / "out"
+        result = export_snapshot(self.src, dest=out, apply=True,
+                                 only=["dsh-framework-repair"])
+        expected = b"export const a = 1\nexport const b = 2\n"
+        actual = (out / "dsh-framework-repair/core.mjs").read_bytes()
+        self.assertEqual(actual, expected)
+        self.assertNotIn(b"\r\n", actual)
+
+        item = next(entry for entry in result["manifest"]["files"]
+                    if entry["path"] == "install/dsh-framework-repair/core.mjs")
+        self.assertEqual(item["source_sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(item["export_sha256"], hashlib.sha256(expected).hexdigest())
+        self.assertEqual(item["bytes"], len(expected))
+        kinds = {entry["kind"]: entry for entry in item["transformations"]}
+        self.assertEqual(kinds["line-ending-normalization"]["count"], 2)
+        self.assertEqual(kinds["line-ending-normalization"]["replacement"], "LF")
+
+        self.assertNotIn(b"\r\n", (out / "README.md").read_bytes())
+        self.assertNotIn(b"\r\n", (out / "MANIFEST.json").read_bytes())
 
     def test_strict_refuses_incomplete_snapshot(self):
         token = "KGAT_" + "abcdefghijklmnop123456"

@@ -1342,7 +1342,14 @@
         "capability": "source-snapshot",
         "state": "generated-privacy-reviewed",
         "manifest": "../kernel/adapters/dsh-source/MANIFEST.json",
-        "snapshot_id": "02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883",
+        "snapshot_id": "d0c0ebe58b63cb5c7ab96f33bd2c46108a90acbd72915c0235c09a1d8a41ace8",
+        "line_ending_fix": {
+          "trigger": "checking the 171441a clone reported 96 of 110 files matching and 14 not matching",
+          "cause": "git .gitattributes normalizes checkout line endings to LF while the export hashed the source CRLF bytes",
+          "resolution": "exported payload is now uniformly LF; source_sha256 keeps the real source bytes (possibly CRLF) and export_sha256 matches the LF bytes written to disk, so clone normalization no longer shifts hashes",
+          "previous_snapshot_id_void": "02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883",
+          "verified_scope": "local only; a fresh clone re-check of this snapshot has not been run yet"
+        },
         "privacy_finding": {
           "kinds": ["bare UUID without the session- prefix", "om_ feishu message receipt"],
           "detected_by": "independent privacy review",
@@ -1377,6 +1384,11 @@
         },
         "reproduce_args": ["--dest <new empty directory>", "--apply", "--convert-channel-id", "--strict"],
         "reproduce_note": "snapshot README arguments updated in this batch; generated hash re-verified by the export tool",
+        "tool_tests": {
+          "current_batch_passed": 15,
+          "note": "the line-ending rule fix added its own test; the batch was frozen at 15 passing before this commit"
+        },
+        "verification": "local only; a fresh clone re-check of this snapshot is still pending and must not be claimed as passed",
         "limits": [
           "dependencies unresolved",
           "rebuilding the full original tree (docs/archive/temp) remains unresolved",

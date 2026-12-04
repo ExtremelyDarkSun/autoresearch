@@ -23,9 +23,15 @@ class ObserverDeploymentTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
 
-    def render(self, plugins, only=None):
+    def render(self, plugins, only=None, workspace=None):
+        """把插件配置渲染成 patch 片段。
+
+        `workspace` 默认是本用例的临时根；需要「部署参数里的 workspace 与 prepare 产出的一致」时显式传入。
+        生成器现在会拒绝与 deployment.workspace 不一致的显式 projectRoot，所以重写 workspace 的用例必须同步。
+        """
         data = self.root / 'deployment.json'
-        data.write_text(json.dumps({'workspace': self.root.as_posix(), 'plugins': plugins}), encoding='utf-8')
+        target_workspace = Path(workspace) if workspace is not None else self.root
+        data.write_text(json.dumps({'workspace': target_workspace.as_posix(), 'plugins': plugins}), encoding='utf-8')
         target = self.root / 'patch.yml'
         argv = [self.node, str(GENERATOR), '--deployment', str(data), '--out', str(target)]
         if only:
@@ -47,7 +53,9 @@ class ObserverDeploymentTests(unittest.TestCase):
         self.assertTrue(plugins['goal-observer-ui']['enabled'])
         self.assertFalse(plugins['goal-observer']['notification']['enabled'])
         self.assertEqual(plugins['goal-observer']['notification']['command'], [])
-        code, text, log = self.render(plugins)
+        # render 默认把 workspace 换成临时根；这里必须与 prepare 记录的那份一致，
+        # 否则显式 projectRoot（plan-author）会被生成器的同根校验正确拒绝。
+        code, text, log = self.render(plugins, workspace=data['workspace'])
         self.assertEqual(code, 0, log)
         self.assertIn('id: goal-observer\n', text)
         self.assertIn('id: goal-observer-ui\n', text)

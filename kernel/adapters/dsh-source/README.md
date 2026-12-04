@@ -4,7 +4,7 @@
 它**不是已部署插件，也不是可安装/可移植实现**；没有注册到宿主，
 也没有在目标机器上加载或运行过。参数化占位与未决项见下。
 
-- 快照 id：`02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883`
+- 快照 id：`d0c0ebe58b63cb5c7ab96f33bd2c46108a90acbd72915c0235c09a1d8a41ace8`
 - 组件：9；白名单 110；导出 110；阻断 0；缺失 0
 - 状态：`source-only`；deployable=false；portable=false
 
@@ -22,6 +22,9 @@
 
 这些占位没有还原成新项目路径，部分导入、项目匹配和断言因此改变语义；
 不要把本目录当成可直接运行或可直接部署的插件。
+
+导出 payload 统一 LF 行尾；`source_sha256` 保留源文件真实字节（可能 CRLF），
+`export_sha256` 与写入磁盘的 LF 字节一致，避免 clone 按 `.gitattributes` 归一后 hash 漂移。
 
 ## 阻断文件（未导出）
 

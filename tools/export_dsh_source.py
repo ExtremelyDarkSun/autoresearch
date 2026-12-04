@@ -529,6 +529,9 @@ def _readme(manifest: dict) -> str:
         "这些占位没有还原成新项目路径，部分导入、项目匹配和断言因此改变语义；",
         "不要把本目录当成可直接运行或可直接部署的插件。",
         "",
+        "导出 payload 统一 LF 行尾；`source_sha256` 保留源文件真实字节（可能 CRLF），",
+        "`export_sha256` 与写入磁盘的 LF 字节一致，避免 clone 按 `.gitattributes` 归一后 hash 漂移。",
+        "",
         "## 阻断文件（未导出）",
         "",
     ]
@@ -701,6 +704,15 @@ def _build(src: Path, components: list, convert_channel_id: bool) -> tuple[dict,
 
             text, parameterizations = _parameterize(text, src)
             transformations.extend(parameterizations)
+
+            crlf_count = text.count("\r\n")
+            if crlf_count:
+                text = text.replace("\r\n", "\n")
+                transformations.append(
+                    {"kind": "line-ending-normalization", "count": crlf_count,
+                     "replacement": "LF"}
+                )
+
             _merge_dependencies(
                 dependencies,
                 _collect_dependencies(text, rel, all_included_paths, set(whitelist)),
@@ -766,6 +778,7 @@ def _build(src: Path, components: list, convert_channel_id: bool) -> tuple[dict,
                                   "local-user-root", "local-program-root",
                                   "local-python-root", "workspace-name",
                                   "uuid", "message-id",
+                                  "line-ending-normalization",
                                   "test-sentinel-secret", "machine-name-fixture"}
     ]
 

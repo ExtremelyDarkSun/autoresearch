@@ -1,7 +1,7 @@
 {
   "format": 1,
   "kind": "dsh-host-source-snapshot",
-  "generated_at_utc": "2026-12-04T13:27:51Z",
+  "generated_at_utc": "2026-12-04T14:04:53Z",
   "deployable": false,
   "portable": false,
   "status": "source-only",
@@ -624,8 +624,8 @@
           "export_path": "dsh-goal-observer/README.md",
           "status": "included",
           "source_sha256": "385e3f5337b4e321508e2ffe42c315ea1c269f358ef01b2bc2be3c3e9783d489",
-          "export_sha256": "91b7fe9a36647f1edce2ae04bc98d975a14cf595d07af93108af121673b9902f",
-          "bytes": 75904,
+          "export_sha256": "9fc03a89101322e7d2f3606b62727e55c9b9a8f7f9742ea76721f1e179f20325",
+          "bytes": 75536,
           "transformations": [
             {
               "kind": "uuid",
@@ -646,6 +646,11 @@
               "kind": "local-program-root",
               "count": 1,
               "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 368,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -671,8 +676,8 @@
           "export_path": "dsh-goal-observer/continuable-observer.mjs",
           "status": "included",
           "source_sha256": "9dfac70f32443cf8a7f0b77a0b423e1d4eda7ea7d7cd03834149f3744c04bf5f",
-          "export_sha256": "9c94f05275b57db19f49675525a9ce848a947f018fcc11a4bca64325eb6c655f",
-          "bytes": 246326,
+          "export_sha256": "2c4552f4dcb0e8c5e7917abdb433b698cb6b4dead2715cbc36f0a610f17848c6",
+          "bytes": 243368,
           "transformations": [
             {
               "kind": "uuid",
@@ -706,6 +711,11 @@
               "kind": "workspace-name",
               "count": 3,
               "replacement": "<WORKSPACE_NAME>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 2958,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -718,13 +728,18 @@
           "export_path": "dsh-goal-observer/continuable-observer.test.mjs",
           "status": "included",
           "source_sha256": "82ac8f515d601fe650792917d92b508a5ef2030e8d85a96439c487d345ca5e1f",
-          "export_sha256": "c0b11c65480383de09ebffd0a22a46f54a8875f8634982016f717e9c20f72ac7",
-          "bytes": 240727,
+          "export_sha256": "a7e78a500704345160a41860d56dc9e497af595e6ad16a1b1198feb9e1c20003",
+          "bytes": 237690,
           "transformations": [
             {
               "kind": "uuid",
               "count": 3,
               "replacement": "<UUID>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 3037,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -737,13 +752,18 @@
           "export_path": "dsh-goal-observer/continuable-pool.test.mjs",
           "status": "included",
           "source_sha256": "c19a77f0f7c2791e14eed1e9f5846d41c1d26dd07e93ea19ef338d5d525f75e4",
-          "export_sha256": "4dfec3a6bbe46f127f0db32bcfb127254df3debbc89104520a19a584929710f3",
-          "bytes": 67785,
+          "export_sha256": "e5393b423f8b2f5fbe19e2d3ae9795bcb02ceceec72f15ea37bc1b117e20af8a",
+          "bytes": 66868,
           "transformations": [
             {
               "kind": "uuid",
               "count": 8,
               "replacement": "<UUID>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 917,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -756,8 +776,8 @@
           "export_path": "dsh-goal-observer/continuable.mjs",
           "status": "included",
           "source_sha256": "1e5637502e1c71b320117a77b22f1ff64eaa0bf810b8f35720e85b8bedb7576b",
-          "export_sha256": "396c701c9a74f1fb1a9ed4c9469ed40e04a9d5f7121ffd514d9821ecf0c5499b",
-          "bytes": 55420,
+          "export_sha256": "b2cc0910629d89bfb4aa305e92adac1b24408be0479685d9132847149d577aa2",
+          "bytes": 54829,
           "transformations": [
             {
               "kind": "uuid",
@@ -768,6 +788,11 @@
               "kind": "local-program-root",
               "count": 1,
               "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 591,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -1424,13 +1449,18 @@
           "export_path": "dsh-status-review/README.md",
           "status": "included",
           "source_sha256": "ae5053fd4e4d0dfdbc48cb43003a0a068a2c452225622387ee8c102c1bfebfff",
-          "export_sha256": "2f62c22ed1f6bf11d5df2eba5b0ab1ad98f464c288762396ac89ba09d5ee3d3e",
-          "bytes": 56824,
+          "export_sha256": "ede807f74315d610f144c0b8b8e683a64dd4a19cc7a45ebea36e0d21d05e2e36",
+          "bytes": 56438,
           "transformations": [
             {
               "kind": "uuid",
               "count": 4,
               "replacement": "<UUID>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 386,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -1443,9 +1473,15 @@
           "export_path": "dsh-status-review/binding.mjs",
           "status": "included",
           "source_sha256": "7970c2fa002a289b7a2b85a33698ee618b881c77c39b99fe1a5d29c0af04c6d2",
-          "export_sha256": "7970c2fa002a289b7a2b85a33698ee618b881c77c39b99fe1a5d29c0af04c6d2",
-          "bytes": 1756,
-          "transformations": [],
+          "export_sha256": "d1c67c28e7b0f7eaa0a64bcdfb28ff5e7010b24435daa00de6602ed6f00e0425",
+          "bytes": 1730,
+          "transformations": [
+            {
+              "kind": "line-ending-normalization",
+              "count": 26,
+              "replacement": "LF"
+            }
+          ],
           "scan": {
             "secret_patterns": [],
             "private_labels": []
@@ -1456,9 +1492,15 @@
           "export_path": "dsh-status-review/binding.test.mjs",
           "status": "included",
           "source_sha256": "55bfedc39a9f7e425d3f6044c9cbb9b2f52c4d443b99bf72c342663a7be570a3",
-          "export_sha256": "55bfedc39a9f7e425d3f6044c9cbb9b2f52c4d443b99bf72c342663a7be570a3",
-          "bytes": 2418,
-          "transformations": [],
+          "export_sha256": "0ef56e8573ee58419322b23e2db4e2a41aca7b601f1abc2342442612a74350c4",
+          "bytes": 2385,
+          "transformations": [
+            {
+              "kind": "line-ending-normalization",
+              "count": 33,
+              "replacement": "LF"
+            }
+          ],
           "scan": {
             "secret_patterns": [],
             "private_labels": []
@@ -1512,13 +1554,18 @@
           "export_path": "dsh-status-review/core.mjs",
           "status": "included",
           "source_sha256": "b5205f9c759897080cea36c6c4335206d142f2b4deba7c720ee84b8ebd263b45",
-          "export_sha256": "c717b46b47aa51cfc0213f457c15bcf52029e46afece1a264baf5694f7f82a39",
-          "bytes": 55953,
+          "export_sha256": "baf09cce95dd965accc76c7205cdc58cd0af116bbce9d865410d5adb26274074",
+          "bytes": 55331,
           "transformations": [
             {
               "kind": "uuid",
               "count": 2,
               "replacement": "<UUID>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 622,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -1531,13 +1578,18 @@
           "export_path": "dsh-status-review/core.test.mjs",
           "status": "included",
           "source_sha256": "d091dc3cd614c40237629fc795c2426342b5f70bd8ae819c2f8f5c357057beda",
-          "export_sha256": "f6a2bd03125a0cb7d5577b1e9c698004c5e4a17e63d23422d1d1e0d85a981b34",
-          "bytes": 50063,
+          "export_sha256": "7a03d5461528e86c7ce81d7fb17e20112c98d4e44cf6b9ef5d3f57ff5d53ea56",
+          "bytes": 49441,
           "transformations": [
             {
               "kind": "uuid",
               "count": 5,
               "replacement": "<UUID>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 622,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -1690,13 +1742,18 @@
           "export_path": "dsh-status-review/index.mjs",
           "status": "included",
           "source_sha256": "bd2aa53e3a3add38fa8b85472c7931b8d9cc8a03b563a54d9dbfc5c632c82050",
-          "export_sha256": "4690734d481f0cdb5a8f251d13479084329aaa73d7f8155054d1d50a9261c2e3",
-          "bytes": 67174,
+          "export_sha256": "39807bc1ae8857ad744d3dca6660aa6968493564e55cc3da6773ac388e7fe0c1",
+          "bytes": 66449,
           "transformations": [
             {
               "kind": "uuid",
               "count": 3,
               "replacement": "<UUID>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 725,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -1709,13 +1766,18 @@
           "export_path": "dsh-status-review/index.test.mjs",
           "status": "included",
           "source_sha256": "f487cd08ba3daf75ba1f225f05456d624933eb832875b46fa1ea9a669186789e",
-          "export_sha256": "53d5449497f1541d978548bc733eace4c227df8095ddf3d5a491e5bf930184de",
-          "bytes": 67577,
+          "export_sha256": "7aa3e695408746164f952649f67f7ee3e1251522bbf1838c2ed71b26a07a17cb",
+          "bytes": 66735,
           "transformations": [
             {
               "kind": "uuid",
               "count": 3,
               "replacement": "<UUID>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 842,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -1728,13 +1790,18 @@
           "export_path": "dsh-status-review/install.mjs",
           "status": "included",
           "source_sha256": "2bf6f7174f7ea3fed9c7b454faeb86c01d0deb6514c4b3d14d91179f22443227",
-          "export_sha256": "4af424ced4baca50159ead695239288b327700c7e3025f016447e0758e564b65",
-          "bytes": 9262,
+          "export_sha256": "142072ed0c2380327e7ddf0e51e776a865c788e0ae7d0579f298e7be89708641",
+          "bytes": 9155,
           "transformations": [
             {
               "kind": "uuid",
               "count": 2,
               "replacement": "<UUID>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 107,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -2415,8 +2482,8 @@
           "export_path": "dsh-work-round/README.md",
           "status": "included",
           "source_sha256": "b5d88dcffb3f6bebf6da61be469c485d3f1186136d6b477ba533247b35c2de5d",
-          "export_sha256": "44e220fdaa85560d56886176f5eda8a8c95bb0ea63b71ad169705d40336cc4fa",
-          "bytes": 19957,
+          "export_sha256": "be9e183227a5ca5a108024c4f296208b01ed7d4e76b34e9498204ec6ee11dd50",
+          "bytes": 19777,
           "transformations": [
             {
               "kind": "uuid",
@@ -2432,6 +2499,11 @@
               "kind": "local-root",
               "count": 1,
               "replacement": "<LOCAL_ROOT>"
+            },
+            {
+              "kind": "line-ending-normalization",
+              "count": 180,
+              "replacement": "LF"
             }
           ],
           "scan": {
@@ -3304,8 +3376,8 @@
       "export_path": "dsh-goal-observer/README.md",
       "status": "included",
       "source_sha256": "385e3f5337b4e321508e2ffe42c315ea1c269f358ef01b2bc2be3c3e9783d489",
-      "export_sha256": "91b7fe9a36647f1edce2ae04bc98d975a14cf595d07af93108af121673b9902f",
-      "bytes": 75904,
+      "export_sha256": "9fc03a89101322e7d2f3606b62727e55c9b9a8f7f9742ea76721f1e179f20325",
+      "bytes": 75536,
       "transformations": [
         {
           "kind": "uuid",
@@ -3326,6 +3398,11 @@
           "kind": "local-program-root",
           "count": 1,
           "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 368,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -3351,8 +3428,8 @@
       "export_path": "dsh-goal-observer/continuable-observer.mjs",
       "status": "included",
       "source_sha256": "9dfac70f32443cf8a7f0b77a0b423e1d4eda7ea7d7cd03834149f3744c04bf5f",
-      "export_sha256": "9c94f05275b57db19f49675525a9ce848a947f018fcc11a4bca64325eb6c655f",
-      "bytes": 246326,
+      "export_sha256": "2c4552f4dcb0e8c5e7917abdb433b698cb6b4dead2715cbc36f0a610f17848c6",
+      "bytes": 243368,
       "transformations": [
         {
           "kind": "uuid",
@@ -3386,6 +3463,11 @@
           "kind": "workspace-name",
           "count": 3,
           "replacement": "<WORKSPACE_NAME>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 2958,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -3398,13 +3480,18 @@
       "export_path": "dsh-goal-observer/continuable-observer.test.mjs",
       "status": "included",
       "source_sha256": "82ac8f515d601fe650792917d92b508a5ef2030e8d85a96439c487d345ca5e1f",
-      "export_sha256": "c0b11c65480383de09ebffd0a22a46f54a8875f8634982016f717e9c20f72ac7",
-      "bytes": 240727,
+      "export_sha256": "a7e78a500704345160a41860d56dc9e497af595e6ad16a1b1198feb9e1c20003",
+      "bytes": 237690,
       "transformations": [
         {
           "kind": "uuid",
           "count": 3,
           "replacement": "<UUID>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 3037,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -3417,13 +3504,18 @@
       "export_path": "dsh-goal-observer/continuable-pool.test.mjs",
       "status": "included",
       "source_sha256": "c19a77f0f7c2791e14eed1e9f5846d41c1d26dd07e93ea19ef338d5d525f75e4",
-      "export_sha256": "4dfec3a6bbe46f127f0db32bcfb127254df3debbc89104520a19a584929710f3",
-      "bytes": 67785,
+      "export_sha256": "e5393b423f8b2f5fbe19e2d3ae9795bcb02ceceec72f15ea37bc1b117e20af8a",
+      "bytes": 66868,
       "transformations": [
         {
           "kind": "uuid",
           "count": 8,
           "replacement": "<UUID>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 917,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -3436,8 +3528,8 @@
       "export_path": "dsh-goal-observer/continuable.mjs",
       "status": "included",
       "source_sha256": "1e5637502e1c71b320117a77b22f1ff64eaa0bf810b8f35720e85b8bedb7576b",
-      "export_sha256": "396c701c9a74f1fb1a9ed4c9469ed40e04a9d5f7121ffd514d9821ecf0c5499b",
-      "bytes": 55420,
+      "export_sha256": "b2cc0910629d89bfb4aa305e92adac1b24408be0479685d9132847149d577aa2",
+      "bytes": 54829,
       "transformations": [
         {
           "kind": "uuid",
@@ -3448,6 +3540,11 @@
           "kind": "local-program-root",
           "count": 1,
           "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 591,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -3921,13 +4018,18 @@
       "export_path": "dsh-status-review/README.md",
       "status": "included",
       "source_sha256": "ae5053fd4e4d0dfdbc48cb43003a0a068a2c452225622387ee8c102c1bfebfff",
-      "export_sha256": "2f62c22ed1f6bf11d5df2eba5b0ab1ad98f464c288762396ac89ba09d5ee3d3e",
-      "bytes": 56824,
+      "export_sha256": "ede807f74315d610f144c0b8b8e683a64dd4a19cc7a45ebea36e0d21d05e2e36",
+      "bytes": 56438,
       "transformations": [
         {
           "kind": "uuid",
           "count": 4,
           "replacement": "<UUID>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 386,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -3940,9 +4042,15 @@
       "export_path": "dsh-status-review/binding.mjs",
       "status": "included",
       "source_sha256": "7970c2fa002a289b7a2b85a33698ee618b881c77c39b99fe1a5d29c0af04c6d2",
-      "export_sha256": "7970c2fa002a289b7a2b85a33698ee618b881c77c39b99fe1a5d29c0af04c6d2",
-      "bytes": 1756,
-      "transformations": [],
+      "export_sha256": "d1c67c28e7b0f7eaa0a64bcdfb28ff5e7010b24435daa00de6602ed6f00e0425",
+      "bytes": 1730,
+      "transformations": [
+        {
+          "kind": "line-ending-normalization",
+          "count": 26,
+          "replacement": "LF"
+        }
+      ],
       "scan": {
         "secret_patterns": [],
         "private_labels": []
@@ -3953,9 +4061,15 @@
       "export_path": "dsh-status-review/binding.test.mjs",
       "status": "included",
       "source_sha256": "55bfedc39a9f7e425d3f6044c9cbb9b2f52c4d443b99bf72c342663a7be570a3",
-      "export_sha256": "55bfedc39a9f7e425d3f6044c9cbb9b2f52c4d443b99bf72c342663a7be570a3",
-      "bytes": 2418,
-      "transformations": [],
+      "export_sha256": "0ef56e8573ee58419322b23e2db4e2a41aca7b601f1abc2342442612a74350c4",
+      "bytes": 2385,
+      "transformations": [
+        {
+          "kind": "line-ending-normalization",
+          "count": 33,
+          "replacement": "LF"
+        }
+      ],
       "scan": {
         "secret_patterns": [],
         "private_labels": []
@@ -4009,13 +4123,18 @@
       "export_path": "dsh-status-review/core.mjs",
       "status": "included",
       "source_sha256": "b5205f9c759897080cea36c6c4335206d142f2b4deba7c720ee84b8ebd263b45",
-      "export_sha256": "c717b46b47aa51cfc0213f457c15bcf52029e46afece1a264baf5694f7f82a39",
-      "bytes": 55953,
+      "export_sha256": "baf09cce95dd965accc76c7205cdc58cd0af116bbce9d865410d5adb26274074",
+      "bytes": 55331,
       "transformations": [
         {
           "kind": "uuid",
           "count": 2,
           "replacement": "<UUID>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 622,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -4028,13 +4147,18 @@
       "export_path": "dsh-status-review/core.test.mjs",
       "status": "included",
       "source_sha256": "d091dc3cd614c40237629fc795c2426342b5f70bd8ae819c2f8f5c357057beda",
-      "export_sha256": "f6a2bd03125a0cb7d5577b1e9c698004c5e4a17e63d23422d1d1e0d85a981b34",
-      "bytes": 50063,
+      "export_sha256": "7a03d5461528e86c7ce81d7fb17e20112c98d4e44cf6b9ef5d3f57ff5d53ea56",
+      "bytes": 49441,
       "transformations": [
         {
           "kind": "uuid",
           "count": 5,
           "replacement": "<UUID>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 622,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -4187,13 +4311,18 @@
       "export_path": "dsh-status-review/index.mjs",
       "status": "included",
       "source_sha256": "bd2aa53e3a3add38fa8b85472c7931b8d9cc8a03b563a54d9dbfc5c632c82050",
-      "export_sha256": "4690734d481f0cdb5a8f251d13479084329aaa73d7f8155054d1d50a9261c2e3",
-      "bytes": 67174,
+      "export_sha256": "39807bc1ae8857ad744d3dca6660aa6968493564e55cc3da6773ac388e7fe0c1",
+      "bytes": 66449,
       "transformations": [
         {
           "kind": "uuid",
           "count": 3,
           "replacement": "<UUID>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 725,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -4206,13 +4335,18 @@
       "export_path": "dsh-status-review/index.test.mjs",
       "status": "included",
       "source_sha256": "f487cd08ba3daf75ba1f225f05456d624933eb832875b46fa1ea9a669186789e",
-      "export_sha256": "53d5449497f1541d978548bc733eace4c227df8095ddf3d5a491e5bf930184de",
-      "bytes": 67577,
+      "export_sha256": "7aa3e695408746164f952649f67f7ee3e1251522bbf1838c2ed71b26a07a17cb",
+      "bytes": 66735,
       "transformations": [
         {
           "kind": "uuid",
           "count": 3,
           "replacement": "<UUID>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 842,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -4225,13 +4359,18 @@
       "export_path": "dsh-status-review/install.mjs",
       "status": "included",
       "source_sha256": "2bf6f7174f7ea3fed9c7b454faeb86c01d0deb6514c4b3d14d91179f22443227",
-      "export_sha256": "4af424ced4baca50159ead695239288b327700c7e3025f016447e0758e564b65",
-      "bytes": 9262,
+      "export_sha256": "142072ed0c2380327e7ddf0e51e776a865c788e0ae7d0579f298e7be89708641",
+      "bytes": 9155,
       "transformations": [
         {
           "kind": "uuid",
           "count": 2,
           "replacement": "<UUID>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 107,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -4755,8 +4894,8 @@
       "export_path": "dsh-work-round/README.md",
       "status": "included",
       "source_sha256": "b5d88dcffb3f6bebf6da61be469c485d3f1186136d6b477ba533247b35c2de5d",
-      "export_sha256": "44e220fdaa85560d56886176f5eda8a8c95bb0ea63b71ad169705d40336cc4fa",
-      "bytes": 19957,
+      "export_sha256": "be9e183227a5ca5a108024c4f296208b01ed7d4e76b34e9498204ec6ee11dd50",
+      "bytes": 19777,
       "transformations": [
         {
           "kind": "uuid",
@@ -4772,6 +4911,11 @@
           "kind": "local-root",
           "count": 1,
           "replacement": "<LOCAL_ROOT>"
+        },
+        {
+          "kind": "line-ending-normalization",
+          "count": 180,
+          "replacement": "LF"
         }
       ],
       "scan": {
@@ -5231,6 +5375,12 @@
       "replacement": "<LOCAL_ROOT>"
     },
     {
+      "path": "install/dsh-goal-observer/README.md",
+      "kind": "line-ending-normalization",
+      "count": 368,
+      "replacement": "LF"
+    },
+    {
       "path": "install/dsh-goal-observer/continuable-observer.mjs",
       "kind": "uuid",
       "count": 5,
@@ -5270,16 +5420,34 @@
       "replacement": "<WORKSPACE_NAME>"
     },
     {
+      "path": "install/dsh-goal-observer/continuable-observer.mjs",
+      "kind": "line-ending-normalization",
+      "count": 2958,
+      "replacement": "LF"
+    },
+    {
       "path": "install/dsh-goal-observer/continuable-observer.test.mjs",
       "kind": "uuid",
       "count": 3,
       "replacement": "<UUID>"
     },
     {
+      "path": "install/dsh-goal-observer/continuable-observer.test.mjs",
+      "kind": "line-ending-normalization",
+      "count": 3037,
+      "replacement": "LF"
+    },
+    {
       "path": "install/dsh-goal-observer/continuable-pool.test.mjs",
       "kind": "uuid",
       "count": 8,
       "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable-pool.test.mjs",
+      "kind": "line-ending-normalization",
+      "count": 917,
+      "replacement": "LF"
     },
     {
       "path": "install/dsh-goal-observer/continuable.mjs",
@@ -5292,6 +5460,12 @@
       "kind": "local-program-root",
       "count": 1,
       "replacement": "<LOCAL_ROOT>"
+    },
+    {
+      "path": "install/dsh-goal-observer/continuable.mjs",
+      "kind": "line-ending-normalization",
+      "count": 591,
+      "replacement": "LF"
     },
     {
       "path": "install/dsh-goal-observer/framework-input.test.mjs",
@@ -5474,6 +5648,24 @@
       "replacement": "<UUID>"
     },
     {
+      "path": "install/dsh-status-review/README.md",
+      "kind": "line-ending-normalization",
+      "count": 386,
+      "replacement": "LF"
+    },
+    {
+      "path": "install/dsh-status-review/binding.mjs",
+      "kind": "line-ending-normalization",
+      "count": 26,
+      "replacement": "LF"
+    },
+    {
+      "path": "install/dsh-status-review/binding.test.mjs",
+      "kind": "line-ending-normalization",
+      "count": 33,
+      "replacement": "LF"
+    },
+    {
       "path": "install/dsh-status-review/continuable.mjs",
       "kind": "uuid",
       "count": 2,
@@ -5498,10 +5690,22 @@
       "replacement": "<UUID>"
     },
     {
+      "path": "install/dsh-status-review/core.mjs",
+      "kind": "line-ending-normalization",
+      "count": 622,
+      "replacement": "LF"
+    },
+    {
       "path": "install/dsh-status-review/core.test.mjs",
       "kind": "uuid",
       "count": 5,
       "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/core.test.mjs",
+      "kind": "line-ending-normalization",
+      "count": 622,
+      "replacement": "LF"
     },
     {
       "path": "install/dsh-status-review/focus-events.mjs",
@@ -5546,16 +5750,34 @@
       "replacement": "<UUID>"
     },
     {
+      "path": "install/dsh-status-review/index.mjs",
+      "kind": "line-ending-normalization",
+      "count": 725,
+      "replacement": "LF"
+    },
+    {
       "path": "install/dsh-status-review/index.test.mjs",
       "kind": "uuid",
       "count": 3,
       "replacement": "<UUID>"
     },
     {
+      "path": "install/dsh-status-review/index.test.mjs",
+      "kind": "line-ending-normalization",
+      "count": 842,
+      "replacement": "LF"
+    },
+    {
       "path": "install/dsh-status-review/install.mjs",
       "kind": "uuid",
       "count": 2,
       "replacement": "<UUID>"
+    },
+    {
+      "path": "install/dsh-status-review/install.mjs",
+      "kind": "line-ending-normalization",
+      "count": 107,
+      "replacement": "LF"
     },
     {
       "path": "install/dsh-status-review/operation-guard.test.mjs",
@@ -5834,6 +6056,12 @@
       "replacement": "<LOCAL_ROOT>"
     },
     {
+      "path": "install/dsh-work-round/README.md",
+      "kind": "line-ending-normalization",
+      "count": 180,
+      "replacement": "LF"
+    },
+    {
       "path": "install/dsh-work-round/cordis-load.test.mjs",
       "kind": "uuid",
       "count": 1,
@@ -5963,12 +6191,12 @@
     "components_with_blockers": [],
     "complete": true
   },
-  "snapshot_id": "02dae700b177f19d0b35f695a08618d6320be3a8ddfcdfddce1803349c6b4883",
+  "snapshot_id": "d0c0ebe58b63cb5c7ab96f33bd2c46108a90acbd72915c0235c09a1d8a41ace8",
   "generated": [
     {
       "path": "README.md",
-      "sha256": "e44a52dc4d1153280440b9dc084ae5d50726182111fd63ac55a4fe053a60b937",
-      "bytes": 1909
+      "sha256": "78e7dabe8aacb4ff30aa39823f87f47b6691f7745a3e88e31c40a0dd4b549017",
+      "bytes": 2120
     }
   ]
 }
