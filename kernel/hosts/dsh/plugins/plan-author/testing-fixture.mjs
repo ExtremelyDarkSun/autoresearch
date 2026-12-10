@@ -9,7 +9,16 @@
 //          drain 释放 / 只读沙箱 / 模型工具表），不联网、不调用真实模型。只给测试用。
 // ORIGIN: 上游续接池夹具（未随本移植携带）的形状 + 本插件真实接线需求；
 //         上游 2026-11-28 裁定「方案只负责研究框架，具体实现交主 agent 用任意工具」。
-// CUMULATIVE-DELTA: 本版把默认方案从「实现就绪」改成「研究框架」，实现类字段整体移出示例（不是改成可空）。
+// CUMULATIVE-DELTA: 2026-12-04（r95 多 agent 验收）按宿主契约收紧，只改夹具、不改插件运行期语义：
+//   ① `sendMessage` 不再为陌生 childId 凭空造会话（真实宿主只对持久 header 里存在的子会话冷续接）；
+//   ② 续接按 child 的 `parentSession` 校验谱系（跨父会话拒，与宿主 authorizeLineage 同口径）；
+//   ③ `startContinuable` 校验 `provider=spawn`、childId 必需、同一 childId 已存在则拒（assertChildIdAvailable）；
+//      并记录完整 start 规格（startSpecs）与续接调用账（sendCalls），便于验「到底 start 了几次、续接到谁」；
+//   ④ 补 `sessions` 注册表（`ctx.get('sessions')`）与 `children`/`childSessions` 两份注册表，让「都已查不到 = 可证已停」
+//      可被验证；`interrupt` 对非在驻 child 也拒；
+//   ⑤ 支持多根父会话（extraParentIds）、`startFailTimes`/`failDriveTimes`、`omitSessionsRegistry`，
+//      并记录宿主实际 restrict 成的白名单（child.restrictedTo）。
+//   上一版：本版把默认方案从「实现就绪」改成「研究框架」，实现类字段整体移出示例（不是改成可空）。
 import { randomUUID } from 'node:crypto';
 
 /**
@@ -105,48 +114,94 @@ export function defaultPlan(prompt) {
 /**
  * 造一个按真实宿主契约工作的假宿主。
  * @param {object} [options] - 夹具开关。
+ * 契约来源（只按宿主公开语义建模，不猜）：
+ *  · `startContinuable({provider:'spawn', childId, request:{parent,…}})` —— 必须 spawn（fork 继承上下文不算独立身份）；
+ *    同一 childId 已存在时宿主拒绝（continuation-activation 的 `assertChildIdAvailable`）；
+ *  · `sendMessage(parent, childId, content)` —— 只能给**宿主已知**的会话发；持久 header 的 `parentSession`
+ *    必须等于调用方（宿主 `authorizeLineage`：`subagent "<id>" belongs to another parent session`）；
+ *    ⛔ 宿主**不会**因为收到一个陌生 id 就凭空造一个子会话（否则「只存一个 id 再发消息」就能冒充原生续接）；
+ *  · `sessions` 注册表（`ctx.get('sessions')`）与 `ctx.agents` 都查不到该 child ⇒ 宿主本进程可证的「已无活运行时」。
+ *
+ * @param {object} [options] - 夹具开关。
  * @param {string} options.root - 项目根。
  * @param {Map<string, object[]>} [options.persisted] - 跨实例共享的 childId→事件数组（模拟热重载后仍能冷恢复）。
+ * @param {Map<string, string>} [options.persistedOwners] - 跨实例共享的 childId→创建它的父会话 id（模拟宿主持久 header）。
  * @param {boolean} [options.hang] - 子会话永不空闲（验并发拒绝与超时）。
  * @param {string} [options.stopReason] - 本轮结束原因（默认 completed）。
  * @param {boolean} [options.startFail] - startContinuable 直接失败（身份未建立）。
+ * @param {number} [options.startFailTimes] - 只失败前 N 次 start（验「失败不永久锁死」）。
  * @param {boolean} [options.failDrive] - 投递被接受后本轮直接抛错。
+ * @param {number} [options.failDriveTimes] - 只失败前 N 次投递。
+ * @param {(prompt: string, child: object) => unknown} [options.failWith] - 投递后抛自定义错误。
  * @param {(prompt: string, child: object) => unknown} [options.planFor] - 按提示词决定子会话输出（返回对象或 JSON 文本）。
- * @param {string[]} [options.parentEvents] - 父会话自己的事件（用于证明方案作者看不到它们）。
+ * @param {string[]} [options.parentEvents] - 主父会话自己的事件（用于证明方案作者看不到它们）。
+ * @param {Record<string, string[]>} [options.parentEventsById] - 指定父会话自己的事件。
  * @param {string[]} [options.injected] - 宿主/别的插件注入到注册表的工具名（不是本子会话的能力）。
+ * @param {string[]} [options.extraParentIds] - 额外的根会话 id（验跨父会话隔离）。
+ * @param {boolean} [options.omitSessionsRegistry] - 不提供 sessions 注册表（验「查不到 ≠ 已停」的保守边界）。
  * @param {string} [options.parentId] - 父会话 id（默认 root-plan）。
  * @returns {object} 夹具句柄。
  */
 export function createHost(options = {}) {
   const handlers = new Map();
+  /** 第一个根会话的工具定义（保持既有 `host.tool()` 形状）。 */
   const definitions = new Map();
+  /** 每个父会话自己的工具定义（跨父会话隔离要看各自挂的那一份）。 */
+  const toolsByParent = new Map();
   const sections = [];
   const guards = [];
+  /** 宿主内存里的活子会话（`ctx.agents` 里查得到的那一份）。 */
   const children = new Map();
+  /** 宿主的 session 注册表（`ctx.get('sessions')`）：活运行时消失后也要能在两个注册表里同时查不到。 */
+  const childSessions = new Map();
+  /** childId → 创建它的父会话 id（模拟 child 持久 header 里的 `parentSession`）。 */
+  const owners = options.persistedOwners ?? new Map();
   const persisted = options.persisted ?? new Map();
   const requests = [];
   const prompts = [];
   const modelTools = [];
   const drains = [];
   const interrupts = [];
+  /** 保持既有形状：startContinuable 收到的 childId 列表。 */
   const starts = [];
+  /** 完整 start 请求规格（provider / childId / toolFilter / prompt / agentOptions）。 */
+  const startSpecs = [];
+  /** 原生 sendMessage 调用账：{parentId, id, prompt}。 */
+  const sendCalls = [];
   const effects = [];
   let turn = 0;
   let failures = 0;
+  let startFailures = 0;
   const root = options.root;
-  const parent = {
-    session: { id: options.parentId ?? 'root-plan', header: { cwd: root }, ownEvents: () => options.parentEvents ?? [] },
+  const parentIds = [options.parentId ?? 'root-plan', ...(options.extraParentIds ?? [])];
+  /** 所有根会话的 agent（第一个就是 `parent`，保持既有形状）。 */
+  const parents = parentIds.map(id => ({
+    session: {
+      id,
+      header: { cwd: root, origin: 'root', delegationDepth: 0 },
+      ownEvents: () => (options.parentEventsById?.[id] ?? (id === parentIds[0] ? (options.parentEvents ?? []) : [])),
+    },
     steer() {},
     ctx: {
       inject(_names, callback) {
+        const own = toolsByParent.get(id) ?? new Map();
+        toolsByParent.set(id, own);
         callback({
-          tools: { register(definition) { definitions.set(definition.name, definition); }, guard(fn) { guards.push(fn); } },
-          systemPrompt: { section(section) { sections.push(section); } },
+          tools: {
+            register(definition) {
+              own.set(definition.name, definition);
+              if (!definitions.has(definition.name)) definitions.set(definition.name, definition);
+            },
+            guard(fn) { guards.push(fn); },
+          },
+          systemPrompt: { section(section) { sections.push({ ...section, parentId: id }); } },
         });
         return { state: 2, dispose: async () => {} };
       },
     },
-  };
+  }));
+  const parent = parents[0];
+  const agentsById = new Map(parents.map(agent => [agent.session.id, agent]));
   const submit = { session: { id: 'submit-child', header: { cwd: root, origin: 'subagent', delegationDepth: 1 } }, ctx: { inject() { throw new Error('不应给子会话注册方案作者'); } } };
   const on = (name, fn) => {
     const list = handlers.get(name) ?? [];
@@ -161,15 +216,28 @@ export function createHost(options = {}) {
     agent: { foldConsumedWork: events => ({ end: events.findLast(event => event.type === 'turn/end') }) },
     subagent: { finalAssistantOutput: events => events.findLast(event => event.type === 'assistant/message')?.data.message.content },
   };
-  async function materialize(id, allow) {
+  /**
+   * 让一个 child 在宿主里真的「物化」：建成独立会话、有自己的事件日志、登记进两份注册表。
+   * ⛔ 只有 startContinuable 受理，或 sendMessage 打到**宿主持久存储里确有其会话**的 childId 才会走到这里；
+   *    陌生人 id 不会凭空造出一个会话（否则「只存 id 再发消息」就能冒充原生续接）。
+   * @param {string} id - childId。
+   * @param {string[]} allow - 子会话的白名单（空 = 没有工具）。
+   * @param {string} ownerId - 创建它的父会话 id（写进 child 的持久 header）。
+   * @returns {Promise<object>} 子会话 agent。
+   */
+  async function materialize(id, allow, ownerId) {
     const events = persisted.get(id) ?? [];
     persisted.set(id, events);
-    const child = { id, session: { id, events, ownEvents: () => [...events], header: { id, parentSession: parent.session.id, origin: 'subagent', delegationDepth: 1, cwd: root, isSeeded: false } }, ctx: {} };
+    const owner = ownerId ?? parent.session.id;
+    owners.set(id, owner);
+    const child = { id, session: { id, events, ownEvents: () => [...events], header: { id, parentSession: owner, origin: 'subagent', delegationDepth: 1, cwd: root, isSeeded: false } }, ctx: {} };
     child.ctx.child = child;
     let allowList = allow ?? [];
+    /** 记录宿主真的 restrict 成什么（验空工具表用，不是插件自报）。 */
+    child.restrictedTo = [...allowList];
     const registry = () => [...allowList, ...(options.injected ?? ['tool_catalog_gap', 'tool_catalog_scaffold'])];
     child.ctx.tools = {
-      restrict({ allow: next }) { allowList = next; },
+      restrict({ allow: next }) { allowList = [...next]; child.restrictedTo = [...next]; },
       schemas: () => registry().map(name => ({ name })),
       presentAs(mode) { if (mode !== 'native') throw new Error('呈现模式必须是 native'); },
       guard(fn) { child.guard = fn; },
@@ -178,6 +246,7 @@ export function createHost(options = {}) {
     child.ctx.on = (name, fn) => { child.localHandlers.set(name, fn); };
     child.whenIdle = () => child.work ?? Promise.resolve();
     children.set(id, child);
+    childSessions.set(id, child.session);
     await emit('agent/created', { agent: child });
     return child;
   }
@@ -205,44 +274,88 @@ export function createHost(options = {}) {
   const ctx = {
     on,
     effect(fn) { effects.push(fn); return () => {}; },
-    get: () => undefined,
+    // 宿主的 sessions 注册表：探「本进程还有没有该 child 的活运行时」要靠它 + ctx.agents 两份都查不到。
+    // `omitSessionsRegistry` 用来模拟「宿主不提供这份注册表」：此时「查不到」只能算不可判，不能当已停。
+    get(name) {
+      if (name !== 'sessions' || options.omitSessionsRegistry) return undefined;
+      return { get: id => childSessions.get(id) };
+    },
     agents: {
-      get: id => (id === parent.session.id ? parent : children.get(id)),
-      list: () => [parent, submit],
-      roots: () => [parent],
+      get: id => agentsById.get(id) ?? children.get(id),
+      list: () => [...parents, submit],
+      roots: () => [...parents],
     },
     subagents: {
       async startContinuable(spec) {
+        // 结构不合法（provider 不是 spawn / 缺 id / id 已存在）在记账前就拒：那不算「宿主收到了派工」。
+        if (spec?.provider !== 'spawn') throw new Error('续接必须用 provider=spawn（fork 继承上下文不算独立身份）。');
+        if (typeof spec?.childId !== 'string' || spec.childId === '') throw new Error('startContinuable 需要 childId。');
+        if (children.has(spec.childId) || persisted.has(spec.childId)) {
+          throw new Error(`subagent "${spec.childId}" 已存在：宿主按 assertChildIdAvailable 拒绝重复创建（续接必须走 sendMessage）。`);
+        }
+        if (!spec?.request?.parent?.session?.id) throw new Error('startContinuable 需要 request.parent（父会话谱系）。');
+        if (!agentsById.has(spec.request.parent.session.id)) throw new Error(`request.parent ${spec.request.parent.session.id} 不是宿主里的根会话。`);
         starts.push(spec.childId);
-        if (options.startFail) throw new Error('模拟 startContinuable 失败');
-        const child = await materialize(spec.childId, spec.request.toolFilter?.allow ?? []);
+        startSpecs.push({
+          provider: spec.provider,
+          childId: spec.childId,
+          label: spec.label ?? null,
+          toolFilter: spec.request.toolFilter === undefined ? null : spec.request.toolFilter,
+          prompt: spec.request.prompt?.[0]?.text ?? '',
+          persona: spec.request.persona ?? null,
+          agentOptions: spec.request.agentOptions ?? null,
+          parentId: spec.request.parent.session.id,
+        });
+        if (options.startFail && (options.startFailTimes === undefined || startFailures++ < options.startFailTimes)) throw new Error('模拟 startContinuable 失败');
+        const child = await materialize(spec.childId, spec.request.toolFilter?.allow ?? [], spec.request.parent.session.id);
         child.work = drive(child, spec.request.prompt);
         child.work.catch(() => {});
         return { childId: spec.childId, messageId: 'initial' };
       },
-      async sendMessage(_parent, id, content) {
-        const child = children.get(id) ?? await materialize(id, options.allow ?? []);
+      async sendMessage(caller, id, content) {
+        // 记账在入口：这次续接「宿主收到了」，至于接不接受由下面的宿主判据决定。
+        sendCalls.push({ parentId: caller?.session?.id ?? null, id, prompt: content?.[0]?.text ?? '' });
+        if (typeof id !== 'string' || id === '') throw new Error('sendMessage 需要 childId。');
+        let child = children.get(id);
+        if (!child) {
+          if (!persisted.has(id)) {
+            throw new Error(`subagent "${id}" 不是宿主已知会话（unknown child）：宿主拒绝对陌生 id 新建或冷恢复，不存在就不凭空造。`);
+          }
+          child = await materialize(id, [], owners.get(id) ?? caller?.session?.id);
+        }
+        const expectedParent = child.session.header.parentSession;
+        if (expectedParent !== caller?.session?.id) {
+          throw new Error(`subagent "${id}" belongs to another parent session（child 持久 header 的 parentSession=${expectedParent}，调用方=${caller?.session?.id ?? '(缺失)'}）。`);
+        }
         child.work = drive(child, content);
         child.work.catch(() => {});
         return 'followup';
       },
       interrupt(id, authority) {
-        if (authority?.agent !== parent || authority?.kind !== 'ancestor') throw new Error('interrupt 需要精确活祖先');
+        if (authority?.kind !== 'ancestor' || !parents.includes(authority?.agent)) throw new Error('interrupt 需要精确活祖先');
+        if (!children.has(id)) throw new Error(`interrupt 目标 "${id}" 不是宿主里的活子会话。`);
         interrupts.push(id);
       },
       async drainContinuableChildren(_parent, ids) {
         drains.push(...ids);
         if (options.drainReject) throw new Error('模拟 drain 失败');
-        for (const id of ids) children.delete(id);
+        for (const id of ids) { children.delete(id); childSessions.delete(id); }
       },
     },
   };
   return {
-    root, ctx, sdk, parent, submit, handlers, definitions, sections, guards, children, persisted,
-    requests, prompts, modelTools, drains, interrupts, starts, effects,
+    root, ctx, sdk, parent, parents, agentsById, submit, handlers, definitions, toolsByParent, sections, guards,
+    children, childSessions, owners, persisted, requests, prompts, modelTools, drains, interrupts, starts,
+    startSpecs, sendCalls, effects,
     emit,
-    /** 取本会话挂上的工具定义（没挂上返回 undefined）。 */
-    tool: () => definitions.get('propose_experiment_plan'),
+    /**
+     * 取某个父会话挂上的工具定义（没挂上返回 undefined）。
+     * @param {string} [parentId] - 父会话 id；缺省取第一个根会话（保持既有 `host.tool()` 形状）。
+     * @returns {object|undefined} 工具定义。
+     */
+    tool: parentId => (parentId === undefined
+      ? definitions.get('propose_experiment_plan')
+      : toolsByParent.get(parentId)?.get('propose_experiment_plan')),
     /** 造一份合法的最小工具入参（可按需覆盖）。 */
     args: overrides => ({
       design: {
