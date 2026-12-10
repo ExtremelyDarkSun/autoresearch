@@ -1,6 +1,7 @@
 <!--
 GENERATED-BY: portable project organization
-LAST-EDIT: 2026-12-10 22:45（新增「接到持续任务」段：持续任务先 get_goal、无目标才 create 再 get 核对、同任务沿用、disarmed/paused 只真人 resume、真人停止优先、缺观察者写 unknown 继续已授权本地工作；专题目标行补逐字全角 marker、分层校验与 H20 四步顺序，绑定入口不建 goal、不 resume。⛔ 未改项目组织模板、沟通规则、导航表其余行与权限边界）
+LAST-EDIT: 2026-12-11（入口H组导航同步当前H1–H20，移除误称H8/H9非现行要求的旧说明）
+PREVIOUS-LAST-EDIT: 2026-12-10 22:45（新增「接到持续任务」段：持续任务先 get_goal、无目标才 create 再 get 核对、同任务沿用、disarmed/paused 只真人 resume、真人停止优先、缺观察者写 unknown 继续已授权本地工作；专题目标行补逐字全角 marker、分层校验与 H20 四步顺序，绑定入口不建 goal、不 resume。⛔ 未改项目组织模板、沟通规则、导航表其余行与权限边界）
 PURPOSE: 项目唯一入口及开局必须知道的沟通规则
 ORIGIN: maintained layered workspace organization, neutral extraction
 CUMULATIVE-DELTA: 2026-12-10 目标初始化入口（只加「接到持续任务」一段 + 导航行 + 本头注）：
@@ -33,7 +34,7 @@ CUMULATIVE-DELTA: 2026-12-10 目标初始化入口（只加「接到持续任务
 
 普通（非专题）持续任务仍只要求 `[观察者]` 前缀，不冒造专题；也不把非规范的旧目标当强制重建理由。
 
-`[观察者]` 前缀、目标状态或配置文件都不证明观察者已加载。要求正文见[完整行为预期](<../kernel/contracts/framework_expectations.md>)（A1–A7、H1–H7、H20；该文件仍保留旧索引数，H8/H9 等未同步处不是现行要求），操作与安装见[观察者与推进器](<../docs/dsh-goal-observer.md>)；本入口只给动作和入口，不复述正文。
+`[观察者]` 前缀、目标状态或配置文件都不证明观察者已加载。要求正文见[完整行为预期](<../kernel/contracts/framework_expectations.md>)（A1–A7、H1–H20；提问、送达、超时与身份失效边界均以该正文为准），操作与安装见[观察者与推进器](<../docs/dsh-goal-observer.md>)；本入口只给动作和入口，不复述正文。
 
 ## 这份文档是什么
 
