@@ -1,5 +1,6 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: 2026-12-10 02:15 +08:00（`Get-Date` 实测；observer-handoff-wiring-round49）：normalizeSettings 新增 questionHandoff 严格收口
+// LAST-EDIT: 2026-12-11：parseDecision 保留合法 ask.q/options 原文；不产生送达或批准状态。
+// PREVIOUS-LAST-EDIT: 2026-12-10 02:15 +08:00（`Get-Date` 实测；observer-handoff-wiring-round49）：normalizeSettings 新增 questionHandoff 严格收口
 //            （默认关闭；enabled=true 才要求 workspaceRoot 显式绝对路径；bindingService 默认 topicBinding）。
 // LAST-EDIT: 2026-12-09（0.3.2 纯观察接入）：新增 observeOnly 严格收口（只有省略=false；null/非布尔抛错）。
 // PREVIOUS-LAST-EDIT: 2026-12-09（0.3.1 精确根范围）：新增 rootSessionIds 严格收口与统一 rootScopeAllows；
@@ -374,7 +375,24 @@ export function parseDecision(raw) {
         continue
       }
     }
-    return { action: value.action, instruction, evidence }
+    const decision = { action: value.action, instruction, evidence }
+    // 解析只保留问题数据，不产生送达、批准或选项选择状态。
+    // 不在这里截断正文/选项：发送层必须单独检查载荷上限与完整性。
+    if (value.action === 'continue' && Array.isArray(value.ask)) {
+      decision.ask = value.ask
+        .filter(item => item && typeof item === 'object' && !Array.isArray(item)
+          && typeof item.q === 'string' && item.q.trim())
+        .map(item => {
+          const question = { q: item.q.trim(), options: Array.isArray(item.options) ? item.options : [] }
+          for (const key of ['submit', 'restart', 'restartAuthorization', 'restart_authorization',
+            'requiresHuman', 'humanOnly', 'human_only']) {
+            if (typeof item[key] === 'boolean') question[key] = item[key]
+          }
+          if (typeof item.kind === 'string') question.kind = item.kind
+          return question
+        })
+    }
+    return decision
   }
   if (!parsedObject) throw new Error(`观察者输出不是合法 JSON：${lastError?.message ?? '未找到 JSON 对象'}`)
   throw lastError ?? new Error('观察者 action 无效')
