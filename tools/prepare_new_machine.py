@@ -1,8 +1,12 @@
 # GENERATED-BY: new-machine recovery integration, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-04（发现新增源码组件，生成关闭模板）
+# LAST-EDIT: 2026-12-10（r104-generated-identity：产物不再漏身份字段）
 # PURPOSE: Render machine-specific plugin deployment without modifying the host.
 # ORIGIN: existing DSH deployment generator and explicit project filter policy
-# CUMULATIVE-DELTA: 2026-12-04 为已交付的作者、修复与提问源码生成默认关闭配置，不安装不启用。2026-11-13 接入观察者、补足推进器与当前读取导航。 Bind installed workspace paths, preserve global preferences and emit verifiable setup receipts.
+# CUMULATIVE-DELTA: 2026-12-10 goal-observer 条目现在显式带 identityPath（项目隔离，绝对：
+#   <workspace>/.autoresearch/goal-observer/identity.json，与生成器默认同址、不落共享 profile），
+#   并可用 --profile-dir 透传显式 profileDir（续接 SDK 只在显式 profile 根下解析，仍不猜）。
+#   返回回执新增 observer_identity/observer_profile_dir 两项，便于核对产物字段没有被丢。
+#   2026-12-04 为已交付的作者、修复与提问源码生成默认关闭配置，不安装不启用。2026-11-13 接入观察者、补足推进器与当前读取导航。 Bind installed workspace paths, preserve global preferences and emit verifiable setup receipts.
 """Prepare deployment inputs. Does not install plugins, register tasks or connect to services."""
 from __future__ import annotations
 import argparse
@@ -15,10 +19,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def prepare(workspace, *, framework=ROOT, original=False):
+def prepare(workspace, *, framework=ROOT, original=False, profile_dir=None):
     from kernel.autoresearch.project_layout import validate_layout
     from kernel.autoresearch.workspace_layout import resolve_layout
     root, framework = Path(workspace).resolve(), Path(framework).resolve()
+    # profileDir 只透传、不猜：续接 SDK 只在显式 profile 根下解析；相对路径/空值直接拒绝。
+    profile_root = None
+    if profile_dir is not None:
+        candidate = Path(profile_dir)
+        if not str(profile_dir).strip() or not candidate.is_absolute():
+            raise ValueError('profileDir 必须是绝对路径（续接 SDK 只在显式 profile 根下解析，不按 cwd 猜）。')
+        profile_root = candidate.resolve()
     if original:
         required = [root / 'AutoDL实验/框架/code/runtime/topic_cli.py',
                     root / 'AutoDL实验/tool/topic_watchdog.py',
@@ -65,6 +76,16 @@ def prepare(workspace, *, framework=ROOT, original=False):
     for name, path in entries.items():
         if not path.is_file():
             raise ValueError('缺少插件入口：' + name)
+    # 观察者续接身份：项目隔离、绝对、与生成器默认同址（`<workspace>/.autoresearch/goal-observer/identity.json`）。
+    # ⛔ 不写共享 profile、⛔ 不靠 cwd/祖先猜；profileDir 只有部署方显式给出才透传。
+    observer_identity = root / '.autoresearch/goal-observer/identity.json'
+    observer_config = {'enabled': True, 'pluginPath': entries['goal-observer'].as_posix(),
+                       'objectivePrefix': '[观察者]', 'timeoutMs': 240000,
+                       'maxTokens': 16000, 'contextChars': 24000,
+                       'identityPath': observer_identity.as_posix(),
+                       'notification': {'enabled': False, 'command': [], 'throttleMs': 300000}}
+    if profile_root is not None:
+        observer_config['profileDir'] = profile_root.as_posix()
     deployment = {'workspace': root.as_posix(), 'plugins': {
         'agent-instruction-filter': {'enabled': True, 'mode': 'filter', 'childOnly': True,
                                      'policyPath': policy.as_posix(), 'onError': 'keep',
@@ -72,10 +93,7 @@ def prepare(workspace, *, framework=ROOT, original=False):
         'doc-gap': {'enabled': False, 'pluginPath': str(entries['doc-gap'].parent.as_posix()),
                     'projects': [root.as_posix()], 'docs': [],
                     'policy': {'scope': {'include': [], 'exclude': []}, 'anchor': ''}},
-        'goal-observer': {'enabled': True, 'pluginPath': entries['goal-observer'].as_posix(),
-                           'objectivePrefix': '[观察者]', 'timeoutMs': 240000,
-                           'maxTokens': 16000, 'contextChars': 24000,
-                           'notification': {'enabled': False, 'command': [], 'throttleMs': 300000}},
+        'goal-observer': observer_config,
          'goal-observer-ui': {'enabled': True, 'pluginPath': entries['goal-observer-ui'].as_posix()},
          'autodl-events': {'enabled': True, 'pluginPath': entries['autodl-events'].as_posix(),
                           'pollMs': 5000, 'maxTargets': 1, 'fallback': 'hold',
@@ -110,6 +128,8 @@ def prepare(workspace, *, framework=ROOT, original=False):
             'sha256': hashlib.sha256(rendered.encode('utf-8')).hexdigest(),
             'topics': topics_relative, 'original_implementation': original,
             'targets_db': str(database), 'schedule_argv': schedule_argv,
+            'observer_identity': observer_identity.as_posix(),
+            'observer_profile_dir': profile_root.as_posix() if profile_root is not None else '',
             'host_preferences_to_verify': {'compaction-basic.auto': True},
             'next_argv': ['node', str(framework / 'kernel/hosts/dsh/tools/gen-profile-patch.mjs'),
                           '--deployment', str(path), '--out', str(directory / 'profile.patch.yml')],
@@ -126,9 +146,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace', required=True)
     parser.add_argument('--original', action='store_true', help='恢复原工程，保留原库与temp/autodl_events，不做schema迁移')
+    parser.add_argument('--profile-dir', default=None,
+                        help='显式 profile 根绝对路径（只透传给 goal-observer.profileDir，用于解析续接 SDK；省略则不写该键）')
     args = parser.parse_args(argv)
     try:
-        print(json.dumps(prepare(args.workspace, original=args.original), ensure_ascii=False, indent=2))
+        print(json.dumps(prepare(args.workspace, original=args.original, profile_dir=args.profile_dir),
+                         ensure_ascii=False, indent=2))
         return 0
     except (ValueError, OSError) as exc:
         print(json.dumps({'ok': False, 'reason': str(exc)}, ensure_ascii=False))

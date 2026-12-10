@@ -9,17 +9,21 @@
 // 边界：⛔ 不代表真实 Cordis 装载 / 真实 SDK / 真实宿主 / 真实专题库；只证明代码级接线在同一个假宿主里成立。
 //       本文件是 r98 唯一新增测试；不改任何产品文件。
 //
-// 已知跨 lane 缺口（本文件按「现状失败关闭」断言，不掩盖）：
-//   ① gen-profile-patch.mjs 的 buildObserver 不产出 identityPath / profileDir / maxTurns / maxHistoryChars /
-//     rootSessionIds / disarmOnDispose（observer-core 的 normalizeSettings 接受这 6 项）。没有 profileDir 或
-//     DSH_PROFILE_DIR 时，默认 continuable 每轮只会给一条「续接不可用」诊断、0 次模型调用（见测试 A）。
-//   ② prepare_new_machine.py 生成的 goal-observer 配置同样没有 identityPath（README §9 的说法与代码不一致）。
-//   因此真链测试 B/C 在**夹具里显式补** identityPath/profileDir（部署方必须另行给出的字段），
-//   ⛔ 不改产品代码来掩盖缺口，也不回退 stateless。
+// 已知跨 lane 缺口与 r104 修复（⛔ 不掩盖、不弱化 B/C）：
+//   ① 【r104 已修，A 由诊断断言升级为修复验收】gen-profile-patch.mjs 的 buildObserver 原来丢 identityPath /
+//     profileDir / maxTurns / maxHistoryChars / rootSessionIds / disarmOnDispose 六项（observer-core 的
+//     normalizeSettings 接受这 6 项），导致没有 profileDir 或 DSH_PROFILE_DIR 时默认 continuable 每轮只给一条
+//     「续接不可用（no-identity-path）」诊断、0 次模型调用。现在 buildObserver 六项显式透传，并在
+//     mode=continuable 且没给 identityPath 时默认写 `<workspace>/.autoresearch/goal-observer/identity.json`
+//     （项目隔离根；⛔ 不落共享 profile、⛔ 不靠 cwd/祖先/DSH_PROFILE_DIR 兜底）。
+//   ② 【r104 已修】prepare_new_machine.py 生成的 goal-observer 条目现在带显式 identityPath（并可选透传
+//     profileDir）；README §9 的措辞同步纠正。
+//   仍保留的边界：B/C 夹具依旧**显式补** identityPath/profileDir（profile 根是部署方必须另行给出的输入，
+//   生成器不编造）；⛔ 不改产品代码来掩盖缺口，也不回退 stateless。
 import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test, { after } from 'node:test'
@@ -452,6 +456,20 @@ async function until(check, label, limit = 5000) {
   throw new Error(`等待超时：${label}`)
 }
 
+/** 同平台路径比较口径（Windows 忽略分隔符与大小写）；只用于断言，不参与生成。 */
+const normalizePath = value => (process.platform === 'win32'
+  ? String(value).replaceAll('\\', '/').toLowerCase()
+  : String(value))
+
+/** 目录列项（不存在就返回空）：只用于断言「profile 根没被写」。 */
+function readdirSafe(dir) {
+  try {
+    return readdirSync(dir)
+  } catch {
+    return []
+  }
+}
+
 const QUESTIONS = [
   { id: 'q1', question: '选哪个方案？', header: '选择', multiSelect: false, options: [{ label: 'A（Recommended）', description: '快' }, { label: 'B', description: '稳' }] },
   { id: 'q2', question: '还要一起做哪些？', multiSelect: true, options: [{ label: 'x', description: '先做 x' }, { label: 'y', description: '再做 y' }] },
@@ -508,51 +526,80 @@ test.afterEach(() => {
   __setObserverClock(() => SIM_NOW)
 })
 
-test('A 真实生成器输出：goal-observer 配置不带身份根 ⇒ 默认 continuable 明确诊断且 0 次模型（阻断，未掩盖）', async () => {
+test('A 修复验收：真实生成器默认身份根（项目隔离）+ 显式 profileDir ⇒ 真 observer/真池一次模型替身调用、identity.json 落在预期 scope、无 DSH_PROFILE_DIR 也跑通', async () => {
   const root = tempRoot()
   const workspace = path.join(root, 'ws')
   mkdirSync(workspace, { recursive: true })
-  const databasePath = path.join(workspace, '.autoresearch', 'runtime.sqlite3')
-  const { yaml } = runGenerator(deploymentFor({ workspace, databasePath, identityAware: false }))
+  // 部署方显式给出的 profile 根（本用例里是临时目录替身；⛔ 不是本人/共享 profile，也不存在真实 SDK）。
+  const profileDir = path.join(root, 'deploy-profile')
+  mkdirSync(profileDir, { recursive: true })
+  const expectedIdentity = path.join(workspace, '.autoresearch', 'goal-observer', 'identity.json')
+
+  // ── ① 真实 CLI：默认 continuable 配置必须自带项目隔离身份根；profileDir 显式透传。────────────
+  const { yaml } = runGenerator({
+    workspace: workspace.replaceAll('\\', '/'),
+    plugins: {
+      'goal-observer': {
+        enabled: true,
+        pluginPath: GOAL_OBSERVER_ENTRY,
+        profileDir: profileDir.replaceAll('\\', '/'),
+      },
+    },
+  })
   const configs = parseGeneratedConfigs(yaml)
+  const observer = configs['goal-observer']
+  assert.equal(observer.enabled, true)
+  assert.equal(observer.mode, 'continuable')
+  // 默认身份根：绝对、落在 workspace 的项目隔离状态根下（⛔ 不是 cwd / 任意祖先 / 共享 profile）。
+  assert.equal(typeof observer.identityPath, 'string', '默认 continuable 必须写出 identityPath')
+  assert.equal(path.isAbsolute(observer.identityPath), true, '身份根必须是绝对路径')
+  assert.equal(normalizePath(observer.identityPath), normalizePath(expectedIdentity),
+    '默认身份根必须是 <workspace>/.autoresearch/goal-observer/identity.json')
+  assert.equal(normalizePath(observer.identityPath).startsWith(`${normalizePath(workspace)}/.autoresearch/`), true,
+    '身份根必须被 workspace 的 .autoresearch 状态根约束')
+  assert.equal(normalizePath(observer.identityPath).includes(normalizePath(profileDir)), false,
+    '⛔ 默认身份文件不得落进 profile 根（共享原 profile 不写）')
+  // 显式参数逐字段保留：profileDir 原样出现在生成结果里。
+  assert.equal(normalizePath(observer.profileDir), normalizePath(profileDir))
+  assert.match(yaml, /^\s*profileDir: '/m)
+  // 默认口径未被测试打开：observeOnly / questionHandoff 仍不写（出厂关闭），notification 仍关闭。
+  assert.equal(Object.hasOwn(observer, 'observeOnly'), false, 'observeOnly 省略口径不变（⛔ 生成器不替用户打开）')
+  assert.equal(Object.hasOwn(observer, 'questionHandoff'), false, 'questionHandoff 省略口径不变（出厂关闭）')
+  assert.equal(observer.notification.enabled, false, 'notification 默认仍关闭')
 
-  // 生成器自证：三个入口的 config 都真出现在输出里，且转交默认/显式值正确。
-  assert.equal(configs['goal-observer'].enabled, true)
-  assert.equal(configs['goal-observer'].mode, 'continuable')
-  assert.equal(configs['goal-observer'].questionHandoff.enabled, true)
-  assert.equal(configs['goal-observer'].questionHandoff.bindingService, 'topicBinding')
-  assert.equal(configs['goal-observer'].notification.enabled, true)
-  assert.equal(configs['question-handoff'].enabled, true)
-  assert.deepEqual(configs['question-handoff'].projects, [workspace.replaceAll('\\', '/')])
-  assert.equal(configs['question-handoff'].observerService, 'goalObserver')
-  assert.equal(configs['question-handoff'].bindingService, 'topicBinding')
-  assert.equal(configs['topic-binding'].databasePath, databasePath.replaceAll('\\', '/'))
-
-  // 缺口实证：生成器不产出身份/续接字段（源码 buildObserver 只写 mode/observeOnly/... 这 11 项）。
-  for (const key of ['identityPath', 'profileDir', 'maxTurns', 'maxHistoryChars', 'rootSessionIds', 'disarmOnDispose']) {
-    assert.equal(Object.hasOwn(configs['goal-observer'], key), false, `生成器不应假装写了 ${key}（实际丢了它）`)
-  }
-  assert.equal(yaml.includes('identityPath:'), false, '生成的 patch 文本里不应出现 identityPath')
-  assert.equal(yaml.includes('profileDir:'), false, '生成的 patch 文本里不应出现 profileDir')
-
+  // ── ② 真链路：删掉 DSH_PROFILE_DIR（不靠环境变量兜底），只按生成器输出 apply。──────────────
   const saved = process.env.DSH_PROFILE_DIR
   delete process.env.DSH_PROFILE_DIR
   try {
-    const chain = buildChain({ workspace, sessionId: 'session-main', objective: '[观察者] 专题：alpha。目标：r98 身份缺口复现' })
+    const chain = buildChain({ workspace, sessionId: 'session-main', objective: '[观察者] 专题：alpha。目标：r104 身份根修复' })
     installFakeNotifier([])
-    // 只按生成器输出 apply（⛔ 不补 identityPath/profileDir、⛔ 不改 stateless 掩盖）。
-    applyObserver(chain.host.ctx, configs['goal-observer'])
+    // 真包装：断言入口把**生成器写出的那个身份文件**传给包装（不是夹具另编的路径）。
+    installRealWrapper(chain, observer.identityPath)
+    applyObserver(chain.host.ctx, observer)
     const result = await chain.dispatchPreStep([chain.goalRoundMessage(2)])
 
     assert.equal(result.kind, 'enter', '原生 goal 轮必须照常继续（fail-open）')
-    assert.equal(chain.llmCalls.length, 0, '缺口路径不得回退到无状态直调（0 次模型调用）')
-    assert.equal(chain.starts.length, 0, '没有身份根就不该 start 观察者 child')
-    const diagnosis = chain.appended.filter(event => event.type === 'user/message')
-    assert.equal(diagnosis.length, 1, `必须有一条明确诊断：${JSON.stringify(chain.appended)}`)
-    assert.equal(diagnosis[0].data.source.kind, 'goal-observer-error')
-    assert.match(diagnosis[0].data.content[0].text, /续接不可用/)
-    assert.match(diagnosis[0].data.content[0].text, /no-identity-path/)
-    assert.doesNotMatch(diagnosis[0].data.content[0].text, /已启动|已送达/)
+    assert.equal(chain.llmCalls.length, 0, '默认 continuable 不得回退无状态直调（0 次 ctx.llm.stream）')
+    assert.equal(chain.starts.length, 1, '有身份根时必须真 start 一个 child（真池，不是 stateless 直调）')
+    const childId = chain.starts[0].childId
+    const diagnosis = chain.appended.filter(event => event.type === 'user/message' && event.data?.source?.kind === 'goal-observer-error')
+    assert.equal(diagnosis.length, 0, `不得再出现 no-identity-path 诊断：${JSON.stringify(diagnosis)}`)
+    const injected = result.messages.at(-1)
+    assert.equal(injected.source.kind, 'goal-observer', '当轮必须注入真观察者指令（不是 error 诊断）')
+    assert.equal(injected.source.mode, 'continuable')
+    assert.equal(injected.source.observerSession, childId, '来源必须带真池返回的 childId')
+    // 一次模型替身调用：假 SDK 的当轮输出确实被吃进观察者消息（⛔ 不假称真实模型）。
+    assert.match(injected.content[0].text, /r98 本轮指令 1/, '假 SDK 当轮输出必须真的进消息（恰好一次调用）')
+
+    // ── ③ identity.json 落在生成器输出的 scope（不是别处），并记下真实 childId。───────────────
+    assert.ok(existsSync(observer.identityPath), `identity.json 必须落在生成器写出的位置：${observer.identityPath}`)
+    assert.equal(normalizePath(observer.identityPath), normalizePath(expectedIdentity))
+    assert.equal(path.dirname(observer.identityPath).replaceAll('\\', '/').endsWith('/.autoresearch/goal-observer'), true)
+    const savedIdentity = JSON.parse(readFileSync(observer.identityPath, 'utf8'))
+    assert.ok(JSON.stringify(savedIdentity).includes(childId), 'identity.json 必须记下真池返回的 childId')
+    // ⛔ 没有把身份/状态写进 profile 根（共享原 profile 不实际写）。
+    assert.equal(existsSync(path.join(profileDir, 'goal-observer')), false, '⛔ 身份目录不得出现在 profile 根下')
+    assert.deepEqual(readdirSafe(profileDir), [], 'profile 根必须保持为空（只读解析，不写产物）')
   } finally {
     if (saved === undefined) delete process.env.DSH_PROFILE_DIR
     else process.env.DSH_PROFILE_DIR = saved

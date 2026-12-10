@@ -269,9 +269,14 @@ UI 插件的显示自检在 [`../goal-observer-ui/client.test.mjs`](<../goal-obs
   0 次直调并继续 goal 轮。真实 Cordis 加载层夹具见 evidence/round22（从已安装 app.asar 只读解出，不安装/不联网）。
 - **卸载身份合并**：入口按包装 `dispose()` 返回的 `{confirmed, unconfirmed, settled, persisted, persistError}` 报告
   （`persisted` 是 `'ok'|'failed'`，`parkFor.persisted` 是 bool，不混用）；真实卸载/重载仍未跑。
-- **配置生成器已接（非我改）**：`gen-profile-patch.mjs` 已保留 `mode`/`maxTurns`/`maxHistoryChars` 等五个字段，
-  `prepare_new_machine.py` 只生成显式 `identityPath`（绝对路径，不靠 cwd，不写 identity/profile）。但加载续接
-  SDK 仍必须显式绝对 `profileDir` / `DSH_PROFILE_DIR`；只有 `identityPath` 而没有 profile 根时保持
-  `no-profile-root` 显式不可用（0 次直调 + 诊断，⛔ 不编造根）。生成器/安装器未在本仓库运行过，不代表默认部署已整体可用。
+- **配置生成器已接（此前的字段缺口已修，仍未在真实宿主验）**：`gen-profile-patch.mjs` 的 `buildObserver`
+  现在透传 `identityPath`/`profileDir`/`maxTurns`/`maxHistoryChars`/`rootSessionIds`/`disarmOnDispose` 六项，
+  并在 `mode=continuable` 且没给 `identityPath` 时默认写 `<workspace>/.autoresearch/goal-observer/identity.json`
+  （绝对路径、项目隔离；⛔ 不落共享 profile、⛔ 不按 cwd/任意祖先/`DSH_PROFILE_DIR` 兜底）；
+  `prepare_new_machine.py` 生成的条目也带同一份显式 `identityPath`，并可用 `--profile-dir` 透传 `profileDir`。
+  但加载续接 SDK 仍必须显式绝对 `profileDir` / `DSH_PROFILE_DIR`；只有 `identityPath` 而没有 profile 根时保持
+  `no-profile-root` 显式不可用（0 次直调 + 诊断，⛔ 不编造根）。**生成器/安装器仍未在真实 DSH 宿主上跑过**，
+  所以「配置已生成」不等于「默认部署已整体可用」：默认身份根只证明有可确证的持久身份路径，不证明真实 child、
+  真实 SDK 或真实模型（离线验收见 `tools/r98-observer-handoff-joint.test.mjs` 用例 A）。
 - UI 只在 VM 里跑显示单测，**没有**在真实 Web GUI 里刷新验证 slot/CSS/交互。
 - 宿主升级（`dsh-goal` / `dsh-goal-round-driver` / `agent/pre-step` 契约变化）后必须重跑自检并复核第 2 节。

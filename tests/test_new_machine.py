@@ -1,7 +1,10 @@
 # GENERATED-BY: new-machine recovery integration, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-10（补 plan-author 作用域根断言：绑定真实工作区，不是父目录）
+# LAST-EDIT: 2026-12-10（r104-generated-identity：产物字段不漏 + profileDir 显式透传）
 # PURPOSE: Verify real initialization and deployment preparation keep the host untouched.
 # ORIGIN: actual project template and bundled DSH generator
+# CUMULATIVE-DELTA: 2026-12-10 断言 prepare 产出的 goal-observer 条目带显式项目隔离 identityPath
+#   （<workspace>/.autoresearch/goal-observer/identity.json，且生成器把它原样带到 patch 里），
+#   --profile-dir 只在显式给出时透传并原样出现在生成物；相对路径直接拒绝、不写产物。
 # CUMULATIVE-DELTA: 2026-12-10 断言部署参数里 plan-author.projectRoot 就是本次初始化的工作区；
 #   2026-11-09 Validate current-machine path substitution, policy semantics and refusal of conflicting setup.
 import json
@@ -34,6 +37,14 @@ class NewMachineTests(unittest.TestCase):
         self.assertEqual(deployment['workspace'], self.workspace.as_posix())
         self.assertNotEqual(deployment['workspace'], Path(self.tmp.name).as_posix())
         self.assertEqual(deployment['plugins']['plan-author']['projectRoot'], deployment['workspace'])
+        # r104：观察者续接身份必须显式落在本工作区的项目隔离状态根（⛔ 不靠 cwd/祖先/共享 profile）。
+        expected_identity = (self.workspace / '.autoresearch/goal-observer/identity.json').as_posix()
+        observer = deployment['plugins']['goal-observer']
+        self.assertEqual(observer['identityPath'], expected_identity)
+        self.assertTrue(observer['identityPath'].startswith(deployment['workspace'] + '/'))
+        self.assertNotIn('profileDir', observer, '没给 --profile-dir 时不得凭空写 profileDir')
+        self.assertEqual(result['observer_identity'], expected_identity)
+        self.assertEqual(result['observer_profile_dir'], '')
         self.assertEqual(deployment['plugins']['agent-instruction-filter']['mode'], 'filter')
         self.assertFalse(deployment['plugins']['doc-gap']['enabled'])
         self.assertEqual(deployment['plugins']['autodl-events']['fallback'], 'hold')
@@ -48,6 +59,8 @@ class NewMachineTests(unittest.TestCase):
             run = subprocess.run(argv, stdout=stream, stderr=subprocess.STDOUT)
         self.assertEqual(run.returncode, 0, out.read_text(encoding='utf-8'))
         patch = (self.workspace / '.autoresearch/setup/profile.patch.yml').read_text(encoding='utf-8')
+        self.assertIn(f"identityPath: '{expected_identity}'", patch)
+        self.assertNotIn('profileDir:', patch, '没给 --profile-dir 时 patch 里也不得有 profileDir')
         self.assertIn("mode: 'filter'", patch)
         self.assertIn('childOnly: true', patch)
         self.assertIn(self.workspace.as_posix(), patch)
@@ -77,6 +90,30 @@ for (const [name, expected] of [['C:/user/.dsh/AGENTS.md','keep'],
         with self.assertRaisesRegex(ValueError, '不覆盖'):
             prepare(self.workspace)
         self.assertEqual(p.read_text(encoding='utf-8'), '{"manual":"keep"}\n')
+
+    def test_explicit_profile_dir_is_passed_through_not_invented(self):
+        """显式 profile 根：只透传、原样进产物；换成别的根视为冲突，不覆盖。"""
+        profile = (Path(self.tmp.name) / 'deploy-profile').resolve()
+        profile.mkdir()
+        result = prepare(self.workspace, profile_dir=str(profile))
+        deployment = json.loads(Path(result['deployment']).read_text(encoding='utf-8'))
+        observer = deployment['plugins']['goal-observer']
+        self.assertEqual(observer['profileDir'], profile.as_posix())
+        self.assertEqual(observer['identityPath'],
+                         (self.workspace / '.autoresearch/goal-observer/identity.json').as_posix())
+        self.assertEqual(result['observer_profile_dir'], profile.as_posix())
+        # profile 根不允许被当成状态目录：身份文件仍在工作区状态根，不落 profile。
+        self.assertFalse(observer['identityPath'].startswith(profile.as_posix()))
+        # 同一个工作区再要一份不同 profile 根 ⇒ 冲突，不覆盖已有产物。
+        with self.assertRaisesRegex(ValueError, '不覆盖'):
+            prepare(self.workspace, profile_dir=str(Path(self.tmp.name) / 'other-profile'))
+
+    def test_relative_profile_dir_is_rejected_without_writing(self):
+        with self.assertRaisesRegex(ValueError, 'profileDir'):
+            prepare(self.workspace, profile_dir='relative/profile')
+        self.assertFalse((self.workspace / '.autoresearch/setup/deployment.json').exists())
+        with self.assertRaisesRegex(ValueError, 'profileDir'):
+            prepare(self.workspace, profile_dir='   ')
 
     def test_original_recovery_preserves_database_and_event_layout(self):
         original = Path(self.tmp.name) / 'restored-original'

@@ -1,9 +1,24 @@
 // GENERATED-BY: portable extraction (agent, 2026-11-09 01:20 +08:00)
-// LAST-EDIT: 2026-12-10（r88-handoff：提问转交/绑定 provider 的显式接线，模式参数不再静默丢弃）
+// LAST-EDIT: 2026-12-10 23:5x（r104-generated-identity）：buildObserver 不再丢掉续接/身份字段 ——
+//            `identityPath`/`profileDir`/`maxTurns`/`maxHistoryChars`/`rootSessionIds`/`disarmOnDispose`
+//            六项显式透传（逐项校验：相对路径 / 空串 / null / 非布尔 / 越界整数一律 exit 1，⛔ 不静默改写）；
+//            并在 `mode=continuable` 且没给 `identityPath` 时**默认派生项目隔离身份根**
+//            `<workspace>/.autoresearch/goal-observer/identity.json`（⛔ 不落共享 profile、⛔ 不按 cwd/祖先猜）。
+//            起因：默认 continuable 部署只得到「续接不可用（no-identity-path）」诊断、0 次模型调用。
+// PREVIOUS-LAST-EDIT: 2026-12-10（r88-handoff：提问转交/绑定 provider 的显式接线，模式参数不再静默丢弃）
 // PURPOSE: 参数化 DSH 加载配置生成器 —— 按一份部署参数生成 patch 片段，**写给人审核**；
 //          ⛔ 不写 profile、不调安装器、不重启宿主、不联网。
 // ORIGIN: 原项目 `install/*/cordis.patch.yml` 里被物化的本机值（绝对路径、项目名、队列目录）；
 //          这里把这些值全部改成输入，只留结构
+// CUMULATIVE-DELTA: 2026-12-10（r104-generated-identity：观察者续接/身份字段不再丢）。
+//   ⑤buildObserver 现在写 `identityPath`/`profileDir`/`maxTurns`/`maxHistoryChars`/`rootSessionIds`/
+//     `disarmOnDispose` 六项（与 observer-core.normalizeSettings 接受的键对齐）：显式值原样透传，
+//     省略则各自不写（identityPath 例外，见 ⑥）。
+//   ⑥`mode=continuable` 且没给 `identityPath` ⇒ **默认**写 `<workspace>/.autoresearch/goal-observer/identity.json`
+//     （项目隔离状态根；⛔ 不落共享 profile、⛔ 不按 cwd/任意祖先猜、⛔ 不靠 DSH_PROFILE_DIR 环境变量兜底）。
+//     修的是「默认 continuable 部署每轮 0 次模型 + 一条 no-identity-path 诊断」这条部署阻断。
+//   ⑦`profileDir` 只做透传、不猜：没给就不写，运行时按既有 no-profile-root 显式不可用（⛔ 不编造 profile 根，
+//     ⛔ 不回退共享 profile）。
 // CUMULATIVE-DELTA: 2026-12-10（r88-handoff 接线）。
 //   ①goal-observer 的 `mode`（continuable / stateless）与 `observeOnly` 不再被静默丢弃：只有**省略**才不写该键，
 //     显式值原样保留（mode 走与 observer-core.normalizeMode 同口径的 trim+小写白名单；未知值报错，⛔ 不猜、
@@ -123,6 +138,15 @@ function schemaExample() {
         timeoutMs: 240000,
         maxTokens: 16000,
         contextChars: 24000,
+        // 续接/身份（全可选，不写就用默认；⛔ 生成器不内置本机路径）：
+        // identityPath 省略 ⇒ 默认 <workspace>/.autoresearch/goal-observer/identity.json（项目隔离）；
+        // profileDir 省略 ⇒ 不写该键，运行时保持 no-profile-root 显式不可用（⛔ 不编造 profile 根）。
+        identityPath: '<身份文件绝对路径（省略=项目隔离默认根）>',
+        profileDir: '<DSH profile 根绝对路径（只读解析续接 SDK）>',
+        maxTurns: 48,
+        maxHistoryChars: 3600000,
+        rootSessionIds: ['<只观察这个根会话 id（省略=全局，[]=匹配 0 个根）>'],
+        disarmOnDispose: true,
         // 提问转交（观察者侧入口）：省略整个键 ⇒ 不写该键（观察者按出厂关闭处理）。
         // 写出来就按显式值保留：enabled 缺省 false（⛔ 生成器不替用户打开），workspaceRoot 必须绝对路径，
         // bindingService 默认 topicBinding（只读 provider 的固定服务名）。
@@ -380,6 +404,104 @@ const OBSERVER_MODES = ['continuable', 'stateless']
 const TOPIC_BINDING_SERVICE = 'topicBinding'
 
 /**
+ * 默认身份根的**项目隔离**子路径（相对 deployment.workspace）。
+ * 依据既有定义选择：本仓运行态一律在 `<workspace>/.autoresearch/`（见下面 workspace 的校验文案与
+ * autodl-events 的默认 eventDir）；观察者续接身份固定落 `<workspace>/.autoresearch/goal-observer/identity.json`，
+ * 与 goal-observer 自己的 `<profileDir>/goal-observer/identity.json` 派生规则同名同层。
+ * ⛔ 不放共享 profile（不把 identity 写进别人的 `~/.dsh` 一类目录）、⛔ 不按 cwd 或任意祖先猜。
+ */
+const OBSERVER_IDENTITY_SUBPATH = ['.autoresearch', 'goal-observer', 'identity.json']
+
+/** 默认身份文件（绝对、项目隔离）；workspace 不合法时返回 null（problems 里已有该错）。 */
+function observerIdentityDefault() {
+  if (!workspace || !isAbsolute(workspace)) return null
+  // 与生成器其它派生路径同口径：统一用 `/` 分隔（Windows 上把 `\` 折成 `/`，仍是绝对路径）。
+  const base = process.platform === 'win32' ? workspace.replaceAll('\\', '/') : workspace
+  return joinPath(base, ...OBSERVER_IDENTITY_SUBPATH)
+}
+
+/**
+ * 观察者路径字段收口（identityPath / profileDir）：
+ *   · 省略（undefined）⇒ null：不写该键（identityPath 由调用方补默认；profileDir 就该没有）；
+ *   · 显式值必须是非空**绝对**路径 ⇒ 原样保留（trim 后）；
+ *   · 显式 null / 空串 / 纯空白 / 相对路径 ⇒ 报错（⛔ 不按 cwd 解析、⛔ 不静默丢弃）。
+ * @param {'identityPath'|'profileDir'} key 字段名（只用于报错文案）。
+ * @param {unknown} value 部署参数里的原始值。
+ * @returns {string|null} 原样绝对路径，或 null（省略/已报错）。
+ */
+function observerAbsolutePathOption(key, value) {
+  if (value === undefined) return null
+  if (value === null || typeof value !== 'string' || !value.trim()) {
+    problems.push(`goal-observer.${key} 必须是非空绝对路径（省略才是「不写」；null/空串不是省略）`)
+    return null
+  }
+  const trimmed = value.trim()
+  if (!isAbsolute(trimmed)) {
+    problems.push(`goal-observer.${key} 必须是绝对路径（⛔ 不按 cwd 猜、不回退相对路径）：${trimmed}`)
+    return null
+  }
+  return trimmed
+}
+
+/**
+ * 观察者整数预算收口（maxTurns / maxHistoryChars）：省略 ⇒ null（不写，由 observer-core 取默认）；
+ * 显式值必须是范围内的安全整数，否则报错（⛔ 不把 0/负数/小数/字符串默默换成默认）。
+ * @param {string} key 字段名。
+ * @param {unknown} value 原始值。
+ * @param {number} min 下界（含）。
+ * @param {number} max 上界（含）。
+ * @returns {number|null} 原样整数，或 null（省略/已报错）。
+ */
+function observerIntegerOption(key, value, min, max) {
+  if (value === undefined) return null
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    problems.push(`goal-observer.${key} 必须是 ${min}..${max} 的整数（省略才取默认）`)
+    return null
+  }
+  return value
+}
+
+/**
+ * rootSessionIds 收口（与 observer-core.normalizeRootSessionIds 同口径）：
+ *   · 省略 ⇒ null：不写该键（保持原全局行为）；
+ *   · 显式 `[]` ⇒ 原样写成 `[]`（匹配 **0** 个根，⛔ 不放大成全局）；
+ *   · 非数组 / 非字符串项 / 空串 / 纯空白 / 控制字符 ⇒ 报错（⛔ 不静默忽略、⛔ 不 trim 掉控制字符后放行）。
+ * @param {unknown} value 原始值。
+ * @returns {string[]|null} 原样数组（逐项 trim），或 null（省略/已报错）。
+ */
+function observerRootSessionIdsOption(value) {
+  if (value === undefined) return null
+  if (!Array.isArray(value)) {
+    problems.push('goal-observer.rootSessionIds 必须是字符串数组（省略才表示不启用根过滤；null 不是省略）')
+    return null
+  }
+  const out = []
+  for (const item of value) {
+    if (typeof item !== 'string' || !item.trim() || /[\u0000-\u001f\u007f]/.test(item)) {
+      problems.push('goal-observer.rootSessionIds 的每一项都必须是非空字符串（不允许空串、纯空白或控制字符）')
+      return null
+    }
+    out.push(item.trim())
+  }
+  return out
+}
+
+/**
+ * disarmOnDispose 收口：省略 ⇒ null（不写，core 取默认 true）；显式值必须是布尔
+ * （⛔ 不把 `null` / `'false'` / `0` 默默当 standalone，也不默默当 false）。
+ * @param {unknown} value 原始值。
+ * @returns {boolean|null} 原样布尔，或 null（省略/已报错）。
+ */
+function observerDisarmOnDisposeOption(value) {
+  if (value === undefined) return null
+  if (typeof value !== 'boolean') {
+    problems.push('goal-observer.disarmOnDispose 必须是布尔值（省略才取默认 true）')
+    return null
+  }
+  return value
+}
+
+/**
  * observeOnly 收口（与 observer-core 的同名收口同口径）：
  *   · 只有**省略**（undefined）⇒ null：调用方不写该键（旧生成结果不变）；
  *   · 显式 true / false ⇒ 原样保留（⛔ 不悄悄删掉显式 false）；
@@ -461,6 +583,18 @@ function buildObserver(config) {
   }
   const observeOnly = observeOnlyOption(config.observeOnly)
   const questionHandoff = questionHandoffOption(config.questionHandoff)
+  // 续接/身份六项：显式值逐个校验后原样透传（⛔ 不再静默丢弃；非法即 problems ⇒ exit 1，⛔ 不猜默认）。
+  const identityOption = observerAbsolutePathOption('identityPath', config.identityPath)
+  const profileDirOption = observerAbsolutePathOption('profileDir', config.profileDir)
+  const maxTurns = observerIntegerOption('maxTurns', config.maxTurns, 1, 1000)
+  const maxHistoryChars = observerIntegerOption('maxHistoryChars', config.maxHistoryChars, 2000, 200000000)
+  const rootSessionIds = observerRootSessionIdsOption(config.rootSessionIds)
+  const disarmOnDispose = observerDisarmOnDisposeOption(config.disarmOnDispose)
+  // 缺省身份根：`mode=continuable` 必须有持久身份路径，否则每轮只得到 no-identity-path 诊断、0 次模型。
+  // 显式 identityPath 优先；省略时**默认**落在项目隔离状态根（⛔ 不落共享 profile、⛔ 不按 cwd/祖先猜）。
+  const identityPath = identityOption === null
+    ? (mode === 'continuable' ? observerIdentityDefault() : null)
+    : identityOption
   if (Boolean(config.provider) !== Boolean(config.model)) problems.push('goal-observer.provider 与 model 必须同时指定')
   for (const key of ['provider', 'model']) {
     if (config[key] !== undefined && config[key] !== null && (typeof config[key] !== 'string' || !config[key].trim())) problems.push(`goal-observer.${key} 必须为非空字符串或null`)
@@ -484,6 +618,14 @@ function buildObserver(config) {
     contextChars: positive('contextChars', 24000, 2000, 200000),
     ...(config.provider && config.model ? { provider: config.provider, model: config.model } : {}),
     ...(typeof config.policy === 'string' && config.policy.trim() ? { policy: config.policy } : {}),
+    // 续接/身份：显式给了就原样写；identityPath 在 continuable 下必写（默认项目隔离根）；
+    // profileDir 没有显式值就不写（运行时保持 no-profile-root 显式不可用，⛔ 不编造 profile 根）。
+    ...(identityPath === null ? {} : { identityPath }),
+    ...(profileDirOption === null ? {} : { profileDir: profileDirOption }),
+    ...(maxTurns === null ? {} : { maxTurns }),
+    ...(maxHistoryChars === null ? {} : { maxHistoryChars }),
+    ...(rootSessionIds === null ? {} : { rootSessionIds }),
+    ...(disarmOnDispose === null ? {} : { disarmOnDispose }),
     // 显式给了才写：省略时不多塞 observeOnly，旧生成结果与旧观察者行为保持一致。
     ...(observeOnly === null ? {} : { observeOnly }),
     // 省略整个 questionHandoff 键 ⇒ 不写（观察者按出厂关闭）；写了就按显式值写，enabled 缺省 false。
