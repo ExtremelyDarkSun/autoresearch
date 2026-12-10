@@ -8,6 +8,11 @@
 #   red before any subprocess, opt-out never starts Node, and a harmless real Node process
 #   proves the route end to end. Test helpers such as test-continuation-host.mjs are not
 #   behavior entries.
+#   2026-12-11 第七批：把跨语言 work-round adapter 的六条行为测试（core/runner/index/
+#   install/interop/cordis-load）加入显式必需清单 —— 第六批路由探针实测它们一条都不在
+#   统一入口命令图里。清单固定为 28 条（7 旧 adapter/tools + 6 work-round + 13 便携
+#   观察者 + 2 handoff），逐条缺失仍在任何子进程前返回 2；work-round 用显式清单而
+#   不是自动 glob，文件被删/改名不会静默失去覆盖。
 import contextlib
 import io
 import os
@@ -18,7 +23,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from kernel.autoresearch.validation import run_tests
+from kernel.autoresearch.validation import REQUIRED_OFFLINE_TESTS, run_tests
 
 
 # Explicit behavior entries: each file below must exist and run exactly once.
@@ -29,13 +34,24 @@ ADAPTER_TESTS = (
     'kernel/adapters/dsh-source/dsh-goal-observer/install-continuable.test.mjs',
 )
 
+# Cross-language work-round adapter: round-end compaction / installer / runner behavior.
+# 显式列出（不靠自动 glob），删了或改名就红，不会静默失去覆盖。
+WORK_ROUND_ADAPTER_TESTS = (
+    'kernel/adapters/dsh-source/dsh-work-round/core.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/runner.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/index.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/install.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/interop.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/cordis-load.test.mjs',
+)
+
 HOST_TOOL_TESTS = (
     'kernel/hosts/dsh/tools/framework-materials.test.mjs',
     'kernel/hosts/dsh/tools/stage-portable-observer.test.mjs',
     'kernel/hosts/dsh/tools/topic-binding.test.mjs',
 )
 
-ADAPTER_TOOL_TESTS = ADAPTER_TESTS + HOST_TOOL_TESTS
+ADAPTER_TOOL_TESTS = ADAPTER_TESTS + WORK_ROUND_ADAPTER_TESTS + HOST_TOOL_TESTS
 
 # The extracted portable observer package keeps its behavior tests next to the plugin.
 PORTABLE_OBSERVER_TESTS = (
@@ -111,6 +127,11 @@ class ValidationTests(unittest.TestCase):
         code, commands = self.run_entry()
         self.assertEqual(code, 0)
 
+        # 这版期望：必需清单固定 28 条，且与生产常量逐条一致（多/少/重复都算错）。
+        self.assertEqual(len(REQUIRED_TESTS), 28)
+        self.assertEqual(len(REQUIRED_OFFLINE_TESTS), 28)
+        self.assertEqual(sorted(REQUIRED_OFFLINE_TESTS), sorted(REQUIRED_TESTS))
+
         node = self.node_commands(commands)
         self.assertEqual(len(node), 1 + len(REQUIRED_PLUGIN_TESTS))
         self.assertEqual(node[0][:2], ['node', '--test'])
@@ -127,6 +148,11 @@ class ValidationTests(unittest.TestCase):
                       [arg for argv in node for arg in argv])
         self.assertIn(str(self.root / 'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs'),
                       [arg for argv in node for arg in argv])
+
+        # work-round 六条必须以真实路径进入命令图（不是摘要/自动发现顺带）。
+        argv_args = [arg for argv in node for arg in argv]
+        for relative in WORK_ROUND_ADAPTER_TESTS:
+            self.assertIn(str(self.root / relative), argv_args)
 
         # A helper module is not an assertion entry and must never be launched as one.
         self.assertFalse(any('test-continuation-host.mjs' in arg
@@ -212,7 +238,7 @@ class ValidationTests(unittest.TestCase):
             execute.assert_not_called()
             self.assertIn('缺少必需离线行为测试', errors)
 
-        with self.subTest('只有旧的 7 条显式 adapter/tools 不算覆盖'):
+        with self.subTest('只有旧的 13 条显式 adapter/tools 不算覆盖'):
             with tempfile.TemporaryDirectory(prefix='validation-old-') as old:
                 root = Path(old)
                 for relative in ADAPTER_TOOL_TESTS:
@@ -222,13 +248,9 @@ class ValidationTests(unittest.TestCase):
             execute.assert_not_called()
             self.assertIn('缺少必需离线行为测试', errors)
 
-        for relative in (
-                'kernel/hosts/dsh/plugins/goal-observer/entry-real-pool.test.mjs',
-                'kernel/hosts/dsh/plugins/goal-observer/entry-continuable.test.mjs',
-                'kernel/hosts/dsh/plugins/question-handoff/handoff-core.test.mjs',
-                'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs',
-                'kernel/hosts/dsh/tools/framework-materials.test.mjs'):
-            with self.subTest('缺关键文件', path=relative):
+        # 28 条逐条缺失都必须在任何子进程之前返回 2，且错误里点名缺的那条。
+        for relative in REQUIRED_TESTS:
+            with self.subTest('逐条缺失', path=relative):
                 with tempfile.TemporaryDirectory(prefix='validation-gap-') as gap:
                     root = Path(gap)
                     for candidate in REQUIRED_TESTS:

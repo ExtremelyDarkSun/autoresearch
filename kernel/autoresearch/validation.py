@@ -1,11 +1,17 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-10 路由便携观察者入口/池/转交行为测试与显式必需清单。
+# LAST-EDIT: 2026-12-11 路由跨语言 work-round adapter 六条行为测试（必需清单 28）。
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: none
-# CUMULATIVE-DELTA: 2026-12-10 --plugins 在显式 adapter/tools 之外，路由便携观察者
-#   entry-real-pool / entry-continuable / question-handoff 行为测试与 question-handoff
-#   core + r88-wiring；必需测试缺件在任何子进程前返回 2，插件仍有边界发现，按真实路径
-#   去重，stdout/stderr 继承不建 pipe，失败码原样透传。
+# CUMULATIVE-DELTA: 2026-12-11 跨语言 work-round adapter（core/runner/index/install/
+#   interop/cordis-load）六条行为测试进入必需清单：第六批路由探针实测它们一条都不在
+#   统一入口命令图里（_discovered_plugin_tests 只扫 plugins/*，_discovered_tool_tests
+#   只扫 tools/*）。这里是**显式清单**而不是自动 glob —— 文件被删/改名会在任何子进程
+#   前返回 2，不会静默失去覆盖；未来发现仍只限定 adapter/plugins/tools 目录，不扫
+#   temp/祖先/个人路径。必需清单共 28 条（7 旧 adapter/tools + 6 work-round +
+#   13 便携观察者入口/池/转交 + 2 question-handoff）。--plugins 在显式 adapter/tools
+#   之外，路由便携观察者 entry-real-pool / entry-continuable / question-handoff 行为
+#   测试与 question-handoff core + r88-wiring；必需测试缺件在任何子进程前返回 2，
+#   插件仍有边界发现，按真实路径去重，stdout/stderr 继承不建 pipe，失败码原样透传。
 #   2026-11-13 接入观察者、补足推进器与当前读取导航。 Independent kernel and target profile integration.
 """Run genuine isolated regression checks without subprocess output pipes."""
 import os
@@ -21,6 +27,14 @@ OBSERVER_ADAPTER_TESTS = (
     'kernel/adapters/dsh-source/dsh-goal-observer/continuable-pool.test.mjs',
     'kernel/adapters/dsh-source/dsh-goal-observer/framework-input.test.mjs',
     'kernel/adapters/dsh-source/dsh-goal-observer/install-continuable.test.mjs',
+    # 跨语言 work-round adapter：轮末压缩 / 安装 / 轮询的六条行为测试。显式列出（不靠
+    # glob），删了或改名就在任何子进程前返回 2，不会静默失去覆盖。
+    'kernel/adapters/dsh-source/dsh-work-round/core.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/runner.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/index.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/install.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/interop.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/cordis-load.test.mjs',
     'kernel/hosts/dsh/tools/framework-materials.test.mjs',
     'kernel/hosts/dsh/tools/stage-portable-observer.test.mjs',
     'kernel/hosts/dsh/tools/topic-binding.test.mjs',
