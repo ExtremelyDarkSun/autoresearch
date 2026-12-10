@@ -1,0 +1,17 @@
+# GENERATED-BY: r106 command-guard（DSH agent，2026-12-10）
+# LAST-EDIT: r106 command-guard（DSH agent，2026-12-10）
+# PURPOSE: 本插件的 Loader 补丁**模板** —— 出厂 `enabled: false`，未显式改 true 时一个 hook 都不注册。
+# ORIGIN: kernel/hosts/dsh/plugins/question-handoff/cordis.patch.yml 的「只插自己一行」形状
+# CUMULATIVE-DELTA: 首版。①只 insert 本插件一行，⛔ 不覆盖任何出货行；
+#   ②`name` 用本地源码绝对路径占位符（本包 private、未发布）；优先用
+#     tools/gen-profile-patch.mjs 按部署参数生成，手工装才替换 <ABSOLUTE_PLUGIN_DIR>；
+#   ③⛔ 本仓库未应用此模板、未改任何 Host profile；部署与验收由部署侧另行执行。
+- insert:
+    - id: tool-catalog-command-guard
+      # ⚠️ 占位符：手工装时替换成本机 plugins/tool-catalog 的绝对目录，生成器会自动补 /index.js。
+      name: '<ABSOLUTE_PLUGIN_DIR>/index.js'
+      config:
+        # 必须显式 true；缺省 / false / "true" 都按关闭处理（不挂 guard、不监听轮末）。
+        enabled: false
+        # debug / info / warn / error；只影响本插件日志。
+        logLevel: info
