@@ -1,8 +1,16 @@
 # GENERATED-BY: portable extraction, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-09 +08:00
-# PURPOSE: Reusable research mechanism or offline validation.
-# ORIGIN: research-runtime/test_topics.py
-# CUMULATIVE-DELTA: Instance history removed; state roots and target contracts separated.
+# LAST-EDIT: 2026-12-07 12:09 +08:00（topic-entry-round14：setUp 显式给出 workspace_root，并在测试里
+#            patch 掉**准入边界**（prepare_admission/check_decision/admission_record），继续测协调算法；
+#            新增「缺根结构化拒绝」「release-only handoff 不需根」两组；⛔ 生产没有测试开关）。
+# PURPOSE: 专题账本本体（任期 / checkpoint / 交接 / 恢复 / 绑定）的离线协调测试；**不测**真实准入。
+# ORIGIN: 原仓库 `AutoDL实验/框架/code/runtime/test_topics.py`；准入边界 mock 只替换
+#         `topic_admission.prepare_admission/check_decision/admission_record`（本文件 setUp），
+#         真实判据由 `tests/test_topic_admission_entry.py` 与 admission 子会话的测试覆盖。
+# CUMULATIVE-DELTA: 2026-12-07（topic-entry-round14）三个开任期入口改为必须带显式根并跑准入；
+#         本文件的协调用例在 setUp 里给出临时根 + patch 准入边界，语义（CAS / 活负责人冲突 /
+#         recover 顶替 / 幂等 / release-only）不变。⛔ 未移植原仓库 2026-11-28 的 handed_off 接班。
+# PORT-NOTE: 2026-12-10 迁入 final 副本；原协调判据保留，真实准入由独立入口测试覆盖。
+#   改前件 temp/admission-round88/test_topics.py。
 from __future__ import annotations
 import sys
 from pathlib import Path
@@ -17,16 +25,25 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 if __package__:
+    from kernel.autoresearch.runtime import topics as topics_module
     from kernel.autoresearch.runtime.store import Store
-    from kernel.autoresearch.runtime.topics import Topics, TopicsError, TopicNotFound, TopicConflict, VersionConflict, StaleGeneration, SelfFence, NotLeader, SessionConflict, CheckpointError, ExperimentConflict, PathConflict, BranchConflict, BindingRequired, IdempotencyConflict, CHECKPOINT_FIELDS, normalize_worktree_path, paths_overlap, readonly_board, readonly_topic
+    from kernel.autoresearch.runtime.topics import Topics, TopicsError, TopicNotFound, TopicConflict, VersionConflict, StaleGeneration, SelfFence, NotLeader, SessionConflict, CheckpointError, ExperimentConflict, PathConflict, BranchConflict, BindingRequired, IdempotencyConflict, WorkspaceRootRequired, CHECKPOINT_FIELDS, normalize_worktree_path, paths_overlap, readonly_board, readonly_topic
 else:
+    from kernel.autoresearch.runtime import topics as topics_module
     from kernel.autoresearch.runtime.store import Store
-    from kernel.autoresearch.runtime.topics import Topics, TopicsError, TopicNotFound, TopicConflict, VersionConflict, StaleGeneration, SelfFence, NotLeader, SessionConflict, CheckpointError, ExperimentConflict, PathConflict, BranchConflict, BindingRequired, IdempotencyConflict, CHECKPOINT_FIELDS, normalize_worktree_path, paths_overlap, readonly_board, readonly_topic
+    from kernel.autoresearch.runtime.topics import Topics, TopicsError, TopicNotFound, TopicConflict, VersionConflict, StaleGeneration, SelfFence, NotLeader, SessionConflict, CheckpointError, ExperimentConflict, PathConflict, BranchConflict, BindingRequired, IdempotencyConflict, WorkspaceRootRequired, CHECKPOINT_FIELDS, normalize_worktree_path, paths_overlap, readonly_board, readonly_topic
 ROOT = Path(__file__).resolve().parents[3]
 FULL_CP = dict(summary='完成了一半', completed=['a', 'b'], pending=['c'], inflight=[{'task': 't1', 'status': 'open', 'owner_session_id': 's1', 'evidence': {'trace': 'x.json'}}], next_action='接着写 c', evidence=['evidence/1.log'], extra={'note': '关键节点'})
 
 class TopicsCase(unittest.TestCase):
+    """协调算法夹具：显式临时根 + **准入边界替身**。
+
+    ⚠️ mock 范围只有三件：`prepare_admission`（返回不透明 token）、`check_decision`
+    （不抛）、`admission_record`（给测试读的事件形状）。真实准入判据不在本文件断言；
+    ⛔ 生产代码没有、也不许加「测试开关」。
+    """
 
     def setUp(self):
         temp_root = ROOT / 'temp'
@@ -35,8 +52,20 @@ class TopicsCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
         self.db_path = self.dir / 'topics.sqlite'
+        self.ws_root = self.dir / 'ws'
+        self.ws_root.mkdir()
+        self.admission_token = object()
+        self.admission_record_value = {'reading': {'verdict': 'GREEN'}, 'goal': {'id': 'goal-test'}}
+        patches = [
+            mock.patch.object(topics_module, 'prepare_admission', return_value=self.admission_token),
+            mock.patch.object(topics_module, 'check_decision', return_value=None),
+            mock.patch.object(topics_module, 'admission_record', return_value=self.admission_record_value),
+        ]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.store = Store(self.db_path)
-        self.t = Topics(self.store)
+        self.t = Topics(self.store, workspace_root=str(self.ws_root))
         self.wt_a = str(self.dir / 'wt_a')
         self.wt_b = str(self.dir / 'wt_b')
         self.topic_a = self.start_topic('topic-a', '专题甲', self.wt_a, 'topic-a-b1')
@@ -93,6 +122,47 @@ class BootstrapAndTopicTests(TopicsCase):
         self.assertEqual(self.t.check_binding('topic-c')['ok'], False)
         board = readonly_board(self.db_path)
         self.assertIn('topic-c', board['unbound_worktree_topics'])
+
+    def test_open_session_and_recover_without_workspace_root_are_structured_reject(self):
+        """缺显式根 ⇒ 结构化拒绝，且一行业务记录都不写（⛔ 不从 cwd/db 猜，⛔ 无 bypass）。"""
+        bare = Topics(self.store)
+        sessions_before = self.session_rows()
+        events_before = self.raw('SELECT COUNT(*) AS n FROM topic_session_events')[0]['n']
+        requests_before = self.raw('SELECT COUNT(*) AS n FROM store_requests')[0]['n']
+        with self.assertRaises(WorkspaceRootRequired) as caught:
+            bare.open_session('topic-a', 'late', expected_generation=1)
+        self.assertEqual(caught.exception.code, 'workspace-root-required')
+        self.assertEqual(caught.exception.detail['op'], 'open_session')
+        with self.assertRaises(WorkspaceRootRequired):
+            bare.recover('topic-a', 'late2', expected_generation=1, reason='想接班', inflight=[])
+        self.assertEqual(sessions_before, self.session_rows())
+        self.assertEqual(events_before, self.raw('SELECT COUNT(*) AS n FROM topic_session_events')[0]['n'])
+        self.assertEqual(requests_before, self.raw('SELECT COUNT(*) AS n FROM store_requests')[0]['n'])
+        leader = self.t.leader('topic-a')
+        self.assertEqual((leader['session_id'], leader['generation']), ('topic-a-s1', 1))
+
+    def test_handoff_with_next_session_without_workspace_root_is_rejected(self):
+        bare = Topics(self.store)
+        checkpoints_before = self.raw('SELECT COUNT(*) AS n FROM topic_checkpoints')[0]['n']
+        with self.assertRaises(WorkspaceRootRequired) as caught:
+            bare.handoff('topic-a', 'topic-a-s1', 1, next_session_id='topic-a-s2',
+                         checkpoint={'summary': '交接', 'inflight': []})
+        self.assertEqual(caught.exception.detail['op'], 'handoff')
+        self.assertEqual(checkpoints_before,
+                         self.raw('SELECT COUNT(*) AS n FROM topic_checkpoints')[0]['n'])
+        leader = self.t.leader('topic-a')
+        self.assertEqual((leader['session_id'], leader['generation']), ('topic-a-s1', 1))
+
+    def test_handoff_release_only_needs_no_workspace_root_and_no_admission(self):
+        """release-only 不带新任期 ⇒ 不要求根、不跑准入（新会话自己 claim 时再过闸）。"""
+        bare = Topics(self.store)
+        with mock.patch.object(topics_module, 'prepare_admission') as admit:
+            out = bare.handoff('topic-a', 'topic-a-s1', 1,
+                               checkpoint={'summary': '只释放', 'inflight': []})
+        self.assertFalse(admit.called)
+        self.assertTrue(out['released'])
+        self.assertIsNone(out['opened'])
+        self.assertIsNone(self.t.leader('topic-a'))
 
     def test_configure_workspace_requires_no_live_leader(self):
         with self.assertRaises(SessionConflict):

@@ -1,8 +1,13 @@
 # GENERATED-BY: project layout installation, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-13 +08:00
+# LAST-EDIT: 2026-12-10 +08:00（迁移合并：补上必读清单 path_base 基准，源自 autoresearch 源仓同路径实现）
 # PURPOSE: 从仓库内 project 模板确定性地安装项目目录、重写 Markdown 链接、返回回执并只读校验结果。
 # ORIGIN: 用户要求（模板安装、@FRAMEWORK@ 替换、manifest 回执、只读 validate_layout）
-# CUMULATIVE-DELTA: 2026-11-13 安装时将project跨专题必读资料改写为工作区内相对路径，仅映射安装清单已有文件。 2026-11-09 新分层工作区写入固定中文布局标记，旧无标记工作区保持旧路径；安装templates文档骨架并纳入来源回执；机器可读清单契约是模板的 context_routes.json。
+# CUMULATIVE-DELTA: 2026-12-10 从源仓 `autoresearch/kernel/autoresearch/project_layout.py` 逐字合并
+#   path_base 支持（READING_PATH_BASES / READING_INSTALLED_PATH_BASE；安装副本显式写
+#   `path_base='framework'`；`_validate_reading_plans()` 按清单声明选 workspace/framework 基准，
+#   缺字段按 workspace 兼容；坏值结构化报错）。代码正文与源仓逐字相同，仅本头注释记录迁移来源；
+#   改前副本：`temp/backup-before-path-base-merge-20261209/project_layout.py.bak`。
+#   2026-11-13 安装时将project跨专题必读资料改写为工作区内相对路径，仅映射安装清单已有文件。 2026-11-09 新分层工作区写入固定中文布局标记，旧无标记工作区保持旧路径；安装templates文档骨架并纳入来源回执；机器可读清单契约是模板的 context_routes.json。
 """项目目录模板的确定性安装与只读校验。
 
 四条边界（改本模块前先读）：
@@ -55,6 +60,12 @@ FRAMEWORK_PLACEHOLDER = '@FRAMEWORK@'
 CONTEXT_ROUTES_NAME = 'context_routes.json'
 #: 阅读登记清单：``entries[].path`` 原为 ``kernel/...``，安装后改写为框架目录内的实际相对路径。
 READING_PLAN_NAME = 'reading_required.json'
+#: 必读清单的路径基准（清单顶层显式字段，读的人不必猜）：
+#: ``workspace`` = 相对工作区根（源清单）；``framework`` = 相对安装后的框架目录
+#: （安装器在改写 path 后写入，基准 = ``manifest.parent.parent``）。
+READING_PATH_BASES = ('workspace', 'framework')
+#: 安装器给安装副本写入的基准。
+READING_INSTALLED_PATH_BASE = 'framework'
 #: 模板没有自带 .gitignore 时使用的默认内容（与 ``init`` 一致）。
 DEFAULT_GITIGNORE = '.autoresearch/\nprivate/\ndata/\nresults/\n.env\n'
 #: 不复制：版本库、缓存与运行时状态目录。
@@ -435,7 +446,12 @@ def _route_value(value, item, dest, planned):
 
 
 def _rewrite_reading_plan(text, item, dest, planned):
-    """把内核及 project 模板必读来源改写为相对安装后框架目录的路径。"""
+    """把内核及 project 模板必读来源改写为相对安装后框架目录的路径，并写上 ``path_base``。
+
+    安装副本的 ``entries[].path`` 一律相对**框架目录**（``<dest>/<framework>``），所以清单顶层
+    显式写 ``path_base='framework'``；⛔ 不靠 layout-manifest 的 ``framework_root``（那是源仓库根）、
+    也⛔ 不靠 cwd 或中文目录名反推。
+    """
     data = _load_json(text)
     if data is None:
         return text, 0
@@ -460,8 +476,14 @@ def _rewrite_reading_plan(text, item, dest, planned):
         if mapped is not None and mapped != value:
             entry['path'] = mapped
             count += 1
-    if not count:
+    base_added = False
+    if data.get('path_base') != READING_INSTALLED_PATH_BASE:
+        data['path_base'] = READING_INSTALLED_PATH_BASE
+        base_added = True
+    if not count and not base_added:
         return text, 0
+    # ``count`` 只统计被改写的**路径条数**（回执里的 json_paths_rewritten 语义不变）；
+    # path_base 是基准声明，不计入路径计数。
     return json.dumps(data, ensure_ascii=False, indent=2) + '\n', count
 
 
@@ -871,16 +893,27 @@ def _validate_context_routes(root, require_local=False):
 
 
 def _validate_reading_plans(root):
-    """校验阅读登记：``entries[].path`` 相对所在框架目录必须存在。"""
+    """校验阅读登记：``entries[].path`` 按清单声明的 ``path_base`` 解析后必须存在。
+
+    基准规则（⛔ 不猜 cwd、⛔ 不读 layout-manifest 的 ``framework_root``）：
+    ``path_base='workspace'`` ⇒ 相对工作区根；``path_base='framework'`` ⇒ 相对清单文件自己的
+    框架目录（``document.parent.parent``），允许 ``../`` 但真实路径必须仍在工作区内。
+    缺 ``path_base`` 的旧清单按 ``workspace`` 兼容（源清单行为），安装器新写的副本总是显式声明。
+    """
     errors, manifests, checked = [], 0, 0
     for document in _named_documents(root, READING_PLAN_NAME):
         manifests += 1
         label = document.relative_to(root).as_posix()
-        framework = document.parent.parent
         data = _load_json(document.read_text(encoding='utf-8', errors='replace'))
         if not isinstance(data, dict):
             errors.append(label + '：不是合法 JSON 对象')
             continue
+        base_kind = data.get('path_base', 'workspace')
+        if base_kind not in READING_PATH_BASES:
+            errors.append(label + '：path_base 必须是 ' + '/'.join(READING_PATH_BASES)
+                          + '，实际 ' + repr(base_kind))
+            continue
+        base = document.parent.parent if base_kind == 'framework' else root
         entries = data.get('entries')
         if not isinstance(entries, list):
             errors.append(label + '：entries 必须是数组')
@@ -889,7 +922,7 @@ def _validate_reading_plans(root):
             if not isinstance(entry, dict):
                 errors.append(label + '：entries[' + str(index) + '] 必须是对象')
                 continue
-            checked += _manifest_path(root, framework, entry.get('path'),
+            checked += _manifest_path(root, base, entry.get('path'),
                                       label + ' entries[' + str(entry.get('id') or index) + '].path', errors)
     return {'errors': errors, 'manifests': manifests, 'paths_checked': checked}
 

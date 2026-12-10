@@ -1,5 +1,10 @@
 // GENERATED-BY: session-d235e57c (2026-11-21)
-// LAST-EDIT: DSH agent 的框架维护子会话（2026-11-29 17:1x +08:00）。结果导向批：默认工作顺序改成条件满足优先做实际实验
+// LAST-EDIT: DSH agent（2026-12-10）。§15.10 发行目录布局用例改为从**真实模块目录**构造 temp 夹具（不再假设 cwd/install 存在）：
+//   三个模块按 install/dsh-goal-observer/releases/<sha256>/ 复制，夹具根放公共仓库锚点，并把真实 dsh-status-review/binding.mjs
+//   放到夹具 install/dsh-status-review/ 供 projectRoot 路径解析；判据仍是「按 projectRoot 动态 import 真实 boundTopics，
+//   拿到 topic-unbound 而不是 binding-read-failed」。既有断言一条未删未改；⛔ 未部署、未读 session、未真发飞书、未跑实验。
+// CUMULATIVE-DELTA: 2026-12-10：只改该发行布局夹具的来源与根位置（不依赖 cwd 下的 install/ 目录）；其余用例与判据不动。
+// PREVIOUS-LAST-EDIT: DSH agent 的框架维护子会话（2026-11-29 17:1x +08:00）。结果导向批：默认工作顺序改成条件满足优先做实际实验
 //   并核验产物，准备只在指向具体实验障碍时算工作，主 agent 自述的授权阻碍按待核实声明处理，真实异步作业允许等待，
 //   确缺权限只给一次完整可决请求。新增 5 条回归：①实际 `observerInput` 输入策略（note 写实验优先/阻碍核查、材料
 //   guidance 真的进入输入、旧默认清单消失）；②实际 pre-step 交付（等待式指令换成实验优先回退，上层强制文本仍在）；
@@ -36,6 +41,7 @@
 // CUMULATIVE-DELTA-PREV: 2026-11-27（主复核批）：⑦单次调用参数/工具结果截断后早期失败仍在证据面；⑧上一轮指令与其后工具调用/失败进入下一轮输入、handled 回显；⑨故障维修任务**进入本次 enter decision.messages**（不只写 session）、next 只调一次、已调 next 后异常不再重复 next、paused/disarmed 不注入；⑩超时走 followup 只投一次且不 append；⑪paused/过期轮不投递；⑫card 确认失败只回退一次 text、card 成功不回退；⑬送达失败/未确认一律未获批准、不把沉默当授权；⑭可默认项确认送达才写已确认送达；⑮硬红线 requiresHuman 即使送达成功也永不代批；⑯旧式 ask 中英文本保守识别红线；⑰等待窗口内用户暂停 ⇒ 不投递不代批。此前：⑤非 armed 改 park 断言；⑥身份落盘-恢复用例；①专题键；②ask 解析；③问人流程；④activation-changed 语义。
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile,rm} from 'node:fs/promises';import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {generate,parseDecision,apply,topicOf,observerKey,instructionOutcome,humanOnlyQuestion,restartOnlyQuestion,submitOnlyQuestion,nonProgressOption,askDefaultPlan,observerInput,__setObserverSpawn,__resetObserverNotifyThrottle,normalizeQuestions,questionBlock,questionNotifyPlan,questionFingerprint,createQuestionHook,questionHandoffFailureText} from './continuable-observer.mjs';
 import {createContinuationPool} from './continuable.mjs';
 import {projectRoot} from './framework-input.mjs';
@@ -3006,14 +3012,25 @@ test('§15.10 桥用 handler：先放行 GUI、答案原样返回、settle 取�
 test('§15.10 发行目录布局：releases/<sha256>/ 里的三个模块副本按 projectRoot 动态 import 真实 boundTopics（不靠相对路径）', async () => {
  // 复现真实冻结布局：install/dsh-goal-observer/releases/<sha256>/ 下的副本没有 ../dsh-status-review/…
  // ⇒ 绑定模块必须按 framework-input 解析出的 projectRoot 动态 import，否则 releases 里永远是 binding-read-failed。
+ // 2026-12-10：模块从**真实模块目录**复制（不依赖 cwd 下的 install/），夹具根按公共仓库锚点布置，
+ // 真实 dsh-status-review/binding.mjs 放到夹具 install/ 下 ⇒ 只有 projectRoot 路径能找到它。
  const { cp } = await import('node:fs/promises');
  const hash = 'f'.repeat(64);
- const base = path.join(process.cwd(), 'temp', 'observer-release-fixture', `run-${Math.random().toString(36).slice(2, 8)}`);
+ const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+ const base = path.join(projectRoot, 'temp', 'observer-release-fixture', `run-${Math.random().toString(36).slice(2, 8)}`);
  const releaseDir = path.join(base, 'install', 'dsh-goal-observer', 'releases', hash);
  await mkdir(releaseDir, { recursive: true });
  for (const file of ['continuable-observer.mjs', 'continuable.mjs', 'framework-input.mjs']) {
-  await cp(path.join(process.cwd(), 'install', 'dsh-goal-observer', file), path.join(releaseDir, file));
+  await cp(path.join(moduleDir, file), path.join(releaseDir, file));
  }
+ // 夹具根的布局锚点（内容不参与本轮断言，只决定 framework-input 判成哪个布局）。
+ await mkdir(path.join(base, 'kernel', 'contracts'), { recursive: true });
+ for (const file of ['framework_expectations.md', 'research_core.md', 'context_budget.md']) {
+  await writeFile(path.join(base, 'kernel', 'contracts', file), '# 夹具占位\n');
+ }
+ // 真实绑定实现（不是替身）：夹具里没有 AutoDL实验/…/topics.sqlite ⇒ boundTopics 返回空表 ⇒ topic-unbound。
+ await mkdir(path.join(base, 'install', 'dsh-status-review'), { recursive: true });
+ await cp(path.join(moduleDir, '..', 'dsh-status-review', 'binding.mjs'), path.join(base, 'install', 'dsh-status-review', 'binding.mjs'));
  const released = await import(new URL(`file://${path.join(releaseDir, 'continuable-observer.mjs').replace(/\\/g, '/')}`).href);
  const errors = [];
  let submitted = 0;
@@ -3033,5 +3050,6 @@ test('§15.10 发行目录布局：releases/<sha256>/ 里的三个模块副本�
  assert.equal(receipt.error.silent, true);
  assert.equal(submitted, 0);
  assert.equal(errors.length, 0);
+ await rm(base, { recursive: true, force: true });
 });
 

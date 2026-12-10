@@ -1,8 +1,12 @@
 # GENERATED-BY: project layout module tests, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-09 +08:00
+# LAST-EDIT: 2026-12-10 +08:00（迁移合并：逐字接入源仓 reading 清单 path_base 的 4 个回归）
 # PURPOSE: 用临时合成仓库验证模板安装的不覆盖、正文复制、回执、链接重写、空状态与只读校验。
 # ORIGIN: 用户要求（有意义临时夹具；不依赖真实 project 模板即可运行）
-# CUMULATIVE-DELTA: 2026-11-09 templates副本与框架链接一并安装；跨框架引用与命名模式按实际边界断言。
+# CUMULATIVE-DELTA: 2026-12-10 从源仓 `autoresearch/tests/test_project_layout.py` 逐字迁入 4 个
+#   path_base 回归（安装副本声明 framework 且源清单字节不动 / 校验按声明基准且坏值报错 /
+#   workspace 基准按工作区根解析 / 旧清单缺 path_base 按 workspace 兼容），并补
+#   `from kernel.autoresearch import project_layout` 导入；既有 24 个用例未改、未弱化。
+#   2026-11-09 templates副本与框架链接一并安装；跨框架引用与命名模式按实际边界断言。
 import hashlib
 import json
 import os
@@ -10,6 +14,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from kernel.autoresearch import project_layout
 from kernel.autoresearch.project_layout import initialize_layout, validate_layout
 from kernel.autoresearch.runtime.store import Store
 from kernel.autoresearch.runtime.topics import Topics
@@ -257,6 +262,61 @@ class ProjectLayoutTests(unittest.TestCase):
                          ['contracts/CONTRACT.md', 'instructions/main_session.md'])
         for entry in reading['entries']:
             self.assertTrue((self.dest / 'AutoDL实验/框架' / entry['path']).is_file())
+
+    def test_installed_reading_manifest_declares_framework_base(self):
+        """安装副本必须显式声明 path_base='framework'，且源清单字节不动（⛔ 不猜基准）。"""
+        source = self.root / 'kernel/contracts/reading_required.json'
+        before = source.read_bytes()
+        self.install()
+        installed = json.loads((self.dest / 'AutoDL实验/框架/contracts/reading_required.json')
+                               .read_text(encoding='utf-8'))
+        self.assertEqual('framework', installed.get('path_base'))
+        self.assertEqual(source.read_bytes(), before)
+        self.assertNotIn('path_base', json.loads(before.decode('utf-8')))
+        # 改写后的路径相对框架目录，按 path_base 解析才对得上
+        self.assertEqual(['contracts/CONTRACT.md', 'instructions/main_session.md'],
+                         [entry['path'] for entry in installed['entries']])
+
+    def test_validate_uses_declared_path_base(self):
+        self.install()
+        result = validate_layout(self.dest)
+        self.assertTrue(result['ok'], result['errors'])
+        # 把安装副本的基准改错 ⇒ 校验必须报错（不静默按另一个基准过）
+        path = self.dest / 'AutoDL实验/框架/contracts/reading_required.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['path_base'] = 'repo'
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        broken = validate_layout(self.dest)
+        self.assertFalse(broken['ok'])
+        self.assertTrue(any('path_base' in error for error in broken['errors']), broken['errors'])
+
+    def test_workspace_base_manifest_validates_against_workspace_root(self):
+        root = Path(self.tmp.name) / 'workspace-base-root'
+        (root / 'kernel/contracts').mkdir(parents=True)
+        (root / 'kernel/contracts/CONTRACT.md').write_text('# 契约\n', encoding='utf-8')
+        (root / 'kernel/contracts/reading_required.json').write_text(json.dumps(
+            {'schema': 1, 'path_base': 'workspace',
+             'entries': [{'id': 'R1', 'role': 'researcher', 'phase': 'open',
+                          'path': 'kernel/contracts/CONTRACT.md',
+                          'scope': 'full_document'}]}, ensure_ascii=False), encoding='utf-8')
+        result = project_layout._validate_reading_plans(root)
+        self.assertEqual([], result['errors'])
+        self.assertEqual(1, result['manifests'])
+        self.assertEqual(1, result['paths_checked'])
+        # 同一份清单若按 framework 基准解释就会指错 ⇒ 证明基准不是猜的
+        (root / 'kernel/contracts/CONTRACT.md').unlink()
+        self.assertFalse(project_layout._validate_reading_plans(root)['errors'] == [])
+
+    def test_legacy_manifest_without_path_base_defaults_to_workspace(self):
+        root = Path(self.tmp.name) / 'legacy-root'
+        (root / 'kernel/contracts').mkdir(parents=True)
+        (root / 'kernel/contracts/CONTRACT.md').write_text('# 契约\n', encoding='utf-8')
+        (root / 'kernel/contracts/reading_required.json').write_text(json.dumps(
+            {'schema': 1, 'entries': [{'id': 'R1', 'role': 'researcher', 'phase': 'open',
+                                       'path': 'kernel/contracts/CONTRACT.md',
+                                       'scope': 'full_document'}]}, ensure_ascii=False),
+            encoding='utf-8')
+        self.assertEqual([], project_layout._validate_reading_plans(root)['errors'])
 
     # ---- 只读校验 -------------------------------------------------------
 
