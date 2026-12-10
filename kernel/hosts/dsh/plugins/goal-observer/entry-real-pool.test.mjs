@@ -6,8 +6,20 @@
 //          ③ 第二次同专题跨 goal/revision 真实成功：同一 childId、turn 递增、新 nonce 被应用；
 //          ④ 冷恢复（持久 session 在、runtime 未物化）完整成功：同一 childId、turn 递增、新 nonce、0 直调。
 //          ⚠️ 只证明「入口 + 真包装/真池」在假 SDK/假宿主上的行为；⛔ 不代表真实 SDK、真实模型、真实宿主或 ws 已验。
-//          ⚠️ 冻结组：observer-continuation.mjs / continuation.test.mjs / test-continuation-host.mjs 的 SHA 在
-//          调用前后都必须等于下面 FROZEN 值；不匹配/漂移 ⇒ 本次不算冻结，测试如实失败（⛔ 不改字节求过）。
+//          ⚠️ 冻结组：observer-continuation.mjs / continuation.test.mjs / test-continuation-host.mjs / continuable.mjs
+//          的 SHA 在调用前后都必须等于下面 FROZEN 值；不匹配/漂移 ⇒ 本次不算冻结，测试如实失败（⛔ 不改字节求过）。
+//          ⚠️ 2026-12-10（R95 观察者修复，显式重签）：原 FROZEN 的四个值分别等于 2026-12-04 便携发行快照
+//          （`install/dsh-goal-observer-portable/releases/1f020ab5…/observer-continuation.mjs` / `continuable.mjs`）
+//          与 2026-12-07 round42 改前快照（`temp/observer-existing-only-round42/before/continuation.test.mjs` /
+//          `test-continuation-host.mjs`）的字节。之后 §15.10「持久 hold / 严格转交」批次（2026-12-07）改了这四个文件，
+//          常量没跟着重签 ⇒ 两条 E2E 在 assertFrozen 就红、真断言一条没跑到。本轮先逐 hunk 审计改前（基线见下）
+//          与现状，确认差异只属该批次、无安全断言被删，再用独立工具（PowerShell Get-FileHash，不经被测代码）
+//          重签下面四个字面量。⛔ 常量仍是硬编码常量，⛔ 运行时绝不按被测文件自动算期望。
+//          改前（过期）值：observer-continuation.mjs=4a64b8db…938862（= release 1f020ab5/observer-continuation.mjs）、
+//          continuation.test.mjs=1793e60d…2782ae（= temp/observer-existing-only-round42/before/continuation.test.mjs）、
+//          test-continuation-host.mjs=4de6588e…70e253ef（= 同目录 before/test-continuation-host.mjs）、
+//          continuable.mjs=b2cc0910…d577aa2（= release 1f020ab5/continuable.mjs，即 §15.10 之前的池）。
+//          现状四个文件与源仓 kernel/hosts/dsh/plugins/goal-observer/ 逐字节相同（本轮已核 sha256）。
 import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -27,10 +39,10 @@ import { SIM_NOW } from './test-sim-host.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const FROZEN = {
-  'observer-continuation.mjs': '4a64b8db85a5ed93c80105d9a3c3dfe06183c77bb4370ca9b237397c45938862',
-  'continuation.test.mjs': '1793e60ddcee205506328e57281c075ef93bccd77c534adb3f2189d25f2782ae',
-  'test-continuation-host.mjs': '4de6588efcf3b4193674d4c1895decee89ecc68d8bf5c6dd2941804670e253ef',
-  'continuable.mjs': 'b2cc0910629d89bfb4aa305e92adac1b24408be0479685d9132847149d577aa2',
+  'observer-continuation.mjs': 'f8f3bd5d2f65aeff172b34d4cb3e68b53850433b339df39edefba6c14ae8a388',
+  'continuation.test.mjs': 'b630b3e505fe09f0f5caf4db0f8360adfaa30167f47a109d97a3d6ed8fded47e',
+  'test-continuation-host.mjs': 'a719945cfe66d4048a99fef3ddd458c910977821b69f06e2214a9c651c6c73e1',
+  'continuable.mjs': '3b863e29007707a74e3d6d76ecdbad1e8462fd2bd420fb3dd475286222bc2a44',
 }
 const OBJECTIVE = '[观察者] 专题：e2e-topic。目标：默认 pre-step 端到端'
 
