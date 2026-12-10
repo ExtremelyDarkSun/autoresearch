@@ -1,18 +1,26 @@
 // GENERATED-BY: DSH agent（r98-status-publication，2026-12-10 +08:00）
-// LAST-EDIT: 首版。隔离假宿主 + 合成 SQLite + 临时专题上的**真实生产链**回归：实际事件 → 提交增量 →
-//   独立 scribe 子会话（真实 startContinuable，独立 childId，写面只有 STATUS.md）→ 审阅 → 发布已审快照。
+// LAST-EDIT: DSH agent（r105-status-write-fix，2026-12-11 +08:00）。假宿主改成「**真的在执行工具前先问 guard**」：
+//   scribe 的每一次 write/edit 都先走子会话 scope 的 guard，返回文案就不落盘（宿主语义），并记下这次调用。
+//   因此这里的「越界写」不再靠事后目录比对才被发现 —— 越界写目标在执行前就被拒、字节不变；
+//   绕过工具层的直接落盘只作为**检测**层的边界探针（不声称隔离了所有 Node/脚本）。
+// PREVIOUS-LAST-EDIT: 首版。隔离假宿主 + 合成 SQLite + 临时专题上的**真实生产链**回归：实际事件 → 提交增量 →
+//   独立 scribe 子会话（真实 startContinuable，独立 childId，工具面=5 个，workspace-write）→ 审阅 → 发布已审快照。
 // PURPOSE: 证明这条链在我这里的接线真的会跑，而不是「文件存在 / 角色包 / 心跳」冒充：
 //   · 正例：重要结果事件 → submit_topic_report → 真派 child（id≠父、toolFilter=5 个工具、workspace-write）
-//     → scribe 真读证据 + 真改页 + edits 留痕 → 发布快照（字节=改后页、回执有 reviewerSession/edits）
+//     → scribe 真读证据 + 真改页（经 guard 放行）+ edits 留痕 → 发布快照（字节=改后页、回执有 reviewerSession/edits）
 //     → 聊天拿到快照链接（不是页面本体）。
+//   · 写面：scribe 子会话只有本专题 STATUS.md 一个可写目标；写到别处（别的专题页、研究代码、专题目录内其它文件、
+//     子目录、相对/上跳路径）在执行前就被 guard 拒，目标字节不变，本轮不发布。工具面必须仍是 5 个（无 shell）。
 //   · 负例：页面没变不催提交；同一正文版本最多软提示一次；未绑定/别的项目根/子会话调用一律拒。
-//   · 越界：scribe 动了专题目录里 STATUS.md 以外的文件 ⇒ 不发布；改了页但 edits 为空 ⇒ 不发布。
+//   · 兜底：绕过工具层的直接落盘（模型自己跑 Node/脚本）不受 guard 约束 —— 专题目录内的改动仍由目录比对发现并
+//     拒发布；目录外的直接落盘本测试**不**声称能发现（这是检测不足的边界，不是隔离）。
 //   · 去重：相同已通过请求返回原回执与原快照，不派新 child、不新建快照；相同失败返回原失败，不重试。
 //   · 无损：>200 行的长页照样整页发布，读数 / 解释边界 / 用户原话 / 归因链一个不少，也不搬 STATUS_HISTORY。
 //   · 出口：present 拒页面本体、放行已审快照；stream 只就地移除那条未审链接，正文保留。
 //   · 取消：审阅中途 abort ⇒ 不发布。
-// ⚠️ 边界（如实）：本文件只模拟**宿主子会话接口与事件流**，不模拟模型。真实模型 scribe 会不会按指令改页、
-//   真实 Host 会不会加载本插件、授权 ws 上是否真跑通，都必须另验；本文件全部绿色≠线上已部署。
+// ⚠️ 边界（如实）：本文件只模拟**宿主子会话接口、guard 调用点与事件流**，不模拟模型。真实 Host 是否把子会话 scope 的
+//   guard 施加到子会话自己的工具执行上、真实模型 scribe 会不会越界写、授权 ws 上是否真跑通，都必须另验；
+//   本文件全部绿色≠线上已部署。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -121,6 +129,7 @@ async function makeHost(project, options = {}) {
   const interrupts = []
   const drains = []
   const steered = []
+  const writes = []
   const scripts = [...(options.scripts ?? [])]
   const parentId = options.parentId ?? 'root-a'
   const parent = {
@@ -149,7 +158,38 @@ async function makeHost(project, options = {}) {
   }
   const push = (child, type, data) => child.session.events.push({ seq: child.session.events.length + 1, type, data })
 
-  /** 真的驱动一轮子会话：assemble（过滤工具）→ llm/stream → 读证据 → 改页 → JSON 回传 → turn/end。 */
+  /**
+   * 宿主语义：工具执行**之前**先问子会话 scope 上注册的全部 guard；返回文案就短路（不执行）。
+   * 这条就是「不能真的改」的落点 —— 不是事后比对，也不是事后回滚。
+   * @param {object} child - 子会话。
+   * @param {object} exec - {agent, name, arguments}。
+   * @returns {Promise<string|undefined>} 拒绝文案；undefined 表示放行。
+   */
+  async function askGuards(child, exec) {
+    for (const guard of child.__guards ?? []) {
+      const verdict = await guard(exec)
+      if (typeof verdict === 'string' && verdict !== '') return verdict
+    }
+    return undefined
+  }
+
+  /** 走一次真实形状的工具调用：发 tool/call → 问 guard → 放行才落盘 → 发 tool/result。 */
+  async function runWriteTool(child, name, filePath, text) {
+    const args = { file_path: filePath, content: text }
+    const callId = `call-${child.session.events.length}`
+    push(child, 'tool/call', { turn: 1, step: 1, callId, name, arguments: JSON.stringify(args) })
+    const denial = await askGuards(child, { agent: child, name, arguments: args })
+    writes.push({ childId: child.id, name, filePath, denied: denial !== undefined, denial })
+    if (denial === undefined) {
+      await fs.mkdir(path.dirname(filePath), { recursive: true })
+      await fs.writeFile(filePath, text)
+    }
+    push(child, 'tool/result', { turn: 1, step: 1, message: { toolCallId: callId, isError: denial !== undefined,
+      content: [{ type: 'text', text: denial ?? `已写入 ${filePath}` }] } })
+    return denial
+  }
+
+  /** 真的驱动一轮子会话：assemble（过滤工具）→ llm/stream → 读证据 → 经 guard 改页 → JSON 回传 → turn/end。 */
   async function drive(child, prompt) {
     const plan = scripts.shift()
     if (plan === undefined) throw new Error('测试脚本没有下一轮 scribe 剧本')
@@ -174,9 +214,12 @@ async function makeHost(project, options = {}) {
       }
       for (const event of events) push(child, event.type, event.data)
     }
-    // scribe 真的改页（或按剧本什么都不改），并可能越界改别的文件。
-    if (typeof plan.page === 'string') await fs.writeFile(pageAbsolute, plan.page)
-    for (const [rel, text] of Object.entries(plan.extraWrites ?? {})) {
+    // scribe 真的走工具改页（按剧本也可能什么都不改），越过写面限制的调用会被 guard 在执行前拒。
+    if (typeof plan.page === 'string') await runWriteTool(child, plan.pageTool ?? 'write', pageAbsolute, plan.page)
+    for (const [rel, text] of Object.entries(plan.extraWrites ?? {})) await runWriteTool(child, 'write', path.join(project.root, rel), text)
+    // ⚠️ 边界探针：直接落盘，**不**走工具层（模拟模型自己跑 Node/脚本写文件）。guard 拦不到这一层；
+    // 专题目录内的这种改动仍能被 changedFiles 发现，目录外的本测试不声称能发现。
+    for (const [rel, text] of Object.entries(plan.directWrites ?? {})) {
       await fs.mkdir(path.dirname(path.join(project.root, rel)), { recursive: true })
       await fs.writeFile(path.join(project.root, rel), text)
     }
@@ -202,12 +245,14 @@ async function makeHost(project, options = {}) {
     }
     child.ctx.child = child
     let allowList = Array.isArray(allow) ? [...allow] : []
+    // 子会话自己的 scope：池与插件在这上面注册执行前 guard（工具名级 + 写面级），本假宿主会真的调用它们。
+    child.__guards = []
     child.ctx.tools = {
       restrict({ allow: next }) { allowList = next },
       view: () => ({ restrictableNames: new Set(allowList) }),
       schemas: () => allowList.map(name => ({ name })),
       presentAs() {},
-      guard() {},
+      guard(fn) { child.__guards.push(fn) },
     }
     child.localHandlers = new Map()
     child.ctx.on = (name, fn) => { child.localHandlers.set(name, fn) }
@@ -258,7 +303,7 @@ async function makeHost(project, options = {}) {
   )
   const tool = definitions.get(TOOL)
   assert.ok(tool, 'submit_topic_report 必须真的注册到宿主工具面')
-  return { ctx, parent, tool, starts, messages, interrupts, drains, steered, guards, sections, children, definitions, handlers,
+  return { ctx, parent, tool, starts, messages, interrupts, drains, steered, writes, guards, sections, children, definitions, handlers,
     submit: (args, agent = parent, signal = new AbortController().signal) => tool.execute(args, { agent, signal }) }
 }
 
@@ -349,26 +394,43 @@ test('负例｜未绑定专题、别的项目根、子会话调用都拒绝', as
   assert.equal(host.starts.length, 0, '拒绝路径一条都不该派 scribe')
 })
 
-// ───────────────────────── 越界写 ─────────────────────────
-test('负例｜scribe 动了专题目录别的文件、或改页无 edits 留痕 ⇒ 不发布', async () => {
+// ───────────────────────── 写面限制（执行前） ─────────────────────────
+test('写面｜scribe 越界写同目录其它文件被拦在执行前（字节不变、本轮不发布）；绕过工具的直接落盘仍由目录比对发现', async () => {
   const project = await makeProject()
   const before = await fs.readFile(path.join(project.root, project.pagePath), 'utf8')
+  const topicFile = `${TOPICS}/${project.topic}/TOPIC.md`
   const host = await makeHost(project, {
     scripts: [{ reads: [project.evidence], page: before.replace('装置已通', '装置已通（改）'),
-      extraWrites: { [`${TOPICS}/${project.topic}/TOPIC.md`]: '被 scribe 越界改了\n' },
+      extraWrites: { [topicFile]: '被 scribe 越界改了\n' },
       edits: [{ action: 'compress', location: '§2', reason: '精简', infoLoss: '不丢' }] }],
   })
-  await assert.rejects(() => host.submit(baseArgs(project)), /STATUS\.md 以外的文件/)
+  await assert.rejects(() => host.submit(baseArgs(project)), /scribe 越界写/)
+  // 关键：不是「写了再拒发布」，而是**执行前就拒**，目标文件一个字节都没变。
+  await assert.rejects(() => fs.readFile(path.join(project.root, topicFile)), /ENOENT/, '被拒的写调用不得落盘')
+  const denied = host.writes.filter(item => item.denied)
+  assert.equal(denied.length, 1, '越界写调用必须真的被 guard 拒掉')
+  assert.match(denied[0].denial, /scribe 写面限制/)
   const store = path.join(project.root, STORE)
   const published = (await fs.readdir(store).catch(() => [])).filter(name => !name.endsWith('.tmp'))
-  assert.deepEqual(published, [], '越界改文件不得产生任何已审快照')
+  assert.deepEqual(published, [], '越界写不得产生任何已审快照')
 
-  // 改页但 edits 为空 ⇒ 拒发布。
+  // ⚠️ 边界：绕过工具层直接落盘（模型自己跑 Node/脚本）不受 guard 约束，只有专题目录内的这种改动
+  // 还能被事后目录比对发现。这条是「检测不足」的证据，不是隔离。
   const second = await makeProject({ topic: 'fixture-b' })
   const beforeB = await fs.readFile(path.join(second.root, second.pagePath), 'utf8')
-  const hostB = await makeHost(second, { parentId: 'root-a', scripts: [{ reads: [second.evidence], page: beforeB.replace('装置已通', '装置已通（改2）'), edits: [] }] })
-  await assert.rejects(() => hostB.submit({ ...baseArgs(second) }), /edits 里没有留下改动痕迹/)
+  const hostB = await makeHost(second, { parentId: 'root-a', scripts: [{ reads: [second.evidence],
+    page: beforeB.replace('装置已通', '装置已通（改2）'),
+    directWrites: { [`${TOPICS}/fixture-b/TOPIC.md`]: '绕过工具层直接落盘\n' },
+    edits: [{ action: 'compress', location: '§2', reason: 'r', infoLoss: '不丢' }] }] })
+  await assert.rejects(() => hostB.submit({ ...baseArgs(second) }), /STATUS\.md 以外的文件/)
   assert.deepEqual((await fs.readdir(path.join(second.root, STORE)).catch(() => [])).filter(name => !name.endsWith('.tmp')), [])
+
+  // 改页但 edits 为空 ⇒ 拒发布。
+  const third = await makeProject({ topic: 'fixture-c' })
+  const beforeC = await fs.readFile(path.join(third.root, third.pagePath), 'utf8')
+  const hostC = await makeHost(third, { parentId: 'root-a', scripts: [{ reads: [third.evidence], page: beforeC.replace('装置已通', '装置已通（改3）'), edits: [] }] })
+  await assert.rejects(() => hostC.submit({ ...baseArgs(third) }), /edits 里没有留下改动痕迹/)
+  assert.deepEqual((await fs.readdir(path.join(third.root, STORE)).catch(() => [])).filter(name => !name.endsWith('.tmp')), [])
 })
 
 // ───────────────────────── 重复成功 ─────────────────────────

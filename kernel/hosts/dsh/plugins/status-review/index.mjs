@@ -18,7 +18,13 @@
 // ⛔ 未验证：本文件只在隔离假宿主上验过；真实 Host 加载、真实模型 scribe 与授权 ws 一律另验。
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-20 17:03 +08:00)
 // FINAL-DELTA: session-2a86b77b 主会话 (2026-11-22 00:19 +08:00)：主会话系统提示与加载标记同步 24KiB 页长上限及一次性整理口径。
-// LAST-EDIT: DSH agent（2026-11-29 13:52 +08:00）。事件式提交：系统提示与工具描述只列事件点（默认继续研究、不默认发报告），轮末提示改为「先判断实质变化、无实变沿用旧快照」的软提示；完全相同已通过请求复用原回执与快照（先核来源字节、快照字节、代际与取消，热重载后回落到持久回执匹配）；相同失败输入返回原失败、不自动重试、不换人；上次没读完的必读证据跨轮重列；present/stream 拒绝文案不再催重交。⛔ 未放宽：真实 read 核验、来源格式校验、四类阻断、快照不可覆盖、未审链接拦截与安全停机不等待。
+// LAST-EDIT: DSH agent（2026-12-11 +08:00）r105-status-write-fix。**把 scribe 写面从「事后比对」改成「执行前限制」**：
+//   派 scribe 前解析本次绑定的唯一 STATUS.md 真实绝对路径（目录/页面是链接或解析不到就不派），把它作为
+//   本次 run 的 writeScope 传进池；scribe 子会话 scope 在 agent/created（首队列释放之前）挂执行前路径约束，
+//   只放行 write/edit 写到这一个文件。执行后再补一层写调用审计（不看页面有没有变），目标不可核或指向别处即拒发布。
+//   ⛔ 未放宽：5 个工具与 workspace-write 不变、shell/任意外部 exec 仍不可用、edits 必填、目录比对、四类阻断、
+//   真实 read 核验、快照不可覆盖、未审链接拦截全部不变。⛔ 失败去重仍是同一实例内（memory-only），未加持久台账。
+// PREVIOUS-LAST-EDIT: DSH agent（2026-11-29 13:52 +08:00）。事件式提交：系统提示与工具描述只列事件点（默认继续研究、不默认发报告），轮末提示改为「先判断实质变化、无实变沿用旧快照」的软提示；完全相同已通过请求复用原回执与快照（先核来源字节、快照字节、代际与取消，热重载后回落到持久回执匹配）；相同失败输入返回原失败、不自动重试、不换人；上次没读完的必读证据跨轮重列；present/stream 拒绝文案不再催重交。⛔ 未放宽：真实 read 核验、来源格式校验、四类阻断、快照不可覆盖、未审链接拦截与安全停机不等待。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。summary 明确为「本轮科学判断增量」、evidence_paths 为事实来源；系统提示改成 scribe 把增量并入各节并整页精简，主agent不必先手改整页；加载标记新增 scribeIncrementPolicy=summary-increment-merge。可写面、edits 必填、目录比对、发布后无作者验收均不变。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。scribe 从只读改为可写精简：池放开 write/edit + 工作区可写沙箱；执行后按专题目录比对保证「只改了 STATUS.md」；改了页面但无 edits 留痕即拒发布；回执/诊断/返回文本都记改动；验收环节取消。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-28）。关注检查同父会话、专题和任期固定身份续接，轮数及字符预算只提示；加载标记公布该策略。
@@ -42,7 +48,7 @@
 //   二版。放行表改为 路径→reportSha256 的 Map；stream/present 一律走
 //   state.allowReportPath（同步读回快照文件核对当前字节哈希），快照被改过即立刻不再放行。
 import fs from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -59,7 +65,8 @@ import { createFocusHook } from './focus-hook.mjs';
 export const name = 'status-review';
 export const inject = ['agents', 'subagents'];
 const TOOL = 'submit_topic_report';
-/** 审阅 scribe 的工具面：读证据 + 写/编辑那一份现状页。写面边界由执行后的专题目录比对兜底。 */
+/** 审阅 scribe 的工具面：读证据 + 写/编辑那一份现状页。写面限制＝子会话 scope 上的执行前路径约束（guardExec）
+ *  ＋执行后写调用审计＋专题目录比对兜底；三者任一不过都不发布。 */
 const SCRIBE_TOOLS = Object.freeze(['read', 'glob', 'grep', 'write', 'edit']);
 const normalPath = p => path.resolve(p).replaceAll('\\', '/').toLowerCase();
 /** Cordis Fiber 的公开状态值：2 = ACTIVE，3 = 失败，4 = 已释放（cordis/src/fiber.ts）。 */
@@ -120,6 +127,141 @@ function presentCandidates(args) {
 }
 function nudge(text) {
   return Object.freeze({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: { kind: 'status-review' } });
+}
+/**
+ * scribe 的写工具面：只有这两个工具会落到文件上，所以只有它们需要目标核验。
+ * 其它工具（含 shell / 任意外部 exec）不在 scribe 的 5 个工具里，由池的工具名 guard 在执行前直接拒。
+ */
+const SCRIBE_WRITE_TOOLS = Object.freeze(['write', 'edit']);
+/** write/edit 的官方目标参数名（与 host.mjs 解析 read 的字段同一组）。 */
+const WRITE_PATH_FIELDS = Object.freeze(['file_path', 'path']);
+/** 键名像路径的参数都要按同一目标核验：多目标或多出来的路径字段不能只查一个就放行。 */
+const PATHISH_KEY = /path|file|dir|target|dest|source|src|link|uri|url/i;
+/** 参数递归深度上限：超过就按「写目标不可核」拒，不猜。 */
+const WRITE_ARG_DEPTH = 8;
+const textOf = error => (error instanceof Error ? error.message : String(error));
+/**
+ * 把一条写调用的参数摊平成「路径候选」清单：任何键名像路径的字符串都要列出来。
+ * 解析不了就是解析不了（调用方按「写目标不可核」拒绝），⛔ 不当作「没有目标所以没事」。
+ * @param {unknown} args - 已解析的参数对象。
+ * @returns {{key: string, value: string}[]} 候选清单。
+ */
+function writeTargetCandidates(args) {
+  const found = [];
+  const walk = (value, keyPath, depth) => {
+    if (depth > WRITE_ARG_DEPTH) throw new Error('参数层级过深，无法核验写目标');
+    if (typeof value === 'string') {
+      const key = keyPath[keyPath.length - 1] ?? '';
+      if (value !== '' && PATHISH_KEY.test(key)) found.push({ key: keyPath.join('.'), value });
+      return;
+    }
+    if (value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) { for (const item of value) walk(item, keyPath, depth + 1); return; }
+    for (const key of Object.keys(value)) walk(value[key], keyPath.concat(key), depth + 1);
+  };
+  walk(args, [], 0);
+  return found;
+}
+/**
+ * 一条候选是否**就是**本次绑定的那份现状页：两边都按真实绝对路径比，所以
+ * 大小写、斜杠、`..`、相对/绝对写法都能正确归一到同一个文件；解析不到、跑到链接后面、
+ * 或指向别处（别的专题、研究代码、专题子目录、项目外）一律不是。⛔ 不猜、不模糊匹配。
+ * @param {string} value - 参数里的原始路径字符串。
+ * @param {string} cwd - 子会话工作目录（写工具按它解析相对路径）。
+ * @param {object} scope - 本次 run 的写目标。
+ * @returns {boolean} 是否同一个文件。
+ */
+function sameAsBoundStatus(value, cwd, scope) {
+  if (typeof value !== 'string' || value === '' || value.includes('\0') || /[\r\n]/.test(value)) return false;
+  if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return false;
+  if (typeof scope?.real !== 'string' || scope.real === '') return false;
+  try {
+    // 目标必须真的存在：scribe 的活是改这一份已存在的页面，不是新建文件。
+    const real = realpathSync(path.resolve(cwd, value));
+    return normalPath(real) === normalPath(scope.real);
+  } catch { return false; }
+}
+/**
+ * 执行前核验一条写调用。返回 allow=false 时宿主会在工具真正执行前就短路 —— 这是「不能真的改」，
+ * 不是「改完再拒发布」。
+ * @param {{name?: string, arguments?: unknown}} exec - 宿主传入的执行请求。
+ * @param {object|undefined} scope - 本次 run 的写目标（缺 ⇒ 拒）。
+ * @param {string} [cwd] - 覆盖子会话 cwd（事后审计用，事件里没有 agent）。
+ * @returns {{allow: boolean, reason?: string, targets: string[]}} 判定。
+ */
+function inspectWriteCall(exec, scope, cwd) {
+  const name = exec?.name;
+  if (!SCRIBE_WRITE_TOOLS.includes(name)) return { allow: true, targets: [] };
+  const deny = reason => ({ allow: false, reason, targets: [] });
+  if (!scope || typeof scope !== 'object' || typeof scope.real !== 'string' || scope.real === '') return deny('本次没有已核的可写目标（未绑定专题或未经派审阅）');
+  let args = exec?.arguments;
+  if (typeof args === 'string') { try { args = JSON.parse(args); } catch { return deny('写调用参数不是可解析的 JSON'); } }
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) return deny('写调用参数不是对象');
+  let candidates;
+  try { candidates = writeTargetCandidates(args); } catch (error) { return deny(textOf(error)); }
+  const primary = candidates.filter(item => WRITE_PATH_FIELDS.includes(item.key.split('.').at(-1)));
+  if (primary.length === 0) return deny('参数里没有 file_path/path，无法确定写目标');
+  const base = cwd ?? exec?.agent?.session?.header?.cwd;
+  const bad = candidates.filter(item => !sameAsBoundStatus(item.value, base, scope))
+    .map(item => `${item.key}=${item.value}`);
+  if (bad.length) return { allow: false, reason: `写目标不是本次绑定的 STATUS.md：${bad.slice(0, 5).join('、')}`, targets: bad };
+  return { allow: true, targets: candidates.map(item => `${item.key}=${item.value}`) };
+}
+/**
+ * 池的 guardExec：挂在 scribe 子会话 scope 上，在工具执行前短路。
+ * @param {object} exec - {name, arguments, agent}。
+ * @param {object} entry - 池条目，entry.writeScope 是本次 run 的写目标。
+ * @returns {string|undefined} 拒绝文案（宿主据此不执行该工具）；undefined = 放行。
+ */
+function scribeWriteGuard(exec, entry) {
+  const scope = entry?.writeScope;
+  const verdict = inspectWriteCall(exec, scope);
+  if (verdict.allow) return;
+  try { scope?.onDenied?.({ tool: String(exec?.name ?? ''), targets: verdict.targets.slice(0, 5), reason: verdict.reason }); }
+  catch { /* 记录失败不改变拒绝 */ }
+  return `scribe 写面限制：${verdict.reason}。本次写调用未执行。scribe 只能写本次绑定的那一份 STATUS.md（可写面 = 一个文件），证据、计划、代码与其它专题的文件只能读。`;
+}
+/**
+ * 事后写调用审计：逐条核本轮所有 write/edit 的目标，⛔ 不受「页面是否变化」门控
+ * （页面一个字节没变，也可能刚试着写过别的专题或研究代码）。
+ * @param {object[]} events - scribe 本轮事件切片。
+ * @param {object} scope - 本次 run 的写目标。
+ * @param {string} [cwd] - 子会话工作目录。
+ * @param {boolean} pageChanged - 本轮页面字节是否变了。
+ * @returns {{kind: string, detail: string}[]} 问题清单；空数组 = 没有越界/不可核的写调用。
+ */
+function auditWriteCalls(events, scope, cwd, pageChanged) {
+  const problems = [];
+  let seen = 0;
+  for (const event of events ?? []) {
+    if (event?.type !== 'tool/call') continue;
+    const name = event.data?.name;
+    if (!SCRIBE_WRITE_TOOLS.includes(name)) continue;
+    seen++;
+    const verdict = inspectWriteCall({ name, arguments: event.data?.arguments }, scope, cwd);
+    if (verdict.allow) continue;
+    problems.push({ kind: /无法核|不可解析|不是对象|层级|没有 file_path|没有已核/.test(verdict.reason) ? 'unverifiable' : 'escaped',
+      detail: `${name} ${verdict.reason}` });
+  }
+  // 页面变了却没有任何写调用可核 ⇒ 写目标不可核（宿主裁剪/绕过工具都会落到这里），同样不发布。
+  if (pageChanged && seen === 0) problems.push({ kind: 'unverifiable', detail: '现状页字节变了，但本轮没有任何 write/edit 调用记录可核' });
+  return problems;
+}
+/**
+ * 派 scribe 之前钉死本次唯一可写目标：专题目录与现状页都要解析成真实绝对路径。
+ * 目录或页面本身是链接（解析结果不同于声明路径）⇒ 抛错，本轮不派 scribe 写页。
+ * @param {string} root - 项目根（apply 里已 realpath）。
+ * @param {string} topic - 专题名。
+ * @returns {Promise<{dir: string, real: string}>} 目录与页面的真实绝对路径。
+ */
+async function resolveWriteScope(root, topic) {
+  const declaredDir = path.resolve(root, path.dirname(topicPath(topic)));
+  const dir = await fs.realpath(declaredDir);
+  if (normalPath(dir) !== normalPath(declaredDir)) throw new Error(`专题目录不是真实路径（可能是链接）：${declaredDir} → ${dir}。本轮不派 scribe 写页。`);
+  const declaredPage = path.join(dir, 'STATUS.md');
+  const real = await fs.realpath(declaredPage);
+  if (normalPath(real) !== normalPath(declaredPage)) throw new Error(`现状页不是真实路径（可能是链接）：${declaredPage} → ${real}。本轮不派 scribe 写页。`);
+  return { dir, real };
 }
 /**
  * 通过后的返回文本。同一份文本会被「完全相同的已通过请求」原样复用 —— 里面的链接仍是那次发布的快照。
@@ -218,9 +360,10 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   // 生产路径仍是 profile 目录里官方的 @deepseek-ai/dsh-tools。
   const defineTool = dependencies.defineTool ?? (await loadTools(profileDir)).defineTool;
   // 2026-11-29 用户裁定：scribe 从只读改为可写，写面只有专题现状页（章节整理 + 按人读原则删内容 + 表达精简）。
-  // 因此这里放开 write/edit 与工作区可写沙箱；「只能改 STATUS.md」由执行后的目录比对兜底（见 execute 内 changedFiles）。
+  // 2026-12-11（r105）：写面不再只靠事后目录比对 —— scribe 子会话 scope 上挂执行前路径约束
+  // （guardExec ↓），只放行本次绑定的那一份 STATUS.md 真实绝对路径；装不上就不启动该子会话。
   // 公开宿主版池默认要求只读，故 scribe 池显式 requireReadOnly:false；focus 池保持默认只读 + 零模型工具。
-  const scribePool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:SCRIBE_TOOLS,sandboxMode:'workspace-write',requireReadOnly:false,label:'专题报告审阅与精简',maxTurns:8,maxHistoryChars:180000}));
+  const scribePool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:SCRIBE_TOOLS,sandboxMode:'workspace-write',requireReadOnly:false,guardExec:scribeWriteGuard,label:'专题报告审阅与精简',maxTurns:8,maxHistoryChars:180000}));
   const focusPool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:[],label:'用户关注只读检查',maxTurns:1,maxHistoryChars:180000}));
   const focusHook = createFocusHook({root,pool:focusPool,diagnostic:safeDiagnostic,timeoutMs:config.focusTimeoutMs ?? 120000,agentOptions:config.agentOptions ?? {}});
   const scribeKey=(topic,generation,parent)=>JSON.stringify([parent.session.id,topic,generation]);
@@ -492,12 +635,24 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 const startedAt = Date.now();
                 await diagnostic('review-started', { session: id, topic: args.topic, hash: submission.status.sha256, mode, promptBytes:Buffer.byteLength(reviewPrompt(submission),'utf8'),evidenceBytes:(submission.reviewEvidence ?? submission.evidence).reduce((n,e)=>n+e.bytes.length,0) });
                 // scribe 会直接改这一份页面，所以先给专题目录拍个基线：除了 STATUS.md，别的文件被动过就不发布。
+                // 这是**事后**兜底（宿主裁剪事件时仍能发现目录内改动）；执行前的写面限制在 scribe 子会话 scope 的
+                // guardExec 上（只放行下面这个真实绝对路径）。
                 const topicDir = path.dirname(path.resolve(root, topicPath(args.topic)));
                 const beforeDir = mode === 'reuse' ? new Map() : await dirStats(topicDir);
                 // 只有真正派过 scribe 的失败才进失败缓存：绑定、取消、停止未确认这类不缓存、不阻止下次显式提交。
                 dispatched = mode !== 'reuse';
+                // 派 scribe **之前**拿到本次绑定的唯一可写目标真实绝对路径：目录/页面是链接或解析不到就抛错，
+                // 本轮不派 scribe（不会「先跑起来再补挂约束」）。onDenied 把 guard 实际拒掉的写调用记进诊断。
+                const writeScope = !dispatched ? undefined : Object.assign({
+                  topic: args.topic, generation: binding.generation,
+                  onDenied: info => { void safeDiagnostic('scribe-write-denied', { session: id, topic: args.topic, ...info }); },
+                }, await resolveWriteScope(root, args.topic));
                 const reviewer = !dispatched ? { sessionId:previous.reviewer.sessionId, stopReason:'completed', output:JSON.stringify({verdict:'pass',status_sha256:submission.status.sha256,sources_read:[],issues:[],suggestions:previous.review.suggestions??[]}), readObservations:[] } : await scribePool.run({ parent: agent, key, prompt:reviewPrompt(submission), signal:exec.signal,
-                  timeoutMs:config.timeoutMs ?? 600000, agentOptions:config.agentOptions ?? {},beforeTurn:({fresh})=>{
+                  writeScope, timeoutMs:config.timeoutMs ?? 600000, agentOptions:config.agentOptions ?? {},beforeTurn:async({fresh})=>{
+                    // 真激活之前的最后一道：绑定仍在、写目标真实路径没变（防目录/页面在派发窗口里被换掉）。
+                    if(!bindingAlive()) throw new Error('派scribe前专题绑定已释放、交接或换代，本轮不派审阅。');
+                    const again = await resolveWriteScope(root, args.topic);
+                    if(normalPath(again.real) !== normalPath(writeScope.real) || normalPath(again.dir) !== normalPath(writeScope.dir)) throw new Error('现状页真实路径在派scribe前发生变化（可能被替换或成了链接），本轮不派审阅。');
                     mode=planReview(submission,fresh?undefined:previous,{fresh,forcedEvidence});
                     if(fresh) { for(const name of ['guide','role']) verifiedRules.set(name,submission[name].sha256); state.verifiedRules.set(key,verifiedRules); }
                     state.delivered.set(key,{submission});
@@ -508,13 +663,22 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 if (reviewer.stopReason !== 'completed') throw new Error(`scribe没有完成审阅：${reviewer.stopReason}。报告未发布。`);
                 const review = parseReview(reviewer.output, submission);
                 // 2026-11-29 用户裁定：scribe 直接改这一份页面，改完即发布——不再二次提交、不再做作者验收。
-                // 这里只认两件事：① 专题目录里除 STATUS.md 外没有别的文件被动过；② 真改了页面就必须留下 edits 痕迹。
-                // 记录 before/after 与行级增删，进回执与诊断；发布用的字节一律取改后版本，不拿改动前的页面冒充。
+                // 2026-12-11（r105）：这里核三件事 —— ① 本轮所有 write/edit 调用的目标都必须是这一份页
+                // （⛔ 不受「页面是否变化」门控，试写别处也算越界）；② 专题目录里除 STATUS.md 外没有别的文件被动过；
+                // ③ 真改了页面就必须留下 edits 痕迹。记录 before/after 与行级增删，发布字节一律取改后版本。
                 submission.edits = { reported: [] };
                 let edited = null;
                 if (mode !== 'reuse') {
                   const afterFile = await readProjectFile(root, topicPath(args.topic), STATUS_READ_SAFETY_BYTES);
-                  if (afterFile.sha256 !== submission.status.sha256) {
+                  const pageChanged = afterFile.sha256 !== submission.status.sha256;
+                  const findings = auditWriteCalls(reviewer.events, writeScope, reviewer.session?.header?.cwd, pageChanged);
+                  if (findings.length) {
+                    await diagnostic('scribe-write-escaped', { session: id, topic: args.topic, target: writeScope.real,
+                      kinds: [...new Set(findings.map(item => item.kind))], findings: findings.slice(0, 5).map(item => item.detail) });
+                    const first = findings[0];
+                    throw new Error(`${first.kind === 'unverifiable' ? 'scribe 写调用目标不可核' : 'scribe 越界写'}：${first.detail}${findings.length > 1 ? `（另有 ${findings.length - 1} 处）` : ''}。本轮不发布。写面限制只允许本次绑定的那一份 STATUS.md（已核真实路径：${writeScope.real}）；证据与其它文件只能读。请核对后重提。`);
+                  }
+                  if (pageChanged) {
                     const touched = (await changedFiles(topicDir, beforeDir)).filter(name => name.toLowerCase() !== 'status.md');
                     if (touched.length) throw new Error(`scribe 改动了专题目录内 STATUS.md 以外的文件：${touched.join('、')}。本轮不发布，请人工核对后再提交。`);
                     if (!review.edits.length) throw new Error('scribe 改动了现状页，但 edits 里没有留下改动痕迹。本轮不发布。');
@@ -746,5 +910,5 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   // 公开宿主不一定给 roster：给了就在启动时补挂，没给就只靠后续 `agent/created`（⛔ 不伪造一个空 roster）。
   if (typeof ctx.agents?.list === 'function') for (const agent of ctx.agents.list()) await mount(agent);
   await fs.writeFile(path.join(diagnostics, 'loaded.json'), JSON.stringify({ loadedAt: new Date().toISOString(), pid: process.pid,
-    projectRoot: root, runtimeEntry:import.meta.url, tool: TOOL, portedFrom:'kernel/adapters/dsh-source/dsh-status-review/index.mjs', hostPort:'public-host-v1', statusReadSafetyBytes: STATUS_READ_SAFETY_BYTES, statusPageLimit: 'none', bindingPolicy:'current-owner-only',operationBindingPolicy:'pre-execution-v1', reviewPolicy:'line-patch-v2',submissionPolicy:'event-driven-v1',dedupePolicy:'approved-receipt-reuse+failure-input-cache',dedupeScope:'topic+owner+generation+page+summary+rules+evidence',failureUnlockPolicy:'page-body-or-evidence-or-rules-or-tool-revision',failureCachePersistence:'memory-only',receiptRecoveryScan:'store-receipt-json',userFocusPolicy:'turn-stop-v1',focusConversationPolicy:'sticky-parent-topic-generation-no-tools',focusStickyIdentity:true,focusBudgetPolicy:'advisory',focusTimeoutMs:config.focusTimeoutMs ?? 120000,focusMaxChecksPerBatch:3,focusMaxRepairNudges:2,focusRoutingPolicy:'reply-only-no-report',scribeConversationPolicy:'sticky-parent-topic-generation',scribeStickyIdentity:true,scribeBootstrapOnce:true,scribeStopGraceMs:5000,scribeBudgetPolicy:'advisory',scribeMaxTurns:8,scribeMaxHistoryChars:180000, scribeWritePolicy:'status-page-trim',scribeIncrementPolicy:'summary-increment-merge',scribeSandboxMode:'workspace-write',scribeTools:[...SCRIBE_TOOLS],scribeEditsRequired:true,acceptancePolicy:'none',reviewToolRevision:REVIEW_TOOL_REVISION, mountedSessions: [...states.keys()] }, null, 2));
+    projectRoot: root, runtimeEntry:import.meta.url, tool: TOOL, portedFrom:'kernel/adapters/dsh-source/dsh-status-review/index.mjs', hostPort:'public-host-v1', statusReadSafetyBytes: STATUS_READ_SAFETY_BYTES, statusPageLimit: 'none', bindingPolicy:'current-owner-only',operationBindingPolicy:'pre-execution-v1', reviewPolicy:'line-patch-v2',submissionPolicy:'event-driven-v1',dedupePolicy:'approved-receipt-reuse+failure-input-cache',dedupeScope:'topic+owner+generation+page+summary+rules+evidence',failureUnlockPolicy:'page-body-or-evidence-or-rules-or-tool-revision',failureCachePersistence:'memory-only',receiptRecoveryScan:'store-receipt-json',userFocusPolicy:'turn-stop-v1',focusConversationPolicy:'sticky-parent-topic-generation-no-tools',focusStickyIdentity:true,focusBudgetPolicy:'advisory',focusTimeoutMs:config.focusTimeoutMs ?? 120000,focusMaxChecksPerBatch:3,focusMaxRepairNudges:2,focusRoutingPolicy:'reply-only-no-report',scribeConversationPolicy:'sticky-parent-topic-generation',scribeStickyIdentity:true,scribeBootstrapOnce:true,scribeStopGraceMs:5000,scribeBudgetPolicy:'advisory',scribeMaxTurns:8,scribeMaxHistoryChars:180000, scribeWritePolicy:'status-page-trim',scribeWriteGuard:'pre-exec-path-exact-bound-status-v1',scribeWriteGuardInstall:'agent/created-before-first-step',scribeWriteAudit:'tool-call-target-check-v1',scribeIncrementPolicy:'summary-increment-merge',scribeSandboxMode:'workspace-write',scribeTools:[...SCRIBE_TOOLS],scribeEditsRequired:true,acceptancePolicy:'none',reviewToolRevision:REVIEW_TOOL_REVISION, mountedSessions: [...states.keys()] }, null, 2));
 }

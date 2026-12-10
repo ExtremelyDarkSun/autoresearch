@@ -1,6 +1,15 @@
 // GENERATED-BY: 便携移植（DSH agent，2026-12-03）：从既有插件工程搬入的真实续接池实现，非重写、非简化桩。
 // LAST-EDIT: 2026-12-03 移植批次。只重写文件头（移除来源工程的会话身份、机器路径、发布编号）与一处行内注释；
 //   求解逻辑、状态机与错误形状一字未改，字节差异可对照 README 的「来源与字节」一节。
+// PORT-DELTA: 2026-12-11（r105-status-write-fix 端口化）。本副本相对 plugins/framework-repair/continuable.mjs 的
+//   全部字节差异**只有**写面约束这一处，由新增的可选参数 guardExec 驱动（⛔ 不是永远逐字镜像，但也有界）：
+//   ① 签名多一个 guardExec；不传的池（观察者/关注核对）行为与 framework-repair 副本一字不差；
+//   ② agent/created 里显式要求子会话 scope 能装 guard：装不上就抛错 ⇒ 本轮不启动该 child，⛔ 不首轮启动后补挂；
+//      并在同一个 scope、首队列释放之前把 guardExec 挂上去（执行前短路，不是事后检查页面）；
+//   ③ run 新增可选 writeScope：只写进本条目「本次」写目标，finally 里删除 ⇒ 跨 topic / 同 child 续接不残留前次授权。
+//   ⛔ 身份/停止/权限语义未变：restrict(entryAllow)、工具名 guard、requireReadOnly 断言、pendingStops 墓碑、
+//   resolvePendingStop、allowReplacement / NO_REPLACEMENT、UNCONFIRMED_STOP、carriedBudget 全部原样保留。
+//   tests/test_r98_status_publication.py 对「差异只在这几处」和「这些语义标记仍在」都有断言。
 // PURPOSE: 用宿主原生 continuable 接口管理有界、权限隔离的子会话 —— framework-repair 派真实修复子会话的通道。
 // ORIGIN: 宿主包 @deepseek-ai/dsh-subagent / @deepseek-ai/dsh-agent / @deepseek-ai/dsh-sandbox-policy /
 //   @deepseek-ai/dsh-scope 的公开接口：startContinuable / sendMessage / drainContinuableChildren / interrupt。
@@ -49,10 +58,12 @@ function poolError(code,reason,message,extra={}) {
   return error;
 }
 
-export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,allow=[],resolveAllow,maxTurns=8,maxHistoryChars=180000,disposeGraceMs=5000,adoptOnParentChange=false,detachOnParentGone=false,label='有界子会话',sandboxMode='read-only',requireReadOnly=true}={}) {
+export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,allow=[],resolveAllow,maxTurns=8,maxHistoryChars=180000,disposeGraceMs=5000,adoptOnParentChange=false,detachOnParentGone=false,label='有界子会话',sandboxMode='read-only',requireReadOnly=true,guardExec}={}) {
   const sdk=providedSdk??await loadContinuationSdk(profileDir);
   for(const name of ['startContinuable','sendMessage','drainContinuableChildren','interrupt'])
     if(typeof ctx.subagents?.[name]!=='function')throw new Error(`宿主缺少原生续接接口：${name}`);
+  // PORT-DELTA①：写面约束必须是函数。给了个不是函数的东西 == 约束装不上，这里就硬错（⛔ 不静默降级成「没有约束」）。
+  if(guardExec!==undefined&&typeof guardExec!=='function')throw new Error('续接池的 guardExec 必须是函数：写面约束装不上，拒绝创建该池。');
   const entries=new Map(),known=new Map(),durable=new Map();let closed=false;
   const warnedUnexpected=new Set();
   // 2026-12-02：每条身份各自的有效 allow（修复池按真实 child 的 restrictableNames 求交）。
@@ -103,7 +114,11 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
     agent.ctx.tools.presentAs('native');
     agent.ctx.tools.restrict({allow:entryAllow});
     // 原生toolFilter过滤继承工具。guard同时限制scope内后来注册的执行入口。
+    // PORT-DELTA②：装不上 guard 就不启动这个 child（⛔ 不首轮启动后再补挂、不静默少一层保护）。
+    if(typeof agent.ctx.tools?.guard!=='function')throw new Error('子会话scope不能安装执行前工具约束（缺tools.guard）：拒绝启动该子会话。');
     agent.ctx.tools.guard(exec=>entryAllow.includes(exec.name)?undefined:'本子会话禁止该工具。');
+    // PORT-DELTA②（续）：写面约束挂在同一个 scope、首队列释放之前 —— 第一条模型请求之前就已生效。
+    if(typeof guardExec==='function')agent.ctx.tools.guard(exec=>guardExec(exec,entry));
     agent.ctx.on('system-prompt/assemble',async (_assembly,_context,next)=>{
       const assembly=await next();
       const tools=assembly.tools.filter(tool=>entryAllow.includes(tool.name));
@@ -399,7 +414,7 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
     if (closed) throw Object.assign(new Error('子会话池已关闭（本轮不再新建或续接 child）。'), { dispose: 'dropped', reason: 'closed' })
     for (const s of signals) if (s?.aborted) s.throwIfAborted()
   }
-  async function run({parent,key,prompt,signal,timeoutMs=600000,agentOptions={},beforeTurn,allowReplacement=true,requireExistingSessionId}) {
+  async function run({parent,key,prompt,signal,timeoutMs=600000,agentOptions={},beforeTurn,allowReplacement=true,requireExistingSessionId,writeScope}) {
     if(closed)throw new Error('子会话池已关闭。');signal?.throwIfAborted();
     // 2026-11-29（research_recovery）：先按宿主权威状态尝试解除「停止未确认」闸门，
     // 再走原来的同步断言（await 期间别的路径仍可能重新立墓碑，所以两者都要）。
@@ -469,6 +484,8 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
     // 不能当「已确认停止」回传给调用方（那会把一个随机 childId 写进 identity.json），只能丢弃。
     if(fresh){entry={id:randomUUID(),parent,parentSessionId:parentSessionIdOf(parent),key,route,turns:carriedBudget?.turns??0,historyChars:carriedBudget?.historyChars??0,child:undefined,retired:false,busy:false,neverStarted:true,handoverFrom:carriedBudget?'previous-parent-session':undefined};entries.set(key,entry);known.set(entry.id,entry);}
     if(entry.busy)throw new Error('同一子会话已有任务运行。');entry.busy=true;
+    // PORT-DELTA③：本次写目标只属于这一次 run；finally 里删掉 ⇒ 下一次（换 topic 或别的调用）不会沿用。
+    if(writeScope!==undefined)entry.writeScope=writeScope;
     const controller=new AbortController();entry.controller=controller;let timedOut=false;
     const cancel=()=>controller.abort(signal?.reason??new Error('子会话调用已取消。'));
     signal?.addEventListener('abort',cancel,{once:true});
@@ -540,6 +557,8 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
       if(entry.parkRequested&&!entry.retired){entry.parkRequested=false;entries.delete(entry.key);durable.set(entry.key,entry);}
       // 2026-12-02：本轮游标只在本次 run 内有效，失败/成功后都清掉，避免下一轮误用旧边界。
       delete entry.awaitingBaseline;delete entry.roundBaseline;
+      // PORT-DELTA③（续）：写目标同样是本轮事实，结束后清空 ⇒ 空闲期的写调用按「没有已核目标」拒。
+      delete entry.writeScope;
     }
   }
   async function retain(parent,keys){await Promise.all([...entries.values()].filter(e=>e.parent===parent&&!keys.includes(e.key)).map(retire));}
