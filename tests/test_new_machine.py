@@ -1,8 +1,9 @@
 # GENERATED-BY: new-machine recovery integration, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-09 +08:00
+# LAST-EDIT: 2026-12-10（补 plan-author 作用域根断言：绑定真实工作区，不是父目录）
 # PURPOSE: Verify real initialization and deployment preparation keep the host untouched.
 # ORIGIN: actual project template and bundled DSH generator
-# CUMULATIVE-DELTA: Validate current-machine path substitution, policy semantics and refusal of conflicting setup.
+# CUMULATIVE-DELTA: 2026-12-10 断言部署参数里 plan-author.projectRoot 就是本次初始化的工作区；
+#   2026-11-09 Validate current-machine path substitution, policy semantics and refusal of conflicting setup.
 import json
 from pathlib import Path
 import shutil
@@ -31,6 +32,8 @@ class NewMachineTests(unittest.TestCase):
         self.assertEqual(prepare(self.workspace), result)
         deployment = json.loads(Path(result['deployment']).read_text(encoding='utf-8'))
         self.assertEqual(deployment['workspace'], self.workspace.as_posix())
+        self.assertNotEqual(deployment['workspace'], Path(self.tmp.name).as_posix())
+        self.assertEqual(deployment['plugins']['plan-author']['projectRoot'], deployment['workspace'])
         self.assertEqual(deployment['plugins']['agent-instruction-filter']['mode'], 'filter')
         self.assertFalse(deployment['plugins']['doc-gap']['enabled'])
         self.assertEqual(deployment['plugins']['autodl-events']['fallback'], 'hold')
