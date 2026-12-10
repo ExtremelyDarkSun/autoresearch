@@ -1,5 +1,6 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: 2026-12-10 02:35 +08:00（`Get-Date` 实测；scope-round51）：非 passive 的 goalObserver provide 冲突改为 fail closed
+// LAST-EDIT: 2026-12-11：接入严格文本回执、独立提问等待、待回答反馈和旧超时消费前过滤；仅离线验证。
+// PREVIOUS-LAST-EDIT: 2026-12-10 02:35 +08:00（`Get-Date` 实测；scope-round51）：非 passive 的 goalObserver provide 冲突改为 fail closed
 //            （清 provider/queue 后抛 GOAL_OBSERVER_SERVICE_CONFLICT，不注册 pre-step/goal 监听、不写 identity）。
 //            （普通观察轮与提问转交轮按专题 FIFO；排到后重核）；continuationHold 补 DELIVERY_UNKNOWN；
 //            卸载先取消/关闭队列再 closeContinuation。⛔ 不改 pool/wrapper/queue/protocol/notifier 的实现。
@@ -67,6 +68,8 @@ import {
   rootScopeAllows,
   sanitizeReason,
 } from './observer-core.mjs'
+import { createAskLifecycle } from './ask-lifecycle.mjs'
+import { createQuestionNotifier } from './question-notifier.mjs'
 import { createQuestionHandoffProvider } from './question-handoff-provider.mjs'
 import { createTurnQueue } from './observer-turn-queue.mjs'
 import { continuationKey } from './observer-continuation.mjs'
@@ -244,10 +247,10 @@ function recentEventsOf(agent) {
 }
 
 /** stateless 兼容路径：显式 mode:'stateless' 才走这里，行为与 0.2.0 一致。 */
-async function generateStateless(ctx, agent, goal, source, messages, config, signal, log) {
+async function generateStateless(ctx, agent, goal, source, messages, config, signal, log, pendingAsks = []) {
   const { provider, model } = modelSelection(agent, config, log)
   const system = systemFor(config)
-  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars })
+  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars, pendingAsks })
   let feedback = ''
   let lastError
   // 最多两次：第一次失败（max-tokens 截断 / JSON 不完整）就把失败原因与上次输出喂回去重问一次。
@@ -301,10 +304,10 @@ function continuationHold(error) {
  * agentOptions 只传 provider/model/maxTokens（工具隔离由池的 allow:[] + guard/llm-stream 兜底）。
  * 只有包装返回 status:'completed' 才解析 output；unavailable 一律不再发第二次无状态请求。
  */
-async function generateContinuable(ctx, agent, goal, source, messages, config, signal, continuation, log) {
+async function generateContinuable(ctx, agent, goal, source, messages, config, signal, continuation, log, pendingAsks = []) {
   const { provider, model } = modelSelection(agent, config, log)
   const system = systemFor(config)
-  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars })
+  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars, pendingAsks })
   let feedback = ''
   let lastError
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -505,6 +508,39 @@ export function apply(ctx, raw) {
   }
 
   /** 懒建续接包装：解析持久根 → 调工厂（生产=真包装+真 SDK）。失败抛出可识别的不可用错误。 */
+  function ownAsks(agent, goal, questions) {
+    if (closed || config.observeOnly || !config.notification.enabled || !Array.isArray(questions) || !questions.length) return
+    const state = stateFor(agent)
+    try {
+      if (!state.asks) {
+        const sendNotice = createQuestionNotifier({ command: config.notification.command, cwd: config.notification.cwd, spawn: spawnImpl })
+        state.asks = createAskLifecycle({
+          now: clock,
+          isCurrent: record => {
+            if (closed || !scoped(agent) || ctx.agents.get(agent.id) !== agent) return false
+            const current = ctx.goals.get(agent)
+            return current?.id === record.goalId && current?.revision === record.revision && current.phase === 'active' && current.activation === 'armed'
+          },
+          send: ({ q, options }) => sendNotice({ text: [q, ...options.map(option => typeof option === 'string' ? option : JSON.stringify(option))].join('\n') }),
+          persist: async event => { await agent.session.append('goal-observer/ask-event', event) },
+          deliver: async record => {
+            const message = {
+              id: randomUUID(), role: 'user',
+              source: { kind: 'goal-observer-ask-timeout', goalId: record.goalId, revision: record.revision, askId: record.askId, instanceId: record.instanceId },
+              content: [{ type: 'text', text: '提问等待已结束。没有任何选项获得批准；继续已有权限内的有效工作。' }],
+            }
+            if (typeof agent.followup === 'function') await agent.followup(message)
+            else await agent.session.append('user/message', { role: message.role, content: message.content, source: message.source }, { surfaceOp: 'append' })
+          },
+        })
+      }
+      for (const question of questions) {
+        void state.asks.ask({ goalId: goal.id, revision: goal.revision, q: question.q, options: question.options })
+          .catch(error => log.warn(`goal-observer 提问失败（继续已有权限内工作）：${reasonOf(error)}`))
+      }
+    } catch (error) { log.warn(`goal-observer 提问通道不可用（不影响主执行）：${reasonOf(error)}`) }
+  }
+
   async function ensureContinuation() {
     if (continuation) return continuation
     if (continuationCreation) return continuationCreation
@@ -802,10 +838,12 @@ export function apply(ctx, raw) {
     if (!agent || !scoped(agent)) return
     const state = stateFor(agent)
     if (message?.source?.kind !== 'goal') state.generation++
+    state.asks?.humanInput(message?.source)
   })
   ctx.on('agent/disposed', ({ agent }) => {
     if (!agent || !scoped(agent)) return
     states.get(agent)?.run?.abort()
+    states.get(agent)?.asks?.dispose()
     states.delete(agent)
     // 父会话释放：把该父名下的续接身份转入挂起（保留同一 childId），由包装池的 detachOnParentGone 语义处理。
     if (config.mode === 'continuable' && continuation?.pool?.disposeParent) {
@@ -819,6 +857,7 @@ export function apply(ctx, raw) {
     // goal 变化本身也要纳入 tracking，避免「创建了 goal 但没排过 goal 轮」的 agent 漏在卸载 disarm 之外。
     const state = stateFor(agent)
     state.generation++
+    state.asks?.invalidate()
     state.cache = undefined
     state.run?.abort()
     if (config.mode !== 'continuable' || !continuation) return
@@ -838,6 +877,7 @@ export function apply(ctx, raw) {
     const agent = ctx.agents.get(sessionId)
     if (!agent || !scoped(agent)) return
     states.get(agent)?.run?.abort()
+    states.get(agent)?.asks?.invalidate()
     if (config.mode !== 'continuable' || !continuation) return
     let goal
     try {
@@ -847,6 +887,15 @@ export function apply(ctx, raw) {
       return
     }
     if (goal && goal.activation !== 'armed') parkContinuation(goal)
+  })
+
+  // 队列消费前复核：不reject主轮，只移除本插件已失效的提示。
+  ctx.on('agent/pre-step', async ({ agent }, next) => {
+    const result = await next()
+    if (config.observeOnly || !scoped(agent) || result?.kind !== 'enter' || !Array.isArray(result.messages)) return result
+    const messages = result.messages.filter(message => message.source?.kind !== 'goal-observer-ask-timeout'
+      || states.get(agent)?.asks?.consumeTimeout(message.source) === true)
+    return messages.length === result.messages.length ? result : { ...result, messages }
   })
 
   // 原 goal 消息不变。先等观察者，再调用 next：任意注册顺序下，driver 的最终校验都在等待之后。
@@ -886,11 +935,11 @@ export function apply(ctx, raw) {
         answer = state.cache.answer
       } else if (config.mode === 'stateless') {
         // 显式 stateless：只在这里保留旧直调路径；续接失败绝不落到这里。
-        answer = await generateStateless(ctx, agent, goal, source, list, config, fused, log)
+        answer = await generateStateless(ctx, agent, goal, source, list, config, fused, log, state.asks?.pending() ?? [])
         state.cache = { key, generation, answer }
       } else {
         const activeContinuation = await ensureContinuation()
-        answer = await runQueuedGoalTurn(agent, goal, source, fused, () => generateContinuable(ctx, agent, goal, source, list, config, fused, activeContinuation, log))
+        answer = await runQueuedGoalTurn(agent, goal, source, fused, () => generateContinuable(ctx, agent, goal, source, list, config, fused, activeContinuation, log, state.asks?.pending() ?? []))
         state.cache = { key, generation, answer }
       }
       state.failures = 0
@@ -948,6 +997,7 @@ export function apply(ctx, raw) {
       const pending = decision.messages.some((message) => !['goal', 'runtime-context', OBSERVER_SOURCE].includes(message.source?.kind))
       if (answer.decision.action !== 'continue' && pending) return decision
       if (answer.decision.action === 'continue') {
+        ownAsks(agent, goal, answer.decision.ask)
         log.info(`goal-observer instruction session=${agent.id} round=${source.round} mode=${answer.mode ?? 'stateless'}`)
         return { ...decision, messages: [...decision.messages, messageFor(source, answer)] }
       }
@@ -1072,6 +1122,7 @@ export function apply(ctx, raw) {
   const skipDisarm = config.observeOnly || !config.disarmOnDispose
   const dispose = () => {
     closed = true
+    for (const state of states.values()) state.asks?.dispose()
     // 先取消提问转交的在途/等待项并关闭共用队列（只取消 waiting；running 由下面的 abort 收尾）。
     // ⛔ 不 await drained：不能把卸载挂死；随后仍必须 closeContinuation 真停原 child。
     try { handoffProvider.dispose('unloaded') } catch { /* 取消失败不改变卸载事实 */ }

@@ -432,7 +432,7 @@ export function formatHistory(events, maxChars) {
  * 观察者输入。goal 原样带上，只额外加 proposedRound（不写回宿主）。
  * pending 只列「不是 goal 轮本身」的消息，让观察者知道真人还说了什么。
  */
-export function buildObserverInput({ goal, round, messages = [], events = [], contextChars }) {
+export function buildObserverInput({ goal, round, messages = [], events = [], contextChars, pendingAsks = [] }) {
   const pending = (Array.isArray(messages) ? messages : [])
     .filter((message) => message?.source?.kind !== 'goal')
     .map((message) => ({ source: message.source, text: textOf(message.content) }))
@@ -440,6 +440,7 @@ export function buildObserverInput({ goal, round, messages = [], events = [], co
     goal: { ...goal, proposedRound: round },
     note: '历史受 contextChars 限制；缺少全目标验收证据时继续调查，不能猜测完成。不要在回答里复述历史或题面，只给下一步与简短依据。',
     pending,
+    ...(pendingAsks.length ? { pendingAsks, askNote: '这些问题已经登记；不要重复询问。送达不等于批准，沉默不选择任何选项。' } : {}),
     recentEvents: formatHistory(events, contextChars),
   })
 }
