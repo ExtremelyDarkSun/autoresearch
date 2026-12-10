@@ -1,15 +1,15 @@
 <!--
 GENERATED-BY: full expectations migration audit
-LAST-EDIT: 2026-12-10（A3/H2 行为条目按源现行观察者裁定同步）
+LAST-EDIT: 2026-12-10（r109：H8/H9 改为现行、补 H10–H20；A3/H2 已按源现行裁定同步）
 PURPOSE: 保留全部预期编号并作为迁移功能验收依据。
 ORIGIN: upstream FRAMEWORK_EXPECTATIONS_2026-10-10.md, current working content
-CUMULATIVE-DELTA: 2026-12-10 按源现行裁定同步 A3/H2 行为条目（按专题续接独立无工具子会话、同一 observerSession；旧直调口径已取代）；109 编号与顺序不变，不改全局测试总数。 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 监控默认关闭、三项重点审计、判据source可选及文档骨架生成；109编号顺序保留。2026-11-09 依据当前源码与实测复核逐项状态：workflow/reporting/monitoring/decisions/progress/progress_host/issues/admission/workspace/lifecycle/host_evidence/channels/backends
+CUMULATIVE-DELTA: 2026-12-10（r109 补）：按源 §10 / §10.1 / §10.2 把 H8/H9 改为现行要求并补 H10–H20；2026-11-30 真人裁定：只有平台线上提交永不代答，沉默本身不给任何许可。旧 109 编号子序列与顺序不变，当前表共 120 行；本 lane 只做文档契约验收，⛔ 不宣称真实 Host 实现或真实飞书送达。 2026-12-10 按源现行裁定同步 A3/H2 行为条目（按专题续接独立无工具子会话、同一 observerSession；旧直调口径已取代）；109 编号与顺序不变，不改全局测试总数。 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 监控默认关闭、三项重点审计、判据source可选及文档骨架生成；109编号顺序保留。2026-11-09 依据当前源码与实测复核逐项状态：workflow/reporting/monitoring/decisions/progress/progress_host/issues/admission/workspace/lifecycle/host_evidence/channels/backends
 已有可调用入口（含 CLI 与专项测试）；把「旧双账统一 / 事务内复核 / 审批绑执行规范 / goal 持久事件」从在途改为已接；
 新增「部分验收」与「待验」两种说法；不恢复旧终点闸；不把合成语义核或单次探针写成完整真实云实验。
 -->
 # 按行为预期检查迁移完整性
 
-**2026-12-03 更新范围**：本页 109 项是历史迁移索引，不能表示较晚新增能力已全部实现。六类工作、通用轮次、设计与工程分工、原操作修复复试、事件式报告和双模式压缩的现状，以[本次更新说明](<CORE_UPDATE_20261203.md>)为准。下方“通用功能缺口已补齐”只指原批次范围。
+**2026-12-03 更新范围**：本页旧 109 项是历史迁移索引（现行表另含按源 §10 补齐的 H10–H20），不能表示较晚新增能力已全部实现。六类工作、通用轮次、设计与工程分工、原操作修复复试、事件式报告和双模式压缩的现状，以[本次更新说明](<CORE_UPDATE_20261203.md>)为准。下方“通用功能缺口已补齐”只指原批次范围。
 
 **结论：本次逐项复核发现的通用功能缺口已补齐，真实部署与语义验收仍未完成。** 现在仓库里有**可调用的主入口与主链**：工作区初始化、专题真实隔离、共享预算、研究执行主链（含真实 cwd/venv 与自动生命周期投影）、人读页供料与验收、意图与过程监控、审批与入向、通道配置与收件、受管远端执行（协议 v2）、进度采集与受管推进器、宿主侧只读联动、问题台账、普通提问台账、统一检查清单、DSH 宿主证据核验。验收证据分四类记录：
 
@@ -18,9 +18,9 @@ CUMULATIVE-DELTA: 2026-12-10 按源现行裁定同步 A3/H2 行为条目（按�
 3. **只有一次或合成证据的部分验收**：V1–V3 语义核（3 个合成案例、新 spawn 独立会话，V1 修订后通过）、冷启动集成 6 项、真实 DSH 独立审计与 scribe 单次探针；
 4. **语义纪律**：结论对不对、页面是否易读、审查是否有质量，机械检查证明不了。
 
-操作命令见[怎么跑](<RUNNING.md>)；拆分落点见[迁移说明](<migration.md>)。验收依据是[中性化完整预期](<../kernel/contracts/framework_expectations.md>)，本文逐项保留 109 个编号与其顺序。
+操作命令见[怎么跑](<RUNNING.md>)；拆分落点见[迁移说明](<migration.md>)。验收依据是[中性化完整预期](<../kernel/contracts/framework_expectations.md>)，本文逐项保留旧 109 个编号与其顺序（子序列；现行表另含 H10–H20）。
 
-2026-11-09源基线 SHA256：`07ee2c49ddd9568ef5dcee4e0d24ced924e47a1697699363e6ba611d3a11e9a7`。当前源版本见[中性指纹](<framework-sync-sources.json>)。编号覆盖不代表功能覆盖；本轮重审覆盖 109 个编号，未漏号、未重号。
+2026-11-09源基线 SHA256：`07ee2c49ddd9568ef5dcee4e0d24ced924e47a1697699363e6ba611d3a11e9a7`。当前源版本见[中性指纹](<framework-sync-sources.json>)。编号覆盖不代表功能覆盖；2026-11-09 那轮重审覆盖当时保留的 109 个编号，未漏号、未重号；2026-12-10 起现行表另含按源 §10 补齐的 H10–H20。
 
 L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭不恢复监控义务。本次增量验证与源文档版本见[同步记录](<FRAMEWORK_SYNC.md>)。
 
@@ -126,8 +126,19 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 | H5 | 部分 | complete先被宿主接受再落完成消息，缺证据不完成；进度采集器配置化。科学完成条件由agent和人判断。 |
 | H6 | 本地实现 | 观察者非法响应重问，异常或pause按原自动轮继续，不调用pause/block；用户停止优先。进度采集失败独立通知并留原错。 |
 | H7 | 本地实现 | 观察与诊断保留独立source，不改用户原话。推进器outcome三出口与needs_rearm保留。 |
-| H8 | 历史机制 | 保留编号；通用推进器idle_streak退避及上限仍在，不作为观察者goal必做条件。 |
-| H9 | 历史机制 | 保留编号；通用推进器仍识别配置的直令轮，不据旧阶段误报规划义务。 |
+| H8 | 部分 | 沉默只放权推进、不批任何申请：`allowed=false` / `continueWork=true` / `selectedOption=null`，不选第一项 / hold / yes；只有平台线上提交永不代答（2026-11-30 真人裁定），沉默本身不给任何许可；旧重启特例已去掉。本仓库只按读码与离线夹具记录，真实飞书通道未验。 |
+| H9 | 部分 | 每条 ask 独立身份与计时：稳定 `askId`（goal/revision + 归一化问题文本 + 实际发出的有序选项）与独立 timer / 回执 / 终态；新 ask 不覆盖旧 ask；同题不重发、不重置窗口；跨普通 goal 轮仍回传一次。真实 goal 轮未验。 |
+| H10 | 部分 | 只有 `source.kind=user` 算人；系统来源 / 子会话 / compact / 机器事件既不取消计时也不当批准；真人消息只记 `handled`，不推断该 ask 已批。 |
+| H11 | 部分 | 送达只认真实结构（pipe 排空 + 外层 `mode=commit` / `sent=true` / `returncode=0` + 内层 `ok=true` + `data.message_id`），不认文本或同形字样；确认送达不是批准，仍 `allowed=false`。 |
+| H12 | 部分 | `delivery-unknown` 不批准、不自动补发；只有确认失败才回退一次完整 text（含完整有序选项）；截断即 `payloadTruncated`，仍 `allowed=false`。 |
+| H13 | 部分 | 120 秒从确认送达起算；三处复核 deadline；迟到回执重排完整窗口；终态后回执只记账、不改结论。 |
+| H14 | 部分 | 事件落盘失败降级 `persist-failed`，仍 `allowed=false`，不停本轮已授权工作。 |
+| H15 | 部分 | 暂停 / 解除 / 换 revision / 换 goal / 父会话失效 / 卸载 / 重载 ⇒ 旧结论（含放权推进）作废，留 `ask-voided`；`instanceId` + `goalEpoch` 打资格戳。 |
+| H16 | 部分 | 账从原始工具取：读 `events.jsonl` 原始事件与 `feishu_send.py` 回执，不用报告或转述次数当证据。 |
+| H17 | 部分 | 放权不外溢：不通过审计、不改 owner / 来源判定、不放开其它高风险入口（现行只有受控 `launch_preflight` / `tool_exec` 已审动作 / 安全停机，不新增门槛）、不新增预算 / 真机 / 重启 / 线上提交授权；**M12 沉默通道尚未实现**，沉默不当批准。 |
+| H18 | 部分 | 停止未确认跨实例保留：`stopUnconfirmed` / `busy` 保护，只有同 key 同 childId 的真实 `confirmed` 能清；读盘失败 / 损坏 / 消失只暂跳该 key，主 agent 继续，childId 与预算不重建。 |
+| H19 | 部分 | 换主会话后宿主只认 child 的 `parentSession`；旧实例仍活且拿不到精确活实例 ⇒ `HANDOVER_HOLD`、0 次新 start、0 次硬发、不新建、不造假墓碑（不是停止未确认）、不循环维修、不发飞书、不重置次数，主 agent 按既有授权继续；旧实例消失后下一轮自动另建，预算不重置。 |
+| H20 | 部分 | 观察者不会自己挂上来：同一真人回合 `get_goal` →（缺则 `create_goal`）→ `get_goal` → 紧接 `claim` / `recover`；绑定入口不建 goal、不 resume；`disarmed` 不自动 resume。 |
 | I1 | 部分 | 页面正文按 `body_sha256` 与来源清单、验收回执绑定：`RECEIPT.json` 同带 `sources` / `source_fingerprint` / `body_sha256`，心跳与 mtime 不替代。真实 scribe 页只做过一次字节回演探针，完整链路未验。 |
 | I2 | 本地实现 | 完整供料和旧页保留；新增scribe交接接料检查，缺负责人判断或下一步则退回；建议未经采纳不能写成决定。 |
 | I3 | 部分 | 八节 + 第 3 节「假设 → 判据 → 设置 → 结果」与最多 3 轮可校验；「计划与启动状态」的关联仍靠事件记录。 |
@@ -205,7 +216,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 以下保留2026-11-09基础迁移证据；2026-11-13当前完整回归、新克隆与观察者新增证据以[最新验收](<VERIFICATION.md>)为准。
 
 - 【实测】`python -X utf8 -B tools/check_repository.py`：UTF-8、语法、已知私人值签名与文档链接检查**无错误**。它不证明不存在未列入规则的私人信息。
-- 【自查】验收表 109 个编号、顺序与预期表一致，无漏号/重号。
+- 【自查】验收表旧 109 个编号子序列、顺序与预期表一致，无漏号/重号（2026-12-10 起另含 H10–H20）。
 - 【历史】`python -X utf8 -B research.py selftest --plugins` 曾全绿；本批新增专项见下，未把新旧测试合成最终总数。具体计数以[验收记录](<VERIFICATION.md>)为准。
 - 【本批专项】E5 的 review v2（schema2：criterion/evidence/cost_scope/next_owner/needs_approval；公开 review 默认 require2、`--legacy-record` 保 unknown）、workflow、lifecycle、冷启动（已升 `require_version2`）专项通过；Questions 39 项（本地 FeishuChannel 认证 + 公开 `questions answer --channel-config` 子进程，无出网）、Issues 34 项（旧无 exp 兼容、exp 查重、append link）通过；assurance 39 项、progress advancement 30 项（含真实远端 helper + assurance 组合与 CLI 静态快照拒绝）、原 progress 32、remote helper 17 + 原 remote 47、D2 回复绑定 5 + decisions 47 + progress_host 34 通过。各模块计数不是最终聚合，总数以[验收记录](<VERIFICATION.md>)为准。
 - 【实测】冷启动 6 项：同一空工作区经公开 `init`、真实 Git/venv、真实 Monitoring、`Accounts`/`Admission`、`DSHHost` 解析合成日志的独立审计、真实子进程、**review v2**、自动快照/报告投影与 scribe 字节回演 `ack verified`；第二轮在同一 `series-small` 另预留 3 并真实运行，账户 `reserved_units=6`、`spent_units=0`，两笔 unknown 成本都保持 `reserved`，第三轮因未复盘被拒。夹具是合成的，不当作生产授权。
@@ -217,7 +228,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 
 ## 基础迁移范围
 
-本轮迁移把研究执行主链、执行准入与共享预算、意图与过程监控、人读页供料与验收、通道配置与收件、受管远端执行（含协议 v2 与事务内 TOCTOU 复核）、生命周期投影、宿主证据核验、问题台账、普通提问台账和统一检查清单接成可调用入口，并保留 109 个编号的逐项验收。
+本轮迁移把研究执行主链、执行准入与共享预算、意图与过程监控、人读页供料与验收、通道配置与收件、受管远端执行（含协议 v2 与事务内 TOCTOU 复核）、生命周期投影、宿主证据核验、问题台账、普通提问台账和统一检查清单接成可调用入口，并保留旧 109 个编号子序列的逐项验收（另含 H10–H20）。
 
 **本次逐项复核发现的通用实现缺口已补齐并通过整库回归**：统一检查、复盘交接、普通提问、D2 继续推进检查、本地/远端预检和显式阶段排序都有实际入口。E2/E5/E7/D2/A1/§0.6 已有实际入口与专项测试，但真实部署、真实宿主唤醒/激活、真实租户与部分验收仍按上表记待验，不因本轮测试通过改判为完整迁移。
 
