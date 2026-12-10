@@ -1,4 +1,8 @@
 // GENERATED-BY: session-d235e57c (2026-11-21)
+// CUMULATIVE-DELTA: 2026-12-10（r98 goal-contract-marker，只改 topicOf 解析器与注释）：专题 marker 收紧成
+//   canonical 文法 —— prefix + 一个 ASCII 空格 + 全角 `专题：` + topic + 中文句号 `。`；半角冒号 / 半角句点 /
+//   全角点 `．` / 缺空格 / 缺句号 / 无 prefix 一律返回 null 并回落 goal.id。窄复用 observer-continuation.mjs
+//   的同文法 canonicalTopicOf。⛔ 不改池、ask、身份落盘、goal 状态、授权与预算语义。
 // CUMULATIVE-DELTA: 2026-12-02（framework_repair 本批，仅此两处）：①观察者自身故障不再只叫主 agent「先自己修」——
 //   repairMessage 改成「用 framework_repair 派独立修复子会话」；②故障 catch 先调宿主服务 `ctx.get('frameworkRepair').submit({
 //   parent, wait:false, input:{scope, capability:'framework-defect', original_operation, error_output, continue_at, version} })`
@@ -511,10 +515,15 @@ function ref(goal) { return { id: goal.id, revision: goal.revision } }
 function keyOf(goal, round) { return `${goal.id}:${goal.revision}:${round}` }
 // 2026-11-22 用户裁定：观察者按专题固定一人。objective 规范格式「[观察者] 专题：<topic>。目标：…」；
 // 无该标记时回落按 goal.id（同一 goal 跨 revision 仍稳定）。
+// 2026-12-07/2026-12-10（canonical 收紧，与源现行 H1 一致）：prefix 后必须是一个 ASCII 空格，接全角
+// `专题：` 与中文句号 `。`；ASCII 冒号 / ASCII 句点 / 全角点 `．` / 缺空格 / 缺句号 / 无 prefix 都不是
+// 专题 marker（返回 null，走 goal.id 回落）。同文法见 kernel/hosts/dsh/plugins/goal-observer/
+// observer-continuation.mjs 的 canonicalTopicOf()。
 export function topicOf(objective, prefix = '[观察者]') {
   const value = String(objective ?? '')
-  const rest = value.startsWith(prefix) ? value.slice(prefix.length) : value
-  const hit = /^\s*专题[:：]\s*([A-Za-z0-9_-]{1,96})[。．\s]/.exec(rest)
+  if (!value.startsWith(prefix)) return null
+  const rest = value.slice(prefix.length)
+  const hit = /^ 专题：([A-Za-z0-9_-]{1,96})。/.exec(rest)
   return hit ? hit[1] : null
 }
 export function observerKey(goal, prefix = '[观察者]') {

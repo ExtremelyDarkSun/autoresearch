@@ -1,4 +1,7 @@
 // GENERATED-BY: session-d235e57c (2026-11-21)
+// CUMULATIVE-DELTA: 2026-12-10（r98 goal-contract-marker）：新增 1 条 canonical 专题 marker 正反控用例
+//   （半角冒号 / 半角句点 / 全角点 / 缺空格 / 缺句号 / 无 prefix 都必须 null；合法全角仍成功；同专题跨
+//   goal/revision 身份不变；普通 goal 不误识别）。既有断言一条未删未改；⛔ 未部署、未跑真实宿主。
 // LAST-EDIT: DSH agent（2026-12-10）。§15.10 发行目录布局用例改为从**真实模块目录**构造 temp 夹具（不再假设 cwd/install 存在）：
 //   三个模块按 install/dsh-goal-observer/releases/<sha256>/ 复制，夹具根放公共仓库锚点，并把真实 dsh-status-review/binding.mjs
 //   放到夹具 install/dsh-status-review/ 供 projectRoot 路径解析；判据仍是「按 projectRoot 动态 import 真实 boundTopics，
@@ -70,6 +73,23 @@ test('专题标记解析：标记得 topic，无标记回落 goal.id',()=>{
  assert.equal(topicOf('[观察者]验证夹具'),null);
  assert.deepEqual(JSON.parse(observerKey(topicGoal)),['goal-observer-topic','trace-waste']);
  assert.deepEqual(JSON.parse(observerKey(goal)),['goal-observer-goal','g']);
+});
+test('canonical 专题 marker 正反控：只认全角冒号+中文句号，半角/变体一律回落 goal.id（2026-12-10）',()=>{
+ assert.equal(topicOf('[观察者] 专题：demo-topic。目标：全角'),'demo-topic');
+ for(const bad of ['[观察者] 专题: demo-topic。目标：半角冒号',
+                   '[观察者] 专题: demo-topic. 目标：半角句点',
+                   '[观察者] 专题：demo-topic．目标：全角点',
+                   '[观察者]专题：demo-topic。目标：缺空格',
+                   '[观察者] 专题：demo-topic目标：缺句号',
+                   '专题：demo-topic。目标：无 prefix']){
+  assert.equal(topicOf(bad),null,'不应被当成规范专题 marker：'+bad);
+ }
+ const a={id:'g1',revision:1,objective:'[观察者] 专题：demo-topic。目标：甲'};
+ const b={id:'g2',revision:7,objective:'[观察者] 专题：demo-topic。目标：乙（已改 revision）'};
+ assert.deepEqual(JSON.parse(observerKey(a)),['goal-observer-topic','demo-topic']);
+ assert.equal(observerKey(a),observerKey(b),'同专题跨 goal/revision 换了观察者身份');
+ assert.notEqual(observerKey(a),observerKey({...a,objective:'[观察者] 专题：other-topic。目标：甲'}),'不同专题共用了观察者身份');
+ assert.deepEqual(JSON.parse(observerKey({id:'g9',revision:1,objective:'[观察者] 普通任务（无专题标记）'})),['goal-observer-goal','g9'],'普通 goal 被误识别成专题');
 });
 test('非法JSON与max-tokens沿用两次重试规则并带简短反馈',async()=>{
  for(const bad of ['{"action":',Object.assign(new Error('截断'),{stopReason:'max-tokens',output:'{"action":'})]){
