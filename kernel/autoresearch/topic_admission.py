@@ -1,6 +1,6 @@
 # GENERATED-BY: DSH subagent（session-63bb0ca2，parent session-61297eb7，2026-12-07 11:49 +08:00）
-# LAST-EDIT: 2026-12-09 18:00 +08:00（round29：goal-null 提示拆成「可执行 get_goal + 不可执行模板」；
-#            不改判据/准入/全文比对）
+# LAST-EDIT: 2026-12-12 +08:00（r111 reading-discovery：schema 1 清单发现收窄到**当前文档面**；
+#            schema 2 旧固定位置、歧义/坏契约判据不变）
 # PURPOSE: 专题接手准入的**核心**：内部签发的不可序列化凭据 AdmissionProof（签发 / 摘要 / 只读 / 短期 TTL /
 #          签发登记表）与写事务内的 check_decision 前置复核（proof 身份、topic/session/env/generation、
 #          canonical workspace_root、db 路径、TTL、reading 判词、**目标正文绑定**、原生 goal 观察 recheck）。
@@ -9,7 +9,9 @@
 #          ⚠️ 必读闸是**真实只读验证器**（唯一日志 + raw rows + 逐行覆盖），支持两种契约：
 #          schema 2（原仓库，main/open、full|tail、workspace 相对）与 schema 1（公开清单，
 #          **只取现行已声明义务** researcher/open/scope=full_document，显式 `path_base`，
-#          经既有 `_named_documents()` 在显式 root 发现唯一一份）。⛔ 两套义务集合**不等价**，
+#          经 `project_layout.discover_named_documents()` 在显式 root 的**当前文档面**唯一发现一份；
+#          `temp/`、`archive/`、`历史/` 下的同名副本是临时件/历史归档，不参与判决、也不删不改）。
+#          ⛔ 两套义务集合**不等价**，
 #          ⛔ 不把 researcher 改写成 main，⛔ 不据此写 F8/H20 整体通过。
 # ORIGIN: 原仓库 `AutoDL实验/框架/code/runtime/topic_admission.py`（714 行，sha256 见
 #          .local/ws-behavior-acceptance/admission-round11/ 的 AST 差异清单）。窄搬范围：
@@ -21,7 +23,21 @@
 #          L325-413 `run_reading_gate` 的**判据**（执行方式改为复用本仓库 `reading_evidence.evaluate`）。
 #          ⛔ 未搬：L307-322 `_load_gate_module`（动态 exec 原仓库脚本）。
 #          ⛔ 未改原仓库任何文件、⛔ 未接 `runtime/topics.py` 的 open_session/recover/handoff。
-# CUMULATIVE-DELTA: round29（2026-12-09 18:00）：`_native_detail()` 在 goal-null 时不再把缺必填
+# CUMULATIVE-DELTA: r111（2026-12-12）：修 r107 只读复现到的真实 ws 阻塞 ——
+#          `temp/behavior_acceptance/post-entry-20261206-round2/` 预存同名旧清单让
+#          `inspect_required_reading()` 被 `reading-contract-ambiguous` 拒（改前字节同样拒，
+#          即预存阻塞，不是那次 patch 引入）。`_locate_contract()` 的 schema 1 发现改用
+#          `project_layout.discover_named_documents()`：仍委托 `_named_documents()` 做全集枚举，
+#          再按**相对 root** 的路径段排除 `temp/` `archive/` `历史/`（现行项目规则里的临时件与
+#          历史归档，见 `project/temp/README.md`、`project/DOC_DESIGN.md` §6、
+#          实验记录 README §2、根 `AGENTS.md`）⇒ 历史/临时副本不再成为「当前契约」，
+#          但 ⛔ 不删不改真实旧证据、⛔ 不按 mtime 挑、⛔ 不按目录优先猜、⛔ 不按 root 祖先名排除
+#          （root 位于系统 Temp 下照常）。两份**活跃**清单（默认位置 + 自定义活跃位置）仍
+#          ambiguous；只剩历史副本 ⇒ `reading-contract-unavailable`（不回退到历史）；
+#          schema 2 旧固定位置、绝对/外部/symlink/坏 JSON/缺 path_base 判据一字未改；
+#          `_named_documents()` / `_documents()` 的通用口径（安装、链接校验、`_validate_reading_plans`）
+#          未动。⛔ 未部署、未动真实 ws。
+#          round29（2026-12-09 18:00）：`_native_detail()` 在 goal-null 时不再把缺必填
 #          `max_goal_rounds` 的 create_goal 放进看似可执行的 `next_native_tools`（该列表只留 `get_goal`），
 #          改以 `detail.pending_native_tool`（`executable:false`、`blocked_on`/`required_arguments` 标
 #          `max_goal_rounds`、`suggested_arguments.objective` 为原文逐字）单列；②步补预算口径
@@ -45,7 +61,8 @@
 #          ① `_locate_contract()`：schema 2 认旧固定位置（`<root>/AutoDL实验/框架/contracts/`），
 #             **其它 schema（含公开 schema 1，即使在默认位置）**一律用既有
 #             `project_layout._named_documents()` 在显式 root 发现唯一 `reading_required.json`，
-#             0 份 / 多份 / 越界都拒；
+#             0 份 / 多份 / 越界都拒（r111 起改由 `discover_named_documents()` 在**当前文档面**
+#             发现，见 CUMULATIVE-DELTA 首条）；
 #          ② schema 1 严格解析（role=researcher、phase=open、scope=full_document；anchor 只作导航
 #             ⛔ 不缩范围；空/重复/未知键/坏 scope 拒）、`path_base` 必填（workspace|framework；
 #             缺或非法 ⇒ `reading-contract-path-base-missing`，⛔ 不静默猜基准），framework 基准 =
@@ -570,24 +587,30 @@ def _legacy_schema2_contract(path):
 
 
 def _locate_contract(workspace_root):
-    """定位**当前**必读契约：schema 2 认旧固定位置，其余一律用既有 `_named_documents` 显式发现。
+    """定位**当前**必读契约：schema 2 认旧固定位置，其余在「当前文档面」里唯一发现。
 
     - schema 2（原仓库布局）：`<root>/AutoDL实验/框架/contracts/reading_required.json` 存在即为它
       （旧行为保留，不看别处）。
-    - 其它（含公开 schema 1，**即使它就落在默认位置**）：在显式 root 下发现唯一
-      `reading_required.json`；0 份或多份一律拒（歧义不挑），再核它是不是合法 UTF-8 JSON 对象。
-    ⛔ 不猜 cwd、⛔ 不读外部 manifest / host / log 覆盖、⛔ 不接受调用方指定路径。
+    - 其它（含公开 schema 1，**即使它就落在默认位置**）：在显式 root 的**当前文档面**里发现唯一
+      `reading_required.json`（`project_layout.discover_named_documents()`：`temp/`、`archive/`、
+      `历史/` 里的同名副本是临时件 / 历史归档，按现行项目规则**不是现行契约** —— 它们既不改名
+      也不删除，只是不参与「当前」判决）；0 份或多份一律拒（歧义不挑），再核它是不是合法
+      UTF-8 JSON 对象。
+    ⛔ 不猜 cwd、⛔ 不读外部 manifest / host / log 覆盖、⛔ 不接受调用方指定路径；
+    ⛔ 不按 mtime 挑最新、⛔ 不按目录优先猜一个、⛔ 不为凑唯一删改真实历史证据。
     """
     root_display, root_key = _canonical_path(workspace_root, 'workspace_root')
     legacy = _contract_path(root_display)
     if legacy.is_file() and not legacy.is_symlink() and _legacy_schema2_contract(legacy):
         candidates = [legacy]
     else:
-        candidates = project_layout._named_documents(root_key, project_layout.READING_PLAN_NAME)
+        candidates = project_layout.discover_named_documents(
+            root_key, project_layout.READING_PLAN_NAME)
     if not candidates:
         raise AdmissionDenied(
             'reading-contract-unavailable',
-            f'没有发现必读清单 {project_layout.READING_PLAN_NAME}：{root_key}')
+            f'没有发现必读清单 {project_layout.READING_PLAN_NAME}：{root_key}'
+            '（temp/archive/历史 下的副本是临时件 / 历史归档，不算现行契约）')
     if len(candidates) > 1:
         raise AdmissionDenied(
             'reading-contract-ambiguous',

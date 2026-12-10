@@ -1,8 +1,14 @@
 # GENERATED-BY: project layout installation, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-10 +08:00（迁移合并：补上必读清单 path_base 基准，源自 autoresearch 源仓同路径实现）
+# LAST-EDIT: 2026-12-12 +08:00（r111 reading-discovery：新增**清单发现专用** helper + 规则常量；
+#            ⛔ 未改 `_documents` / `_named_documents` 的通用口径）
 # PURPOSE: 从仓库内 project 模板确定性地安装项目目录、重写 Markdown 链接、返回回执并只读校验结果。
 # ORIGIN: 用户要求（模板安装、@FRAMEWORK@ 替换、manifest 回执、只读 validate_layout）
-# CUMULATIVE-DELTA: 2026-12-10 从源仓 `autoresearch/kernel/autoresearch/project_layout.py` 逐字合并
+# CUMULATIVE-DELTA: 2026-12-12 新增 `DISCOVERY_HISTORY_DIR_NAMES` 与 `discover_named_documents()`：
+#   给「必读清单发现」用的当前文档面（排除相对 root 的 `temp/` `archive/` `历史/`，依据
+#   `project/temp/README.md`、`project/DOC_DESIGN.md` §6、实验记录 README §2、根 `AGENTS.md`）；
+#   仍委托 `_named_documents()`，所以安装复制 / Markdown 链接校验 / `_validate_reading_plans`
+#   这些「全集」口径一字未变。⛔ 未部署、未动真实工作区。
+#   2026-12-10 从源仓 `autoresearch/kernel/autoresearch/project_layout.py` 逐字合并
 #   path_base 支持（READING_PATH_BASES / READING_INSTALLED_PATH_BASE；安装副本显式写
 #   `path_base='framework'`；`_validate_reading_plans()` 按清单声明选 workspace/framework 基准，
 #   缺字段按 workspace 兼容；坏值结构化报错）。代码正文与源仓逐字相同，仅本头注释记录迁移来源；
@@ -972,6 +978,50 @@ def _markdown_documents(root):
 def _named_documents(root, name):
     """按文件名找机器可读清单（``context_routes.json`` / ``reading_required.json``）。"""
     return [path for path in _documents(root) if path.name == name]
+
+
+#: **清单发现专用**：不在「当前文档面」的目录名（比较前 casefold；Windows 大小写不敏感）。
+#: ⛔ 只用于 `discover_named_documents()`，不改 `_documents` / `_named_documents` 的通用口径
+#: （安装复制、Markdown 链接校验、`_validate_reading_plans` 仍用全集，免得把历史件从校验里
+#: 顺手放掉）。规则依据见 `discover_named_documents()` 的 docstring。
+DISCOVERY_HISTORY_DIR_NAMES = frozenset({'temp', 'archive', '历史'})
+
+
+def discover_named_documents(root, name):
+    """清单发现专用：在显式 root 的**当前文档面**里找同名清单（0 / 1 / 多份交给调用方判）。
+
+    为什么把 ``temp`` / ``archive`` / ``历史`` 排除在「当前契约」之外（依据现行项目规则，
+    ⛔ 不是本轮新定的判据，也⛔ 不是「挑一份」）：
+
+    1. ``project/temp/README.md`` §1–§2：``temp/`` 只放「只用一次 / 随时可以删」的临时件，
+       ⛔ 不放要长期保留的东西，并明写「本目录内容随时可能被清空」 ⇒ 其中的同名副本
+       **不可能是现行契约**。
+    2. ``project/DOC_DESIGN.md`` §6：``archive/`` 是「被谁替代，就放在谁的旁边」的**历史
+       归档**；同文件 §4 的判红也只判专题直接层、``archive/`` 历史件不追溯。
+    3. ``project/AutoDL实验/实验记录/README.md`` §2：``历史/`` 是「写完不再改」的历史层，
+       仍在维护的规则 / 台账留本层。
+    4. 根 ``AGENTS.md``：不把历史归档当现行规则；``kernel/contracts/reading_policy.md``：
+       归档 / 冷件 / 历史快照只在追溯时按编号查证 ⇒ 不在「现行必读」面。
+
+    因此这里排除的是**相对显式 root 的目录名**：⛔ 不看 root 自身或祖先目录名
+    （root 本来就可能位于系统 ``Temp`` 下），⛔ 不忽略规则未点名的其它目录
+    （未知目录里的第二份活跃清单照样让调用方判歧义），⛔ 不按 mtime 挑、
+    ⛔ 不为凑唯一去删改真实历史证据。
+
+    通用枚举仍是 ``_named_documents``（本函数委托它，再按相对路径段过滤），所以
+    「清单发现」与「链接校验 / 安装复制」两套口径各自独立。
+    """
+    root_path = Path(root)
+    current = []
+    for path in _named_documents(root_path, name):
+        try:
+            parts = path.relative_to(root_path).parts[:-1]
+        except ValueError:  # 不在 root 内（正常不会发生）：不静默收下
+            continue
+        if any(part.casefold() in DISCOVERY_HISTORY_DIR_NAMES for part in parts):
+            continue
+        current.append(path)
+    return current
 
 
 def _link_targets(text):
