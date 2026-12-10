@@ -27,7 +27,7 @@
   ],
   "questionHandoffMirror": {
     "source": "../question-handoff/handoff-scope.mjs",
-    "sourceSha256": "51153ea35af2a2d5e52fa2fe08ba501d03f715fded2d1813ad915b77ef42538f",
+    "sourceSha256": "a048a6aca241ca4548e55f0fe7480a8f9018a4d465cd857fa7fbc06fd23da4f3",
     "note": "question-handoff-scope.mjs 是上述唯一源的逐字生成副本；parity 测试按字节相等。"
   },
   "dsh": {
