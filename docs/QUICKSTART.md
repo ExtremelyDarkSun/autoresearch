@@ -82,10 +82,14 @@ python -X utf8 -B research.py selftest --plugins
 |---|---|
 | `doctor` | exit 0；JSON 里 `errors: []`；`evaluation.can_run: false`（**这是初始正常态**，不是故障） |
 | `demo` | exit 0；`.local/demo/` 下生成 `REPORT.md` / `REPORT.json` / `runtime.autoresearch/` |
-| `selftest` | exit 0；输出里出现 `Ran 272 tests ... OK` 和 `Ran 1589 tests ... OK (skipped=11)` |
+| `selftest` | exit 0；输出里出现 `Ran 275 tests ... OK` 和 `Ran 2072 tests ... OK`（数量为当前版本发现数；`skipped` 计数随环境变化，以本机实际输出为准） |
 | `selftest --plugins` | exit 0；末行 `51 passed` |
 
-合计 **1861 个 Python 测试 + 51 个 Node 插件测试**。
+合计 **2347 个 Python 测试**（当前版本发现数）+ 51 个 Node 插件测试（沿用上版记录，未在本轮复测）。
+
+> 说明：上表里的 275 / 2072 / 2347 都是 `unittest` **发现数**（`discovered_counts()` 只 import、不执行，
+> 和 `selftest` 打印的 `Ran N tests` 是同一个量），**不是本轮在这台机器上跑过全量并全绿**；
+> 真实通过情况以你本机 `selftest` 的实际输出为准。
 
 > ⚠️ **只看关键字会误判**：`selftest` 的 stderr 里有一行
 > `decisions_cli: error: argument --channel-config: not allowed with argument --channel`，
