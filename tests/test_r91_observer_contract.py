@@ -1,11 +1,14 @@
 # GENERATED-BY: r91 observer contract regression (fifth independent lane)
-# LAST-EDIT: 2026-12-10
+# LAST-EDIT: 2026-12-10 22:5x +08:00（r95 reading-consistency：由「记录已知缺口」提升为
+#            「所有安装选中文档都不得再命令相反口径」；旧编号按子序列判保留与顺序，不再锁死 109）
 # PURPOSE: 用真实安装器生成工作区，验证安装后的 reading_required 选中文档携带现行观察者要求
 #          （按专题续接独立无工具子会话、同一 observerSession），并确认旧的「直接调用模型 /
-#          不创建常驻子会话」不再作为现行命令注入。
+#          不创建常驻子会话」在整个选中集合里都不再作为现行命令注入。
 # ORIGIN: 源 FRAMEWORK_EXPECTATIONS_2026-10-10 A3/H2（2026-11-22 单一观察者身份、2026-11-23
 #         park/identity 冷续接裁定）与本仓库 2026-11-13 中性化文本（直接调用模型、不建常驻子会话）冲突。
-# CUMULATIVE-DELTA: 新增回归；只读安装副本与正文，不启动宿主、不调用模型。
+# CUMULATIVE-DELTA: 2026-12-10 删除已知缺口锁（原 assertEqual(['contracts/context_budget.md'], gaps)），
+#         改为全选中集合零相反命令；编号断言改为旧编号子序列 + 顺序；补 R6 现行载体与边界保留断言。
+#         只读安装副本与正文，不启动宿主、不调用模型。
 """安装后的观察者契约一致性回归（规则层，不证明宿主加载或真实运行）。"""
 import json
 import re
@@ -27,7 +30,8 @@ SUPERSEDED_COMMANDS = ('直接调用模型', '不创建常驻子会话', '不建
 #: 同一行出现旧句时必须同时出现取代指向。
 SUPERSEDE_HINTS = ('已被', '取代', '不是现行', '历史')
 
-#: 109 个编号及其顺序（改顺序、删号、加号都必须判红）。
+#: 109 个旧编号及其相对顺序。它只保证「这些编号还在、相对次序不变」，
+#: ⛔ 不再表示「必须恰好 109 个、不许新增」：后续现行要求可按完整原文新增编号。
 EXPECTED_IDS = (
     'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7',
     'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10',
@@ -82,10 +86,22 @@ class InstalledObservanceContractTest(unittest.TestCase):
         self.assertNotEqual(template, self.doc)
 
     def test_numbering_and_order_are_preserved(self):
-        """109 编号与顺序原样保留（只纠正 A3/H2 语义）。"""
+        """109 个旧编号全部保留且相对顺序不变。
+
+        ⛔ 不把「恰好 109 且不准新增」当权威：本路不新增预期条目，也不阻止以后按完整原文
+        新增编号；只保证旧编号还在、次序没被改动。
+        """
         ids = re.findall(r'(?m)^\|\s*([A-Z]+\d+)\s*\|', self.doc)
-        self.assertEqual(list(EXPECTED_IDS), ids)
-        self.assertEqual(109, len(ids))
+        legacy = list(EXPECTED_IDS)
+        missing = []
+        position = 0
+        for code in legacy:
+            try:
+                position = ids.index(code, position) + 1
+            except ValueError:
+                missing.append(code)
+        self.assertEqual([], missing, '旧编号缺失或相对顺序被改动')
+        self.assertGreaterEqual(len(ids), len(legacy), '编号总数不应少于旧编号数')
 
     # ---- 现行要求 --------------------------------------------------------
 
@@ -127,23 +143,54 @@ class InstalledObservanceContractTest(unittest.TestCase):
             if any(command in row for command in SUPERSEDED_COMMANDS):
                 self.fail('109 编号表内仍注入旧命令：' + row[:120])
 
-    def test_other_selected_docs_keep_known_gap_visible(self):
-        """其余 researcher/open 选中文档：旧命令注入面必须显式登记，不静默扩大或缩小。
+    def _current_opposite_lines(self, text):
+        """找出没有取代指向的旧口径行（行号, 片段）。"""
+        offenders = []
+        for number, line in enumerate(text.splitlines(), 1):
+            if any(command in line for command in SUPERSEDED_COMMANDS):
+                if not any(hint in line for hint in SUPERSEDE_HINTS):
+                    offenders.append((number, line.strip()[:140]))
+        return offenders
 
-        本路只拥有 R7（framework_expectations.md）。R6 选的 context_budget.md 仍写
-        「不创建常驻观察者子会话」，属其它迁移路的范围；这里把它锁成已知缺口，
-        其它路改掉它会在这里报出来，提醒同步本路范围与验收说明。
+    def test_all_selected_docs_have_no_current_opposite_observer_command(self):
+        """researcher/open 全部选中文档：不得再有「每轮直调、不用常驻子会话」这类现行命令。
+
+        R7 已命令按专题续接同一无工具 `observerSession`；只要另一份选中文档仍命令每轮
+        无状态直调、不建常驻子会话，安装后的必读集合就自相矛盾。旧句若要留作历史，
+        必须与取代指向写在同一行。
         """
-        gaps = []
+        offenders = []
         for entry in self.selected:
             text = (self.framework / entry['path']).read_text(encoding='utf-8-sig')
-            for line in text.splitlines():
-                if any(command in line for command in SUPERSEDED_COMMANDS):
-                    if not any(hint in line for hint in SUPERSEDE_HINTS):
-                        gaps.append(entry['path'])
-                        break
-        self.assertEqual(['contracts/context_budget.md'], gaps,
-                         '旧命令注入面变化：先核归属，再同步本路范围与报告')
+            for number, line in self._current_opposite_lines(text):
+                offenders.append('%s:%d %s' % (entry['path'], number, line))
+        self.assertEqual([], offenders, '安装后的必读集合里仍有现行相反命令')
+
+    def test_observer_bearing_selected_docs_state_the_current_carrier(self):
+        """谈观察者载体的选中文档必须写现行要求，不能删掉旧命令后留下空白或旧口径。"""
+        for entry_id in ('R6', 'R7'):
+            entry = next(item for item in self.selected if item['id'] == entry_id)
+            text = (self.framework / entry['path']).read_text(encoding='utf-8-sig')
+            for marker in REQUIRED_MARKERS:
+                self.assertIn(marker, text, entry['path'] + ' 缺少现行观察者标记：' + marker)
+            self.assertIn('观察者', text, entry['path'] + ' 不再说明观察者载体')
+
+    def test_r6_keeps_stop_authorization_and_evidence_boundaries(self):
+        """纠正载体不得削弱：用户停止优先、授权边界、阶段证据与未部署边界都要留住。"""
+        text = (self.framework / 'contracts/context_budget.md').read_text(encoding='utf-8-sig')
+        for marker in ('用户停止', '授权边界', '部署验收', '不能证明'):
+            self.assertIn(marker, text, 'context_budget.md 丢失既有边界：' + marker)
+
+    def test_public_sync_doc_has_no_current_opposite_observer_command(self):
+        """公开同步说明里的「当前公开行为」不得仍命令每轮直调、不建常驻子会话。
+
+        它不是 `reading_required` 选中文档，故按仓库公开文档读；本路只覆盖自己拥有的
+        这一份，⛔ 不把断言扩到其它 lane 的文档。
+        """
+        text = (ROOT / 'docs/FRAMEWORK_SYNC.md').read_text(encoding='utf-8')
+        offenders = ['docs/FRAMEWORK_SYNC.md:%d %s' % item
+                     for item in self._current_opposite_lines(text)]
+        self.assertEqual([], offenders, '公开同步说明仍有现行相反命令')
 
     def test_current_rule_is_explicitly_sourced(self):
         """现行要求带可定位来源（源 A3/H2 与 2026-11/12 裁定），不靠同名函数或代码倒推。"""
