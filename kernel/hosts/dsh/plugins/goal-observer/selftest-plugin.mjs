@@ -1,5 +1,6 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: portable synchronization (DSH agent, 2026-11-13 +08:00)
+// LAST-EDIT: 2026-12-09（round37 版本断言同步 0.3.2：只把 0.3.1 改成精确 0.3.2，不放宽成 /^0\.3\./ 掩盖不一致）
+// PREVIOUS-LAST-EDIT: portable synchronization (DSH agent, 2026-11-13 +08:00)
 // PURPOSE: 观察者插件**接线**的离线自检 —— 用 test-sim-host.mjs 的假宿主驱动 index.mjs 的 apply()，
 //          覆盖：正常 continue/complete、pause 拦截、失败继续、过时 revision / 用户暂停/改目标、
 //          用户停止、卸载、不重复 next、通知默认关闭与节流、解析重试、完成需证据、真人输入优先、
@@ -27,7 +28,8 @@ function setup({ config = {}, driver = 'after', goal = {}, goalsGetError, goalsG
   const controller = new AbortController()
   let driverStats
   if (driver === 'before') driverStats = host.installDriver()
-  apply(host.ctx, { enabled: true, ...config })
+  // 本文件是 0.2.0 直调路径的兼容回归：显式 stateless 才走 ctx.llm.stream（默认已是 continuable）。
+  apply(host.ctx, { enabled: true, mode: 'stateless', ...config })
   if (driver === 'after') driverStats = host.installDriver()
   activeHosts.push(host)
   return { host, agent, controller, driver: driverStats }
@@ -102,7 +104,7 @@ await check('正常 continue：追加一条独立来源指令，goal 与 goal �
   assert.equal(h.host.calls.terminal, 1, 'next 只应走到端点一次')
   assert.equal(h.host.llm.calls.length, 1)
   assert.equal(h.driver.blocks, 0)
-  assert.equal(h.host.provided.goalObserver.version, '0.2.0')
+  assert.equal(h.host.provided.goalObserver.version, '0.3.2')
 })
 
 await check('round 0（goal 初始提示）不触发观察者', async () => {

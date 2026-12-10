@@ -1,15 +1,21 @@
 # GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-# LAST-EDIT: portable synchronization (DSH agent, 2026-11-13 +08:00)
+# LAST-EDIT: 2026-12-07（补续接字段：mode / identityPath / profileDir / maxTurns / maxHistoryChars）
 # PURPOSE: 本 bundle 的 Loader 补丁**模板** —— 往 profile 插一行 Host 插件。安装由部署侧生成器/安装器完成，⛔ 不手改 profile。
 # ORIGIN: 部署 profile 的 goal-observer 条目（2026-11-13 读码）；私有值（发送器路径、聊天 ID、话题）全部移除
 # CUMULATIVE-DELTA: 首版。出厂 enabled: false（安装后必须显式改 true 才接管）；通知出厂关闭；
 #   只插入自己的行，⛔ 不覆盖任何出货行（覆盖会把那一行的 config 整份替换）。
+#   2026-12-07：0.3.0 默认 continuable，模板显式写出 mode 默认值与续接身份/预算字段（缺省值 = observer-core 默认，
+#   不另立阈值）；identityPath / profileDir 是可选项，null 表示「没配」（⛔ 空串不是有效路径，⛔ 相对路径判不可用）。
+#   ⚠️ 本模板只是输入形态：生成 ≠ 安装 ≠ 生效；真正装载走 gen-profile-patch.mjs → 人复核 → 安装器 → 重启宿主。
 - insert:
     - id: goal-observer
       name: '@autoresearch/dsh-goal-observer'
       config:
         # 必须显式 true；缺省 / false / "true" 都按关闭处理（不注册监听器、不调用模型）。
         enabled: false
+        # 观察模式：continuable（缺省，走无工具续接子会话）| stateless（**显式**退回单次 ctx.llm.stream 直调）。
+        # ⛔ 只接受这两个值：legacy / auto 等旧名装载期直接报错，不会被静默当成 stateless，也不会自动回落。
+        mode: continuable
         # 只接管 objective 以此开头的 goal；普通 goal 一律不介入。
         objectivePrefix: '[观察者]'
         # 与 model 同时给或同时省；省略则用会话当前 selection。
@@ -21,6 +27,16 @@
         maxTokens: 1800
         # 历史输入上限；2000..200000。
         contextChars: 24000
+        # 续接身份（可选，但一旦填就必须是**绝对路径**）：
+        #   identityPath：身份文件的显式绝对路径；null = 运行时按 profileDir / DSH_PROFILE_DIR 派生 <根>/goal-observer/identity.json。
+        #   profileDir  ：显式绝对 profile 根（加载续接 SDK 用）；null = 运行时只认显式 profileDir 或 DSH_PROFILE_DIR。
+        # ⛔ 空串不算「配了」（会被判不可用）；⛔ 相对路径按 cwd 猜位置一律拒绝。
+        # 两者都没有稳定根时：插件写「持久身份路径缺口」诊断、0 次直调、goal 轮继续 —— 不会伪造续接已可用。
+        identityPath: null
+        profileDir: null
+        # 续接池预算（与 observer-core 默认一致，范围照抄）：maxTurns 1..1000，maxHistoryChars 2000..200000000。
+        maxTurns: 48
+        maxHistoryChars: 3600000
         # 附加策略文本；不得覆盖用户授权与事实核查。
         policy: ''
         # 旧配置项，已失效：观察侧永不 pause/block，保留只为兼容旧 yml。

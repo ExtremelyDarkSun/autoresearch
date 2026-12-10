@@ -23,10 +23,14 @@ cd kernel\hosts\dsh\plugins\goal-observer
 
 - `index.mjs`（入口）
 - `observer-core.mjs`（纯函数核心）
+- `observer-continuation.mjs`（默认续接接线层；入口用动态 import，但**必须**进包）
+- `continuable.mjs`（续接池，逐字节同源；observer-continuation 依赖它）
 - `cordis.patch.yml`（出厂关闭的补丁模板）
 - `README.md` / `package.json.README.md`
 
 ⛔ 不打 `node_modules/`、`dist/`、测试文件、`PACKAGING.md`、`pack.mjs`。测试留在仓库里跑。
+⚠️ `files`/`exports` 清单本身不是实际包内容证据：验收必须解开 tgz 逐项核对依赖文件存在，
+并从解压目录 `import` 入口跑一次（默认入口的离线 fake facade 即可）。
 
 ## 完整性口径
 

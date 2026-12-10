@@ -1,14 +1,33 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: portable synchronization (DSH agent, 2026-11-13 +08:00)
+// LAST-EDIT: 2026-12-10 02:15 +08:00（`Get-Date` 实测；observer-handoff-wiring-round49）：normalizeSettings 新增 questionHandoff 严格收口
+//            （默认关闭；enabled=true 才要求 workspaceRoot 显式绝对路径；bindingService 默认 topicBinding）。
+// LAST-EDIT: 2026-12-09（0.3.2 纯观察接入）：新增 observeOnly 严格收口（只有省略=false；null/非布尔抛错）。
+// PREVIOUS-LAST-EDIT: 2026-12-09（0.3.1 精确根范围）：新增 rootSessionIds 严格收口与统一 rootScopeAllows；
+//            新增 disarmOnDispose 卸载策略（缺省 standalone=true；共存实例显式 false）。
+//            纯函数：不读宿主、不读文件；判定只逐字比 agent.id / agent.session.id。
+// PREVIOUS-LAST-EDIT: 默认续接入口接线（2026-12-07）；新增 mode 收口（默认 continuable，显式 stateless/legacy）与
+//            续接参数（identityPath/profileDir/maxTurns/maxHistoryChars）的纯函数校验。
 // PURPOSE: 观察者插件的纯函数核心 —— 配置收口、候选 JSON 解析、历史与观察输入组装、通知 argv 与理由单行化。
 //          本文件不引用任何宿主 API，也不读环境变量、不写文件、不发通知。
 // ORIGIN: 部署模块 dsh-goal-observer-v013/index.mjs（2026-11-13 读码提取；私有路径、聊天 ID、话题、Python 解释器探测已剔除）
-// CUMULATIVE-DELTA: 首版。相对部署模块的三处行为修正：
+// CUMULATIVE-DELTA: 0.3.2。相对 0.3.1：
+//   ① observeOnly（可选严格 boolean）：只有省略 = false（原控制行为不变）；显式 null / 非布尔装载期抛错。
+//      true 时入口仍做自己的续接/直调观察，但绝不注入指令、不改 goal、不写根诊断、不 provide goalObserver。
+// 0.3.1。相对 0.3.0：
+//   ① rootSessionIds（可选严格 string[]）：只有省略 = null，保持原全局行为；显式 [] = 匹配 0 个根；
+//      显式 null / 非数组 / 非字符串 / 空串 / 控制字符装载期抛错（⛔ 不静默忽略、⛔ 不把空数组或 null 放大成全局）。
+//   ② rootScopeAllows 统一谓词：只逐字比 agent.id / agent.session.id（都是 durable session id），
+//      ⛔ 不认显示名/标题，也不按 objective/topic 猜根。
+//   ③ disarmOnDispose：缺省 true（standalone 卸载仍 disarm 本实例 scope 内 active goal）；
+//      共存/交接环境显式 false ⇒ 卸载只收本实例续接，不碰任何 main goal。
+// 首版（0.3.0）相对部署模块的三处行为修正：
 //   ① 候选 JSON 逐个尝试：旧实现遇到「能解析成对象但缺 instruction/evidence」的候选会立刻抛错，
 //      后面真正完整的候选不再尝试；现在把失败记进 lastError 后继续找下一个候选。
 //   ② 通知改成完全参数化：command 是 argv 前缀，插件只追加一个 reason argv；默认关闭；
 //      ⛔ 不保留任何私有路径、聊天 ID、话题 或会话身份。
 //   ③ 失败原因、观察输入、重问反馈都收在本文件，便于离线自检直接覆盖。
+
+import path from 'node:path'
 
 export const OBSERVER_SOURCE = 'goal-observer'
 export const OBSERVER_ERROR_SOURCE = 'goal-observer-error'
@@ -17,8 +36,97 @@ export const DEFAULT_TIMEOUT_MS = 60000
 export const DEFAULT_MAX_TOKENS = 1800
 export const DEFAULT_CONTEXT_CHARS = 24000
 export const DEFAULT_THROTTLE_MS = 5 * 60 * 1000
+export const DEFAULT_MODE = 'continuable'
+export const MODES = Object.freeze(['continuable', 'stateless'])
+// 续接池预算：与 observer-continuation.createObserverContinuation 的默认值保持一致，配置可覆盖。
+export const DEFAULT_MAX_TURNS = 48
+export const DEFAULT_MAX_HISTORY_CHARS = 3600000
 export const MAX_NOTIFICATION_REASON_CHARS = 500
 export const ACTIONS = Object.freeze(['continue', 'complete', 'pause'])
+// 卸载时是否 disarm 本实例 scope 内的 active goal：默认 true（standalone 语义）。
+// ⛔ 只有用户明确授权的共存/交接环境才写 false；false 表示「卸载只收自己的续接，不碰任何 main goal」。
+export const DEFAULT_DISARM_ON_DISPOSE = true
+// 纯观察模式：true 时仍做自己的观察与身份续接，但绝不改根会话/队列/goal，也不占用全局 goalObserver 服务。
+export const DEFAULT_OBSERVE_ONLY = false
+// 提问转交：出厂关闭；只有显式 enabled:true 才校验 workspaceRoot/bindingService。
+export const DEFAULT_QUESTION_HANDOFF = Object.freeze({ enabled: false, workspaceRoot: '', bindingService: 'topicBinding' })
+
+/**
+ * rootSessionIds 收口。
+ *  · 只有**省略**（undefined）⇒ null：不启用根过滤，保持原来的全局行为（向后兼容）；
+ *  · 显式 [] ⇒ 冻结空数组：匹配 **0** 个根（⛔ 不放大成全局）；
+ *  · 显式 null、非数组、非字符串项、空字符串/纯空白项、含控制字符的项一律抛错 —— 不静默忽略。
+ *  · 控制字符在**原始 item** 上检查（先 trim 会把 "\nid\t" 的换行吞掉），之后才去首尾空白。
+ * @param {unknown} raw
+ * @returns {ReadonlyArray<string> | null}
+ */
+export function normalizeRootSessionIds(raw) {
+  if (raw === undefined) return null
+  if (!Array.isArray(raw)) throw new Error('rootSessionIds 必须是字符串数组（省略该键才表示不启用；null 不是省略）')
+  const out = []
+  for (const item of raw) {
+    if (typeof item !== 'string') throw new Error('rootSessionIds 的每一项必须是非空字符串')
+    if (/[\u0000-\u001f\u007f]/.test(item)) throw new Error('rootSessionIds 不允许控制字符')
+    const value = item.trim()
+    if (!value) throw new Error('rootSessionIds 不允许空字符串或纯空白项')
+    if (!out.includes(value)) out.push(value)
+  }
+  return Object.freeze(out)
+}
+
+/**
+ * disarmOnDispose 收口：只有**省略**（undefined）才取默认 true（standalone）；
+ * 显式 null / 非布尔值一律抛错（⛔ 不把配错的值默默当 standalone）。
+ */
+export function normalizeDisarmOnDispose(raw) {
+  if (raw === undefined) return DEFAULT_DISARM_ON_DISPOSE
+  if (typeof raw !== 'boolean') throw new Error('disarmOnDispose 必须是布尔值（省略才取默认 true）')
+  return raw
+}
+
+/**
+ * observeOnly 收口：只有**省略**（undefined）才取默认 false（原控制行为）；
+ * 显式 null / 其它非布尔值一律抛错（⛔ 不把配错的值默默当控制方，也不默默当纯观察）。
+ */
+export function normalizeObserveOnly(raw) {
+  if (raw === undefined) return DEFAULT_OBSERVE_ONLY
+  if (typeof raw !== 'boolean') throw new Error('observeOnly 必须是布尔值（省略才取默认 false）')
+  return raw
+}
+
+/**
+ * agent 的真实会话标识。真实宿主里 `agent.id` 与 `agent.session.id` 都是 durable session id
+ * （agent.id 是 SessionId，Session.id 由持久 header 派生）；两者不同时都算，便于逐字命中白名单。
+ * ⛔ 不接受显示名/标题一类可变 id：这里只取这两个字段。
+ * @param {{id?: unknown, session?: {id?: unknown}}} agent
+ * @returns {string[]}
+ */
+export function agentSessionIds(agent) {
+  const ids = []
+  for (const value of [agent?.id, agent?.session?.id]) {
+    if (typeof value === 'string' && value && !ids.includes(value)) ids.push(value)
+  }
+  return ids
+}
+
+/**
+ * 统一 scope 判定（pre-step / tracking / goal 事件 / dispose 共用同一条谓词）：
+ *  · rootSessionIds === null（未配置）⇒ true：保持原全局行为；
+ *  · 显式 [] ⇒ false：匹配 0 个根；
+ *  · 否则只有 agent 的真实会话标识逐字命中白名单才 true。
+ * @param {ReadonlyArray<string> | null} rootSessionIds
+ * @param {{id?: unknown, session?: {id?: unknown}}} agent
+ * @returns {boolean}
+ */
+export function rootScopeAllows(rootSessionIds, agent) {
+  if (rootSessionIds === null) return true
+  if (!Array.isArray(rootSessionIds) || rootSessionIds.length === 0) return false
+  const allowed = new Set(rootSessionIds)
+  for (const id of agentSessionIds(agent)) {
+    if (allowed.has(id)) return true
+  }
+  return false
+}
 
 /**
  * 观察者系统提示词。
@@ -77,18 +185,69 @@ export function normalizeNotification(raw) {
 }
 
 /**
+ * 观察模式收口：默认 continuable；只有**显式** stateless 才走无状态直调。
+ * ⛔ 不做 legacy 别名、⛔ 不在「续接失败」时自动落到 stateless —— 这里只接收人显式写的两种值之一。
+ * @param {unknown} raw
+ * @returns {{mode: 'continuable'|'stateless', requested: string}}
+ */
+export function normalizeMode(raw) {
+  if (raw === undefined || raw === null) return { mode: DEFAULT_MODE, requested: '' }
+  if (typeof raw !== 'string') throw new Error('mode 只支持 continuable、stateless（字符串）')
+  const value = raw.trim().toLowerCase()
+  if (!value) return { mode: DEFAULT_MODE, requested: '' }
+  if (!MODES.includes(value)) throw new Error('mode 只支持 continuable、stateless（不要写别的值）')
+  return { mode: value, requested: value }
+}
+
+/**
  * 插件配置收口。
  * enabled 必须显式 true：缺省、false、字符串 "true" 都按关闭处理（不注册监听器）。
  * provider/model 必须同时给或同时省略；只给一个直接抛错，避免静默用错模型。
+ * mode 缺省 continuable；identityPath/profileDir 只接受显式字符串，路径是否绝对由入口按 node:path 判定。
  * @param {unknown} raw
  */
+/**
+ * 提问转交配置收口：出厂关闭；enabled 只认显式 boolean，打开时 workspaceRoot 必须显式绝对路径，
+ * bindingService 非空（默认 topicBinding，⛔ 不猜 profile/cwd）。
+ * @param {unknown} raw
+ * @returns {{enabled:boolean, workspaceRoot:string, bindingService:string}}
+ */
+export function normalizeQuestionHandoff(raw) {
+  const value = asRecord(raw)
+  if (value.enabled !== undefined && typeof value.enabled !== 'boolean') {
+    throw new Error('questionHandoff.enabled 必须是布尔值（省略即关闭）')
+  }
+  const enabled = value.enabled === true
+  if (!enabled) return { ...DEFAULT_QUESTION_HANDOFF }
+  if (typeof value.workspaceRoot !== 'string' || value.workspaceRoot.trim() === '') {
+    throw new Error('questionHandoff.enabled=true 时 workspaceRoot 必须是显式绝对路径')
+  }
+  const workspaceRoot = value.workspaceRoot.trim()
+  if (!path.isAbsolute(workspaceRoot)) {
+    throw new Error('questionHandoff.workspaceRoot 必须是绝对路径（⛔ 不推 cwd / profile）')
+  }
+  if (value.bindingService !== undefined && (typeof value.bindingService !== 'string' || value.bindingService.trim() === '')) {
+    throw new Error('questionHandoff.bindingService 必须是非空字符串（默认 topicBinding）')
+  }
+  return {
+    enabled: true,
+    workspaceRoot,
+    bindingService: typeof value.bindingService === 'string' && value.bindingService.trim()
+      ? value.bindingService.trim()
+      : DEFAULT_QUESTION_HANDOFF.bindingService,
+  }
+}
+
 export function normalizeSettings(raw) {
   const config = asRecord(raw)
   const provider = typeof config.provider === 'string' && config.provider.trim() ? config.provider.trim() : ''
   const model = typeof config.model === 'string' && config.model.trim() ? config.model.trim() : ''
   if (!!provider !== !!model) throw new Error('provider 与 model 必须同时配置或同时省略')
+  const mode = normalizeMode(config.mode)
   return {
     enabled: config.enabled === true,
+    mode: mode.mode,
+    modeRequested: mode.requested,
     objectivePrefix: typeof config.objectivePrefix === 'string' && config.objectivePrefix.trim()
       ? config.objectivePrefix.trim()
       : DEFAULT_OBJECTIVE_PREFIX,
@@ -97,10 +256,22 @@ export function normalizeSettings(raw) {
     timeoutMs: safeIntegerIn(config.timeoutMs, DEFAULT_TIMEOUT_MS, 100, 300000),
     maxTokens: safeIntegerIn(config.maxTokens, DEFAULT_MAX_TOKENS, 256, 16000),
     contextChars: safeIntegerIn(config.contextChars, DEFAULT_CONTEXT_CHARS, 2000, 200000),
+    // 续接：显式身份文件优先；没有时只接受显式 profileDir 或 DSH_PROFILE_DIR（入口解析，⛔ 不按 cwd 猜）。
+    identityPath: typeof config.identityPath === 'string' && config.identityPath.trim() ? config.identityPath.trim() : '',
+    profileDir: typeof config.profileDir === 'string' && config.profileDir.trim() ? config.profileDir.trim() : '',
+    // 精确根范围与卸载策略：未配置 rootSessionIds ⇒ null（全局行为不变）；显式 [] ⇒ 匹配 0 个根。
+    rootSessionIds: normalizeRootSessionIds(config.rootSessionIds),
+    disarmOnDispose: normalizeDisarmOnDispose(config.disarmOnDispose),
+    // 纯观察：true 时仍观察但不改根会话/队列/goal，也不 provide goalObserver。
+    observeOnly: normalizeObserveOnly(config.observeOnly),
+    maxTurns: safeIntegerIn(config.maxTurns, DEFAULT_MAX_TURNS, 1, 1000),
+    maxHistoryChars: safeIntegerIn(config.maxHistoryChars, DEFAULT_MAX_HISTORY_CHARS, 2000, 200000000),
     // 旧配置项：已失效，保留只为兼容旧 yml，避免出现「未知配置键」的噪声。
     failureTolerance: safeIntegerIn(config.failureTolerance, 1, 0, 10),
     policy: typeof config.policy === 'string' ? config.policy.trim() : '',
     notification: normalizeNotification(config.notification),
+    // 提问转交：显式 opt-in；出厂关闭；只在 continuable 全控模式由 index 提供 goalObserver 服务。
+    questionHandoff: normalizeQuestionHandoff(config.questionHandoff),
   }
 }
 

@@ -1,15 +1,43 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: portable synchronization (DSH agent, 2026-11-13 +08:00)
+// LAST-EDIT: 2026-12-10 02:35 +08:00（`Get-Date` 实测；scope-round51）：非 passive 的 goalObserver provide 冲突改为 fail closed
+//            （清 provider/queue 后抛 GOAL_OBSERVER_SERVICE_CONFLICT，不注册 pre-step/goal 监听、不写 identity）。
+//            （普通观察轮与提问转交轮按专题 FIFO；排到后重核）；continuationHold 补 DELIVERY_UNKNOWN；
+//            卸载先取消/关闭队列再 closeContinuation。⛔ 不改 pool/wrapper/queue/protocol/notifier 的实现。
+// LAST-EDIT: 2026-12-09（0.3.2 纯观察接入）：新增严格 boolean observeOnly。true 时仍做自己的续接/直调观察与身份续接，
+//            但**只观察**：不注入指令、不 complete/pause、不写根会话诊断、不 notify、不 provide goalObserver、
+//            不拒绝/覆盖下游 decision（next 只调一次，对象/异常原样返回）；卸载只停/挂自己的 child，绝不 disarm 根。
+//            ⛔ 不发明共享仲裁、不改旧已加载模块、不改 native goal 预算；默认省略 = 旧控制行为不变。
+// PREVIOUS-LAST-EDIT: 2026-12-09（0.3.1 精确根范围 + 共存卸载）：新增可选 rootSessionIds，用**同一条** scope 谓词
+//            （rootScopeAllows）收口 pre-step / agent 跟踪 / goal 事件 / 通知可达性 / dispose；未配置保持原全局行为，
+//            显式 [] 匹配 0 个根。新增 disarmOnDispose（缺省 true=standalone 仍 disarm scope 内 active goal；
+//            共存实例显式 false ⇒ 卸载只收本实例续接，不碰任何 main goal、不清旧 identity）。
+//            ⛔ 不按 objective/topic 猜根；不认显示名；child 自己永远不算根。
+// PREVIOUS-LAST-EDIT: 默认续接入口接线（2026-12-07）：默认 mode=continuable，主链真正调用 observer-continuation 包装
+//            observe()（独立无工具 child、按专题固定掉同一 child）；stateless 只在显式 mode 下保留旧直调；
+//            续接不可用时给明确无观察者诊断 + 0 次无状态模型调用，原生 goal 轮照常继续。
 // PURPOSE: DSH Host 插件 —— 从原生 goal 的后续自动轮介入，直接调用模型生成本轮具体指令；只追加独立来源消息，
 //          不改 goal 轮正文、不改消息原件、不暂停/不 block、不冒充用户授权。
 // ORIGIN: 部署模块 dsh-goal-observer-v013/index.mjs（2026-11-13 读码提取；飞书发送器、私有路径、聊天 ID、话题、
 //          Python 解释器探测、ctx.get('notifier') 通道全部移除）
-// CUMULATIVE-DELTA: 首版。相对部署模块：
-//   ① 通知完全参数化且默认关闭（command argv + 单一 reason argv；shell:false；不 await；失败只 warn）；
-//   ② 解析改为候选逐个尝试（见 observer-core.mjs）；
-//   ③ complete 先让宿主落库成功、再写「观察者判定」记录；宿主拒绝时 fail-open 且不写误导性的完成消息；
-//   ④ inspect() 三态：读不到状态归 unknown，保持已消费 decision；只有确定 revision/phase/activation 变化才 reject；
-//   ⑤ 卸载时中止在途观察并 disarm 带前缀的 active goal，避免留下无人接管的自动轮。
+// CUMULATIVE-DELTA: 0.3.2。相对 0.3.1：
+//   ① observeOnly（缺省 false）：true 时入口仍观察，但撤回**全部**控制面副作用 —— 无指令注入、无 complete/pause、
+//      无 notify/appendRecord/根诊断、不 provide goalObserver（避免新先注册抢旧服务/丢 notifyQuestion）、
+//      不 restoreClaimed/reject/覆盖下游 decision；next 只调一次，返回对象或异常原样传播。
+//   ② dispose：observeOnly 为 true 时，无论 disarmOnDispose 取值都不读 goal、不 disarm 任何根；
+//      只 closeContinuation（停/挂自己的 child）。范围外 root 本身仍由 rootSessionIds 收口。
+// 0.3.1。相对 0.3.0：
+//   ① 可选 rootSessionIds：未配置（null）⇒ 全局行为不变；显式 [] ⇒ 0 个根；只逐字比 agent.id / agent.session.id。
+//      收口点：pre-step（未命中不读 goal、不建池、不写诊断、不读绑定）、agent/created、agent/inbox/inserted、
+//      agent/disposed、goal/changed、goal/activation-changed、dispose。
+//   ② disarmOnDispose：缺省 true 保持 standalone 语义（只 disarm **scope 内** active goal）；
+//      共存/交接实例显式 false ⇒ 卸载不 disarm 任何 goal，只收本实例续接。
+// 0.3.0 相对 0.2.0（pre-step 直接 ctx.llm.stream）：
+//   ① 默认 mode=continuable：observe/generate 主链调用 createObserverContinuation().observe()，
+//      沿用既有 provider/model/system/maxTokens/abort/timeout；失败/超时/取消语义仍由本文件 fail-open 收口。
+//   ② stateless 只在显式 mode:'stateless' 时保留（旧行为）；⛔ 遇 SDK/服务/身份缺失绝不静默回落 stateless。
+//   ③ goal/revision 在途失效不应用旧结果；pause/disarm 中止在途并 park 同专题 child；卸载保留可确认身份，
+//      不无脑 dispose 后假称同 child（见 dispose 收尾）。
+//   ④ 消息来源与诊断带 mode 与真实 observerSession（statseless 不造 childId）。
 //
 // 接线契约（升级宿主后要复核）：
 //   · 原生 goal 状态与额度由 @deepseek-ai/dsh-goal 管；自动轮消息由 @deepseek-ai/dsh-goal-round-driver 生成，
@@ -20,9 +48,12 @@
 //   · fail-open 只能 return next()；⛔ 不能 return {kind:'reject'}——driver 收到 reject 且 goal 仍是同一 active revision 时
 //     会用 prompt-rejected 把 goal block 掉（比 paused 更难恢复）。只有在「goal 已不是同一 active revision」或
 //     「完成已被宿主接受」时才返回 reject。
+//   · 续接工具隔离不靠 prompt：真实池层已有 allow:[] + guard / llm-stream 过滤；本文件只传 provider/model/maxTokens，
+//     ⛔ 不添加任何工具、不传 tools。
 
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
+import path from 'node:path'
 import {
   DEFAULT_POLICY,
   OBSERVER_ERROR_SOURCE,
@@ -33,12 +64,21 @@ import {
   notificationArgv,
   parseDecision,
   retryFeedback,
+  rootScopeAllows,
   sanitizeReason,
 } from './observer-core.mjs'
+import { createQuestionHandoffProvider } from './question-handoff-provider.mjs'
+import { createTurnQueue } from './observer-turn-queue.mjs'
+import { continuationKey } from './observer-continuation.mjs'
 
 export const name = 'goal-observer'
+// 只有 native goal 链依赖是**必需**的：缺 agents/goals/llm 插件无法工作。
+// sessions/subagents 是续接主链运行时才需要的服务，⛔ 不能放进必需 inject —— 真实 Cordis（v4）对 inject 里的
+// 每个服务都要求已 provide，否则 fiber 永远 PENDING、apply 根本不会跑（连显式 stateless + 诊断都做不到）。
+// 缺这两个服务时由 apply 内的续接创建失败路径给出明确诊断（如 sdk-load-failed / continuation-create-failed），
+// 0 次直调并让原生 goal 轮继续；真实 Cordis 加载层夹具见 evidence/round22/cordis-inject-fixture.mjs。
 export const inject = ['agents', 'goals', 'llm']
-export const PLUGIN_VERSION = '0.2.0'
+export const PLUGIN_VERSION = '0.3.2'
 
 // 测试用注入点：替换 spawn 和时钟，避免任何真实发送、避免真等 5 分钟。
 // 生产路径永远是 node:child_process.spawn + Date.now。
@@ -51,11 +91,57 @@ export function __setObserverClock(fn) {
   clock = typeof fn === 'function' ? fn : () => Date.now()
 }
 
-export { normalizeSettings, parseDecision }
-
 function reasonOf(error) {
   return error instanceof Error ? error.message : String(error)
 }
+
+function taggedError(message, code, cause) {
+  const error = new Error(`${message}${cause !== undefined ? `：${reasonOf(cause)}` : ''}`)
+  error.code = code
+  error.type = code
+  error.continuationUnavailable = true
+  if (cause !== undefined) error.cause = cause
+  return error
+}
+
+/**
+ * 默认续接工厂：真实包装 + 真实 SDK（按显式 profileDir 解析宿主模块）。
+ * ⛔ 失败只抛出可识别错误，由入口转成「明确无观察者诊断」，绝不回落 ctx.llm.stream。
+ * sdk 不从 cwd / 真实 profile 猜：profileDir 必须由配置或 DSH_PROFILE_DIR 显式给出绝对路径。
+ */
+async function defaultContinuationFactory({ ctx, config, identityFile, profileDir }) {
+  let createObserverContinuation
+  let loadContinuationSdk
+  try {
+    ;({ createObserverContinuation } = await import('./observer-continuation.mjs'))
+    ;({ loadContinuationSdk } = await import('./continuable.mjs'))
+  } catch (error) {
+    throw taggedError('续接模块不可用（observer-continuation.mjs / continuable.mjs 未能加载）', 'continuation-module-missing', error)
+  }
+  let sdk
+  try {
+    sdk = await loadContinuationSdk(profileDir)
+  } catch (error) {
+    throw taggedError(`续接 SDK 不可用（profileDir=${profileDir}）`, 'sdk-load-failed', error)
+  }
+  return createObserverContinuation({
+    ctx,
+    sdk,
+    identityFile,
+    maxTurns: config.maxTurns,
+    maxHistoryChars: config.maxHistoryChars,
+    // 包装新增的 objectivePrefix 传递：现有 export 名字不变；传入后专题键与接管前缀一致。
+    objectivePrefix: config.objectivePrefix,
+  })
+}
+
+// 续接包装工厂注入点：测试用 fake facade 替换；生产路径永远是 defaultContinuationFactory。
+let continuationFactory = defaultContinuationFactory
+export function __setObserverContinuationFactory(fn) {
+  continuationFactory = typeof fn === 'function' ? fn : defaultContinuationFactory
+}
+
+export { normalizeSettings, parseDecision }
 
 function makeLogger(ctx) {
   return {
@@ -76,7 +162,40 @@ function makeLogger(ctx) {
   }
 }
 
-/** 单次观察者调用：只累加 text 块（reasoning/thinking 是 reasoning-delta，不能混进结果）。 */
+/**
+ * 解析续接的持久状态根与身份文件（⛔ 不按 cwd 猜）：
+ *  · 显式 identityPath（绝对路径）优先；
+ *  · 没有 identityPath 时只接受显式 profileDir 或 DSH_PROFILE_DIR（绝对），身份落在 <根>/goal-observer/identity.json；
+ *  · 两者都没有 ⇒ 明确不可用（入口转成诊断，0 次无状态调用）。
+ */
+function resolvePersistentRoot(config) {
+  const explicitIdentity = config.identityPath
+  let identityPath = ''
+  if (explicitIdentity) {
+    if (!path.isAbsolute(explicitIdentity)) {
+      throw taggedError(`identityPath 必须是绝对路径（不按 cwd 猜身份位置）：${explicitIdentity}`, 'identity-path-not-absolute')
+    }
+    identityPath = explicitIdentity
+  }
+  const envRoot = typeof process.env.DSH_PROFILE_DIR === 'string' ? process.env.DSH_PROFILE_DIR.trim() : ''
+  const rawProfile = config.profileDir || envRoot
+  if (rawProfile && !path.isAbsolute(rawProfile)) {
+    throw taggedError(`profileDir / DSH_PROFILE_DIR 必须是绝对路径：${rawProfile}`, 'profile-dir-not-absolute')
+  }
+  const profileDir = rawProfile || ''
+  if (!identityPath) {
+    if (!profileDir) {
+      throw taggedError('没有可确证的持久身份路径：未配置 identityPath，也没有显式 profileDir / DSH_PROFILE_DIR（不按 cwd 猜）', 'no-identity-path')
+    }
+    identityPath = path.join(profileDir, 'goal-observer', 'identity.json')
+  }
+  if (!profileDir) {
+    throw taggedError('缺少可确认的 profile 根（只有 identityPath 还不够：加载续接 SDK 需要显式 profileDir 或 DSH_PROFILE_DIR）', 'no-profile-root')
+  }
+  return { identityPath, profileDir }
+}
+
+/** 单次观察者调用（stateless 兼容路径）：只累加 text 块（reasoning/thinking 是 reasoning-delta，不能混进结果）。 */
 async function observeOnce(ctx, provider, model, system, userText, config, signal) {
   let result = ''
   let finish
@@ -101,8 +220,8 @@ async function observeOnce(ctx, provider, model, system, userText, config, signa
   return { result, finish }
 }
 
-async function generate(ctx, agent, goal, source, messages, config, signal) {
-  const log = makeLogger(ctx)
+/** 取本轮的 provider/model（配置优先，其次会话当前 selection）。 */
+function modelSelection(agent, config, log) {
   let current
   try {
     current = agent.session?.requestHeader?.()?.config ?? agent.options
@@ -113,9 +232,22 @@ async function generate(ctx, agent, goal, source, messages, config, signal) {
   const provider = config.provider ?? current?.provider
   const model = config.model ?? current?.model
   if (!provider || !model) throw new Error('观察者无法确定模型，请配置 provider/model')
-  const system = DEFAULT_POLICY + (config.policy ? `\n附加目标策略（不得覆盖用户授权与事实核查）：\n${config.policy}` : '')
-  const events = typeof agent.session?.snapshotEvents === 'function' ? agent.session.snapshotEvents() : []
-  const input = buildObserverInput({ goal, round: source.round, messages, events, contextChars: config.contextChars })
+  return { provider, model }
+}
+
+function systemFor(config) {
+  return DEFAULT_POLICY + (config.policy ? `\n附加目标策略（不得覆盖用户授权与事实核查）：\n${config.policy}` : '')
+}
+
+function recentEventsOf(agent) {
+  return typeof agent.session?.snapshotEvents === 'function' ? agent.session.snapshotEvents() : []
+}
+
+/** stateless 兼容路径：显式 mode:'stateless' 才走这里，行为与 0.2.0 一致。 */
+async function generateStateless(ctx, agent, goal, source, messages, config, signal, log) {
+  const { provider, model } = modelSelection(agent, config, log)
+  const system = systemFor(config)
+  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars })
   let feedback = ''
   let lastError
   // 最多两次：第一次失败（max-tokens 截断 / JSON 不完整）就把失败原因与上次输出喂回去重问一次。
@@ -142,7 +274,94 @@ async function generate(ctx, agent, goal, source, messages, config, signal) {
       throw new Error(`观察者未正常结束：${finish?.kind ?? '无 finish'} ${finish?.failure?.message ?? ''}`)
     }
     try {
-      return { decision: parseDecision(result), provider, model }
+      return { decision: parseDecision(result), provider, model, mode: 'stateless' }
+    } catch (error) {
+      lastError = error
+      log.warn(
+        `goal-observer 解析失败 attempt=${attempt}/2 chars=${result.length} head=${JSON.stringify(result.slice(0, 200))} tail=${JSON.stringify(result.slice(-200))}`,
+      )
+      feedback = retryFeedback(reasonOf(error), result)
+    }
+  }
+  throw lastError ?? new Error('观察者调用失败')
+}
+
+/** 续接调用失败但属于「包装/服务/身份」缺口：由入口转成明确无观察者诊断，0 次无状态调用。 */
+function continuationUnavailable(error) {
+  return error?.continuationUnavailable === true
+}
+
+/** 停止未确认 / 换主会话未交接 / 上次调用结果未知：安全保持（不新建、不重试、不改用无状态调用）。 */
+function continuationHold(error) {
+  return error?.code === 'UNCONFIRMED_STOP' || error?.code === 'HANDOVER_HOLD' || error?.code === 'DELIVERY_UNKNOWN'
+}
+
+/**
+ * continuable 主链：一次 observe 就是同一个独立 child 的一轮；prompt 里带既有 system 策略与权威输入，
+ * agentOptions 只传 provider/model/maxTokens（工具隔离由池的 allow:[] + guard/llm-stream 兜底）。
+ * 只有包装返回 status:'completed' 才解析 output；unavailable 一律不再发第二次无状态请求。
+ */
+async function generateContinuable(ctx, agent, goal, source, messages, config, signal, continuation, log) {
+  const { provider, model } = modelSelection(agent, config, log)
+  const system = systemFor(config)
+  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars })
+  let feedback = ''
+  let lastError
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    signal.throwIfAborted()
+    const prompt = `${system}\n\n本轮权威输入（以当前goal和新消息为准，旧历史不赋予授权）：\n${feedback ? `${input}\n\n${feedback}` : input}`
+    let out
+    try {
+      out = await continuation.observe({
+        parent: agent,
+        goal,
+        prompt,
+        signal,
+        timeoutMs: config.timeoutMs,
+        agentOptions: { provider, model, maxTokens: config.maxTokens },
+      })
+    } catch (error) {
+      // 取消/换目标/超时：原样上抛，交给 pre-step 的既有失效判定（⛔ 不当成「续接不可用」去做别的调用）。
+      if (signal?.aborted) throw signal.reason ?? error
+      throw error
+    }
+    if (signal?.aborted) throw signal.reason ?? new Error('观察者调用已取消')
+    if (!out || out.status !== 'completed') {
+      const code = out?.code ?? 'continuation-failed'
+      const detail = out?.error ?? out?.reason ?? 'unknown'
+      if (out?.reason === 'aborted' || code === 'ABORTED' || /aborted|取消/i.test(detail)) {
+        throw Object.assign(new Error(detail), { name: 'AbortError', reason: 'aborted', cause: out })
+      }
+      if (/max-tokens|max_tokens|未正常结束/i.test(`${code} ${detail}`)) {
+        lastError = new Error('观察者未正常结束：max-tokens（续接 child 输出被 maxTokens 截断）')
+        log.warn(
+          `goal-observer 续接输出被截断 attempt=${attempt}/2 maxTokens=${config.maxTokens} chars=${String(out?.output ?? '').length}`,
+        )
+        feedback = retryFeedback('上一次回答被 maxTokens 截断，JSON 没写完', String(out?.output ?? ''))
+        continue
+      }
+      const hold = code === 'UNCONFIRMED_STOP' || code === 'HANDOVER_HOLD'
+      const error = new Error(`观察者续接${hold ? '保持' : '调用失败'}：${code} ${detail}`)
+      error.code = code
+      error.type = code
+      error.sessionId = out?.sessionId ?? ''
+      error.reason = out?.reason ?? 'unavailable'
+      error.hold = hold
+      throw error
+    }
+    const result = String(out.output ?? '')
+    if (result.length > 20000) throw new Error('观察者响应过长')
+    try {
+      const decision = parseDecision(result)
+      return {
+        decision,
+        provider,
+        model,
+        mode: 'continuable',
+        observerSession: out.sessionId,
+        observerTurn: out.turn,
+        observerFresh: out.fresh,
+      }
     } catch (error) {
       lastError = error
       log.warn(
@@ -164,8 +383,12 @@ function messageFor(source, answer) {
     round: source.round,
     provider: answer.provider,
     model: answer.model,
+    // 来源标明本轮走的是哪条链：continuable 才带真实 observerSession（stateless 不造 childId）。
+    mode: answer.mode ?? 'stateless',
     decision: { action: decision.action, instruction: decision.instruction, evidence: decision.evidence },
   }
+  if (typeof answer.observerSession === 'string' && answer.observerSession) sourceValue.observerSession = answer.observerSession
+  if (Number.isSafeInteger(answer.observerTurn)) sourceValue.observerTurn = answer.observerTurn
   Object.freeze(sourceValue.decision)
   Object.freeze(sourceValue)
   const content = [
@@ -179,6 +402,17 @@ function messageFor(source, answer) {
   return Object.freeze({ id: randomUUID(), role: 'user', source: sourceValue, content })
 }
 
+function unavailableNotice(error) {
+  return `【观察者未运行：续接不可用】没有可用的观察者续接（${error?.code ?? 'unavailable'}：${reasonOf(error)}）。本轮没有观察者指令，原生 goal 轮照常继续；这是诊断，不是新的授权，也没有改用无状态模型调用。`
+}
+
+function holdNotice(error, source) {
+  const why = error?.code === 'DELIVERY_UNKNOWN'
+    ? '上次调用结果未知（临时保留；不是「已停止」）'
+    : error?.code === 'HANDOVER_HOLD' ? '旧观察者未交接（旧主会话停止未确认）' : '旧观察者停止未确认'
+  return `【观察者未运行：续接保持】${why}：${reasonOf(error)}\n本轮不新建、不重试、不改用无状态模型调用；原生 goal 轮照常继续。source goal=${source?.goalId ?? '?'} revision=${source?.revision ?? '?'} round=${source?.round ?? '?'}。请人工复核后续（重载不会自动 resume，也不清墓碑）。`
+}
+
 /**
  * 安装观察者插件。
  * enabled 不为 true 时直接返回：不注册监听器、不读 goal、不调用模型。
@@ -186,16 +420,80 @@ function messageFor(source, answer) {
 export function apply(ctx, raw) {
   const config = normalizeSettings(raw)
   if (!config.enabled) return
-  try {
-    ctx.provide?.('goalObserver', { version: PLUGIN_VERSION })
-  } catch {
-    /* provide 失败不阻塞接线 */
-  }
   const log = makeLogger(ctx)
+  // 同一 apply 内唯一 turnQueue：普通观察轮与提问转交轮共用同一 FIFO（按专题 key）。
+  const turnQueue = createTurnQueue()
+  const handoffEnabled = config.questionHandoff.enabled && !config.observeOnly && config.mode === 'continuable'
+  const handoffProvider = createQuestionHandoffProvider({
+    ctx,
+    config,
+    queue: turnQueue,
+    ensureContinuation: () => ensureContinuation(),
+    agentOptionsFor: (agent) => ({ ...modelSelection(agent, config, log), maxTokens: config.maxTokens }),
+    scope: (agent) => scoped(agent),
+    notifierFactory: async () => {
+      if (config.notification.enabled !== true) return null
+      try {
+        const module = await import('./question-notifier.mjs')
+        if (typeof module.createQuestionNotifier !== 'function') return null
+        // 冻结接口：createQuestionNotifier(...) 直接返回可调用 async send({text,signal})。
+        const send = module.createQuestionNotifier({
+          command: config.notification.command,
+          cwd: config.notification.cwd,
+          spawn: spawnImpl,
+        })
+        return typeof send === 'function' ? send : null
+      } catch {
+        return null
+      }
+    },
+    log,
+    clock,
+  })
+  if (config.questionHandoff.enabled && !handoffEnabled) {
+    log.warn(`question-handoff 被配置为 enabled，但当前 observeOnly=${config.observeOnly} / mode=${config.mode}；按 fail closed 不提供 goalObserver 转交服务（不降级、不伪造）`)
+  }
+  // 纯观察不注册全局服务：否则新实例先装载会抢走旧实例的 goalObserver（旧模块 provide 抛错/丢 notifyQuestion）。
+  if (!config.observeOnly) {
+    try {
+      const service = {
+        version: PLUGIN_VERSION,
+        mode: config.mode,
+        identityPath: config.identityPath || null,
+      }
+      if (handoffEnabled) {
+        service.questionHandoffApi = '1'
+        service.notifyQuestion = (agent, payload) => handoffProvider.notifyQuestion(agent, payload)
+      }
+      ctx.provide?.('goalObserver', service)
+    } catch (error) {
+      // 非 passive 的第二全控实例：provide 冲突（尤其重复服务）必须 fail closed —— 不吞错、不继续
+      // 注册 pre-step/goal 监听或写同 identity；清掉本实例未用的 provider/queue 后原样抛出加载失败。
+      try { handoffProvider.dispose('provide-failed') } catch { /* 清收失败不改变失败事实 */ }
+      try { turnQueue.close('provide-failed') } catch { /* 同上 */ }
+      const failure = new Error(`goal-observer 无法提供 goalObserver 服务（可能已有实例在案）：${reasonOf(error)}`)
+      failure.code = 'GOAL_OBSERVER_SERVICE_CONFLICT'
+      failure.cause = error
+      throw failure
+    }
+  }
+  // 统一 scope 谓词：pre-step / tracking / goal 事件 / dispose 全用这一条。
   const states = new Map()
   let closed = false
+  // 未配置 rootSessionIds ⇒ 全部放行（原全局行为）；显式 [] ⇒ 全部拒绝；否则逐字比 agent.id / agent.session.id。
+  const scoped = (agent) => rootScopeAllows(config.rootSessionIds, agent)
+  // 续接单例：同一个插件实例只建一个包装（按专题在包装内部固定同一 child），跨 goal/revision 沿用。
+  let continuation
+  let continuationCreation
+  // 明确诊断去重：同一 agent+goal 的同一类缺口只写一条，避免每轮刷屏。
+  const unavailableReported = new Set()
+  const holdReported = new Set()
   // 通知节流按插件实例隔离：最近 100 个 reason 内同一 reason 只发一次（FIFO 去重）；不同 reason 至少隔 throttleMs。
   const lastSent = { seen: new Set(), at: null }
+
+  log.info(
+    `goal-observer loaded version=${PLUGIN_VERSION} mode=${config.mode} objectivePrefix=${JSON.stringify(config.objectivePrefix)} rootSessionIds=${config.rootSessionIds === null ? '(未配置：全局)' : JSON.stringify(config.rootSessionIds)} disarmOnDispose=${config.disarmOnDispose} observeOnly=${config.observeOnly} identityPath=${config.identityPath || '(未显式配置，按 profileDir/DSH_PROFILE_DIR 解析)'}`,
+  )
 
   function stateFor(agent) {
     let state = states.get(agent)
@@ -206,12 +504,118 @@ export function apply(ctx, raw) {
     return state
   }
 
+  /** 懒建续接包装：解析持久根 → 调工厂（生产=真包装+真 SDK）。失败抛出可识别的不可用错误。 */
+  async function ensureContinuation() {
+    if (continuation) return continuation
+    if (continuationCreation) return continuationCreation
+    continuationCreation = (async () => {
+      const resolved = resolvePersistentRoot(config)
+      let created
+      try {
+        created = await continuationFactory({
+          ctx,
+          config,
+          identityFile: resolved.identityPath,
+          profileDir: resolved.profileDir,
+          log,
+        })
+      } catch (error) {
+        if (error?.continuationUnavailable) throw error
+        throw taggedError('续接包装创建失败', 'continuation-create-failed', error)
+      }
+      if (!created || typeof created.observe !== 'function') {
+        throw taggedError('续接包装没有提供 observe()（拒绝把不可用包装当可用）', 'continuation-contract')
+      }
+      if (closed) {
+        // 卸载竞态：工厂返回时插件已关闭 ⇒ 立即停止刚建的身份，⛔ 不在卸载后继续建 child。
+        try {
+          await created.dispose?.()
+        } catch {
+          /* 收尾失败由诊断说明，不假装已停止 */
+        }
+        throw taggedError('插件已关闭，拒绝在卸载后继续建立/续接观察者 child', 'plugin-closed')
+      }
+      continuation = created
+      log.info(
+        `goal-observer 续接包装就绪 mode=continuable identityPath=${resolved.identityPath} maxTurns=${config.maxTurns} maxHistoryChars=${config.maxHistoryChars}`,
+      )
+      return created
+    })().finally(() => {
+      continuationCreation = undefined
+    })
+    return continuationCreation
+  }
+
+  /** pause/disarm/complete 时把同专题 child 挂起（保留身份，不销毁、不新建）；异步不阻塞本轮。 */
+  function parkContinuation(goal) {
+    if (!continuation) return
+    Promise.resolve()
+      .then(() => continuation.parkFor(goal))
+      .then((result) => {
+        if (result?.parked === false) {
+          log.warn(`goal-observer 续接挂起未确认（${result?.reason ?? 'unknown'}）goal=${goal?.id ?? '?'} revision=${goal?.revision ?? '?'}`)
+        } else if (result?.persisted === false) {
+          log.warn(
+            `goal-observer 续接已挂起（内存），但身份未写盘（${result?.persistError ?? '包装未给出原因'}）：热重载后不保证同 child`,
+          )
+        }
+      })
+      .catch((error) => {
+        log.warn(`goal-observer 续接挂起失败（不宣称已保留/已停止）goal=${goal?.id ?? '?'}: ${reasonOf(error)}`)
+      })
+  }
+
+  /** 卸载/热重载的续接收尾：先用包装结论落盘/停止，再按结论说话；⛔ 不删身份、不假装同 child。 */
+  async function closeContinuation() {
+    const current = continuation
+    if (!current) return
+    try {
+      if (typeof current.dispose === 'function') {
+        const result = await current.dispose()
+        const confirmed = Array.isArray(result?.confirmed) ? result.confirmed : []
+        const unconfirmed = Array.isArray(result?.unconfirmed) ? result.unconfirmed : []
+        const persisted = result?.persisted
+        if (persisted === 'failed' || persisted === false || result?.persistError) {
+          log.warn(
+            `goal-observer 卸载：续接身份写盘未确认（${result?.persistError ?? persisted ?? '包装未给出原因'}），不宣称重载后能续同一 child`,
+          )
+        } else if (unconfirmed.length > 0) {
+          log.warn(
+            `goal-observer 卸载：${unconfirmed.length} 个观察者停止未确认，按包装结论保留（需人工复核；不自动重试、不新建）`,
+          )
+        } else {
+          log.info(
+            `goal-observer 卸载：观察者身份已保留（confirmed=${confirmed.length}），重载后按 identity 冷恢复同一 child`,
+          )
+        }
+      } else if (typeof current.persist === 'function') {
+        const ok = await Promise.resolve(current.persist())
+        // 包装 persist 的结论是写入结果（written:true），不是字符串；兼容旧的布尔返回值。
+        if (ok === false || ok?.written === false) {
+          log.warn(`goal-observer 卸载：续接身份 persist 未确认写入（${ok?.error ?? ok?.code ?? '没写入'}），不宣称身份已保留`)
+        } else {
+          log.warn(
+            'goal-observer 卸载：包装没有 dispose()，只落盘当前身份；子会话停止与未确认墓碑无法核验（未宣称同一 child 已停止）',
+          )
+        }
+      } else {
+        log.warn('goal-observer 卸载：包装没有 dispose()/persist()，续接身份保留无法确认')
+      }
+    } catch (error) {
+      log.warn(`goal-observer 卸载：续接身份收尾失败（不宣称已保留/已停止）: ${reasonOf(error)}`)
+    }
+  }
+
   // 加载时就把已有 agent 纳入 states：否则「goal 轮已排队、还没进 pre-step 就卸载」时，
   // dispose 遍历不到这个 agent，带前缀的 active goal 会留在 armed 状态。
   // ctx.agents.list() 是宿主公开注册表 API（dsh-goal-round-driver 的 apply 也用它枚举已有 agent），不是猜的。
+  // 配了 rootSessionIds 时只纳入 scope 内 agent：未授权根不跟踪、不 disarm、不读 goal。
   try {
     const existing = typeof ctx.agents.list === 'function' ? ctx.agents.list() : []
-    for (const agent of Array.isArray(existing) ? existing : []) stateFor(agent)
+    for (const agent of Array.isArray(existing) ? existing : []) {
+      if (!scoped(agent)) continue
+      stateFor(agent)
+    }
   } catch (error) {
     log.warn(`goal-observer 无法枚举已有 agent（卸载时可能漏 disarm）: ${reasonOf(error)}`)
   }
@@ -249,6 +653,29 @@ export function apply(ctx, raw) {
     }
   }
 
+  /**
+   * 普通观察轮也走同一 turnQueue：按专题 key 与提问转交轮串行；排到后**重核** live agent /
+   * 当前 goal / revision / active+armed / round 后才真正 dispatch（⛔ 旧快照直接跑）。
+   * 取消/关闭只结束尚未开始的任务；返回结构化错误，由 pre-step 按既有 fail-open 处理。
+   */
+  async function runQueuedGoalTurn(agent, goal, source, signal, run) {
+    const key = continuationKey(goal, config.objectivePrefix)
+    const handle = turnQueue.enqueue(key, async () => {
+      const verdict = inspect(agent, source, signal)
+      if (verdict.state !== 'active') return { cancelled: true, why: verdict.why }
+      return { value: await run() }
+    }, { signal })
+    const result = await handle.promise
+    if (result.status === 'done') {
+      const value = result.value
+      if (value?.cancelled) throw Object.assign(new Error(`观察者轮已取消：${value.why}`), { code: 'TURN_CANCELLED' })
+      return value.value
+    }
+    if (result.status === 'cancelled') throw Object.assign(new Error(`观察者轮已取消：${result.reason ?? 'cancelled'}`), { code: 'TURN_CANCELLED' })
+    if (result.status === 'closed') throw Object.assign(new Error('观察者轮队列已关闭；上次调用结果未知，按保持处理'), { code: 'DELIVERY_UNKNOWN' })
+    throw result.error ?? new Error('观察者轮队列任务失败')
+  }
+
   /** 追加一条给人看的会话记录（不是授权，也不进本轮 decision.messages）。 */
   function appendRecord(agent, source, text) {
     try {
@@ -258,7 +685,7 @@ export function apply(ctx, raw) {
         {
           id: randomUUID(),
           role: 'user',
-          source: { kind: OBSERVER_ERROR_SOURCE, goalId: source.goalId, revision: source.revision, round: source.round },
+          source: { kind: OBSERVER_ERROR_SOURCE, goalId: source.goalId, revision: source.revision, round: source.round, mode: config.mode },
           content: [{ type: 'text', text }],
         },
         { surfaceOp: 'append' },
@@ -352,30 +779,80 @@ export function apply(ctx, raw) {
     }
   }
 
+  /** 是否是本插件续接池里的观察者 child（⛔ 不能把它当根 agent 去读/写 goal 或 disarm）。 */
+  function isContinuationChild(agent) {
+    const pool = continuation?.pool
+    const id = agent?.id
+    if (!pool || !id) return false
+    for (const entry of pool.entries?.values?.() ?? []) if (entry?.id === id) return true
+    for (const entry of pool.durable?.values?.() ?? []) if (entry?.id === id) return true
+    return false
+  }
+
   ctx.on('agent/created', ({ agent }) => {
-    if (agent) stateFor(agent)
+    if (!agent) return
+    // 未授权根：不跟踪、不读 goal、不进 dispose 的 disarm 范围。
+    if (!scoped(agent)) return
+    // 续接 child 不是 goal 载体：纳入 states 只会让卸载时对子会话读/写 goal。
+    if (isContinuationChild(agent)) return
+    stateFor(agent)
   })
   ctx.on('agent/inbox/inserted', ({ agent, message }) => {
     // 即使是 goal 轮也要纳入 states：只排队、还没进 pre-step 就卸载时，dispose 仍要能看到这个 agent。
-    if (!agent) return
+    if (!agent || !scoped(agent)) return
     const state = stateFor(agent)
     if (message?.source?.kind !== 'goal') state.generation++
   })
   ctx.on('agent/disposed', ({ agent }) => {
+    if (!agent || !scoped(agent)) return
     states.get(agent)?.run?.abort()
     states.delete(agent)
+    // 父会话释放：把该父名下的续接身份转入挂起（保留同一 childId），由包装池的 detachOnParentGone 语义处理。
+    if (config.mode === 'continuable' && continuation?.pool?.disposeParent) {
+      Promise.resolve()
+        .then(() => continuation.pool.disposeParent(agent))
+        .catch((error) => log.warn(`goal-observer 父会话释放时挂起续接身份失败（不宣称已保留/已停止）: ${reasonOf(error)}`))
+    }
   })
   ctx.on('goal/changed', ({ agent }) => {
-    if (!agent) return
+    if (!agent || !scoped(agent)) return
     // goal 变化本身也要纳入 tracking，避免「创建了 goal 但没排过 goal 轮」的 agent 漏在卸载 disarm 之外。
     const state = stateFor(agent)
     state.generation++
     state.cache = undefined
     state.run?.abort()
+    if (config.mode !== 'continuable' || !continuation) return
+    let goal
+    try {
+      goal = ctx.goals.get(agent)
+    } catch (error) {
+      log.warn(`goal-observer 无法读取变化后的 goal（不 park 续接）session=${agent?.id ?? '?'}: ${reasonOf(error)}`)
+      return
+    }
+    // revision 变化但 goal 仍 active+armed：保留同一 child（在途结果由 inspect 判失效），不 park。
+    if (!goal || (goal.phase === 'active' && goal.activation === 'armed')) return
+    parkContinuation(goal)
+  })
+  // 真实宿主在解除 armed 时可能只发 activation-changed；同样中止在途并挂起同一 child（不 resume）。
+  ctx.on('goal/activation-changed', ({ sessionId } = {}) => {
+    const agent = ctx.agents.get(sessionId)
+    if (!agent || !scoped(agent)) return
+    states.get(agent)?.run?.abort()
+    if (config.mode !== 'continuable' || !continuation) return
+    let goal
+    try {
+      goal = ctx.goals.get(agent)
+    } catch (error) {
+      log.warn(`goal-observer 无法读取激活变化后的 goal（不 park 续接）session=${agent?.id ?? '?'}: ${reasonOf(error)}`)
+      return
+    }
+    if (goal && goal.activation !== 'armed') parkContinuation(goal)
   })
 
   // 原 goal 消息不变。先等观察者，再调用 next：任意注册顺序下，driver 的最终校验都在等待之后。
   ctx.on('agent/pre-step', async ({ agent, messages, signal }, next) => {
+    // 未授权根在这里就返回：不读 goal、不建池、不写诊断、不读绑定。
+    if (!scoped(agent)) return next()
     const list = Array.isArray(messages) ? messages : []
     const submitted = list.find((message) => message?.source?.kind === 'goal' && message.source.round > 0)
     if (!submitted) return next()
@@ -407,12 +884,24 @@ export function apply(ctx, raw) {
       let answer
       if (state.cache?.key === key && state.cache.generation === generation) {
         answer = state.cache.answer
+      } else if (config.mode === 'stateless') {
+        // 显式 stateless：只在这里保留旧直调路径；续接失败绝不落到这里。
+        answer = await generateStateless(ctx, agent, goal, source, list, config, fused, log)
+        state.cache = { key, generation, answer }
       } else {
-        answer = await generate(ctx, agent, goal, source, list, config, fused)
+        const activeContinuation = await ensureContinuation()
+        answer = await runQueuedGoalTurn(agent, goal, source, fused, () => generateContinuable(ctx, agent, goal, source, list, config, fused, activeContinuation, log))
         state.cache = { key, generation, answer }
       }
       state.failures = 0
       fused.throwIfAborted()
+
+      // 纯观察：观察已经发生（并已落自己的身份/缓存），此后**不碰控制面**。
+      // next 只调一次；下游返回对象/异常原样传播（⛔ 不注入、不 complete、不 reject、不 restoreClaimed）。
+      if (config.observeOnly) {
+        entered = true
+        return await next()
+      }
 
       // 观察侧没有暂停权：观察者返回 pause ⇒ 不发指令、不改 goal 状态，只把理由报给人，本轮照常跑。
       if (answer.decision.action === 'pause') {
@@ -459,7 +948,7 @@ export function apply(ctx, raw) {
       const pending = decision.messages.some((message) => !['goal', 'runtime-context', OBSERVER_SOURCE].includes(message.source?.kind))
       if (answer.decision.action !== 'continue' && pending) return decision
       if (answer.decision.action === 'continue') {
-        log.info(`goal-observer instruction session=${agent.id} round=${source.round}`)
+        log.info(`goal-observer instruction session=${agent.id} round=${source.round} mode=${answer.mode ?? 'stateless'}`)
         return { ...decision, messages: [...decision.messages, messageFor(source, answer)] }
       }
       // 走到这里只可能是 complete（pause 已在上面被拦下并 fail-open）。
@@ -490,6 +979,54 @@ export function apply(ctx, raw) {
       return { kind: 'reject' }
     } catch (error) {
       if (signal?.aborted) throw error
+      // 队列取消（排到前已答/绑定或 goal 变化/卸载）：没有 dispatch 就不补发、不派修，按原生轮继续。
+      if (error?.code === 'TURN_CANCELLED') {
+        if (entered && decision) return decision
+        if (!entered) {
+          entered = true
+          return next()
+        }
+        return decision ?? next()
+      }
+      // 纯观察：失败/超时也**不写根会话**（不 appendRecord / 不 notify / 不 restoreClaimed / 不 reject）。
+      // 只在本实例 logger 留 warn；next 没调过就补调一次，下游异常原样传播。
+      if (config.observeOnly) {
+        log.warn(`goal-observer 纯观察失败（不写根会话、不改 decision、不阻断本轮）session=${agent.id} round=${source.round}: ${reasonOf(error)}`)
+        if (decision) return decision
+        if (!entered) {
+          entered = true
+          return next()
+        }
+        throw error
+      }
+      // 停止未确认 / 换主会话未交接：安全保持（0 次新调用、不新建、不重试），只留一次明确诊断。
+      if (continuationHold(error)) {
+        const holdKey = `${agent.id}:${source.goalId}:${error.code}`
+        if (!closed && !holdReported.has(holdKey)) {
+          holdReported.add(holdKey)
+          appendRecord(agent, source, holdNotice(error, source))
+        }
+        log.warn(
+          `goal-observer 续接保持（不新建、不重试、不改用无状态调用）session=${agent.id} round=${source.round} code=${error.code}: ${reasonOf(error)}`,
+        )
+        if (!entered) return next()
+        if (decision) return decision
+        throw error
+      }
+      // 包装/服务/持久身份缺失：明确无观察者诊断 + 0 次无状态模型调用，原生 goal 轮照常继续。
+      if (continuationUnavailable(error)) {
+        const gapKey = `${agent.id}:${source.goalId}:${error.code ?? 'continuation-unavailable'}`
+        if (!closed && !unavailableReported.has(gapKey)) {
+          unavailableReported.add(gapKey)
+          appendRecord(agent, source, unavailableNotice(error))
+        }
+        log.warn(
+          `goal-observer 没有可用的观察者续接（本轮 0 次模型调用，原生 goal 轮照常继续）session=${agent.id} round=${source.round} code=${error.code ?? '?'}: ${reasonOf(error)}`,
+        )
+        if (!entered) return next()
+        if (decision) return decision
+        throw error
+      }
       const reason = `观察者调用失败：${reasonOf(error)}`
       let stillMine = false
       try {
@@ -528,12 +1065,23 @@ export function apply(ctx, raw) {
     }
   })
 
-  // 卸载：中止在途观察，并 disarm 带前缀的 active goal，避免留下无人接管的自动轮。
+  // 卸载：中止在途观察；是否 disarm 由 disarmOnDispose 决定。
+  //  · true（缺省，standalone）：只 disarm **本实例 scope 内**带前缀的 active goal，避免留下无人接管的自动轮；
+  //  · false（共存/交接实例）：⛔ 不读 goal、不 disarm 任何 goal（包括授权根），只收本实例续接与状态。
+  //  · observeOnly=true：无论 disarmOnDispose 取什么值，都按 false 处理 —— 纯观察绝不 disarm 根。
+  const skipDisarm = config.observeOnly || !config.disarmOnDispose
   const dispose = () => {
     closed = true
+    // 先取消提问转交的在途/等待项并关闭共用队列（只取消 waiting；running 由下面的 abort 收尾）。
+    // ⛔ 不 await drained：不能把卸载挂死；随后仍必须 closeContinuation 真停原 child。
+    try { handoffProvider.dispose('unloaded') } catch { /* 取消失败不改变卸载事实 */ }
+    try { turnQueue.close('plugin-dispose') } catch { /* 队列关闭失败不阻断续接收尾 */ }
     let unresolved = 0
     for (const [agent, state] of states) {
       state.run?.abort()
+      if (isContinuationChild(agent)) continue
+      // 纯观察/共存实例：不碰 main goal，⛔ 连读都不读（读失败会污染诊断，也没意义）。
+      if (skipDisarm) continue
       try {
         const goal = ctx.goals.get(agent)
         if (!goal || goal.phase !== 'active' || typeof goal.objective !== 'string' || !goal.objective.startsWith(config.objectivePrefix)) continue
@@ -549,7 +1097,15 @@ export function apply(ctx, raw) {
       }
     }
     states.clear()
-    if (unresolved > 0) log.warn(`goal-observer 卸载：${unresolved} 个 agent 未能确认 disarm，需要人工复核`)
+    if (config.observeOnly) {
+      log.info('goal-observer 卸载：observeOnly=true（纯观察），不读/不改任何 goal；只收本实例续接')
+    } else if (!config.disarmOnDispose) {
+      log.info('goal-observer 卸载：disarmOnDispose=false（共存/交接实例），不 disarm 任何 goal；只收本实例续接')
+    } else if (unresolved > 0) {
+      log.warn(`goal-observer 卸载：${unresolved} 个 agent 未能确认 disarm，需要人工复核`)
+    }
+    // 续接身份收尾：只按包装结论说话（可确认身份保留同一 childId；未确认保留墓碑），⛔ 不在这里清身份。
+    return closeContinuation()
   }
   if (typeof ctx.effect === 'function') ctx.effect(() => dispose)
 }
