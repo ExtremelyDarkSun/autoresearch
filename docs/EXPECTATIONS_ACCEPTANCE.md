@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: full expectations migration audit
-LAST-EDIT: 2026-11-13（当前框架同步）
+LAST-EDIT: 2026-12-10（A3/H2 行为条目按源现行观察者裁定同步）
 PURPOSE: 保留全部预期编号并作为迁移功能验收依据。
 ORIGIN: upstream FRAMEWORK_EXPECTATIONS_2026-10-10.md, current working content
-CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 监控默认关闭、三项重点审计、判据source可选及文档骨架生成；109编号顺序保留。2026-11-09 依据当前源码与实测复核逐项状态：workflow/reporting/monitoring/decisions/progress/progress_host/issues/admission/workspace/lifecycle/host_evidence/channels/backends
+CUMULATIVE-DELTA: 2026-12-10 按源现行裁定同步 A3/H2 行为条目（按专题续接独立无工具子会话、同一 observerSession；旧直调口径已取代）；109 编号与顺序不变，不改全局测试总数。 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 监控默认关闭、三项重点审计、判据source可选及文档骨架生成；109编号顺序保留。2026-11-09 依据当前源码与实测复核逐项状态：workflow/reporting/monitoring/decisions/progress/progress_host/issues/admission/workspace/lifecycle/host_evidence/channels/backends
 已有可调用入口（含 CLI 与专项测试）；把「旧双账统一 / 事务内复核 / 审批绑执行规范 / goal 持久事件」从在途改为已接；
 新增「部分验收」与「待验」两种说法；不恢复旧终点闸；不把合成语义核或单次探针写成完整真实云实验。
 -->
@@ -70,7 +70,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 |---|---|---|
 | A1 | 部分 | 原生goal与观察者源码已迁入，模拟自动轮可continue/complete；真实宿主加载与三轮模型推进未验。 |
 | A2 | 本地实现 | 前缀严格匹配，普通goal不介入；模拟宿主证明默认关闭与启用差异。前缀不是加载证明。 |
-| A3 | 本地实现 | 观察者在pre-step直接调用模型，无常驻子会话；推进器watch不设固定寿命，唤醒一次退出。 |
+| A3 | 本地实现 | 观察者按专题续接独立无工具子会话（同一 `observerSession`），模型工具表为空、执行 guard 拒绝工具；既有续接池与插件源码已迁入。真实宿主加载与真实自动轮未验。 |
 | A4 | 部分 | 插件核当前goal id/revision/round与active；停止、取消和卸载有合成负例。持久日志不能证明进程内armed；真实部署另验。 |
 | A5 | 部分 | 契约要求真人resume，不重建目标绕额度；插件不调用resume、不改额度。宿主状态机与额度现场验收未做。 |
 | A6 | 部分 | complete要求非空证据并调用宿主CAS，宿主拒绝时不写已完成。推进器保留needs_rearm。科学证据是否足够仍需判断。 |
@@ -120,7 +120,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 | G5 | 历史记录 | 不补造历史页；新审批页由 `decisions prepare` 生成。 |
 | G6 | 历史记录 | 真实历史消息不公开迁入，新入向按 D 组验收。 |
 | H1 | 部分 | 观察者goal主推、推进器同时补足已进入源码和配置；合成自动轮及事件通知测试通过。真实连续推进未验。 |
-| H2 | 本地实现 | 模型从后续自动轮介入，防重复next；外部变化先通知，即使goal全覆盖也不吞事件。通知不启动实验，静默重复推进仍受coverage约束。 |
+| H2 | 本地实现 | 观察者从后续自动轮介入，按专题续接同一身份；暂停/解除 armed 只挂起、身份落盘冷续接；换主会话按宿主 `parentSession` 归属边界处理（旧 child 已回收才另建且预算累计）。防重复 next、不吞事件；真实跨主会话交接未验。 |
 | H3 | 部分 | 目标变更使在途观察作废；声明式远端采集仍保留原输出与指纹。真实SSH和远端产物未验。 |
 | H4 | 部分 | 插件核活跃目标与轮次，goal重放仍仅是持久状态。activation/armed需进程内证据，不把通知当恢复授权。 |
 | H5 | 部分 | complete先被宿主接受再落完成消息，缺证据不完成；进度采集器配置化。科学完成条件由agent和人判断。 |
