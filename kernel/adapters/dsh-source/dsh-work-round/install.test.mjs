@@ -4,12 +4,16 @@
 //   （归档 + CAS + 记录）写 profile、写后入口唯一、config 同键不重复、重复安装被拒。
 // PURPOSE: 证明安装器只生成/测试 prepare+apply 公开入口，不碰真实 profile（全部在 temp 副本里）。
 // ORIGIN: install/dsh-framework-repair/install.test.mjs 的同口径回归。
+// CUMULATIVE-DELTA(r102, 2026-12-10): 安装器要生成并核验范围门的绑定模块路径。
+//   ① 没有项目 install 布局 ⇒ config 里必须出现**已核验的绝对路径** topicBindingModule（并真实 import 核对 boundTopics）；
+//   ② 冻结 release 目录里没有同级 dsh-status-review ⇒ 靠该配置解析得到同一个真实模块；只给 projectRoot 则如实缺件；
+//   ③ 项目已有 install 布局 ⇒ ⛔ 不写绝对路径（默认发现即可）；显式路径不合格 ⇒ prepare/apply 直接拒且 profile 不改。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { apply, prepare, findRepoRoot, MODULES } from './install.mjs'
 
@@ -119,7 +123,9 @@ test('apply：落 release + 写唯一入口（config 同键不重复），字节
   const keys = configKeys(text, result.id)
   assert.ok(keys !== null)
   assert.deepEqual([...keys].sort(), [...new Set(keys)].sort(), `config 同键重复：${keys.join(',')}`)
-  assert.deepEqual([...new Set(keys)].sort(), ['enabled', 'profileDir', 'projectRoot'])
+  // topicBindingModule 是**安装时核验过的精确绝对路径**：release 目录里没有 ../dsh-status-review，
+  // 只靠默认发现不够，所以 projectRoot 没有已部署 install/ 布局时安装器必须写这一条。
+  assert.deepEqual([...new Set(keys)].sort(), ['enabled', 'profileDir', 'projectRoot', 'topicBindingModule'])
   for (const name of MODULES) {
     const bytes = await fs.readFile(path.join(result.release, name))
     assert.equal(digest(bytes), result.modules[name])
@@ -272,4 +278,105 @@ test('迁移：旧入口在 preset 组内 ⇒ 删组内项并在 root 重建唯�
   assert.equal([...text.matchAll(new RegExp(`^\\s+- id: work-round-`, 'gm'))].length, 1, '全树只允许一条')
   assert.match(text, /- insert:\n    - id: /, '必须在 root 建入口')
   assert.match(text, /- id: preset-minimal/, '其它 preset 保留')
+})
+
+/** 从 patch 文本里取某入口 config 下某键的字符串值（安装器写的是单引号标量）。 */
+function configValue(text, id, key) {
+  const lines = String(text).split(/\r?\n/)
+  const start = lines.findIndex(line => new RegExp(`^\\s*- id: ${id}\\s*$`).test(line))
+  if (start < 0) return null
+  const entryIndent = /^\s*/.exec(lines[start])[0].length
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (line.trim() === '') continue
+    if (/^\s*- /.test(line) && /^\s*/.exec(line)[0].length <= entryIndent) break
+    const match = new RegExp(`^\\s*${key}: '(.*)'\\s*$`).exec(line)
+    if (match !== null) return match[1]
+  }
+  return null
+}
+
+/** 仓库里真实的专题绑定适配器（唯一导出 boundTopics 的权威实现）。 */
+const REAL_BINDING = path.join(root, 'kernel', 'adapters', 'dsh-source', 'dsh-status-review', 'binding.mjs')
+
+test('安装器生成并核验精确的 topicBindingModule：release 靠它解析到同一个真实模块，缺件一律 fail-closed', async () => {
+  const ws = await makeWorkspace()
+  const planned = await prepare({ pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir })
+  const bytes = await fs.readFile(REAL_BINDING)
+  assert.equal(planned.topicBinding.available, true)
+  assert.equal(planned.topicBinding.explicit, true, 'projectRoot 没有已部署 install/ 布局 ⇒ 必须显式写精确路径')
+  assert.equal(path.normalize(planned.topicBinding.source), path.normalize(REAL_BINDING))
+  assert.equal(planned.topicBinding.sha256, digest(bytes), 'sha256 必须是真实模块字节哈希')
+  assert.ok(planned.configLines.some(line => line.startsWith('topicBindingModule:')))
+  // 核验是真的：import 出来确实有 boundTopics（不是只看文件存不存在）。
+  const verified = await import(pathToFileURL(planned.topicBinding.source).href)
+  assert.equal(typeof verified.boundTopics, 'function')
+
+  const preview = await apply({ pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir })
+  assert.equal(preview.preview, true)
+  assert.equal(preview.topicBinding.explicit, true, 'preview 也要如实报告这条路径，不能只在 apply 里悄悄生效')
+
+  const result = await apply({ pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir, patchPath: ws.patchPath, outDir: path.join(ws.dir, 'records'), apply: true })
+  const written = configValue(await fs.readFile(ws.patchPath, 'utf8'), result.id, 'topicBindingModule')
+  assert.ok(written !== null, 'profile 入口里必须写出 topicBindingModule')
+  assert.equal(path.normalize(written), path.normalize(REAL_BINDING))
+
+  // 冻结 release 目录里**没有** ../dsh-status-review：只靠默认发现会缺件；安装生成的配置必须让它可用。
+  await assert.rejects(fs.access(path.join(result.release, 'dsh-status-review', 'binding.mjs')), 'release 里本来就不该有同级适配器')
+  const release = await import(pathToFileURL(path.join(result.release, 'index.mjs')).href)
+  const viaInstalled = await release.resolveTopicBindingModule({ projectRoot: root, pluginDir: result.release, topicBindingModule: written })
+  assert.equal(viaInstalled.available, true, '安装生成的配置必须让 release 解析到真实模块')
+  assert.equal(viaInstalled.origin, 'config')
+  assert.equal(path.normalize(viaInstalled.source), path.normalize(REAL_BINDING))
+  assert.equal(viaInstalled.sha256, digest(bytes))
+
+  // 只给 projectRoot（没写配置）⇒ release 必须如实报缺件，⛔ 不假装默认可用。
+  const withoutConfig = await release.resolveTopicBindingModule({ projectRoot: root, pluginDir: result.release })
+  assert.equal(withoutConfig.available, false, '⛔ release 不许假装默认可用')
+  assert.equal(withoutConfig.fn, undefined)
+  assert.equal(withoutConfig.tried.length, 2, '两条默认候选都要如实记录')
+  assert.match(withoutConfig.error, /dsh-status-review/, '错误要点名缺什么、试过哪里')
+})
+
+test('项目已有 install/dsh-status-review 布局时：⛔ 不写冗余绝对路径（默认发现即可，保持可移植）', async () => {
+  const ws = await makeWorkspace()
+  const projectRoot = path.join(ws.dir, 'research-project')
+  const deployedFile = path.join(projectRoot, 'install', 'dsh-status-review', 'binding.mjs')
+  await fs.mkdir(path.dirname(deployedFile), { recursive: true })
+  await fs.copyFile(REAL_BINDING, deployedFile)
+  const planned = await prepare({ pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir, projectRoot })
+  assert.equal(planned.topicBinding.available, true)
+  assert.equal(planned.topicBinding.explicit, false, '已部署布局能默认发现 ⇒ 不写死绝对路径')
+  assert.equal(planned.topicBinding.origin, 'project-install')
+  assert.equal(path.normalize(planned.topicBinding.source), path.normalize(deployedFile))
+  assert.equal(planned.configLines.some(line => line.startsWith('topicBindingModule:')), false)
+  const result = await apply({ pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir, projectRoot, patchPath: ws.patchPath, outDir: path.join(ws.dir, 'records'), apply: true })
+  const text = await fs.readFile(ws.patchPath, 'utf8')
+  assert.equal(configValue(text, result.id, 'topicBindingModule'), null)
+  assert.match(text, /projectRoot: .*research-project/, '项目根仍要写进配置')
+  // 该布局下 index.mjs 的默认发现也认它（安装器与运行时同一条判据）。
+  const release = await import(pathToFileURL(path.join(result.release, 'index.mjs')).href)
+  const resolved = await release.resolveTopicBindingModule({ projectRoot, pluginDir: result.release })
+  assert.equal(resolved.available, true)
+  assert.equal(resolved.origin, 'project-install')
+})
+
+test('显式 topicBindingModule 不合格：prepare/apply 直接拒绝，profile 一个字节不改', async () => {
+  const ws = await makeWorkspace()
+  const before = await fs.readFile(ws.patchPath)
+  const bad = path.join(ws.dir, 'no-such-binding.mjs')
+  await assert.rejects(
+    prepare({ pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir, topicBindingModule: bad }),
+    /topicBindingModule|绑定/,
+  )
+  await assert.rejects(
+    apply({ pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir, topicBindingModule: bad, patchPath: ws.patchPath, outDir: path.join(ws.dir, 'records'), apply: true }),
+    /topicBindingModule|绑定/,
+  )
+  assert.equal(digest(await fs.readFile(ws.patchPath)), digest(before), '拒绝时 profile 不许改')
+  // 相对路径同样拒（⛔ 不按 cwd 解析）
+  await assert.rejects(
+    prepare({ pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir, topicBindingModule: 'install/dsh-status-review/binding.mjs' }),
+    /绝对路径/,
+  )
 })

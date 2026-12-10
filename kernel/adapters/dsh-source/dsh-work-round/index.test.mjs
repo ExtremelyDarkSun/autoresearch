@@ -11,6 +11,11 @@
 // PURPOSE: 无真实 Host 也能证明「不假 ack、不重做实验、身份不可伪造」。
 // ORIGIN: @deepseek-ai/dsh-tools（defineTool 编译与参数校验，经 deps.mjs 显式发现）、
 //         packages/core/agent/src/runtime-types.ts（pre-step 载荷）。
+// CUMULATIVE-DELTA(r102, 2026-12-10): 范围门的默认接线不再靠测试注入证明。
+//   ① harness 新增 defaultBinding：**两条注入都不给**，走 index.mjs 自己的默认公开布局发现；
+//   ② 7 种绑定情形在「默认布局」下重跑一遍（另加一个别的会话的有效专题，证明未绑定不压别的 topic；
+//      每次查询后断言 state 目录里只有 topics.sqlite，⛔ 不建 sidecar）；
+//   ③ 新增纯函数单测：两种结构根都能解析真实模块、全缺/显式错路径/相对路径都清晰 fail-closed。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -63,7 +68,9 @@ const userEvent = seq => ({ seq, time: seq * 1000, type: 'user/message', data: {
 async function harness({
   compaction, agentCompaction, responses, events, surfaceSeqs, sessionId = SESSION, stateDir: stateDirOverride,
   // 轮末压缩范围门：默认注入「本会话已绑定一个有效专题」；传 unbound / 抛错 / 'module' 可测 fail-closed 与真实模块路径。
-  boundTopics, topicBindingModule,
+  // defaultBinding: true ⇒ **两条注入都不给**（不注入 boundTopics、也不给 topicBindingModule），
+  // 走 index.mjs 自己的默认公开布局发现——这才是生产里的默认路径。
+  boundTopics, topicBindingModule, defaultBinding = false,
 }) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-index-'))
   const projectRoot = path.join(dir, 'proj')
@@ -136,10 +143,13 @@ async function harness({
   }, {
     defineTool: realTools.defineTool, runPython, attestKey: KEY, evidenceKey: EVIDENCE_KEY, sessions,
     statFile: makeStatFile(projectRoot, { statSync: fss.statSync, readFileSync: fss.readFileSync }),
-    // 范围门：注入（默认已绑定一个专题）或留给真实模块路径（topicBindingModule）。
-    ...(topicBindingModule === undefined
-      ? { boundTopics: boundTopics ?? (async () => [{ id: 'topic-w1', generation: 1 }]) }
-      : {}),
+    // 范围门：注入（默认已绑定一个专题）或留给真实模块路径（topicBindingModule）；
+    // defaultBinding=true 时两条都不给，交给 index.mjs 的默认发现。
+    ...(defaultBinding === true
+      ? {}
+      : (topicBindingModule === undefined
+        ? { boundTopics: boundTopics ?? (async () => [{ id: 'topic-w1', generation: 1 }]) }
+        : {})),
   })
   return {
     dir, projectRoot, stateDir, agent, ctx, registered, sections, services, pythonCalls, flushState,
@@ -1209,7 +1219,7 @@ test('范围门：未绑定专题 / 绑定查询失败都不调摘要模型、�
 async function writeTopicDatabase(projectRoot, {
   session = SESSION, topicId = 'topic-real-1', status = 'active',
   generation = 1, leaderGeneration = 1, topicSessionGeneration = 1,
-  sessionStatus = 'open', endedAt = null, broken = false,
+  sessionStatus = 'open', endedAt = null, broken = false, extraTopics = [],
 } = {}) {
   const stateDir = path.join(projectRoot, 'AutoDL实验', '框架', 'state')
   await fs.mkdir(stateDir, { recursive: true })
@@ -1227,6 +1237,13 @@ async function writeTopicDatabase(projectRoot, {
       db.prepare('INSERT INTO topics VALUES (?,?,?,?,?)').run(topicId, generation, leaderGeneration, session, status)
       db.prepare('INSERT INTO topic_sessions VALUES (?,?,?,?,?)')
         .run(topicId, topicSessionGeneration, session, sessionStatus, endedAt)
+      // 其它专题（同库、别的会话/别的代际）：用来证明「未绑定不压其它 topic」。
+      for (const extra of extraTopics) {
+        db.prepare('INSERT INTO topics VALUES (?,?,?,?,?)')
+          .run(extra.id, extra.generation ?? 1, extra.leaderGeneration ?? 1, extra.session, extra.status ?? 'active')
+        db.prepare('INSERT INTO topic_sessions VALUES (?,?,?,?,?)')
+          .run(extra.id, extra.topicSessionGeneration ?? (extra.leaderGeneration ?? 1), extra.session, extra.sessionStatus ?? 'open', extra.endedAt ?? null)
+      }
     } finally { db.close() }
   }
   // 真实权威查询模块的绝对路径（冻结 release 里不做静态相对 import，运行时按 projectRoot/config 解析绝对路径动态 import）
@@ -1291,4 +1308,141 @@ test('范围门（真实模块 + 真实 SQLite fixture）：绑定正例压缩�
       assert.equal(view.pending.lastFailure.stage, 'scope')
     }
   }
+})
+
+/**
+ * 范围门的 7 种绑定情形（同一组断言在「显式模块」与「默认公开布局」两种接线方式下都必须成立）。
+ * 判据：当前代际（leader_generation==generation）+ open 任期 + 专题 active/paused。
+ */
+const BINDING_CASES = [
+  { name: 'bound-current-generation', db: { generation: 1, leaderGeneration: 1 }, expectOk: true, expectCode: null, topics: ['topic-real-1'] },
+  { name: 'paused-topic-still-bound', db: { status: 'paused' }, expectOk: true, expectCode: null, topics: ['topic-real-1'] },
+  { name: 'stale-generation', db: { generation: 1, leaderGeneration: 2, topicSessionGeneration: 2 }, expectOk: false, expectCode: 'WORK_ROUND_NO_TOPIC_BINDING', topics: [] },
+  { name: 'unbound-other-session', db: { session: 'session-someone-else' }, expectOk: false, expectCode: 'WORK_ROUND_NO_TOPIC_BINDING', topics: [] },
+  { name: 'ended-tenure', db: { endedAt: '2026-12-03T00:00:00.000Z' }, expectOk: false, expectCode: 'WORK_ROUND_NO_TOPIC_BINDING', topics: [] },
+  { name: 'closed-topic', db: { status: 'closed' }, expectOk: false, expectCode: 'WORK_ROUND_NO_TOPIC_BINDING', topics: [] },
+  { name: 'broken-database', db: { broken: true }, expectOk: false, expectCode: 'WORK_ROUND_TOPIC_BINDING_FAILED', topics: [] },
+]
+
+test('范围门（默认公开布局、⛔ 不注入 topicBindingModule）：默认就能发现真实模块；7 情形与显式接线一致', async () => {
+  for (const item of BINDING_CASES) {
+    const events = baseEvents()
+    let compactionCalls = 0
+    let surfaceRef
+    const h = await harness({
+      compaction: {
+        constructor: { name: 'FakeBasicCompactionEngine' },
+        compactIncremental: async () => {
+          compactionCalls += 1
+          surfaceRef.setSurface([0, 9, 8])
+          return { status: 'compacted', result: { compactionId: 'c1', startSeq: 10, summarySeq: 11, endSeq: 12, shadowedSeqs: [1, 3, 5, 7], shadowedRange: { start: 1, end: 7 }, shadowedTokenCount: 42 } }
+        },
+      },
+      responses: baseResponses, events, surfaceSeqs: [0, 1, 3, 5],
+      // 关键：两条注入都不给 —— 默认路径必须自己找到仓库里真实的 boundTopics。
+      defaultBinding: true,
+    })
+    surfaceRef = { setSurface: h.setSurface }
+    // 同库另放一个「别的会话的有效专题」：未绑定本会话时 ⛔ 不得顺带压它。
+    await writeTopicDatabase(h.projectRoot, {
+      ...item.db,
+      extraTopics: [{ id: 'topic-other-session', session: 'session-other', generation: 1, leaderGeneration: 1, status: 'active' }],
+    })
+    const receipt = await h.tool().execute(finishArgs, h.exec('call-finish'))
+    events.push(callEvent(6, 'call-finish', 'work_round', finishArgs))
+    events.push(resultEvent(7, 'call-finish', receipt))
+    events.push(userEvent(8))
+    h.setSurface([0, 1, 3, 5, 7, 8])
+    const status = JSON.parse(await h.tool().execute({ action: 'status', exp: 'e1' }, h.exec('call-status')))
+    assert.equal(status.compaction_scope.bindingAvailable, true, `${item.name}: 默认布局就必须能找到真实绑定模块`)
+    assert.equal(status.compaction_scope.bindingSource, REAL_BINDING_MODULE, `${item.name}: 默认发现到的必须是仓库里那个真实模块`)
+    assert.equal(status.compaction_scope.bindingOrigin, 'plugin-sibling', `${item.name}: 默认发现的来源应是插件同级源码布局`)
+    assert.equal(status.compaction_scope.ok, item.expectOk, `${item.name}: 范围门判定不符（${JSON.stringify(status.compaction_scope)}）`)
+    if (item.expectOk) {
+      assert.deepEqual(status.compaction_scope.topics, item.topics, `${item.name}: 只允许本会话当前代际的有效绑定`)
+      assert.equal(status.compaction_scope.code, null)
+    } else {
+      assert.equal(status.compaction_scope.code, item.expectCode, `${item.name}: 错误码不符`)
+      assert.deepEqual(status.compaction_scope.topics, [], `${item.name}: 不得凭空得到绑定，也不得顺带压别的专题`)
+    }
+    // 只读库：⛔ 不创建 sidecar（-wal / -shm / -journal 都不许出现）。
+    const stateDir = path.join(h.projectRoot, 'AutoDL实验', '框架', 'state')
+    assert.deepEqual((await fs.readdir(stateDir)).sort(), ['topics.sqlite'], `${item.name}: 只读查询不得创建 sidecar 或其它文件`)
+    await h.ctx.emit('agent/pre-step', { agent: h.agent, messages: [], turn: 2, step: 1, signal: new AbortController().signal })
+    if (item.expectOk) {
+      assert.equal(compactionCalls, 1, `${item.name}: 绑定成立才允许调摘要`)
+      assert.equal(h.ackCalls().length, 1, `${item.name}: 绑定成立才允许 ack`)
+      assert.equal(h.services.workRound.sessionView(SESSION).pending, null)
+    } else {
+      assert.equal(compactionCalls, 0, `${item.name}: ⛔ 范围不通过不得调用摘要模型`)
+      assert.equal(h.ackCalls().length, 0, `${item.name}: ⛔ 范围不通过不得 ack`)
+      const view = h.services.workRound.sessionView(SESSION)
+      assert.notEqual(view.pending, null, `${item.name}: 若有未确认轮次必须保留 pending`)
+      assert.equal(view.pending.lastFailure.stage, 'scope')
+    }
+  }
+})
+
+test('范围门（默认公开布局）：只读传入的 projectRoot，⛔ 不跨 scope 借用别的项目的绑定库', async () => {
+  const events = baseEvents()
+  const h = await harness({
+    compaction: { constructor: { name: 'FakeBasicCompactionEngine' }, compactIncremental: async () => ({ status: 'skipped', reason: 'empty-surface' }) },
+    responses: baseResponses, events, surfaceSeqs: [0, 1, 3, 5], defaultBinding: true,
+  })
+  // 兄弟目录里放一份**绑定本会话**的真实库：本项目根没有库 ⇒ 必须判「无绑定」，⛔ 不能去别处找。
+  const sibling = path.join(path.dirname(h.projectRoot), 'other-project')
+  await writeTopicDatabase(sibling, { session: SESSION })
+  const status = JSON.parse(await h.tool().execute({ action: 'status', exp: 'e1' }, h.exec('call-status')))
+  assert.equal(status.compaction_scope.bindingAvailable, true, '模块本身可用（不是「模块缺失」糊过去）')
+  assert.equal(status.compaction_scope.ok, false)
+  assert.equal(status.compaction_scope.code, 'WORK_ROUND_NO_TOPIC_BINDING', '本项目根没有库 ⇒ 无绑定，⛔ 不许借用别处')
+  assert.deepEqual(status.compaction_scope.topics, [])
+  // 兄弟库必须原样只读（没有新建任何文件）
+  assert.deepEqual((await fs.readdir(path.join(sibling, 'AutoDL实验', '框架', 'state'))).sort(), ['topics.sqlite'])
+})
+
+test('默认绑定发现（真实模块 import + 临时目录）：项目 install 布局 / 插件同级布局都可解析；显式错路径与全缺都清晰 fail-closed', async () => {
+  const { resolveTopicBindingModule } = await import('./index.mjs')
+  const realBytes = await fs.readFile(REAL_BINDING_MODULE)
+  const realSha = (await import('node:crypto')).createHash('sha256').update(realBytes).digest('hex')
+
+  // ① 插件同级源码布局（本仓默认路径）：projectRoot 与它无关也能发现。
+  const sourceLayout = await resolveTopicBindingModule({ projectRoot: path.join(os.tmpdir(), 'no-such-project-root'), pluginDir: PLUGIN_DIR })
+  assert.equal(sourceLayout.available, true)
+  assert.equal(sourceLayout.origin, 'plugin-sibling')
+  assert.equal(sourceLayout.source, REAL_BINDING_MODULE)
+  assert.equal(sourceLayout.sha256, realSha, 'sha256 必须等于真实模块字节哈希')
+  assert.equal(typeof sourceLayout.fn, 'function')
+
+  // ② 已部署项目布局 `<projectRoot>/install/dsh-status-review/binding.mjs`（真实字节拷贝，不是假模块）。
+  const deployedRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-deployed-'))
+  const deployedFile = path.join(deployedRoot, 'install', 'dsh-status-review', 'binding.mjs')
+  await fs.mkdir(path.dirname(deployedFile), { recursive: true })
+  await fs.copyFile(REAL_BINDING_MODULE, deployedFile)
+  const emptyPlugin = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-noplugin-'))
+  const deployed = await resolveTopicBindingModule({ projectRoot: deployedRoot, pluginDir: emptyPlugin })
+  assert.equal(deployed.available, true)
+  assert.equal(deployed.origin, 'project-install')
+  assert.equal(deployed.source, deployedFile)
+  assert.equal(deployed.sha256, realSha)
+
+  // ③ 全缺：项目根与插件目录都没有 binding.mjs ⇒ 明确 fail-closed，列出试过的位置，⛔ 不假装 ready。
+  const missingRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-empty-root-'))
+  const nowhere = await resolveTopicBindingModule({ projectRoot: missingRoot, pluginDir: emptyPlugin })
+  assert.equal(nowhere.available, false, '⛔ 找不到就是不可用')
+  assert.equal(nowhere.fn, undefined)
+  assert.equal(nowhere.tried.length, 2, '两条默认候选都要如实记录')
+  for (const item of nowhere.tried) assert.ok(item.path.endsWith(path.join('dsh-status-review', 'binding.mjs')), `候选路径形状不对：${item.path}`)
+  assert.match(nowhere.error, /dsh-status-review/, '错误必须点名缺什么、试过哪里')
+
+  // ④ 显式配置错路径：只认这一条，⛔ 不偷偷回退到默认布局（否则「配置写错」会被静默掩盖）。
+  const wrongExplicit = path.join(emptyPlugin, 'no-such-binding.mjs')
+  const explicitBad = await resolveTopicBindingModule({ projectRoot: deployedRoot, pluginDir: PLUGIN_DIR, topicBindingModule: wrongExplicit })
+  assert.equal(explicitBad.available, false)
+  assert.equal(explicitBad.tried.length, 1, '显式来源不再叠加默认候选')
+  assert.equal(explicitBad.tried[0].origin, 'config')
+  // ⑤ 相对路径显式配置同样拒绝（⛔ 不按 cwd 解析）。
+  const relative = await resolveTopicBindingModule({ projectRoot: deployedRoot, pluginDir: PLUGIN_DIR, topicBindingModule: 'install/dsh-status-review/binding.mjs' })
+  assert.equal(relative.available, false)
+  assert.match(relative.error, /绝对路径/)
 })

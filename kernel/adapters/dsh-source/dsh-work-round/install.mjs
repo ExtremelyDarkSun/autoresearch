@@ -10,14 +10,85 @@
 // ORIGIN: 本目录 dsh-framework-repair/install.mjs 的 prepare/apply 结构；patch 语义取自
 //         `@deepseek-ai/cordis-plugin-include`（applyEntryPatches/entryListSchema，经 deps.mjs 显式发现）。
 // ⛔ 不连远端、不联网、不重启宿主、不修改真实 profile（除非调用方显式 apply 且给了 profileDir）。
+// CUMULATIVE-DELTA(r102, 2026-12-10): 安装器负责生成并核验范围门用的专题绑定模块路径。
+//   项目已有 `<projectRoot>/install/dsh-status-review/binding.mjs` ⇒ 不写配置（默认发现即可、保持可移植）；
+//   否则把**真实 import 核验过**（存在 + 有 boundTopics）的绝对路径写进入口 config 的 topicBindingModule，
+//   因为冻结 release（releases/<hash>/）没有同级 dsh-status-review，只靠源码树布局在 release 里解析不到。
 import fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { digest } from '../dsh-plan-author/install.mjs'
 import { PLUGIN_DIR, resolveHostModule } from './deps.mjs'
 
 const here = PLUGIN_DIR
+/** 权威专题绑定适配器（唯一导出 `boundTopics` 的实现）的仓库内相对位置。 */
+const BINDING_RELATIVE = ['dsh-status-review', 'binding.mjs']
+
+/**
+ * 解析并**真实 import 核验**专题绑定模块（必须导出 `boundTopics(root, sessionId)`）。
+ * 顺序：显式 `spec.topicBindingModule` > `<projectRoot>/install/dsh-status-review/binding.mjs`（已部署项目布局）
+ *      > 调用方插件目录的同级 `<pluginDir>/../dsh-status-review/binding.mjs` > 安装器自身的同级（同一结构规则）。
+ * ⚠️ 冻结 release（`<pluginDir>/releases/<hash>/`）**没有**同级适配器：所以只要选中的不是「项目 install 布局」，
+ *    安装器就必须把这条**已核验的绝对路径**写进入口 config（`topicBindingModule`），否则 release 里默认解析不到。
+ * ⛔ 不读 process.cwd()、⛔ 不向上猜祖先；显式给了就不回退（写错直接失败，不静默换一个）。
+ * @param {object} [spec] - 输入。
+ * @param {string} [spec.pluginDir] - 插件目录（缺省本文件目录）。
+ * @param {string} [spec.projectRoot] - 项目根（已部署布局的锚点）。
+ * @param {string} [spec.topicBindingModule] - 显式模块（绝对路径或 file: URL）。
+ * @returns {Promise<{available: boolean, source: string|null, origin: string, sha256: string|null, explicit: boolean,
+ *   error: string|null, tried: Array<{origin: string, path: string, reason: string}>}>} 解析结果。
+ */
+export async function resolveTopicBindingModule({ pluginDir = here, projectRoot, topicBindingModule } = {}) {
+  const tried = []
+  const explicitSpec = typeof topicBindingModule === 'string' && topicBindingModule !== '' ? topicBindingModule : undefined
+  const candidates = []
+  if (explicitSpec !== undefined) {
+    candidates.push({ origin: 'config', specifier: explicitSpec })
+  } else {
+    if (typeof projectRoot === 'string' && projectRoot !== '') {
+      candidates.push({ origin: 'project-install', specifier: path.join(projectRoot, 'install', ...BINDING_RELATIVE) })
+    }
+    for (const dir of [pluginDir, here]) {
+      if (typeof dir !== 'string' || dir === '') continue
+      const specifier = path.join(dir, '..', ...BINDING_RELATIVE)
+      if (candidates.some(item => path.resolve(item.specifier) === path.resolve(specifier))) continue
+      candidates.push({ origin: 'plugin-sibling', specifier })
+    }
+  }
+  for (const { origin, specifier } of candidates) {
+    if (!(specifier.startsWith('file:') || path.isAbsolute(specifier))) {
+      tried.push({ origin, path: specifier, reason: '不是绝对路径或 file: URL（⛔ 不按 cwd 解析）' })
+      continue
+    }
+    const filePath = specifier.startsWith('file:') ? fileURLToPath(specifier) : specifier
+    if (!existsSync(filePath)) {
+      tried.push({ origin, path: filePath, reason: '文件不存在' })
+      continue
+    }
+    try {
+      const module = await import(pathToFileURL(filePath).href)
+      if (typeof module.boundTopics !== 'function') {
+        tried.push({
+          origin, path: filePath,
+          reason: `没有导出 boundTopics（导出：${Object.keys(module ?? {}).join('、') || '(无)'}）`,
+        })
+        continue
+      }
+      const bytes = await fs.readFile(filePath)
+      // 只有「项目 install 布局」是运行时默认发现能自己找到的；其余来源都必须写进 config。
+      return { available: true, source: filePath, origin, sha256: digest(bytes), explicit: origin !== 'project-install', error: null, tried }
+    } catch (error) {
+      tried.push({ origin, path: filePath, reason: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  const detail = tried.map(item => `${item.path} ← ${item.reason}`).join('；')
+  const error = explicitSpec !== undefined
+    ? `显式 topicBindingModule 不合格（${detail}）：必须存在、可 import、且导出 boundTopics(root, sessionId)。`
+    : `读不到专题绑定权威实现 boundTopics（已试：${detail}）：范围门的权威绑定查询缺件时⛔ 不能假装可用；`
+      + '可用 spec.topicBindingModule 指定已核验的绝对路径（⛔ 不按 cwd 解析）。'
+  return { available: false, source: null, origin: 'none', sha256: null, explicit: explicitSpec !== undefined, error, tried }
+}
 
 /**
  * 仓库根：从本文件向上找带 `.git` 或 `research.py` 的目录（迁移后目录深度变过，⛔ 不写死层数）。
@@ -73,6 +144,9 @@ export function allWorkRoundIds(text) {
  * @param {string} [spec.patchPath] - patch 路径（缺省 <profileDir>/cordis.patch.yml；用于检查重复入口）。
  * @param {string} [spec.projectRoot] - 项目根（缺省仓库根）。
  * @param {string} [spec.incrementalModule] - 可选增量压缩模块路径（file: URL 或绝对路径）。
+ * @param {string} [spec.topicBindingModule] - 可选：范围门用的专题绑定模块（绝对路径或 file: URL，须导出
+ *        `boundTopics(root, sessionId)`）。缺省按显式结构根解析：`<projectRoot>/install/dsh-status-review/binding.mjs`
+ *        → 插件同级 `../dsh-status-review/binding.mjs`；选不中「项目 install 布局」时会把已核验的绝对路径写进 config。
  * @param {string} [spec.pythonExe] - 可选 Python 解释器。
  * @param {string} [spec.scriptPath] - 可选固定脚本路径（缺省 <项目根>/AutoDL实验/tool/work_round.py）。
  * @returns {Promise<object>} 规划结果。
@@ -102,7 +176,15 @@ export async function prepare(spec = {}) {
     throw new Error(`profile 里有 ${others.length} 个 work-round 入口（${others.join('、')}）：upgrade 只接受恰好一条，请先人工收窄。`)
   }
   const projectRoot = spec.projectRoot ?? rootDir
+  // 范围门依赖：权威绑定模块必须在**安装时**就核验出来 —— 冻结 release 里没有同级 dsh-status-review，
+  // 所以「默认位置」等于这里写出的精确路径；核验（存在 + 可 import + 有 boundTopics）不过就不发布。
+  const topicBinding = await resolveTopicBindingModule({
+    pluginDir, projectRoot, topicBindingModule: spec.topicBindingModule,
+  })
+  if (topicBinding.available !== true) throw new Error(topicBinding.error)
   const configLines = [`projectRoot: ${quote(projectRoot)}`]
+  // 默认发现自己就能找到（项目 install 布局）时不写绝对路径：保持配置可移植。
+  if (topicBinding.explicit === true) configLines.push(`topicBindingModule: ${quote(topicBinding.source)}`)
   if (typeof spec.scriptPath === 'string' && spec.scriptPath !== '') configLines.push(`scriptPath: ${quote(spec.scriptPath)}`)
   if (typeof spec.pythonExe === 'string' && spec.pythonExe !== '') configLines.push(`pythonExe: ${quote(spec.pythonExe)}`)
   // incrementalModule 是可选钩子：未给就不写进配置（部署时由主会话按兄弟验证结果决定是否接）。
@@ -124,11 +206,19 @@ export async function prepare(spec = {}) {
     modules: Object.fromEntries(MODULES.map((name, index) => [name, digest(moduleBytes[index])])),
     files: MODULES.map((name, index) => [name, moduleBytes[index]]),
     configLines,
+    // 范围门依赖的模块来源（真实 import 核验过）；explicit=false 表示项目 install 布局默认就能发现。
+    topicBinding: {
+      available: true, source: topicBinding.source, origin: topicBinding.origin,
+      sha256: topicBinding.sha256, explicit: topicBinding.explicit,
+      candidates: topicBinding.tried.map(item => ({ origin: item.origin, path: item.path, reason: item.reason })),
+    },
     patchSnippet,
     probeInstructions: {
       loadedJson: '加载后读 <诊断目录>/loaded.json（缺省 = stateDir），其中 compaction / incremental / overallCompactionService 为实际探测值；',
       fields: ['ctx.compaction 是否存在', 'constructor.name', 'typeof compactIncremental / compactIncrementalNow',
-        'incrementalModule 来源与 sha256', 'originalOverallServiceUntouched'],
+        'incrementalModule 来源与 sha256', 'topicBinding.origin / source / sha256 / available', 'originalOverallServiceUntouched'],
+      bindingNote: '范围门的专题绑定模块来自上面 topicBinding.source（安装时已真实 import 核验 exported boundTopics）；'
+        + 'explicit=true 表示该绝对路径已写进入口 config，release 靠它而不是靠源码树布局。',
       noModel: `无模型加载+真实 Python 互通探针：node ${path.join(here, 'probe.mjs')} --release=${release}`,
       pythonOnly: `只做真实 Python 互通：node ${path.join(here, 'probe.mjs')} --python`,
       note: '⛔ loaded.json 不写任何凭据；整体压缩服务保持原样。',
@@ -495,7 +585,8 @@ async function main() {
   const profileDir = process.env.DSH_PROFILE_DIR
   if (!profileDir || !path.isAbsolute(profileDir)) throw new Error('必须在目标 DSH 会话环境运行（DSH_PROFILE_DIR 必须是绝对路径）。')
   const incrementalModule = [...args].find(arg => arg.startsWith('--incremental-module='))?.slice('--incremental-module='.length)
-  const result = await apply({ profileDir, incrementalModule, apply: args.has('--apply'), upgrade: args.has('--upgrade') })
+  const topicBindingModule = [...args].find(arg => arg.startsWith('--topic-binding-module='))?.slice('--topic-binding-module='.length)
+  const result = await apply({ profileDir, incrementalModule, topicBindingModule, apply: args.has('--apply'), upgrade: args.has('--upgrade') })
   console.log(JSON.stringify({ ...result, files: undefined }, null, 2))
 }
 
