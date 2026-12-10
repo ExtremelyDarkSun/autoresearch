@@ -18,9 +18,24 @@
 //   ⓸legacy 无 callId 时用 WeakMap<原 request 对象, UUID> 生成 forwardingRequestId（同一实例去重，独立重问仍然区分）；
 //   ⓹receipt.ok=false（观察者内部失败）由观察者自己反馈派修，桥不重复；真人答复/取消时对 receipt 调 settle/cancel；
 //   ⓺完整问题与全部选项原顺序浅拷贝转交，不改原 request；⓻timed 超时/迟到答复按宿主原生 source.kind 结算，不把沉默当批准。
+// CUMULATIVE-DELTA（r88-handoff，2026-12-10）：只补三处**接线判据**，转交/结算语义未改。
+//   ①「真实提问请求」判据：宿主 `user-questions/request` 的 payload 里没有 source（实测 dsh-user-questions
+//     `ask()` 只传 `{questions, signal, agent}`），所以来源只能取两处：request.source（若宿主以后带上，必须正好
+//     是 'user'）或注入的 `options.turnSource(agent)`（生产接线读 `agent/pre-step` 进入批次里的
+//     `message.source.kind`）。两处都拿不到证据 ⇒ fail closed（`turn-source-unavailable` / `turn-source-unknown`），
+//     ⛔ 不把「没有证据」当成 user，也 ⛔ 不看问题正文猜来源；非 user 轮次静默跳过、不反馈、不派修。
+//   ②绑定服务默认名改为 `topicBinding`（宿主只读 provider 的固定服务名），形状 `{ boundTopics(root, sessionId) }`；
+//     调用参数是**命中的项目绝对根**与会话 ID，与 tools/topic-binding.mjs 的 reader 一致。⛔ 没有旧的
+//     install/ 路径回退、没有第二条查询路径。
+//   ③缺服务 / 读库失败 / 读超时不再被当成「没有绑定」：三种都必须**明确失败**且失败关闭——
+//     不转交、GUI 照常 next 一次、主 agent 收到点名步骤的可见说明（`binding-service-missing` /
+//     `binding-read-failed` / `binding-read-timeout`）；这几种属于部署/环境问题，**不自动派 frameworkRepair**
+//     （修复服务是给代码缺陷用的），说明里如实写明「没有自动派工」。空行数组才是「未绑定」，静默不反馈。
 
 import { randomUUID } from 'node:crypto'
-import { matchedProject, normalizeProjectRoots, sessionIdOf, isRoot } from './handoff-scope.mjs'
+import {
+  USER_SOURCE_KIND, matchedProject, normalizeProjectRoots, sessionIdOf, isRoot, sourceKindOf, turnSourceOf,
+} from './handoff-scope.mjs'
 
 /** 本桥代码版本（只写进日志与修复输入，不参与判定）。 */
 export const BRIDGE_VERSION = '1.0.0'
@@ -30,12 +45,16 @@ export const QUESTION_EVENT = 'user-questions/request'
 export const HANDOFF_API = '1'
 /** 观察者服务名（可被配置覆盖）。 */
 export const OBSERVER_SERVICE = 'goalObserver'
-/** 宿主注入的权威有效绑定服务名（可被配置覆盖）。 */
-export const BINDING_SERVICE = 'questionHandoffBindings'
+/** 宿主注入的只读权威绑定服务名（可被配置覆盖）：固定为 topic-binding provider 的服务名。 */
+export const BINDING_SERVICE = 'topicBinding'
 /** 修复服务名（可被配置覆盖）。 */
 export const REPAIR_SERVICE = 'frameworkRepair'
 /** 失败反馈消息的 source.kind：不是 user、不是 goal，不触发 goal 轮次。 */
 export const FAILURE_SOURCE = 'question-handoff-error'
+/** 本轮来源取值：只有 'user' 才允许转交。 */
+export const USER_TURN = 'user'
+/** 绑定侧失败步骤（都属于「明确失败 + 失败关闭」，⛔ 不是「未绑定」）。 */
+export const BINDING_FAILURE_STEPS = Object.freeze(['binding-service-missing', 'binding-read-failed', 'binding-read-timeout'])
 
 const DEFAULT_RETENTION_MS = 30 * 60 * 1000
 const DEFAULT_MAX_ENTRIES = 200
@@ -132,8 +151,13 @@ export function failureText(decision, failure, repair) {
       ? `已把同一问题提交给宿主 frameworkRepair 服务（wait:false，只启动不等待；requestId=${repair.requestId || '(服务未返回)'}，状态=${repair.status || '未知'}）。`
       : repair?.state === 'failed'
         ? `自动提交 framework_repair 失败：${repair.reason}。请用宿主工具 framework_repair（action=submit）提交。`
-        : `没有自动派工：${repair?.reason ?? 'frameworkRepair 服务不可用'}。请用宿主工具 framework_repair（action=submit）提交。`
-  return `【提问转交观察者失败 · 交主 agent 派独立修复子会话】主会话这一步用 ask_user_question 问人，插件应把完整问题与选项在事件发生时交给专题观察者，但这一步失败了。
+        : repair?.state === 'skipped'
+          ? `没有自动派工（${repair.reason || '这一步属于部署/环境问题，不是本桥代码缺陷'}）。请先按上面的步骤把宿主加载配置补齐，再用同一条提问事件复试；⛔ 不要用任意会话或旧安装路径顶替。`
+          : `没有自动派工：${repair?.reason ?? 'frameworkRepair 服务不可用'}。请用宿主工具 framework_repair（action=submit）提交。`
+  const title = repair?.state === 'skipped'
+    ? '【提问转交未执行 · 宿主绑定不可用（本次未转交）】'
+    : '【提问转交观察者失败 · 交主 agent 派独立修复子会话】'
+  return `${title}主会话这一步用 ask_user_question 问人，插件应把完整问题与选项在事件发生时交给专题观察者，但这一步没有做到。
 失败步骤：${failure.step || '未知'}。原因：${failure.reason || '未记录'}。
 专题：${decision.topicId || '(未绑定)'}；观察者：${failure.observerKey || '(服务未加载，读不到身份)'}；观察者 childId：${failure.childId || '(未记录)'}；转交标识：${failure.forwardingRequestId || '(无)'}。
 本次问题数 ${counts.count}、问题原文 ${counts.textChars} 字、选项 ${counts.optionCount} 个（原文未被本桥改写）。GUI 弹窗照常显示，请直接在那里回答——这条不影响你的回答。
@@ -142,11 +166,55 @@ ${repairLine}
 }
 
 /**
+ * 判断这条提问请求是否来自**真人发起的轮次**（唯一放行判据 source.kind='user'）。
+ * 取证据的顺序：
+ *   ① `request.source`：宿主以后若在 payload 里带来源，必须正好是 'user'（带了但不是 user ⇒ 立即拒绝，不再往下猜）；
+ *   ② 注入的 `options.turnSource(agent)`：生产接线由 `agent/pre-step` 进入批次推出 'user' / 'other'；
+ *   ③ 两处都没有 ⇒ 拒绝（`turn-source-unavailable`）。
+ * ⛔ 任何异常/未知形状都按拒绝处理；⛔ 不看问题正文。
+ * @param {object} request user-questions/request 事件。
+ * @param {Function|undefined} turnSource 来源提供者（agent → 'user'|'other'|undefined）。
+ * @returns {{ok:boolean, origin:string, step:string}} 判定（ok=false 时 step 说明原因）。
+ */
+export function userTurnEvidence(request, turnSource) {
+  const fromRequest = sourceKindOf(request?.source)
+  if (fromRequest !== '') {
+    return fromRequest === USER_SOURCE_KIND
+      ? { ok: true, origin: 'request', step: '' }
+      : { ok: false, origin: 'request', step: 'request-source-not-user' }
+  }
+  if (typeof turnSource !== 'function') {
+    return { ok: false, origin: 'none', step: 'turn-source-unavailable' }
+  }
+  let value
+  try {
+    value = turnSource(request?.agent)
+  } catch {
+    return { ok: false, origin: 'turn', step: 'turn-source-unavailable' }
+  }
+  if (value === USER_TURN) return { ok: true, origin: 'turn', step: '' }
+  return { ok: false, origin: 'turn', step: value === 'other' ? 'turn-source-not-user' : 'turn-source-unknown' }
+}
+
+/**
+ * 把只读绑定查询抛出的错误描述成一行：保留结构化 code（topic-binding 的 TopicBindingReadError 带 `.code`），
+ * ⛔ 不吞成「没有绑定」、⛔ 不伪造成功。
+ * @param {unknown} error 抛出物。
+ * @returns {string} 给失败说明用的原因文本。
+ */
+export function describeReadError(error) {
+  const code = typeof error?.code === 'string' && error.code.trim() !== '' ? error.code.trim() : ''
+  const name = typeof error?.name === 'string' && error.name.trim() !== '' ? error.name.trim() : 'Error'
+  const message = typeof error?.message === 'string' && error.message.trim() !== '' ? error.message.trim() : String(error)
+  return code === '' ? `只读绑定查询失败（${name}）：${message}` : `只读绑定查询失败（code=${code}）：${message}`
+}
+
+/**
  * 创建桥 handler；依赖宿主 ctx 与可注入的 projects/bindings，便于离线测试。
  * @param {object} ctx 宿主插件上下文。
  * @param {{projects?:string[], projectRoot?:string, bindings?:Function, query?:Function, observerService?:string,
- *   repairService?:string, makeId?:Function, clock?:Function, retentionMs?:number, maxEntries?:number,
- *   bindingTimeoutMs?:number, pluginVersion?:string, logger?:object}} options 配置。
+ *   repairService?:string, bindingService?:string, turnSource?:Function, makeId?:Function, clock?:Function,
+ *   retentionMs?:number, maxEntries?:number, bindingTimeoutMs?:number, pluginVersion?:string, logger?:object}} options 配置。
  * @returns {(request:object, next:Function)=>Promise<object>} waterfall handler。
  */
 export function createQuestionBridgeHandler(ctx, options = {}) {
@@ -155,10 +223,14 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
     : typeof options.projectRoot === 'string' && options.projectRoot !== ''
       ? [options.projectRoot]
       : []
-  // bindings 是宿主注入的权威有效绑定查询；query 是迁移期的等价别名（源码实现用的就是这个名字）。
+  // bindings 是宿主注入的只读绑定查询；query 是迁移期的等价别名（源码实现用的就是这个名字）。
   const bindings = options.bindings ?? options.query
   const observerServiceName = textOr(options.observerService, OBSERVER_SERVICE)
   const repairServiceName = textOr(options.repairService, REPAIR_SERVICE)
+  // 只用于日志/失败说明；真正取值仍走 ctx.get(bindingService)（见 index.js 的接线）。
+  const bindingServiceName = textOr(options.bindingService, BINDING_SERVICE)
+  // 本轮来源提供者（agent → 'user'|'other'|undefined）；生产接线由 index.js 用 agent/pre-step 记录。
+  const turnSource = typeof options.turnSource === 'function' ? options.turnSource : undefined
   const makeId = options.makeId ?? randomUUID
   const clock = options.clock ?? Date.now
   const retentionMs = options.retentionMs ?? DEFAULT_RETENTION_MS
@@ -172,6 +244,8 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
   const reported = new Map()
   /** 同一 receipt 只结算/取消一次（重复事件共享同一 receipt）。 */
   const finished = new WeakSet()
+  /** 非真人轮次被跳过的原因只记一次 debug，避免每轮刷日志。 */
+  const turnSkipped = new Set()
   /** 绑定函数缺失只告警一次，避免每次提问刷日志。 */
   let bindingWarned = false
   /** 异步绑定查询超时只告警一次。 */
@@ -193,9 +267,10 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
   }
 
   /**
-   * 有界等待异步绑定查询：超时/拒绝都按未绑定处理（fail closed），⛔ 不无限阻塞 GUI。
+   * 有界等待异步绑定查询：只在 bindingTimeoutMs 内等，⛔ 不无限阻塞 GUI。
+   * 拒绝 / 超时都返回**带步骤的失败**（不是「未绑定」）：读取失败与「确实没有绑定行」必须区分得开。
    * @param {Promise<unknown>} promise 绑定查询结果。
-   * @returns {Promise<unknown>} 数组或 undefined。
+   * @returns {Promise<{ok:boolean, rows?:unknown, step?:string, reason?:string}>} 结果（ok=false 时带步骤）。
    */
   function awaitBindingsRows(promise) {
     return new Promise(resolve => {
@@ -209,17 +284,25 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
       const timer = setTimeout(() => {
         if (!bindingTimeoutWarned) {
           bindingTimeoutWarned = true
-          logger?.warn?.(`question-handoff：绑定查询超过 ${bindingTimeoutMs}ms 未返回，按未绑定处理（不转交，GUI 不受影响）`)
+          logger?.warn?.(`question-handoff：绑定查询超过 ${bindingTimeoutMs}ms 未返回，按读失败处理（不转交，GUI 不受影响）`)
         }
-        finish(undefined)
+        finish({
+          ok: false,
+          step: 'binding-read-timeout',
+          reason: `只读绑定服务 ${bindingServiceName} 超过 ${bindingTimeoutMs}ms 未返回`,
+        })
       }, bindingTimeoutMs)
       // ⚠️ 定时器不 unref：handler 正在 await 这个 promise，unref 会让进程在没有其它句柄时先退出。
-      Promise.resolve(promise).then(rows => finish(rows), () => finish(undefined))
+      Promise.resolve(promise).then(
+        rows => finish({ ok: true, rows }),
+        error => finish({ ok: false, step: 'binding-read-failed', reason: describeReadError(error) }),
+      )
     })
   }
 
   /**
-   * 作用域判定：本项目 + 根会话 + 当前有效专题绑定；任何异常/缺注入/子会话/其它项目一律不合格（fail closed）。
+   * 作用域判定：本项目 + 根会话 + 真实真人提问 + 当前有效专题绑定；任何异常/缺注入/子会话/其它项目/非 user 轮次
+   * 一律不合格（fail closed）。绑定侧缺服务或读失败返回**带步骤的 failure**（明确失败），与「未绑定」区分。
    * 同步绑定返回值走原路径（判定后立刻 next()）；Promise 返回值走有界等待。
    * @param {object} request 事件。
    * @returns {object|Promise<object>} 判定结果（可能为 Promise）。
@@ -234,18 +317,56 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
       const root = matchedProject(agent?.session?.header?.cwd, projectRoots)
       if (root === '') return { eligible: false }
       if (!isRoot(ctx, agent)) return { eligible: false }
+      // ⛔ 放行判据：只有「真人发起的轮次」里的提问才转交；自动轮（goal / 观察者 / 工具注入等）静默跳过。
+      const evidence = userTurnEvidence(request, turnSource)
+      if (!evidence.ok) {
+        const key = `turn:${evidence.step}`
+        if (!turnSkipped.has(key)) {
+          turnSkipped.add(key)
+          logger?.debug?.(`question-handoff：本次提问不是本人发起的轮次（${evidence.step}），按要求不转交、不反馈`)
+        }
+        return { eligible: false, skipped: evidence.step }
+      }
       if (typeof bindings !== 'function') {
         if (!bindingWarned) {
           bindingWarned = true
-          logger?.warn?.('question-handoff：宿主没有注入权威有效绑定函数（bindings/绑定服务），按 fail closed 处理，不转交任何提问')
+          logger?.warn?.(`question-handoff：宿主没有注入只读绑定服务 ${bindingServiceName}（topic-binding provider 未加载），按 fail closed 处理：不转交任何提问`)
         }
-        return { eligible: false }
+        return {
+          eligible: false,
+          agent,
+          sessionId,
+          // 绑定没读到，专题未知：写 "(绑定未读)" 而不是 "(未绑定)"，避免把「读不到」误读成「没有绑定」。
+          topicId: '(绑定未读)',
+          failure: {
+            step: 'binding-service-missing',
+            reason: `宿主没有只读绑定服务 ${bindingServiceName}.boundTopics（topic-binding provider 未加载或配置不合法）`,
+          },
+        }
       }
       const scope = { agent, root, sessionId }
       let rows
-      try { rows = bindings(root, sessionId) } catch { return { eligible: false } }
+      try {
+        rows = bindings(root, sessionId)
+      } catch (error) {
+        // 接线层（index.js）用 code='binding-service-missing' 区分「服务没装」与「服务在但读不出来」；
+        // 其余抛出物一律按读失败处理，⛔ 都不得降级成「未绑定」。
+        const step = error?.code === 'binding-service-missing' ? 'binding-service-missing' : 'binding-read-failed'
+        return {
+          eligible: false,
+          agent,
+          sessionId,
+          topicId: '(绑定未读)',
+          failure: { step, reason: describeReadError(error) },
+        }
+      }
       if (rows !== null && typeof rows === 'object' && typeof rows.then === 'function') {
-        return awaitBindingsRows(rows).then(list => finalize(scope, list), () => ({ eligible: false }))
+        return awaitBindingsRows(rows).then(
+          result => (result.ok
+            ? finalize(scope, result.rows)
+            : { eligible: false, agent, sessionId, topicId: '(绑定未读)', failure: { step: result.step, reason: result.reason } }),
+          () => ({ eligible: false, agent, sessionId, topicId: '(绑定未读)', failure: { step: 'binding-read-failed', reason: '只读绑定查询被拒绝' } }),
+        )
       }
       return finalize(scope, rows)
     } catch {
@@ -378,15 +499,20 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
    * ⛔ 本函数同步返回，不 await 修复服务；反馈通道失败只记日志。
    * @param {object} decision 判定结果。
    * @param {object} failure 失败详情。
+   * @param {{repair?:boolean}} [options] repair=false 时**不派修**（绑定侧缺服务/读失败属于部署问题），文本如实说明。
    * @returns {void}
    */
-  function reportFailure(decision, failure) {
+  function reportFailure(decision, failure, options = {}) {
+    const repair = options.repair !== false
     const key = `${decision.sessionId}:${decision.topicId}:${decision.generation}:${failure.step}`
     if (reported.has(key)) return
     reported.set(key, clock())
     for (const [oldKey, at] of reported) {
       if (clock() - at > retentionMs) reported.delete(oldKey)
     }
+    const pendingRepair = repair
+      ? { state: 'pending' }
+      : { state: 'skipped', reason: '绑定侧缺服务/读失败属于宿主加载配置或库可读性问题' }
     const message = {
       id: makeId(),
       role: 'user',
@@ -397,23 +523,24 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
         forwardingRequestId: failure.forwardingRequestId,
         step: failure.step,
       },
-      content: [{ type: 'text', text: failureText(decision, failure, { state: 'pending' }) }],
+      content: [{ type: 'text', text: failureText(decision, failure, pendingRepair) }],
     }
     const channel = deliver(decision.agent, message)
-    logger?.warn?.(`question-handoff 提问桥转交失败：step=${failure.step} topic=${decision.topicId || '(未绑定)'} channel=${channel} repair=pending`)
-    void submitRepair(decision, failure).then(repair => {
-      if (repair.state === 'submitted') {
-        logger?.info?.(`question-handoff 提问桥：修复案件已提交 requestId=${repair.requestId || '(未返回)'} status=${repair.status || '未知'}`)
+    logger?.warn?.(`question-handoff 提问桥转交失败：step=${failure.step} topic=${decision.topicId || '(未绑定)'} channel=${channel} repair=${repair ? 'pending' : 'skipped'}`)
+    if (!repair) return
+    void submitRepair(decision, failure).then(repairResult => {
+      if (repairResult.state === 'submitted') {
+        logger?.info?.(`question-handoff 提问桥：修复案件已提交 requestId=${repairResult.requestId || '(未返回)'} status=${repairResult.status || '未知'}`)
         return
       }
       const short = {
         id: makeId(),
         role: 'user',
         source: { kind: FAILURE_SOURCE, sessionId: decision.sessionId, topicId: decision.topicId, forwardingRequestId: failure.forwardingRequestId, step: `${failure.step}:repair` },
-        content: [{ type: 'text', text: `【提问转交修复提交失败】失败步骤：${failure.step}。原因：${repair.reason || '未知'}。请用宿主工具 framework_repair（action=submit）提交；转交本身仍按上一条说明复试，不能写成已恢复。` }],
+        content: [{ type: 'text', text: `【提问转交修复提交失败】失败步骤：${failure.step}。原因：${repairResult.reason || '未知'}。请用宿主工具 framework_repair（action=submit）提交；转交本身仍按上一条说明复试，不能写成已恢复。` }],
       }
       deliver(decision.agent, short)
-      logger?.warn?.(`question-handoff 提问桥：修复提交未成功（${repair.state}）：${repair.reason || ''}`)
+      logger?.warn?.(`question-handoff 提问桥：修复提交未成功（${repairResult.state}）：${repairResult.reason || ''}`)
     }, error => {
       logger?.warn?.(`question-handoff 提问桥：修复提交异常：${error?.message ?? String(error)}`)
     })
@@ -594,7 +721,22 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
     if (decision !== null && typeof decision === 'object' && typeof decision.then === 'function') {
       try { decision = await decision } catch { decision = { eligible: false } }
     }
-    if (!decision || decision.eligible !== true) return next()
+    if (!decision || decision.eligible !== true) {
+      // 绑定侧缺服务/读失败：**明确失败**且失败关闭（不转交、不派修、GUI 照常）。
+      if (decision?.failure) {
+        try {
+          reportFailure(decision, {
+            step: decision.failure.step,
+            reason: decision.failure.reason,
+            forwardingRequestId: '',
+            counts: summarizeQuestions(request),
+          }, { repair: false })
+        } catch (error) {
+          logger?.warn?.(`question-handoff 绑定失败反馈投递失败（不影响 GUI）：${error?.message ?? String(error)}`)
+        }
+      }
+      return next()
+    }
     // 先启动转交（同步发起，不 await），随后立刻调用且只调用一次 next()，GUI 不等待模型。
     let handoff
     try {

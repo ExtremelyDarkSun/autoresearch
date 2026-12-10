@@ -1,10 +1,23 @@
 // GENERATED-BY: portable extraction (agent, 2026-11-09 01:20 +08:00)
-// LAST-EDIT: 2026-12-04（作者、修复与关闭的提问转交模板）
+// LAST-EDIT: 2026-12-10（r88-handoff：提问转交/绑定 provider 的显式接线，模式参数不再静默丢弃）
 // PURPOSE: 参数化 DSH 加载配置生成器 —— 按一份部署参数生成 patch 片段，**写给人审核**；
 //          ⛔ 不写 profile、不调安装器、不重启宿主、不联网。
 // ORIGIN: 原项目 `install/*/cordis.patch.yml` 里被物化的本机值（绝对路径、项目名、队列目录）；
 //          这里把这些值全部改成输入，只留结构
-// CUMULATIVE-DELTA: 2026-12-04b 作者/修复的显式 projectRoot 必须等于 deployment.workspace，否则报错（⛔ 不静默丢弃）。2026-12-04 增加本地源码插件模板、默认关闭与参数校验，提问转交依赖未齐时拒绝启用。2026-11-13 接入观察者、补足推进器与当前读取导航。 首版。四点边界：
+// CUMULATIVE-DELTA: 2026-12-10（r88-handoff 接线）。
+//   ①goal-observer 的 `mode`（continuable / stateless）与 `observeOnly` 不再被静默丢弃：只有**省略**才不写该键，
+//     显式值原样保留（mode 走与 observer-core.normalizeMode 同口径的 trim+小写白名单；未知值报错，⛔ 不猜、
+//     ⛔ 不接受 legacy 等旧别名）。这一段复用参考仓 2026-12-09 的实现，口径逐字对齐。
+//   ②goal-observer 的 `questionHandoff` 子配置按**显式**转发：省略时整个键不写（⛔ 不默认塞 enabled:false，
+//     免得旧部署的生成结果变化）；写了就校验 —— enabled 只认布尔且默认 false（⛔ 不替用户打开转交），
+//     workspaceRoot 必须绝对路径（省略时取 deployment.workspace，⛔ 不推 cwd/profile），bindingService 默认
+//     `topicBinding`（与只读 provider 的服务名一致）。
+//   ③question-handoff 条目不再丢弃部署方写下的显式参数：projects / observerService / bindingService /
+//     repairService / retentionMs / maxEntries / bindingTimeoutMs / logLevel 原样保留（缺省值仍写出）；
+//     `bindingService` 缺省改为 `topicBinding`；`enabled` 缺省仍是 false（⛔ 生成器不替用户启用转交）。
+//   ④新增 `topic-binding` 只读 provider 条目：三项路径（workspaceRoot / databasePath / pythonExecutable）必须由
+//     部署方显式给出绝对路径，缺项直接报错（⛔ 不内置本机值、⛔ 不回退旧 install 路径）；出厂 `disabled: true`。
+//   2026-12-04b 作者/修复的显式 projectRoot 必须等于 deployment.workspace，否则报错（⛔ 不静默丢弃）。2026-12-04 增加本地源码插件模板、默认关闭与参数校验，提问转交依赖未齐时拒绝启用。2026-11-13 接入观察者、补足推进器与当前读取导航。 首版。四点边界：
 //   ① 所有路径/项目范围/阈值/目标策略都来自 `--deployment` JSON，⛔ 生成器不内置任何本机值；
 //   ② 输出默认打到 stdout；给了 `--out` 也只写**指定文件**；若目标路径看着像 profile（含 `.dsh` 或 profile 目录）就拒绝，需 `--allow-profile-path`；
 //   ③ 出厂形态 = 全部关闭或 hold：doc-gap `enabled:false`、instruction-filter `mode:off`、autodl-events `fallback:hold`；
@@ -20,7 +33,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, normalize, resolve, sep } from 'node:path'
 
-const PLUGIN_IDS = ['agent-instruction-filter', 'doc-gap', 'autodl-events', 'goal-observer', 'goal-observer-ui', 'plan-author', 'question-handoff', 'framework-repair']
+const PLUGIN_IDS = ['agent-instruction-filter', 'doc-gap', 'autodl-events', 'goal-observer', 'goal-observer-ui', 'plan-author', 'question-handoff', 'topic-binding', 'framework-repair']
 const BUNDLED_NAMES = {
   'agent-instruction-filter': '@autoresearch/dsh-agent-instruction-filter',
   'doc-gap': '@autoresearch/dsh-doc-gap',
@@ -29,6 +42,7 @@ const BUNDLED_NAMES = {
   'goal-observer-ui': '@autoresearch/dsh-goal-observer-ui',
   'plan-author': null, // 仅源码交付，必须提供本地 pluginPath；没有假定 npm 发布物。
   'question-handoff': null,
+  'topic-binding': null,
   'framework-repair': null,
 }
 
@@ -100,16 +114,44 @@ function schemaExample() {
       },
       'goal-observer': {
         enabled: false,
+        // continuable（缺省）| stateless（显式退回单次直调）；其它值报错，没有 legacy 别名。
+        mode: 'continuable',
+        // 纯观察：省略 = 关闭（仍会推进/完成 goal）；true = 只观察、不改 goal、不抢 goalObserver。
+        observeOnly: false,
         pluginPath: null,
         objectivePrefix: '[观察者]',
         timeoutMs: 240000,
         maxTokens: 16000,
         contextChars: 24000,
+        // 提问转交（观察者侧入口）：省略整个键 ⇒ 不写该键（观察者按出厂关闭处理）。
+        // 写出来就按显式值保留：enabled 缺省 false（⛔ 生成器不替用户打开），workspaceRoot 必须绝对路径，
+        // bindingService 默认 topicBinding（只读 provider 的固定服务名）。
+        questionHandoff: { enabled: false, workspaceRoot: '<与 deployment.workspace 相同的绝对路径>', bindingService: 'topicBinding' },
         notification: { enabled: false, command: [], throttleMs: 300000 },
       },
       'goal-observer-ui': { enabled: false, pluginPath: null },
       'plan-author': { enabled: false, pluginPath: '<plan-author 源码绝对路径>' },
-      'question-handoff': { enabled: false, pluginPath: '<question-handoff 源码绝对路径>' },
+      'question-handoff': {
+        enabled: false,
+        pluginPath: '<question-handoff 源码绝对路径>',
+        // 显式参数原样保留；省略时用这些缺省（enabled 仍是 false，⛔ 不替用户启用）。
+        projects: ['<与 deployment.workspace 相同的绝对路径>'],
+        observerService: 'goalObserver',
+        bindingService: 'topicBinding',
+        repairService: 'frameworkRepair',
+        retentionMs: 1800000,
+        maxEntries: 200,
+        bindingTimeoutMs: 2000,
+        logLevel: 'info',
+      },
+      'topic-binding': {
+        // 只读 provider：三项路径都必须由部署方显式给出绝对路径；出厂 disabled。
+        enabled: false,
+        pluginPath: '<topic-binding 源码绝对路径>',
+        workspaceRoot: '<项目根绝对路径>',
+        databasePath: '<专题库绝对路径（在 workspaceRoot 内）>',
+        pythonExecutable: '<python 解释器绝对路径>',
+      },
       'framework-repair': { enabled: false, pluginPath: '<framework-repair 源码绝对路径>', repairSandboxMode: 'workspace-write' },
       'autodl-events': {
         enabled: true,
@@ -221,7 +263,7 @@ function pluginName(id, config) {
   if (typeof config.pluginPath === 'string' && config.pluginPath.trim()) {
     const base = config.pluginPath.trim().replace(/[\\/]+$/, '')
     if (id === 'autodl-events' && !base.endsWith('.js')) return `${base}/lib/index.js`
-    if (['goal-observer', 'plan-author', 'framework-repair'].includes(id) && !base.endsWith('.mjs')) return `${base}/index.mjs`
+    if (['goal-observer', 'plan-author', 'framework-repair', 'topic-binding'].includes(id) && !base.endsWith('.mjs')) return `${base}/index.mjs`
     if (['goal-observer-ui', 'question-handoff'].includes(id) && !base.endsWith('.js')) return `${base}/index.js`
     return base
   }
@@ -330,6 +372,72 @@ function buildEvents(config) {
   }
 }
 
+// 观察者模式白名单：与 goal-observer/observer-core.mjs 的 MODES 逐字一致（缺省 continuable，显式 stateless）。
+// ⛔ 不接受 legacy / auto 等旧别名：core 装载期会抛错，生成器要是静默改写就等于「配了 A 跑到 B」。
+// 复用来源：参考仓 kernel/hosts/dsh/tools/gen-profile-patch.mjs（2026-12-09）的同名收口。
+const OBSERVER_MODES = ['continuable', 'stateless']
+/** 只读绑定 provider 的固定服务名（与 topic-binding/index.mjs 的 SERVICE_NAME 一致）。 */
+const TOPIC_BINDING_SERVICE = 'topicBinding'
+
+/**
+ * observeOnly 收口（与 observer-core 的同名收口同口径）：
+ *   · 只有**省略**（undefined）⇒ null：调用方不写该键（旧生成结果不变）；
+ *   · 显式 true / false ⇒ 原样保留（⛔ 不悄悄删掉显式 false）；
+ *   · 显式 null / 其它非布尔 ⇒ 报错（⛔ 不把 null 默认成 false）。
+ * @param {unknown} value 部署参数里的原始值。
+ * @returns {boolean|null} 原样布尔值，或 null（省略）。
+ */
+function observeOnlyOption(value) {
+  if (value === undefined) return null
+  if (typeof value !== 'boolean') {
+    problems.push('goal-observer.observeOnly 必须是布尔值（省略才等于默认 false；null 不是省略）')
+    return null
+  }
+  return value
+}
+
+/**
+ * 观察者侧提问转交配置收口：省略整个键 ⇒ null（不写该键，⛔ 不默认塞 enabled:false 改变旧输出）；
+ * 写了 ⇒ 只认 enabled / workspaceRoot / bindingService 三项，未知键报错（⛔ 不静默丢弃部署方写下的配置）。
+ * enabled 缺省 false（⛔ 生成器不替用户启用转交）；enabled=true 时 workspaceRoot 必须显式绝对路径，
+ * 省略则由 deployment.workspace 填充（那也是部署方显式给的），显式值与 workspace 不同则报错（⛔ 不自作主张改写）。
+ * @param {unknown} value 部署参数里的原始值。
+ * @returns {{enabled:boolean, workspaceRoot:string, bindingService:string}|null} 归一化结果或 null（省略）。
+ */
+function questionHandoffOption(value) {
+  if (value === undefined) return null
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    problems.push('goal-observer.questionHandoff 必须是对象（省略该键才表示不写）')
+    return null
+  }
+  for (const key of Object.keys(value)) {
+    if (!['enabled', 'workspaceRoot', 'bindingService'].includes(key)) {
+      problems.push(`goal-observer.questionHandoff 不认识的键：${key}（只支持 enabled/workspaceRoot/bindingService）`)
+    }
+  }
+  if (value.enabled !== undefined && typeof value.enabled !== 'boolean') {
+    problems.push('goal-observer.questionHandoff.enabled 必须是布尔值（省略即关闭）')
+  }
+  const enabled = value.enabled === true
+  let workspaceRoot = workspace
+  if (value.workspaceRoot !== undefined) {
+    if (typeof value.workspaceRoot !== 'string' || !value.workspaceRoot.trim() || !isAbsolute(value.workspaceRoot.trim())) {
+      problems.push('goal-observer.questionHandoff.workspaceRoot 必须是绝对路径（⛔ 不推 cwd/profile）')
+    } else if (workspace && isAbsolute(workspace) && !samePath(value.workspaceRoot.trim(), workspace)) {
+      problems.push(`goal-observer.questionHandoff.workspaceRoot 与 deployment.workspace 不是同一路径（生成器不静默改写显式值）：${value.workspaceRoot} ≠ ${workspace}`)
+    } else {
+      workspaceRoot = value.workspaceRoot.trim()
+    }
+  }
+  if (value.bindingService !== undefined && (typeof value.bindingService !== 'string' || !value.bindingService.trim())) {
+    problems.push('goal-observer.questionHandoff.bindingService 必须是非空字符串（默认 topicBinding）')
+  }
+  const bindingService = typeof value.bindingService === 'string' && value.bindingService.trim()
+    ? value.bindingService.trim()
+    : TOPIC_BINDING_SERVICE
+  return { enabled, workspaceRoot, bindingService }
+}
+
 function buildObserver(config) {
   if (config.enabled !== undefined && typeof config.enabled !== 'boolean') problems.push('goal-observer.enabled 必须为布尔值')
   const positive = (key, fallback, min, max) => {
@@ -337,6 +445,22 @@ function buildObserver(config) {
     if (!Number.isSafeInteger(config[key]) || config[key] < min || config[key] > max) problems.push(`goal-observer.${key} 必须是 ${min}..${max} 的整数`)
     return config[key]
   }
+  // mode：与 observer-core.normalizeMode 同口径（trim + 小写；缺省/空/null ⇒ continuable；未知值报错）。
+  let mode = 'continuable'
+  if (config.mode !== undefined && config.mode !== null) {
+    if (typeof config.mode !== 'string') {
+      problems.push('goal-observer.mode 只支持 continuable、stateless（字符串）')
+    } else {
+      const requested = config.mode.trim().toLowerCase()
+      if (requested && !OBSERVER_MODES.includes(requested)) {
+        problems.push(`goal-observer.mode 只支持 continuable、stateless（不接受 legacy 等别名）：${config.mode}`)
+      } else if (requested) {
+        mode = requested
+      }
+    }
+  }
+  const observeOnly = observeOnlyOption(config.observeOnly)
+  const questionHandoff = questionHandoffOption(config.questionHandoff)
   if (Boolean(config.provider) !== Boolean(config.model)) problems.push('goal-observer.provider 与 model 必须同时指定')
   for (const key of ['provider', 'model']) {
     if (config[key] !== undefined && config[key] !== null && (typeof config[key] !== 'string' || !config[key].trim())) problems.push(`goal-observer.${key} 必须为非空字符串或null`)
@@ -355,11 +479,15 @@ function buildObserver(config) {
     notification.cwd = raw.cwd
   }
   return {
-    enabled: config.enabled === true, objectivePrefix,
+    enabled: config.enabled === true, mode, objectivePrefix,
     timeoutMs: positive('timeoutMs', 60000, 100, 300000), maxTokens: positive('maxTokens', 1800, 256, 16000),
     contextChars: positive('contextChars', 24000, 2000, 200000),
     ...(config.provider && config.model ? { provider: config.provider, model: config.model } : {}),
     ...(typeof config.policy === 'string' && config.policy.trim() ? { policy: config.policy } : {}),
+    // 显式给了才写：省略时不多塞 observeOnly，旧生成结果与旧观察者行为保持一致。
+    ...(observeOnly === null ? {} : { observeOnly }),
+    // 省略整个 questionHandoff 键 ⇒ 不写（观察者按出厂关闭）；写了就按显式值写，enabled 缺省 false。
+    ...(questionHandoff === null ? {} : { questionHandoff }),
     notification,
   }
 }
@@ -403,11 +531,87 @@ function buildPlanAuthor(config) {
   return out
 }
 
+/**
+ * 提问转交（宿主侧薄桥）配置：**保留部署方写下的显式参数**，缺省值仍照旧写出。
+ *   · `enabled` 缺省 **false**：生成器只生成模板，⛔ 不替用户打开转交（⛔ 不把"依赖齐了"当成用户已同意启用）；
+ *     显式 true 原样保留（那是部署方的决定，人工复核后再装载）。
+ *   · `projects`：缺省 `[deployment.workspace]`；显式值时每项必须是绝对路径（⛔ 相对路径不参与作用域）。
+ *   · 服务名/阈值/日志级别：显式值原样保留，⛔ 不静默丢弃；`bindingService` 缺省 `topicBinding`。
+ * @param {object} config 部署参数里 question-handoff 的配置。
+ * @returns {object} 生成进 patch 的 config 块。
+ */
 function buildQuestionHandoff(config) {
   if (config.enabled !== undefined && typeof config.enabled !== 'boolean') problems.push('question-handoff.enabled 必须为布尔值')
-  if (config.enabled === true) problems.push('question-handoff 当前交付缺少兼容观察者和权威绑定 provider，生成器仅支持关闭模板；完成部署验收前不能启用')
   if (typeof config.pluginPath !== 'string' || !isAbsolute(config.pluginPath)) problems.push('question-handoff.pluginPath 必须是本地源码绝对路径')
-  return { enabled: false, projects: [workspace], observerService: 'goalObserver', bindingService: 'questionHandoffBindings', repairService: 'frameworkRepair', retentionMs: 1800000, maxEntries: 200, logLevel: 'info' }
+  const projects = config.projects === undefined
+    ? [workspace]
+    : Array.isArray(config.projects)
+      ? config.projects
+      : null
+  if (projects === null) {
+    problems.push('question-handoff.projects 必须是绝对路径数组')
+  } else {
+    for (const entry of projects) {
+      if (typeof entry !== 'string' || !entry.trim()) problems.push('question-handoff.projects 的每一项都必须是非空绝对路径')
+      else if (!isAbsolute(entry.trim())) problems.push(`question-handoff.projects 的每一项都必须是绝对路径：${entry}`)
+    }
+  }
+  const serviceName = (key, fallback) => {
+    if (config[key] === undefined) return fallback
+    if (typeof config[key] !== 'string' || !config[key].trim()) {
+      problems.push(`question-handoff.${key} 必须是非空字符串`)
+      return fallback
+    }
+    return config[key].trim()
+  }
+  const integer = (key, fallback, min) => {
+    if (config[key] === undefined) return fallback
+    if (!Number.isSafeInteger(config[key]) || config[key] < min) {
+      problems.push(`question-handoff.${key} 必须是 >= ${min} 的整数`)
+      return fallback
+    }
+    return config[key]
+  }
+  const logLevel = config.logLevel === undefined
+    ? 'info'
+    : ['debug', 'info', 'warn', 'error'].includes(config.logLevel) ? config.logLevel : null
+  if (logLevel === null) problems.push('question-handoff.logLevel 只支持 debug/info/warn/error')
+  return {
+    // 缺省 false：只有部署参数显式写 true 才启用；⛔ 生成器不替用户打开转交。
+    enabled: config.enabled === true,
+    projects: projects === null ? [workspace] : projects.map(entry => typeof entry === 'string' ? entry.trim() : entry),
+    observerService: serviceName('observerService', 'goalObserver'),
+    bindingService: serviceName('bindingService', TOPIC_BINDING_SERVICE),
+    repairService: serviceName('repairService', 'frameworkRepair'),
+    retentionMs: integer('retentionMs', 1800000, 1000),
+    maxEntries: integer('maxEntries', 200, 1),
+    bindingTimeoutMs: integer('bindingTimeoutMs', 2000, 50),
+    logLevel: logLevel === null ? 'info' : logLevel,
+  }
+}
+
+/**
+ * 只读绑定 provider（topic-binding）：三项路径都必须由部署方显式给出**绝对路径**，缺项直接报错。
+ * ⛔ 不内置任何本机值、⛔ 不回退旧 install 路径；出厂 `enabled: false`（生成 `disabled: true`），由部署方显式打开。
+ * @param {object} config 部署参数里 topic-binding 的配置。
+ * @returns {{enabled:boolean, workspaceRoot:string, databasePath:string, pythonExecutable:string}} 生成进 patch 的 config 块。
+ */
+function buildTopicBinding(config) {
+  if (config.enabled !== undefined && typeof config.enabled !== 'boolean') problems.push('topic-binding.enabled 必须为布尔值')
+  if (typeof config.pluginPath !== 'string' || !isAbsolute(config.pluginPath)) problems.push('topic-binding.pluginPath 必须是本地源码绝对路径')
+  for (const key of ['workspaceRoot', 'databasePath', 'pythonExecutable']) {
+    if (config[key] === undefined) {
+      problems.push(`topic-binding.${key} 必填（显式绝对路径；⛔ 生成器不内置本机值、不回退旧路径）`)
+    } else if (typeof config[key] !== 'string' || !config[key].trim() || !isAbsolute(config[key].trim())) {
+      problems.push(`topic-binding.${key} 必须是显式绝对路径：${config[key]}`)
+    }
+  }
+  return {
+    enabled: config.enabled === true,
+    workspaceRoot: typeof config.workspaceRoot === 'string' ? config.workspaceRoot.trim() : '',
+    databasePath: typeof config.databasePath === 'string' ? config.databasePath.trim() : '',
+    pythonExecutable: typeof config.pythonExecutable === 'string' ? config.pythonExecutable.trim() : '',
+  }
 }
 
 function buildFrameworkRepair(config) {
@@ -443,6 +647,7 @@ const builders = {
   'goal-observer-ui': buildObserverUI,
   'plan-author': buildPlanAuthor,
   'question-handoff': buildQuestionHandoff,
+  'topic-binding': buildTopicBinding,
   'framework-repair': buildFrameworkRepair,
 }
 
@@ -492,12 +697,17 @@ const header = [
 ]
 
 const body = blocks.map((block) => {
-  const configYaml = yaml(block.config, 8)
+  // topic-binding 的「启用」只由装载器的 disabled 表达；config 里不写 enabled（provider 不读它，写了容易误会）。
+  const config = block.id === 'topic-binding'
+    ? { workspaceRoot: block.config.workspaceRoot, databasePath: block.config.databasePath, pythonExecutable: block.config.pythonExecutable }
+    : block.config
+  const configYaml = yaml(config, 8)
   return [
     '- insert:',
     `    - id: ${block.id}`,
     `      name: ${scalar(block.name)}`,
-    block.id === 'goal-observer-ui' ? `      disabled: ${block.config.enabled !== true}` : null,
+    // 只观察 UI 与只读绑定 provider 用 disabled 表达「装载但停用」；其它插件的启用语义走各自的 enabled。
+    ['goal-observer-ui', 'topic-binding'].includes(block.id) ? `      disabled: ${block.config.enabled !== true}` : null,
     configYaml.length > 0 ? '      config:' : null,
     configYaml.length > 0 ? configYaml : null,
   ].filter(Boolean).join('\n')

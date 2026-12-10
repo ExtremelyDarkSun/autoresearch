@@ -100,6 +100,30 @@ const questions = [
   { id: 'q1', question: '选哪个方案？', header: '选择', options: [{ label: 'A（Recommended）', description: '快' }, { label: 'B', description: '稳' }] },
 ]
 
+/**
+ * 造一条**真人发起**的提问请求（宿主真实用户输入的 source.kind='user'；桥只放行这种）。
+ * @param {object} agent 主会话 agent。
+ * @param {object} [extra] 其它字段（wait/requestId 等）。
+ * @returns {object} user-questions/request payload。
+ */
+function askUser(agent, extra = {}) {
+  return { agent, questions, source: { kind: 'user' }, ...extra }
+}
+
+/**
+ * 模拟一次真人轮次的 `agent/pre-step`：把进入批次交给插件注册的来源观察者（先调 next()）。
+ * @param {object[]} listeners 宿主监听器记录。
+ * @param {object} agent 主会话 agent。
+ * @param {string} kind 本轮来源 kind（'user' / 'goal' 等）。
+ * @param {Function} next 下游 next（返回决策）。
+ * @returns {unknown} 下游 next 的返回值。
+ */
+function preStep(listeners, agent, kind, next = () => ({ kind: 'enter', messages: [] })) {
+  const hook = listeners.find(item => item.event === 'agent/pre-step')
+  assert.ok(hook, '必须注册 agent/pre-step 来源观察者')
+  return hook.handler({ agent, messages: [{ id: 'm-1', source: { kind } }], signal: new AbortController().signal }, next)
+}
+
 /** 已发布观察者 0.2.0 的真实形状：只 provide 了版本号。 */
 const oldObserver = { version: '0.2.0' }
 
@@ -141,7 +165,7 @@ await check('出厂缺省配置：不注册任何监听器、不查绑定服务'
   const { ctx, listeners, queried, logLines } = makeCtx({ roots: [] })
   apply(ctx, undefined)
   assert.equal(listeners.length, 0, '不得注册监听器')
-  assert.equal(queried.includes('questionHandoffBindings'), false, '关闭时不得查绑定服务')
+  assert.equal(queried.includes('topicBinding'), false, '关闭时不得查绑定服务')
   assert.equal(logLines.filter(line => line.kind === 'warn').length, 0, '关闭不该有告警')
 })
 
@@ -150,7 +174,7 @@ await check('enabled:true 但 projects 为空：fail closed（不注册、明确
   const { agent } = makeAgent()
   apply(ctx, { enabled: true, projects: [] })
   assert.equal(listeners.length, 0, '空项目范围不得注册监听器')
-  assert.equal(queried.includes('questionHandoffBindings'), false, '不得回头猜绑定服务')
+  assert.equal(queried.includes('topicBinding'), false, '不得回头猜绑定服务')
   assert.ok(logLines.some(line => line.kind === 'warn' && line.text.includes('fail closed')), '必须明确说明 fail closed')
   assert.ok(agent, '夹具就绪')
 })
@@ -165,30 +189,62 @@ await check('enabled:true 但 projects 只有相对路径（. / .. / ../x）：�
   )
 })
 
-await check('绑定服务缺失（观察者旧版）：GUI 照常 next 一次、不转交、绑定告警只一次', async () => {
-  const { agent } = makeAgent()
+await check('绑定服务缺失（没有 topicBinding provider）：不转交、明确失败 binding-service-missing、告警只一次', async () => {
+  const { agent, followups } = makeAgent()
   const record = { payloads: [], settled: [], cancelled: [] }
-  const { ctx, listeners, logLines } = makeCtx({ roots: [agent], services: { goalObserver: oldObserver } })
+  const { ctx, listeners, logLines, queried } = makeCtx({ roots: [agent], services: { goalObserver: oldObserver } })
   apply(ctx, { enabled: true, projects: [ROOT] })
-  assert.equal(listeners.length, 1, '必须注册一个监听器')
-  assert.deepEqual(listeners[0].options, { prepend: true })
-  assert.equal(listeners[0].event, 'user-questions/request')
+  assert.equal(listeners.filter(item => item.event === 'user-questions/request').length, 1, '必须注册一个提问监听器')
+  assert.equal(listeners.filter(item => item.event === 'agent/pre-step').length, 1, '必须注册一个本轮来源观察者')
+  const bridgeHook = listeners.find(item => item.event === 'user-questions/request')
+  assert.deepEqual(bridgeHook.options, { prepend: true })
 
+  preStep(listeners, agent, 'user')
   const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
   let nextCalls = 0
-  const first = await listeners[0].handler({ agent, questions }, () => { nextCalls++; return Promise.resolve(answer) })
+  const first = await bridgeHook.handler(askUser(agent), () => { nextCalls++; return Promise.resolve(answer) })
   assert.equal(first, answer, '必须原样返回 next 的答案')
   assert.equal(nextCalls, 1, 'next 只能一次')
-  await tick()
+  await until(() => followups.length === 1, '缺绑定服务要有可见失败')
+  assert.match(followups[0].content[0].text, /失败步骤：binding-service-missing/)
+  assert.match(followups[0].content[0].text, /没有自动派工/, '绑定侧缺服务不自动派修')
   assert.equal(record.payloads.length, 0, '没有绑定服务不得转交')
-  const warnings = () => logLines.filter(line => line.kind === 'warn' && line.text.includes('questionHandoffBindings'))
-  await until(() => warnings().length === 1, '绑定服务缺失告警一次')
-  assert.equal(warnings().length, 1, '告警只一次')
+  const warnings = () => logLines.filter(line => line.kind === 'warn' && line.text.includes('topicBinding'))
+  assert.equal(warnings().length, 1, '绑定服务缺失告警一次')
+  // ⛔ 不回退旧 install 服务名：查询过的名字里只有 topicBinding，没有旧名字。
+  assert.equal(queried.includes('questionHandoffBindings'), false, '不得回退旧的绑定服务名')
 
-  const second = await listeners[0].handler({ agent, questions }, () => Promise.resolve(answer))
+  const second = await bridgeHook.handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(second, answer)
   assert.equal(warnings().length, 1, '第二次提问不得再刷同一条告警')
   assert.equal(record.payloads.length, 0, '仍然不得转交')
+})
+
+await check('非真人轮次（agent/pre-step 批次 source.kind=goal）：即使绑定与观察者就绪也不转交、不反馈', async () => {
+  const { agent, followups, notices } = makeAgent()
+  const record = { payloads: [], settled: [], cancelled: [] }
+  const { ctx, listeners } = makeCtx({
+    roots: [agent],
+    services: {
+      goalObserver: makeObserver(record),
+      topicBinding: { boundTopics: () => [{ id: 'topic-a', generation: 1 }] },
+    },
+  })
+  apply(ctx, { enabled: true, projects: [ROOT] })
+  preStep(listeners, agent, 'goal')
+  const bridgeHook = listeners.find(item => item.event === 'user-questions/request')
+  const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
+  // 真实宿主 payload 里没有 source（实测 dsh-user-questions），来源只能靠 pre-step 记录 ⇒ 这里也不带 source。
+  const result = await bridgeHook.handler({ agent, questions }, () => Promise.resolve(answer))
+  assert.equal(result, answer, 'GUI 答案仍原样返回')
+  await tick(); await tick()
+  assert.equal(record.payloads.length, 0, '自动轮次不得转交给观察者')
+  assert.equal(followups.length, 0, '自动轮次跳过不是故障，不反馈')
+  assert.equal(notices.length, 0)
+  // 反证：同一 agent 换成真人批次后，同一提问才允许转交。
+  preStep(listeners, agent, 'user')
+  await bridgeHook.handler({ agent, questions, wait: { callId: 'call-after-user' } }, () => Promise.resolve(answer))
+  await until(() => record.payloads.length === 1, '真人批次后转交一次')
 })
 
 await check('绑定服务 + 观察者就绪：完整问题与选项转交一次，真人答案 settle 原样', async () => {
@@ -198,16 +254,22 @@ await check('绑定服务 + 观察者就绪：完整问题与选项转交一次�
     roots: [agent],
     services: {
       goalObserver: makeObserver(record),
-      questionHandoffBindings: (root, sessionId) => {
-        assert.equal(root, ROOT, '绑定函数拿到的必须是命中的项目根')
-        assert.equal(sessionId, 'session-main')
-        return [{ id: 'topic-a', generation: 1 }]
+      topicBinding: {
+        boundTopics: (root, sessionId) => {
+          assert.equal(root, ROOT, '绑定函数拿到的必须是命中的项目根')
+          assert.equal(sessionId, 'session-main')
+          return [{ id: 'topic-a', generation: 1 }]
+        },
       },
     },
   })
   apply(ctx, { enabled: true, projects: [ROOT] })
+  preStep(listeners, agent, 'user')
   const answer = { answers: [{ id: 'q1', selected: ['B'], custom: '就 B' }] }
-  const result = await listeners[0].handler({ agent, questions, wait: { callId: 'call-1' } }, () => Promise.resolve(answer))
+  const result = await listeners.find(item => item.event === 'user-questions/request').handler(
+    askUser(agent, { wait: { callId: 'call-1' } }),
+    () => Promise.resolve(answer),
+  )
   assert.equal(result, answer, '答案必须原样返回')
   await until(() => record.settled.length === 1, 'settle 一次')
   assert.deepEqual(record.settled[0], answer)
@@ -226,13 +288,15 @@ await check('绑定就绪但观察者旧版：GUI 答案原样 + 可见失败反
     roots: [agent],
     services: {
       goalObserver: oldObserver,
-      questionHandoffBindings: { bindTopics: () => [{ id: 'topic-a', generation: 1 }] },
+      topicBinding: { boundTopics: () => [{ id: 'topic-a', generation: 1 }] },
       frameworkRepair: { submit: async args => { submits.push(args); return { requestId: 'fr-1', status: 'dispatched' } } },
     },
   })
   apply(ctx, { enabled: true, projects: [ROOT] })
+  preStep(listeners, agent, 'user')
   const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
-  const result = await listeners[0].handler({ agent, questions }, () => Promise.resolve(answer))
+  const result = await listeners.find(item => item.event === 'user-questions/request')
+    .handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(result, answer, 'GUI 答案不受失败影响')
   await until(() => followups.length === 1, '主 agent 收到失败反馈')
   assert.match(followups[0].content[0].text, /失败步骤：service-missing/)
@@ -250,12 +314,14 @@ await check('绑定服务返回 Promise（异步权威实现）：有界等待�
     roots: [agent],
     services: {
       goalObserver: makeObserver(record),
-      questionHandoffBindings: async () => [{ id: 'topic-async', generation: 2 }],
+      topicBinding: { boundTopics: async () => [{ id: 'topic-async', generation: 2 }] },
     },
   })
   apply(ctx, { enabled: true, projects: [ROOT], bindingTimeoutMs: 2000 })
+  preStep(listeners, agent, 'user')
   const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
-  const result = await listeners[0].handler({ agent, questions, wait: { callId: 'call-async' } }, () => Promise.resolve(answer))
+  const result = await listeners.find(item => item.event === 'user-questions/request')
+    .handler(askUser(agent, { wait: { callId: 'call-async' } }), () => Promise.resolve(answer))
   assert.equal(result, answer, '答案原样返回')
   await until(() => record.settled.length === 1, '异步绑定后 settle')
   assert.deepEqual(record.settled[0], answer)
@@ -263,8 +329,8 @@ await check('绑定服务返回 Promise（异步权威实现）：有界等待�
   assert.equal(followups.length, 0)
 })
 
-await check('绑定服务异步但一直不返回：bindingTimeoutMs 到点按未绑定处理，GUI 仍 next 一次、不转交', async () => {
-  const { agent } = makeAgent()
+await check('绑定服务异步但一直不返回：bindingTimeoutMs 到点按**读超时**明确失败，GUI 仍 next 一次、不转交', async () => {
+  const { agent, followups } = makeAgent()
   const record = { payloads: [], settled: [], cancelled: [] }
   const { ctx, listeners, logLines } = makeCtx({
     roots: [agent],
@@ -279,13 +345,46 @@ await check('绑定服务异步但一直不返回：bindingTimeoutMs 到点按�
     bindingTimeoutMs: 50,
     bindingService: 'hangingBindings',
   })
+  preStep(listeners, agent, 'user')
   const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
   let nextCalls = 0
-  const result = await listeners[0].handler({ agent, questions }, () => { nextCalls++; return Promise.resolve(answer) })
+  const result = await listeners.find(item => item.event === 'user-questions/request')
+    .handler(askUser(agent), () => { nextCalls++; return Promise.resolve(answer) })
   assert.equal(result, answer)
   assert.equal(nextCalls, 1)
   assert.equal(record.payloads.length, 0, '超时不得转交')
   assert.ok(logLines.some(line => line.kind === 'warn' && line.text.includes('绑定查询超过 50ms')), '必须有超时告警')
+  await until(() => followups.length === 1, '超时要有可见失败')
+  assert.match(followups[0].content[0].text, /失败步骤：binding-read-timeout/)
+})
+
+await check('绑定读失败（code=database-missing）：明确失败 binding-read-failed、不派修、GUI 原样', async () => {
+  const { agent, followups } = makeAgent()
+  const record = { payloads: [], settled: [], cancelled: [] }
+  const submits = []
+  const { ctx, listeners } = makeCtx({
+    roots: [agent],
+    services: {
+      goalObserver: makeObserver(record),
+      topicBinding: {
+        boundTopics: () => {
+          throw Object.assign(new Error('无法读取专题库：数据库不存在'), { name: 'TopicBindingReadError', code: 'database-missing' })
+        },
+      },
+      frameworkRepair: { submit: async args => { submits.push(args); return {} } },
+    },
+  })
+  apply(ctx, { enabled: true, projects: [ROOT] })
+  preStep(listeners, agent, 'user')
+  const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
+  const result = await listeners.find(item => item.event === 'user-questions/request')
+    .handler(askUser(agent), () => Promise.resolve(answer))
+  assert.equal(result, answer, 'GUI 答案原样返回')
+  await until(() => followups.length === 1, '读失败要有可见失败')
+  assert.match(followups[0].content[0].text, /失败步骤：binding-read-failed/)
+  assert.match(followups[0].content[0].text, /code=database-missing/)
+  assert.equal(submits.length, 0, '读库失败不自动派修')
+  assert.equal(record.payloads.length, 0, '读失败不得转交')
 })
 
 await check('服务名可配置：observerService/bindingService 指向自定义名字', async () => {
@@ -296,7 +395,9 @@ await check('服务名可配置：observerService/bindingService 指向自定义
     services: { myObserver: makeObserver(record), myBindings: () => [{ id: 'topic-custom' }] },
   })
   apply(ctx, { enabled: true, projects: [ROOT], observerService: 'myObserver', bindingService: 'myBindings' })
-  const result = await listeners[0].handler({ agent, questions }, () => Promise.resolve({ answers: [] }))
+  preStep(listeners, agent, 'user')
+  const result = await listeners.find(item => item.event === 'user-questions/request')
+    .handler(askUser(agent), () => Promise.resolve({ answers: [] }))
   assert.deepEqual(result, { answers: [] })
   await until(() => record.payloads.length === 1, '自定义服务名也转交')
 })
@@ -306,11 +407,13 @@ await check('项目范围只认配置的前缀：其它项目完全 next()，不
   let bindingCalls = 0
   const { ctx, listeners } = makeCtx({
     roots: [agent],
-    services: { questionHandoffBindings: () => { bindingCalls++; return [{ id: 'topic-a' }] } },
+    services: { topicBinding: { boundTopics: () => { bindingCalls++; return [{ id: 'topic-a' }] } } },
   })
   apply(ctx, { enabled: true, projects: [ROOT] })
+  preStep(listeners, agent, 'user')
   const answer = { answers: [] }
-  const result = await listeners[0].handler({ agent, questions }, () => Promise.resolve(answer))
+  const result = await listeners.find(item => item.event === 'user-questions/request')
+    .handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(result, answer)
   await tick()
   assert.equal(bindingCalls, 0, '项目外不得查绑定')
