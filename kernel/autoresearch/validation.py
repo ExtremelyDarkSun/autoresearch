@@ -1,8 +1,11 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-10 接入观察者、显式接线工具与临时安装回归。
+# LAST-EDIT: 2026-12-10 路由便携观察者入口/池/转交行为测试与显式必需清单。
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: none
-# CUMULATIVE-DELTA: 2026-12-10 --plugins 执行显式列出的新版观察者离线测试，含隔离的安装器夹具，缺件拒绝、失败透传。
+# CUMULATIVE-DELTA: 2026-12-10 --plugins 在显式 adapter/tools 之外，路由便携观察者
+#   entry-real-pool / entry-continuable / question-handoff 行为测试与 question-handoff
+#   core + r88-wiring；必需测试缺件在任何子进程前返回 2，插件仍有边界发现，按真实路径
+#   去重，stdout/stderr 继承不建 pipe，失败码原样透传。
 #   2026-11-13 接入观察者、补足推进器与当前读取导航。 Independent kernel and target profile integration.
 """Run genuine isolated regression checks without subprocess output pipes."""
 import os
@@ -23,9 +26,72 @@ OBSERVER_ADAPTER_TESTS = (
     'kernel/hosts/dsh/tools/topic-binding.test.mjs',
 )
 
+# The portable observer keeps its behavior tests next to the plugin. These are the
+# default-continuable / real-pool / question-handoff paths, not the old smoke scripts.
+PORTABLE_OBSERVER_TESTS = (
+    'kernel/hosts/dsh/plugins/goal-observer/continuation.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/entry-continuable.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/entry-handoff.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/entry-real-pool.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/expectations-regression.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/observe-only.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/observer-turn-queue.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/question-handoff-protocol.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/question-handoff-provider.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/question-handoff-provider.wrapper.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/question-handoff-scope.parity.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/question-notifier.test.mjs',
+    'kernel/hosts/dsh/plugins/goal-observer/root-scope.test.mjs',
+)
+
+QUESTION_HANDOFF_TESTS = (
+    'kernel/hosts/dsh/plugins/question-handoff/handoff-core.test.mjs',
+    'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs',
+)
+
+REQUIRED_OFFLINE_TESTS = (OBSERVER_ADAPTER_TESTS + PORTABLE_OBSERVER_TESTS
+                          + QUESTION_HANDOFF_TESTS)
+
+
+def _path_key(path):
+    return os.path.normcase(str(Path(path).resolve()))
+
+
+def _unique(paths):
+    seen = set()
+    result = []
+    for path in paths:
+        key = _path_key(path)
+        if key not in seen:
+            seen.add(key)
+            result.append(path)
+    return result
+
+
+def _discovered_plugin_tests(root):
+    """Bounded discovery: only the bundled plugin roots, never temp/reference trees."""
+    found = []
+    plugins = root / 'kernel/hosts/dsh/plugins'
+    if not plugins.is_dir():
+        return found
+    for plugin in sorted(plugins.glob('*')):
+        if not plugin.is_dir():
+            continue
+        candidates = (set(plugin.glob('selftest*.mjs')) | set(plugin.glob('selftest*.js'))
+                      | set(plugin.glob('*.test.mjs')) | set(plugin.glob('*.test.js')))
+        found.extend(sorted(candidates))
+    return found
+
+
+def _discovered_tool_tests(root):
+    tools = root / 'kernel/hosts/dsh/tools'
+    if not tools.is_dir():
+        return []
+    return sorted(tools.glob('*.test.mjs')) + sorted(tools.glob('*.test.js'))
+
 
 def run_tests(root, include_plugins=False):
-    root = Path(root)
+    root = Path(root).resolve()
     (root/'temp').mkdir(exist_ok=True)
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHONUTF8='1')
     commands = [[sys.executable, '-X', 'utf8', '-B', '-m', 'unittest', 'discover', '-s', 'kernel/autoresearch/runtime', '-p', 'test_*.py', '-q'],
@@ -35,20 +101,27 @@ def run_tests(root, include_plugins=False):
         if not node:
             print('缺少 Node.js，无法执行插件自检。', file=sys.stderr)
             return 2
-        adapter_tests = [root / relative for relative in OBSERVER_ADAPTER_TESTS]
-        missing = [str(test) for test in adapter_tests if not test.is_file()]
+        required = [root / relative for relative in REQUIRED_OFFLINE_TESTS]
+        missing = [str(test) for test in required if not test.is_file()]
         if missing:
-            print('缺少观察者离线测试：' + ', '.join(missing), file=sys.stderr)
+            print('缺少必需离线行为测试：' + ', '.join(missing), file=sys.stderr)
             return 2
-        commands.append([node, '--test', *(str(test) for test in adapter_tests)])
-        for plugin in sorted((root/'kernel/hosts/dsh/plugins').glob('*')):
-            candidates = (set(plugin.glob('selftest*.mjs')) | set(plugin.glob('selftest*.js'))
-                          | set(plugin.glob('*.test.mjs')) | set(plugin.glob('*.test.js')))
-            for test in sorted(candidates):
-                commands.append([node, str(test)])
+        adapter_tool_tests = _unique([root / relative for relative in OBSERVER_ADAPTER_TESTS]
+                                     + _discovered_tool_tests(root))
+        adapter_tool_keys = {_path_key(test) for test in adapter_tool_tests}
+        plugin_tests = _unique([root / relative for relative in PORTABLE_OBSERVER_TESTS]
+                               + [root / relative for relative in QUESTION_HANDOFF_TESTS]
+                               + _discovered_plugin_tests(root))
+        commands.append([node, '--test', *(str(test) for test in adapter_tool_tests)])
+        for test in plugin_tests:
+            if _path_key(test) in adapter_tool_keys:
+                continue
+            commands.append([node, str(test)])
     for argv in commands:
         print('RUN:', ' '.join(argv), flush=True)
-        result = subprocess.run(argv, cwd=root, env=env, stdin=subprocess.DEVNULL)
+        # Windows: inherit stdout/stderr. Pipes are what raise EPERM in confined hosts.
+        result = subprocess.run(argv, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                stdout=None, stderr=None)
         if result.returncode:
             return result.returncode
     return 0
