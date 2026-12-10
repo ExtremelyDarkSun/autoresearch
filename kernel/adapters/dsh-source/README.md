@@ -8,6 +8,21 @@
 - 组件：9；白名单 110；导出 110；阻断 0；缺失 0
 - 状态：`source-only`；deployable=false；portable=false
 
+> **原 `MANIFEST.json` 记录的是导出那一刻，不等于当前构建。**
+> 导出之后本目录里的 adapter 被本地修改过（另有新增文件），这些文件已不再等于
+> 原 `export_sha256`。当前构建的派生清单是同目录的 `LOCAL_OVERLAYS.json`：逐条
+> 列出相对 `export_path`、原 export hash/bytes（新增记 null）、当前 sha/bytes，
+> 以及所依据原 MANIFEST 的内容 sha256。两份清单都不取消本快照的 `source-only`、
+> deployable=false、portable=false 状态，也不表示已部署。
+>
+> ```text
+> python -X utf8 -B tools/check_dsh_overlay_manifest.py
+> python -X utf8 -B tools/check_dsh_overlay_manifest.py --generate --output <路径>
+> ```
+>
+> 第一条只读核对字节/hash、路径安全与未登记的变更；第二条才写派生清单，且永不
+> 覆盖 `MANIFEST.json`。核对绿只说明字节一致，不证明功能或可加载。
+
 ## 参数化占位
 
 | 占位 | 含义 |
