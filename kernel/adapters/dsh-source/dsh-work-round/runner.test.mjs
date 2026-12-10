@@ -14,20 +14,14 @@ import fss from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { EventEmitter } from 'node:events'
-import { assertFixedScript, resolvePythonExe, runWorkRoundPython, runFixedCommand } from './runner.mjs'
+import {
+  ENTRY_SCRIPTS, assertFixedScript, defaultScriptPath, entryPrefixOf, resolvePythonExe, runWorkRoundPython, runFixedCommand,
+} from './runner.mjs'
+import { resolvePython } from './deps.mjs'
 
-/** 找 bundled Python（找不到就明确失败，不静默跳过）。 */
-async function pythonExe() {
-  const candidates = [
-    process.env.WORK_ROUND_PYTHON,
-    '<LOCAL_ROOT>/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe',
-    'python',
-  ].filter(value => typeof value === 'string' && value !== '')
-  for (const candidate of candidates) {
-    if (candidate !== 'python' && !fss.existsSync(candidate)) continue
-    return candidate
-  }
-  throw new Error('测试需要本地 Python 解释器（WORK_ROUND_PYTHON 或 bundled python）。')
+/** 本地 Python（显式 → 环境变量 → DSH 运行时目录 → PATH；找不到就明确失败，不静默跳过）。 */
+function pythonExe() {
+  return resolvePython({ explicit: process.env.WORK_ROUND_PYTHON })
 }
 
 const STUB = `import json, sys, time
@@ -55,7 +49,7 @@ async function workspace() {
   return { dir, projectRoot, scriptPath, spawnDir }
 }
 
-test('固定脚本校验：只认 <项目根>/AutoDL实验/tool/work_round.py', async () => {
+test('固定入口校验：只认枚举过的固定路径（work_round.py / research.py），其它一律拒', async () => {
   const ws = await workspace()
   assert.equal(assertFixedScript({ projectRoot: ws.projectRoot, scriptPath: ws.scriptPath }), ws.scriptPath)
   assert.throws(() => assertFixedScript({ projectRoot: ws.projectRoot, scriptPath: path.join(ws.projectRoot, 'other.py') }), error => error.code === 'WORK_ROUND_SCRIPT')
@@ -64,7 +58,24 @@ test('固定脚本校验：只认 <项目根>/AutoDL实验/tool/work_round.py', 
   const missing = path.join(ws.projectRoot, 'AutoDL实验', 'tool', 'work_round.py')
   await fs.rm(missing)
   assert.throws(() => assertFixedScript({ projectRoot: ws.projectRoot, scriptPath: missing }), error => error.code === 'WORK_ROUND_PYTHON_MISSING')
-  assert.equal(resolvePythonExe(undefined), process.env.WORK_ROUND_PYTHON ?? 'python')
+  // 可移植核心仓布局：<项目根>/research.py（argv 前固定接 `work-round`）
+  const researchPath = path.join(ws.projectRoot, 'research.py')
+  await fs.writeFile(researchPath, 'print("{}")\n', 'utf8')
+  assert.equal(assertFixedScript({ projectRoot: ws.projectRoot, scriptPath: researchPath }), researchPath)
+  assert.deepEqual(entryPrefixOf(researchPath), ['work-round'])
+  assert.deepEqual(entryPrefixOf(ws.scriptPath), [])
+  // 内核包里的内核脚本也在白名单内（迁移后的真实位置）
+  const coreScript = path.join(ws.projectRoot, 'kernel', 'autoresearch', 'work_round.py')
+  await fs.mkdir(path.dirname(coreScript), { recursive: true })
+  await fs.writeFile(coreScript, 'print("{}")\n', 'utf8')
+  assert.equal(assertFixedScript({ projectRoot: ws.projectRoot, scriptPath: coreScript }), coreScript)
+  // 缺省入口优先 research.py，其次 work_round.py
+  assert.equal(defaultScriptPath(ws.projectRoot), researchPath)
+  await fs.rm(researchPath)
+  assert.equal(defaultScriptPath(ws.projectRoot), coreScript)
+  // 解释器解析：显式 > 环境变量 > 运行时目录 > PATH；这里只核前两档行为稳定
+  assert.equal(resolvePythonExe('explicit-python'), 'explicit-python')
+  assert.ok(Object.keys(ENTRY_SCRIPTS).includes('work_round.py'))
 })
 
 test('真实调用：argv 原样透传，含 shell 元字符也只是普通参数（无 shell）', async () => {

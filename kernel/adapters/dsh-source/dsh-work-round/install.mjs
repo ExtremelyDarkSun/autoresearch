@@ -7,17 +7,37 @@
 //   「父级为 root 且全树恰好一条 work-round」，通过后 CAS 发布；改前字节归档。旧的在 preset 组里的入口会被整块删除后迁到 root。
 //   prepare 只读（不写 profile、不落 release）；apply 才落 release 并写 profile（由主会话执行）。
 // PURPOSE: 安装/升级 work-round 的公开入口；默认只预览，`--apply` 才写。⛔ 本文件不改其它插件项、不动专题。
-// ORIGIN: install/dsh-framework-repair/install.mjs 的 prepare/apply 结构；patch 语义取自 vendor/include（applyEntryPatches/entryListSchema）。
+// ORIGIN: 本目录 dsh-framework-repair/install.mjs 的 prepare/apply 结构；patch 语义取自
+//         `@deepseek-ai/cordis-plugin-include`（applyEntryPatches/entryListSchema，经 deps.mjs 显式发现）。
 // ⛔ 不连远端、不联网、不重启宿主、不修改真实 profile（除非调用方显式 apply 且给了 profileDir）。
 import fs from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { digest } from '../dsh-plan-author/install.mjs'
+import { PLUGIN_DIR, resolveHostModule } from './deps.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const root = path.resolve(here, '../..')
-/** 冻结进 release 的模块（顺序即哈希输入顺序）。 */
-export const MODULES = Object.freeze(['core.mjs', 'runner.mjs', 'index.mjs'])
+const here = PLUGIN_DIR
+
+/**
+ * 仓库根：从本文件向上找带 `.git` 或 `research.py` 的目录（迁移后目录深度变过，⛔ 不写死层数）。
+ * @param {string} start - 起点目录。
+ * @returns {string} 仓库根绝对路径（找不到就退回四层上级，仅作最后的形状兜底）。
+ */
+export function findRepoRoot(start = here) {
+  let current = path.resolve(start)
+  for (let depth = 0; depth < 10; depth += 1) {
+    if (existsSync(path.join(current, '.git')) || existsSync(path.join(current, 'research.py'))) return current
+    const parent = path.dirname(current)
+    if (parent === current) break
+    current = parent
+  }
+  return path.resolve(start, '..', '..', '..', '..')
+}
+
+const root = findRepoRoot(here)
+/** 冻结进 release 的模块（顺序即哈希输入顺序）。`deps.mjs` 是运行期依赖发现的唯一入口，必须一起冻结。 */
+export const MODULES = Object.freeze(['core.mjs', 'deps.mjs', 'runner.mjs', 'index.mjs'])
 
 /**
  * YAML 单引号标量（反斜杠换正斜杠、单引号翻倍；与既有安装记录同口径）。
@@ -91,7 +111,8 @@ export async function prepare(spec = {}) {
   }
   // 预览必须反映**真实落点**：root 全局 `- insert:`（不是 preset 的 compaction 组）。
   const patchSnippet = [
-    '# 由 install/dsh-work-round/install.mjs apply() 写入：root 全局单实例（agents + workRound 服务只注册一次），',
+    '# 由 kernel/adapters/dsh-source/dsh-work-round/install.mjs apply() 写入：root 全局单实例'
+      + '（agents + workRound 服务只注册一次），',
     '# 不放进 preset 的任何组（组内是每 agent 实例化，会重复全局注册）；其余字节原样保留。',
     renderEntryBlock({ id, entry, profileDir: spec.profileDir, configLines }).replace(/\n$/, ''),
   ].join('\n')
@@ -108,8 +129,8 @@ export async function prepare(spec = {}) {
       loadedJson: '加载后读 <诊断目录>/loaded.json（缺省 = stateDir），其中 compaction / incremental / overallCompactionService 为实际探测值；',
       fields: ['ctx.compaction 是否存在', 'constructor.name', 'typeof compactIncremental / compactIncrementalNow',
         'incrementalModule 来源与 sha256', 'originalOverallServiceUntouched'],
-      noModel: `无模型加载+真实 Python 互通探针：node install/dsh-work-round/probe.mjs --release=${release}`,
-      pythonOnly: '只做真实 Python 互通：node install/dsh-work-round/probe.mjs --python',
+      noModel: `无模型加载+真实 Python 互通探针：node ${path.join(here, 'probe.mjs')} --release=${release}`,
+      pythonOnly: `只做真实 Python 互通：node ${path.join(here, 'probe.mjs')} --python`,
       note: '⛔ loaded.json 不写任何凭据；整体压缩服务保持原样。',
     },
     note: '只读规划：prepare 不写 profile、不落 release；apply() 才落 release 并写 profile（由主会话执行）。',
@@ -272,9 +293,11 @@ async function verifyGroupPlacement({ profileDir, patchText, id }) {
   let applyEntryPatches
   let entryListSchema
   try {
-    const yamlModule = await import(pathToFileURL('<LOCAL_ROOT>/vendor/include/node_modules/js-yaml/index.js').href)
-    yaml = yamlModule.default ?? yamlModule
-    ;({ applyEntryPatches, entryListSchema } = await import(pathToFileURL('<LOCAL_ROOT>/vendor/include/lib/index.js').href))
+    // 迁移后不再有 `vendor/include`：按 profile 的 node_modules 显式发现宿主真实方言。
+    const yamlModule = await resolveHostModule('yaml', { profileDir })
+    yaml = yamlModule.module.default ?? yamlModule.module
+    const includeModule = await resolveHostModule('include', { profileDir })
+    ;({ applyEntryPatches, entryListSchema } = includeModule.module)
   } catch (error) {
     return { ok: false, reason: `无法加载真实 patch 方言（entryListSchema/applyEntryPatches）：${error.message}` }
   }

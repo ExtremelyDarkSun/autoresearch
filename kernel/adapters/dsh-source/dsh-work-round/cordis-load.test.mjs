@@ -13,31 +13,33 @@ import path from 'node:path'
 import os from 'node:os'
 import fss from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { dshHomeRoots, resolveHostModule } from './deps.mjs'
 
-/** 找真实 Cordis 模块。 */
+/** 默认 profile 根：按 deps.mjs 的 DSH home 发现顺序算（不写死个人绝对路径）。 */
+const profileRoot = path.join(dshHomeRoots()[0] ?? path.join(os.homedir(), '.dsh'), 'profiles')
+
+/** 真实 Cordis 模块（显式环境变量 / profile node_modules / 可达包名，经 deps.mjs 发现）。 */
 async function loadCordis() {
-  const candidates = [
-    process.env.CORDIS_MODULE,
-    '<LOCAL_ROOT>/vendor/cordis/lib/index.js',
-    path.join(process.env.USERPROFILE ?? '', '.dsh/profiles/node_modules/@deepseek-ai/cordis/lib/index.js'),
-  ].filter(value => typeof value === 'string' && value !== '')
-  const reasons = []
-  for (const candidate of candidates) {
-    try {
-      const module = await import(pathToFileURL(candidate).href)
-      if (typeof module.Context !== 'function') { reasons.push(`${candidate}: 没有 Context`); continue }
-      return module
-    } catch (error) {
-      reasons.push(`${candidate}: ${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
-  throw new Error(`需要真实 @deepseek-ai/cordis：${reasons.join('；')}`)
+  const { module } = await resolveHostModule('cordis', { profileDir: profileRoot })
+  return module
+}
+
+/** 真实 @deepseek-ai/dsh-tools（工具 schema 的真实校验来源）。 */
+async function loadRealTools() {
+  const { module } = await resolveHostModule('tools', { profileDir: profileRoot })
+  return module
+}
+
+/** 真实 built compaction-basic（增量 helper 与 BasicCompactionEngine 的唯一来源）。 */
+async function loadRealCompactionBasic() {
+  const resolved = await resolveHostModule('compactionBasic', { profileDir: profileRoot })
+  return { module: resolved.module, source: resolved.file ?? resolved.source }
 }
 
 test('真实 Cordis Context 加载：inject 声明够用、工具注册、服务 provide、dispose 可释放', async () => {
   const cordis = await loadCordis()
   const plugin = await import('./index.mjs')
-  const profileDir = path.join(process.env.USERPROFILE ?? '', '.dsh', 'profiles')
+  const profileDir = profileRoot
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-cordis-'))
   const projectRoot = path.join(dir, 'proj')
   await fs.mkdir(path.join(projectRoot, 'AutoDL实验', 'tool'), { recursive: true })
@@ -109,7 +111,7 @@ test('真实 Cordis Context 加载：inject 声明够用、工具注册、服务
 test('真实 Cordis + 真实 built incrementalModule：helper 直接读 ctx.tokenMeter/llm/sessions 不触发 without-inject', async () => {
   const cordis = await loadCordis()
   const plugin = await import('./index.mjs')
-  const realHelperPath = '<LOCAL_ROOT>/packages/compaction/compaction-basic/lib/index.js'
+  const realHelperPath = (await loadRealCompactionBasic()).source
   const helper = await import(pathToFileURL(realHelperPath).href).catch(() => undefined)
   assert.ok(helper !== undefined && typeof helper.runIncrementalCompaction === 'function',
     '需要真实 built compaction-basic.runIncrementalCompaction（兄弟重建后应存在）')
@@ -146,7 +148,7 @@ test('真实 Cordis + 真实 built incrementalModule：helper 直接读 ctx.toke
 test('真实 Cordis 上 apply() 的模块兜底路径：把外观 ctx 传给增量 helper（不裸传插件 ctx）', async () => {
   const cordis = await loadCordis()
   const plugin = await import('./index.mjs')
-  const dshTools = await import(pathToFileURL('<LOCAL_ROOT>/packages/core/tools/lib/index.js').href)
+  const dshTools = await loadRealTools()
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-cordis-mod-'))
   const projectRoot = path.join(dir, 'proj')
   await fs.mkdir(path.join(projectRoot, 'AutoDL实验', 'tool'), { recursive: true })
@@ -205,7 +207,7 @@ test('真实 Cordis 上 apply() 的模块兜底路径：把外观 ctx 传给增�
   }
   await plugin.apply(ctx, {
     projectRoot, stateDir: path.join(dir, 'state'), diagnosticsDir: path.join(dir, 'diag'),
-    profileDir: path.join(process.env.USERPROFILE ?? '', '.dsh', 'profiles'),
+    profileDir: profileRoot,
     preflightStatus: false, compactionRetryDelayMs: 0, incrementalModule: modulePath,
   }, {
     defineTool: dshTools.defineTool, runPython,
@@ -254,7 +256,7 @@ test('真实 Cordis 上 apply() 的模块兜底路径：把外观 ctx 传给增�
 test('真实 Cordis isolate(compaction) 组：basic 引擎与插件同 scope 才能读到引擎（root 看不到）', async () => {
   const cordis = await loadCordis()
   const plugin = await import('./index.mjs')
-  const basic = await import(pathToFileURL('<LOCAL_ROOT>/packages/compaction/compaction-basic/lib/index.js').href)
+  const basic = (await loadRealCompactionBasic()).module
   const Engine = basic.BasicCompactionEngine ?? basic.default
   assert.equal(typeof Engine, 'function', '需要真实 built BasicCompactionEngine')
 
@@ -294,7 +296,7 @@ test('真实 Cordis isolate(compaction) 组：basic 引擎与插件同 scope 才
   group.plugin(Engine, { auto: true, thresholdRatio: 1 })
   group.plugin(plugin, {
     projectRoot, stateDir: path.join(dir, 'state'), diagnosticsDir: path.join(dir, 'diag'),
-    profileDir: path.join(process.env.USERPROFILE ?? '', '.dsh', 'profiles'), preflightStatus: false,
+    profileDir: profileRoot, preflightStatus: false,
   })
   const loadedPath = path.join(dir, 'diag', 'loaded.json')
   for (let i = 0; i < 150; i += 1) {

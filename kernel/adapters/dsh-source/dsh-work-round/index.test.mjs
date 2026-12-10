@@ -9,7 +9,8 @@
 //   ⑥ 只有 typed 非收缩错误且覆盖边界才 retained ack；
 //   ⑦ 工作线换标签（同 session 同 exp）被拒。
 // PURPOSE: 无真实 Host 也能证明「不假 ack、不重做实验、身份不可伪造」。
-// ORIGIN: packages/core/tools/lib/index.js（defineTool 编译与参数校验）、packages/core/agent/src/runtime-types.ts（pre-step 载荷）。
+// ORIGIN: @deepseek-ai/dsh-tools（defineTool 编译与参数校验，经 deps.mjs 显式发现）、
+//         packages/core/agent/src/runtime-types.ts（pre-step 载荷）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -19,32 +20,36 @@ import os from 'node:os'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { apply, TOOL } from './index.mjs'
 import { ATTEST_KEY_ENV, EVIDENCE_KEY_ENV, makeStatFile, verifyAttestation, verifyHostAttestedEntry } from './core.mjs'
+import { dshHomeRoots, resolveHostModule } from './deps.mjs'
 
 const KEY = 'attest-secret-0123456789'
 const EVIDENCE_KEY = 'evidence-secret-0123456789'
 const SESSION = 'session-test1'
-/** 仓库根（按本文件位置算，不依赖 cwd）+ 仓库里**真实**的专题绑定权威模块（范围门复用它，不复制 SQL）。 */
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const REAL_BINDING_MODULE = path.join(REPO_ROOT, 'install', 'dsh-status-review', 'binding.mjs')
+/** 本目录（插件目录，按本文件位置算，不依赖 cwd）。 */
+const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
+/** 兄弟适配器目录：`<…>/dsh-source`（迁移前后都是「本目录的上一级」）。 */
+const SIBLING_ROOT = path.resolve(PLUGIN_DIR, '..')
+/** 仓库里**真实**的专题绑定权威模块（范围门复用它，不复制 SQL）。 */
+const REAL_BINDING_MODULE = path.join(SIBLING_ROOT, 'dsh-status-review', 'binding.mjs')
+/** 仓库根（向上找带 `.git` / `research.py` 的目录；找不到不阻塞，仅用于诊断）。 */
+const REPO_ROOT = (() => {
+  let current = PLUGIN_DIR
+  for (let depth = 0; depth < 10; depth += 1) {
+    if (fss.existsSync(path.join(current, '.git')) || fss.existsSync(path.join(current, 'research.py'))) return current
+    const parent = path.dirname(current)
+    if (parent === current) break
+    current = parent
+  }
+  return SIBLING_ROOT
+})()
+
+/** 默认 profile 根：按 deps.mjs 的 DSH home 发现顺序算。 */
+const profileRoot = path.join(dshHomeRoots()[0] ?? path.join(os.homedir(), '.dsh'), 'profiles')
 
 /** 解析真实 @deepseek-ai/dsh-tools（工具 schema 的真实校验来源）。 */
 async function loadRealTools() {
-  const candidates = [
-    process.env.DSH_TOOLS_MODULE,
-    '<LOCAL_ROOT>/packages/core/tools/lib/index.js',
-    path.join(process.env.USERPROFILE ?? '', '.dsh/profiles/node_modules/@deepseek-ai/dsh-tools/lib/index.js'),
-  ].filter(value => typeof value === 'string' && value !== '')
-  const reasons = []
-  for (const candidate of candidates) {
-    try {
-      const module = await import(pathToFileURL(candidate).href)
-      if (typeof module.defineTool !== 'function') { reasons.push(`${candidate}: 没有 defineTool`); continue }
-      return module
-    } catch (error) {
-      reasons.push(`${candidate}: ${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
-  throw new Error(`测试需要真实 @deepseek-ai/dsh-tools（用于工具 schema 校验）：${reasons.join('；')}`)
+  const resolved = await resolveHostModule('tools', { profileDir: profileRoot })
+  return resolved.module
 }
 
 const callEvent = (seq, callId, name, args) => ({ seq, time: seq * 1000, type: 'tool/call', data: { turn: 1, step: 1, callId, name, arguments: JSON.stringify(args) } })

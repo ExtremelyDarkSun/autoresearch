@@ -8,6 +8,7 @@
 //   ③ 默认两件都做。固定 nonce/密钥只用于本次探针，打印结果里**不含密钥材料**。
 // PURPOSE: 主会话在部署前用一条命令拿到「真实加载 + 真实 Python 互通」的行为证据。
 // ORIGIN: cordis-load.test.mjs / interop.test.mjs 的同口径逻辑；install.mjs 的 release 布局。
+//         2026-12-04 迁移修正：Cordis / Python / 固定入口一律经 deps.mjs 显式发现（不再内嵌原开发机路径）。
 // ⛔ 不改 profile、不重启宿主、不导出任意 eval 入口；只在临时目录写文件。
 import fs from 'node:fs/promises'
 import fss from 'node:fs'
@@ -15,37 +16,33 @@ import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pythonArgv, sha256Text } from './core.mjs'
-import { runWorkRoundPython } from './runner.mjs'
+import { defaultScriptPath, runWorkRoundPython } from './runner.mjs'
+import { PLUGIN_DIR, dshHomeRoots, resolveHostModule, resolvePython } from './deps.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const repoRoot = path.resolve(here, '../..')
+const here = PLUGIN_DIR
+/** 默认 profile 根：DSH home 下的 profiles（按 deps.mjs 的发现顺序，不写死个人路径）。 */
+const DEFAULT_PROFILE_DIR = path.join(dshHomeRoots()[0] ?? path.join(os.homedir(), '.dsh'), 'profiles')
 const PROBE_NONCE = 'probe-nonce-0001'
 const PROBE_ATTEST_KEY = 'probe-attest-key-0123456789'
 const PROBE_EVIDENCE_KEY = 'probe-evidence-key-0123456789'
 
-/** 找真实 Cordis。 */
-async function loadCordis() {
-  const candidates = [
-    process.env.CORDIS_MODULE,
-    '<LOCAL_ROOT>/vendor/cordis/lib/index.js',
-    path.join(process.env.USERPROFILE ?? '', '.dsh/profiles/node_modules/@deepseek-ai/cordis/lib/index.js'),
-  ].filter(value => typeof value === 'string' && value !== '')
-  for (const candidate of candidates) {
-    try {
-      const module = await import(pathToFileURL(candidate).href)
-      if (typeof module.Context === 'function') return module
-    } catch { /* 试下一个 */ }
+/** 找真实 Cordis（显式环境变量 / profile node_modules / 可达的包名）。 */
+async function loadCordis(profileDir = DEFAULT_PROFILE_DIR) {
+  try {
+    const resolved = await resolveHostModule('cordis', { profileDir })
+    return resolved.module
+  } catch {
+    return undefined
   }
-  return undefined
 }
 
-/** 找 bundled Python。 */
+/** 找本地 Python（显式 → 环境变量 → DSH 运行时目录 → PATH）。 */
 function pythonExe() {
-  const candidates = [
-    process.env.WORK_ROUND_PYTHON,
-    '<LOCAL_ROOT>/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe',
-  ].filter(value => typeof value === 'string' && value !== '')
-  return candidates.find(candidate => candidate !== 'python' && fss.existsSync(candidate))
+  try {
+    return resolvePython({ explicit: process.env.WORK_ROUND_PYTHON })
+  } catch {
+    return undefined
+  }
 }
 
 /** ① 无模型加载探针：用真实 Cordis 加载冻结 release。 */
@@ -82,7 +79,7 @@ async function probeLoad(releaseDir) {
   ctx.provide('tools', { guard: fn => { guards.push(fn); return () => {} }, register: () => () => {} })
   const fiber = ctx.plugin(plugin, {
     projectRoot, stateDir: path.join(dir, 'state'), diagnosticsDir: path.join(dir, 'diag'),
-    profileDir: path.join(process.env.USERPROFILE ?? '', '.dsh', 'profiles'), preflightStatus: false,
+    profileDir: DEFAULT_PROFILE_DIR, preflightStatus: false,
   })
   const loadedPath = path.join(dir, 'diag', 'loaded.json')
   for (let i = 0; i < 150; i += 1) {
@@ -114,9 +111,15 @@ async function probeLoad(releaseDir) {
 /** ② 真实 Python 互通探针：begin → pause → resume → finish(无证据必须被拒)。 */
 async function probePython() {
   const exe = pythonExe()
-  if (exe === undefined) return { ok: false, code: 'PROBE_NO_PYTHON', reason: '找不到本地 Python（WORK_ROUND_PYTHON / bundled）。' }
-  const scriptPath = path.join(repoRoot, 'AutoDL实验', 'tool', 'work_round.py')
-  if (!fss.existsSync(scriptPath)) return { ok: false, code: 'PROBE_NO_SCRIPT', reason: `找不到固定脚本 ${scriptPath}。` }
+  if (exe === undefined) return { ok: false, code: 'PROBE_NO_PYTHON', reason: '找不到本地 Python（WORK_ROUND_PYTHON / DSH 运行时目录 / PATH）。' }
+  const repoRoot = path.resolve(here, '..', '..', '..', '..')
+  const scriptPath = defaultScriptPath(repoRoot)
+  if (scriptPath === undefined) {
+    return {
+      ok: false, code: 'PROBE_NO_SCRIPT',
+      reason: `在 ${repoRoot} 下找不到固定入口（research.py / AutoDL实验/tool/work_round.py）。`,
+    }
+  }
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-probe-py-'))
   const spawnDir = path.join(root, '_spawn')
   const exp = 'exp-probe1'

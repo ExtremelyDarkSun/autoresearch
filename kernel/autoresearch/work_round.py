@@ -43,6 +43,12 @@
 只有宿主接口实际接线（注入核验器）并显式 `compaction_policy="required"` 时才要求压缩确认：
 `compaction={required:true,pending:true}`，下一轮 begin 前必须由宿主核实确认（⛔ 不假装未部署能压）。
 
+CLI 侧接线的唯一方式：`--compaction-policy required` + 两把**不同域**密钥（`--attest-key` /
+`--evidence-key`，缺省读 `WORK_ROUND_ATTEST_KEY` / `WORK_ROUND_EVIDENCE_KEY`）。它构造
+`HostKeyVerifier`：核 Host 签出的 `work-round-evidence/1` 与 `work-round-compaction/1` 的
+HMAC-SHA256（待签 = 去 `hmac` 的 canonical JSON），并要求压缩确认的 `summary_path` 字节 sha256
+与证词一致。⛔ 没有密钥 / 密钥同域 / hmac 不符 / 产物字节不符一律不确认，轮次保持 pending。
+
 证据阶梯（`finish(verdict='success')` 的硬要求）
 ===============================================
 
@@ -71,14 +77,15 @@ CLI（`python research.py work-round <子命令>`；输出 JSON）
     0 = 通过 / 已登记 · 2 = 输入错误 · 9 = 规则拒绝或完整性红
 
         begin   --workspace W --exp E --session S --workline wl-main [--plan P] \
-                [--objective …] [--criterion …] [--work-type …]
+                [--objective …] [--criterion …] [--work-type …] [--compaction-policy required]
         pause   --workspace W --exp E --session S --round-id R --reason …
         resume  --workspace W --exp E --session S --round-id R
         finish  --workspace W --exp E --session S --round-id R --verdict success \
-                --evidence @evidence.json
-        status  --workspace W [--exp E] [--workline wl-…] [--round-id R]
-        precheck --workspace W [--exp E] [--workline wl-…]
-        ack-compaction --workspace W --exp E --session S --attestation @host_ack.json
+                --evidence @evidence.json [--compaction-policy required]
+        status  --workspace W [--exp E] [--workline wl-…] [--round-id R] [--compaction-policy required]
+        precheck --workspace W [--exp E] [--workline wl-…] [--compaction-policy required]
+        ack-compaction --workspace W --exp E --session S --attestation @host_ack.json \
+                [--scope round|overall] [--covers R …] --compaction-policy required
 
 ⛔ CLI **没有**执行类子命令：执行只能走既有的受保护路径（并留下 `wf_runs` 记录）。
 """
@@ -86,6 +93,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -108,6 +116,13 @@ ANCHOR_KINDS = ("execution_record", "host_attested")
 COMPACTION_POLICIES = ("none", "required")
 COMPACTION_PROTOCOL = "work-round-compaction/1"
 EVIDENCE_PROTOCOL = "work-round-evidence/1"
+#: Host 两把**不同域**密钥的环境变量名（与 Host 插件 core.mjs 的 ATTEST_KEY_ENV / EVIDENCE_KEY_ENV 同名）。
+ATTEST_KEY_ENV = "WORK_ROUND_ATTEST_KEY"
+EVIDENCE_KEY_ENV = "WORK_ROUND_EVIDENCE_KEY"
+#: 密钥最小长度（与 Host 侧 attestKeyBytes 的 <16 拒绝对齐）。
+MIN_SECRET_CHARS = 16
+#: 压缩确认里被接受的自由度（⛔ 不接受其它 scope 值）。
+ACK_SCOPES = ("round", "overall")
 
 STATE_DIR = ".autoresearch"
 DB_NAME = "runtime.sqlite3"
@@ -151,8 +166,9 @@ _CLAIM_TRIGGERS = (
 __all__ = [
     "CLAIM", "VERDICTS", "EVIDENCE_KINDS", "OUTCOMES", "ANCHOR_KINDS",
     "COMPACTION_POLICIES", "COMPACTION_PROTOCOL", "EVIDENCE_PROTOCOL", "SESSION_ENV",
+    "ATTEST_KEY_ENV", "EVIDENCE_KEY_ENV", "MIN_SECRET_CHARS", "ACK_SCOPES",
     "WorkRoundError", "InputError", "RuleError", "IntegrityError",
-    "WorkRounds", "normalize_session", "main",
+    "WorkRounds", "HostKeyVerifier", "normalize_session", "main",
 ]
 
 
@@ -253,6 +269,162 @@ def validate_round_id(round_id) -> str:
     if not isinstance(round_id, str) or not ROUND_RE.match(round_id):
         raise InputError(f"轮次号不合法（须 round-<16 位十六进制>）：{round_id!r}")
     return round_id
+
+
+# ---------------------------------------------------------------------------
+# 本地核验器：把 Host 已经签出的 HMAC 在 Python 侧真的验一遍
+# ---------------------------------------------------------------------------
+def _hmac_hex(secret: str, body) -> str:
+    """HMAC-SHA256(utf8(secret), canonical JSON body)：与 Host 插件 core.mjs 的待签口径逐字节一致。"""
+    return hmac.new(secret.strip().encode("utf-8"),
+                    canonical_json(body).encode("utf-8"),
+                    hashlib.sha256).hexdigest()
+
+
+class HostKeyVerifier:
+    """用 Host 注入到环境变量的两把域密钥，核 Host 签出的配对证据与压缩确认。
+
+    设计口径（⛔ 不弱化、⛔ 不假装）：
+
+    * **两个域、两把密钥**：配对证据用 `WORK_ROUND_EVIDENCE_KEY`，压缩确认用
+      `WORK_ROUND_ATTEST_KEY`；同一把 secret 同时出现在两个域 ⇒ 拒绝（否则一个域被攻破可跨域伪造）。
+    * **只认 Host 已经签过的字节**：`hmac` 必须是 64 位十六进制，待签字节 = 去掉 `hmac` 后的 canonical
+      JSON；校验用 `hmac.compare_digest`，长度/形状不对一律不通过。
+    * **压缩确认必须绑到真实产物**：给了 `summary_path` 就必须在仓库内、是普通文件、且文件字节 sha256
+      等于证词里的 `summary_sha256` —— 这就是「真实覆盖」的字节证据；对不上就不确认。
+    * **失败即保持 pending**：本类只返回 `{"verified": False, "reason": …}`，不抛异常去改变轮次状态；
+      `WorkRounds` 见到未通过就不写 ack。
+    * ⛔ 本类不读密钥文件、不签名、不派生密钥、不部署；密钥只从显式参数或环境变量来。
+    """
+
+    def __init__(self, *, evidence_key=None, attest_key=None, workspace=None, environ=None):
+        env = dict(os.environ if environ is None else environ)
+        self.evidence_key = evidence_key if evidence_key is not None else env.get(EVIDENCE_KEY_ENV)
+        self.attest_key = attest_key if attest_key is not None else env.get(ATTEST_KEY_ENV)
+        self.root = Path(workspace).resolve() if workspace is not None else Path.cwd()
+
+    @staticmethod
+    def _secret_problem(secret, label, env_name) -> str | None:
+        if not isinstance(secret, str) or not secret.strip():
+            return f"没有配置{label}（环境变量 {env_name}）：Host 密钥缺失时一律不确认"
+        if len(secret.strip()) < MIN_SECRET_CHARS:
+            return (f"{label}太短（{len(secret.strip())} < {MIN_SECRET_CHARS} 字符，环境变量 {env_name}）："
+                    "与 Host 侧判据不一致，一律不确认")
+        return None
+
+    def _same_secret(self) -> bool:
+        left = self.attest_key.strip() if isinstance(self.attest_key, str) else ""
+        right = self.evidence_key.strip() if isinstance(self.evidence_key, str) else ""
+        return bool(left) and left == right
+
+    def _repo_file(self, rel):
+        """把仓库内相对路径解析成真实文件（⛔ 绝对路径 / `..` / 符号链接一律拒）。"""
+        if not isinstance(rel, str) or not rel.strip():
+            raise RuleError("压缩确认的 summary_path 必须是非空字符串")
+        rel = rel.strip().replace("\\", "/")
+        if rel.startswith("/") or re.match(r"^[A-Za-z]:", rel) or ".." in rel.split("/"):
+            raise RuleError(f"summary_path 必须是工作区内相对路径（不许绝对路径 / `..`）：{rel}")
+        current = self.root
+        for part in [p for p in rel.split("/") if p not in ("", ".")]:
+            current = current / part
+            if current.is_symlink():
+                raise RuleError(f"summary_path 经过符号链接（拒绝按链接身份记录）：{rel}")
+        try:
+            current.relative_to(self.root)
+        except ValueError:
+            raise RuleError(f"summary_path 越出工作区：{rel}")
+        if not current.exists():
+            raise RuleError(f"summary_path 指向的文件不存在：{rel}")
+        if current.is_dir() or not current.is_file():
+            raise RuleError(f"summary_path 必须是普通文件：{rel}")
+        return current.relative_to(self.root).as_posix(), current
+
+    def _verify_evidence(self, payload) -> dict:
+        problems: list[str] = []
+        if not isinstance(payload, dict):
+            return {"verified": False, "reason": "配对证据不是对象"}
+        if payload.get("protocol") != EVIDENCE_PROTOCOL:
+            problems.append(f"protocol 必须是 {EVIDENCE_PROTOCOL}：{payload.get('protocol')!r}")
+        session = payload.get("session")
+        if not isinstance(session, str) or not SESSION_RE.match(session):
+            problems.append(f"配对证据缺合法 session：{session!r}")
+        call_id = payload.get("call_id")
+        if not isinstance(call_id, str) or not call_id.strip():
+            problems.append("配对证据缺 call_id（Host 核过的调用配对必须可指认）")
+        declared = payload.get("hmac")
+        if not isinstance(declared, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", declared or ""):
+            problems.append("配对证据缺 64 位十六进制 hmac（配置了证据密钥就必须签名）")
+        secret_problem = self._secret_problem(self.evidence_key, "配对证据密钥", EVIDENCE_KEY_ENV)
+        if secret_problem:
+            problems.append(secret_problem)
+        if self._same_secret():
+            problems.append("压缩确认密钥与配对证据密钥相同：两个域必须用不同 secret（⛔ 拒绝跨域复用）")
+        if problems:
+            return {"verified": False, "reason": "；".join(dict.fromkeys(problems))}
+        body = {key: value for key, value in payload.items() if key != "hmac"}
+        if not hmac.compare_digest(_hmac_hex(self.evidence_key, body), str(declared).lower()):
+            return {"verified": False,
+                    "reason": "配对证据的 hmac 与证据密钥不符（Host 签名不可信 / 字节被改）"}
+        return {"verified": True, "session_id": session, "trust": "host-hmac"}
+
+    def _verify_compaction(self, payload) -> dict:
+        problems: list[str] = []
+        if not isinstance(payload, dict):
+            return {"verified": False, "reason": "压缩确认不是对象"}
+        if payload.get("protocol") != COMPACTION_PROTOCOL:
+            problems.append(f"protocol 必须是 {COMPACTION_PROTOCOL}：{payload.get('protocol')!r}")
+        session = payload.get("session")
+        if not isinstance(session, str) or not SESSION_RE.match(session):
+            problems.append(f"压缩确认缺合法 session：{session!r}")
+        scope = payload.get("scope")
+        if scope not in ACK_SCOPES:
+            problems.append(f"压缩确认 scope 只接受 {' / '.join(ACK_SCOPES)}：{scope!r}")
+        covers = payload.get("covers")
+        if not isinstance(covers, list) or not covers or not all(isinstance(v, str) for v in covers):
+            problems.append("压缩确认 covers 必须是非空的轮次号列表")
+        nonce = payload.get("nonce")
+        if not isinstance(nonce, str) or len(nonce.strip()) < 8:
+            problems.append("压缩确认缺有效 nonce（一次性防重放）")
+        summary_sha = payload.get("summary_sha256")
+        if not isinstance(summary_sha, str) or not SHA_RE.match(summary_sha.lower()):
+            problems.append("压缩确认的 summary_sha256 必须是 64 位十六进制（压缩产物字节摘要）")
+        declared = payload.get("hmac")
+        if not isinstance(declared, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", declared or ""):
+            problems.append("压缩确认缺 64 位十六进制 hmac（配置了压缩确认密钥就必须签名）")
+        secret_problem = self._secret_problem(self.attest_key, "压缩确认密钥", ATTEST_KEY_ENV)
+        if secret_problem:
+            problems.append(secret_problem)
+        if self._same_secret():
+            problems.append("压缩确认密钥与配对证据密钥相同：两个域必须用不同 secret（⛔ 拒绝跨域复用）")
+        if problems:
+            return {"verified": False, "reason": "；".join(dict.fromkeys(problems))}
+        # 真实产物字节：给了 summary_path 就必须逐字节对上，⛔ 不接受「只有摘要字符串」。
+        summary_rel, summary_bytes = None, None
+        if payload.get("summary_path") is not None:
+            try:
+                summary_rel, path = self._repo_file(payload.get("summary_path"))
+                summary_bytes = path.read_bytes()
+            except (RuleError, OSError) as exc:
+                return {"verified": False, "reason": f"压缩确认的 summary_path 不可用：{exc}"}
+            actual = _sha_bytes(summary_bytes)
+            if actual != summary_sha.lower():
+                return {"verified": False,
+                        "reason": f"压缩产物的字节 sha256 与证词不符（{summary_rel}）："
+                                  f"证词 {summary_sha.lower()[:16]}… 实际 {actual[:16]}…"}
+        body = {key: value for key, value in payload.items() if key != "hmac"}
+        if not hmac.compare_digest(_hmac_hex(self.attest_key, body), str(declared).lower()):
+            return {"verified": False,
+                    "reason": "压缩确认的 hmac 与确认密钥不符（Host 签名不可信 / 字节被改）"}
+        return {"verified": True, "session_id": session, "trust": "hmac",
+                "summary_path": summary_rel, "summary_sha256": summary_sha.lower()}
+
+    def verify(self, kind, payload) -> dict:
+        """`verify(kind, payload) -> dict`：与 `WorkRounds(host_verifier=…)` 的接口一致。"""
+        if kind == "work_round_evidence":
+            return self._verify_evidence(payload)
+        if kind == "work_round_compaction":
+            return self._verify_compaction(payload)
+        return {"verified": False, "reason": f"不认识的核验种类：{kind!r}"}
 
 
 # ---------------------------------------------------------------------------
@@ -1582,6 +1754,9 @@ class WorkRounds:
                             f"与调用会话 {session} 不一致")
         attestation_sha = _sha(att)
         wanted = sorted(set(covers))
+        trust = str(verdict.get("trust") or "host-verified")
+        # 只有真验过 HMAC 的核验器才算「密码学确认」；其它 trust 如实标 False，⛔ 不冒充 hmac。
+        hmac_verified = trust in ("hmac", "host-hmac")
         with self._store.transaction() as conn:
             projection = self._project(self._load())
             mine = {row["round_id"]: row for row in projection["rounds"].values()}
@@ -1589,6 +1764,8 @@ class WorkRounds:
                 if row.get("nonce") == nonce and row.get("attestation_sha256") == attestation_sha:
                     return {"ok": True, "replayed": True, "acked": wanted,
                             "scope": row.get("scope"), "trust": row.get("trust"),
+                            "hmac_verified": str(row.get("trust")) in ("hmac", "host-hmac"),
+                            "summary_sha256": summary_sha.lower(),
                             "attestation_sha256": attestation_sha, "claim": CLAIM,
                             "note": "同一份压缩确认重复提交：返回原结果，未追加事件"}
             unknown = [round_id for round_id in wanted if round_id not in mine]
@@ -1613,18 +1790,17 @@ class WorkRounds:
                     " attestation_json, attestation_sha256, nonce, trust, actor, created_at)"
                     " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                     (ack_id, session, scope_value, canonical_json(wanted), summary_sha.lower(),
-                     canonical_json(att), attestation_sha, nonce,
-                     str(verdict.get("trust") or "host-verified"), session, self._now()))
+                     canonical_json(att), attestation_sha, nonce, trust, session, self._now()))
             except sqlite3.IntegrityError as exc:
                 # nonce 唯一索引：同一证词并发提交时第二个会被数据库打断（⛔ 不静默覆盖）。
                 raise RuleError(f"压缩确认被数据库拒绝（nonce 重复 / 记录冲突）：{exc}") from exc
             self._append(conn, wanted[0], "compaction_ack", {
                 "scope": scope_value, "covers": wanted, "nonce": nonce,
                 "attestation_sha256": attestation_sha, "session": session,
-                "exp": exp, "claim": CLAIM,
+                "exp": exp, "hmac_verified": hmac_verified, "claim": CLAIM,
             }, session)
             return {"ok": True, "replayed": False, "acked": wanted, "scope": scope_value,
-                    "trust": str(verdict.get("trust") or "host-verified"),
+                    "trust": trust, "hmac_verified": hmac_verified,
                     "attestation_sha256": attestation_sha,
                     "summary_sha256": summary_sha.lower(), "ack_id": ack_id,
                     "exp": exp,
@@ -1670,6 +1846,18 @@ def _load_json_arg(value, label):
         raise InputError(f"{label} 既不是 @文件 也不是 JSON：{exc}") from exc
 
 
+def _add_policy(parser):
+    """给会用到压缩策略 / 宿主核验的子命令加同一组开关（默认 none ⇒ 与既有行为完全一致）。"""
+    parser.add_argument(
+        "--compaction-policy", choices=list(COMPACTION_POLICIES), default="none",
+        help="none（默认，不要求压缩确认）| required（要求宿主确认；需同时给两把域密钥）")
+    parser.add_argument(
+        "--attest-key", help=f"压缩确认密钥（缺省读环境变量 {ATTEST_KEY_ENV}；⛔ 不接受短于 {MIN_SECRET_CHARS} 字符）")
+    parser.add_argument(
+        "--evidence-key", help=f"配对证据密钥（缺省读环境变量 {EVIDENCE_KEY_ENV}；与压缩确认密钥不同域）")
+    return parser
+
+
 def _parser():
     parser = argparse.ArgumentParser(prog="work-round", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1685,6 +1873,7 @@ def _parser():
     begin.add_argument("--criterion", action="append")
     begin.add_argument("--work-type", choices=sorted(work_types.KINDS))
     begin.add_argument("--note")
+    _add_policy(begin)
 
     pause = sub.add_parser("pause", help="暂停本轮（不是结束）")
     pause.add_argument("--workspace", default=".")
@@ -1716,6 +1905,7 @@ def _parser():
     finish.add_argument("--reason")
     finish.add_argument("--blocker", action="append")
     finish.add_argument("--allow-preexisting", action="store_true")
+    _add_policy(finish)
 
     status = sub.add_parser("status", help="只读派生：轮次、待压缩、能否开新轮")
     status.add_argument("--workspace", default=".")
@@ -1723,6 +1913,7 @@ def _parser():
     status.add_argument("--exp")
     status.add_argument("--workline")
     status.add_argument("--round-id")
+    _add_policy(status)
 
     precheck = sub.add_parser("precheck", help="begin 前的只读检查")
     precheck.add_argument("--workspace", default=".")
@@ -1730,6 +1921,7 @@ def _parser():
     precheck.add_argument("--exp")
     precheck.add_argument("--workline")
     precheck.add_argument("--session")
+    _add_policy(precheck)
 
     ack = sub.add_parser("ack-compaction", help="登记宿主压缩确认（需注入核验器，CLI 默认拒绝）")
     ack.add_argument("--workspace", default=".")
@@ -1737,9 +1929,21 @@ def _parser():
     ack.add_argument("--exp", required=True)
     ack.add_argument("--session", required=True)
     ack.add_argument("--attestation", required=True)
-    ack.add_argument("--scope", choices=["round", "overall"])
+    ack.add_argument("--scope", choices=list(ACK_SCOPES))
     ack.add_argument("--covers", action="append")
+    _add_policy(ack)
     return parser
+
+
+def _host_verifier(args):
+    """按 CLI 参数/环境变量构造核验器；策略为 none 时不注入（与既有行为一致）。"""
+    if getattr(args, "compaction_policy", "none") != "required":
+        return None
+    return HostKeyVerifier(
+        evidence_key=getattr(args, "evidence_key", None),
+        attest_key=getattr(args, "attest_key", None),
+        workspace=args.workspace,
+    )
 
 
 def main(argv=None) -> int:
@@ -1749,7 +1953,9 @@ def main(argv=None) -> int:
         print(json.dumps(value, ensure_ascii=False, indent=2, default=str))
 
     try:
-        rounds = WorkRounds(args.workspace, db=args.db)
+        policy = getattr(args, "compaction_policy", "none")
+        rounds = WorkRounds(args.workspace, db=args.db,
+                            compaction_policy=policy, host_verifier=_host_verifier(args))
         if args.command == "begin":
             result = rounds.begin(exp=args.exp, session=args.session, workline=args.workline,
                                   plan_path=args.plan, objective=args.objective,

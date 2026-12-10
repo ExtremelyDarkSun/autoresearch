@@ -36,7 +36,7 @@ import {
   resolveWithin, sha256Bytes, sha256Text, signHostAttestedEntry, surfaceNodesOf, verifyEvidence,
   verifyIncrementalCoverage,
 } from './core.mjs'
-import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, resolvePythonExe, runFixedCommand } from './runner.mjs'
+import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, defaultScriptPath, resolvePythonExe, runFixedCommand } from './runner.mjs'
 
 export const name = 'work-round'
 /** 需要宿主服务：agents（根会话判定与注册表）、tools（根级守卫注册）。
@@ -337,7 +337,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   await fsp.mkdir(stateDir, { recursive: true })
   const spawnDir = path.join(stateDir, 'spawn')
   const nowMs = dependencies.now ?? (() => Date.now())
-  const scriptPath = config.scriptPath ?? path.join(projectRoot, 'AutoDL实验', 'tool', 'work_round.py')
+  const scriptPath = config.scriptPath ?? defaultScriptPath(projectRoot)
+    ?? path.join(projectRoot, 'AutoDL实验', 'tool', 'work_round.py')
   const pythonExe = resolvePythonExe(config.pythonExe)
   const timeoutMs = Number.isFinite(config.timeoutMs) && config.timeoutMs > 0 ? config.timeoutMs : DEFAULT_TIMEOUT_MS
   const toolTimeoutMs = Number.isFinite(config.toolTimeoutMs) && config.toolTimeoutMs > 0 ? config.toolTimeoutMs : 300000

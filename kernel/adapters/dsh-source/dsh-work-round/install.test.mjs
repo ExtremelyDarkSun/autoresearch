@@ -9,19 +9,23 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { apply, prepare, MODULES } from './install.mjs'
+import { apply, prepare, findRepoRoot, MODULES } from './install.mjs'
 
-const root = process.cwd()
+/** 插件目录（按本文件位置算，⛔ 不用 cwd：迁移后插件不在 `install/` 下）。 */
+const pluginDir = path.dirname(fileURLToPath(import.meta.url))
+/** 仓库根（向上找 `.git` / `research.py`）。 */
+const root = findRepoRoot(pluginDir)
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 
 async function makeWorkspace() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-install-'))
-  const pluginDir = path.join(dir, 'plugin')
+  const pluginCopy = path.join(dir, 'plugin')
   const profileDir = path.join(dir, 'profile')
-  await fs.mkdir(pluginDir, { recursive: true })
+  await fs.mkdir(pluginCopy, { recursive: true })
   await fs.mkdir(profileDir, { recursive: true })
-  for (const name of MODULES) await fs.copyFile(path.join(root, 'install/dsh-work-round', name), path.join(pluginDir, name))
+  for (const name of MODULES) await fs.copyFile(path.join(pluginDir, name), path.join(pluginCopy, name))
   const patchPath = path.join(profileDir, 'cordis.patch.yml')
   await fs.writeFile(patchPath, [
     '# fixture profile',
@@ -31,7 +35,7 @@ async function makeWorkspace() {
   ].join('\n') + '\n', 'utf8')
   // 真实 patch 算法核验落点需要 profile 的 cordis.yml（含 preset 与 isolate compaction 组）。
   await fs.writeFile(path.join(profileDir, 'cordis.yml'), compactionProfileFixture(), 'utf8')
-  return { dir, pluginDir, profileDir, patchPath }
+  return { dir, pluginDir: pluginCopy, profileDir, patchPath }
 }
 
 /** 夹具：preset-standard 下有一个 isolate:{compaction:true} 的 compaction 组（真实 config 对象 + plugins 列表形状）。 */
