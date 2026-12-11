@@ -250,15 +250,39 @@ def validate_case_result(result) -> list[str]:
     checks = result.get("checks")
     if not isinstance(checks, list) or len(checks) < 1:
         problems.append("result.checks 必须是至少 1 项的数组")
+        checks = []
+    # 逐项按 cases.mjs 实际写出形状核：dict / name 非空 str / ok 必须是 bool；
+    # 再由 checks **重算** passed 与 failed 名单（顺序同 cases 现逻辑），⛔ 不让自报计数自成证据。
+    names: list[object] = []
+    ok_values: list[object] = []
+    for index, item in enumerate(checks):
+        if not isinstance(item, dict):
+            problems.append(f"result.checks[{index}] 必须是对象（实际 {type(item).__name__}）")
+            names.append(None)
+            ok_values.append(None)
+            continue
+        name = item.get("name")
+        ok = item.get("ok")
+        if not isinstance(name, str) or name.strip() == "":
+            problems.append(f"result.checks[{index}].name 必须是非空字符串（收到 {name!r}）")
+        if type(ok) is not bool:
+            problems.append(f"result.checks[{index}].ok 必须是 bool（收到 {ok!r}）")
+        names.append(name)
+        ok_values.append(ok)
     passed = result.get("passed")
     if type(passed) is not int or passed < 0:
         problems.append(f"result.passed 必须是非负整数（排 bool）：{passed!r}")
     failed = result.get("failed")
     if not isinstance(failed, list) or any(not isinstance(item, str) for item in failed):
         problems.append("result.failed 必须是字符串数组")
-    elif isinstance(checks, list) and type(passed) is int:
-        if passed != len(checks) - len(failed):
-            problems.append(f"result 不自洽：passed={passed} 但 checks={len(checks)} failed={len(failed)}")
+    else:
+        recomputed_passed = sum(1 for ok in ok_values if ok is True)
+        recomputed_failed = [name for name, ok in zip(names, ok_values)
+                             if ok is not True and isinstance(name, str)]
+        if type(passed) is int and passed != recomputed_passed:
+            problems.append(f"result.passed={passed} 与 checks 重算的 {recomputed_passed} 不符")
+        if failed != recomputed_failed:
+            problems.append(f"result.failed 名单与 checks 重算不一致：写 {failed!r}，重算 {recomputed_failed!r}")
     return problems
 
 
@@ -266,11 +290,15 @@ def collect_failures(case_results: list[dict], entrance_equal: bool) -> list[dic
     """把 case 结果与入口 SHA 一致性折成 failed 列表；空列表才是成功（fail-closed，不 fail-open）。"""
     failed = []
     for meta in case_results:
-        result_problems = validate_case_result(meta.get("result"))
-        result_failed = (meta.get("result") or {}).get("failed") if isinstance(meta.get("result"), dict) else None
+        # 结果可以是任意 JSON 类型（缺/空/str/list 都可能）：先归一，⛔ 不在非 dict 上 .get 抛出而丢 run.json。
+        raw_result = meta.get("result")
+        result_problems = validate_case_result(raw_result)
+        result = raw_result if isinstance(raw_result, dict) else {}
+        result_failed = result.get("failed")
         if meta.get("rc") != 0 or result_problems or result_failed or meta.get("cleanup_unconfirmed"):
             failed.append({"case": meta.get("case"), "rc": meta.get("rc"),
-                           "failed": (meta.get("result") or {}).get("failed"),
+                           "failed": result_failed,
+                           "result_type": type(raw_result).__name__ if raw_result is not None else "missing",
                            "result_problems": result_problems,
                            "cleanup_unconfirmed": meta.get("cleanup_unconfirmed")})
     if not entrance_equal:
@@ -411,12 +439,15 @@ def main() -> int:
     run_meta["entrance_sha256_after"] = entrance_after
     run_meta["entrance_sha256_equal"] = entrance_after == entrance_before
     failed = collect_failures(run_meta["cases"], run_meta["entrance_sha256_equal"])
+    run_meta["errors"] = [str(item.get("result_problems") or item.get("detail") or item.get("case"))
+                          for item in failed]
     run_meta["finished_at"] = utc_iso(utc_now())
     run_meta["failed"] = failed
     (run_dir / "run.json").write_text(json.dumps(run_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"RUN_DIR {run_dir}")
     for case in run_meta["cases"]:
-        result = case.get("result") or {}
+        raw_result = case.get("result")
+        result = raw_result if isinstance(raw_result, dict) else {}
         print(f"  case {case['case']}: rc={case['rc']} passed={result.get('passed', '?')} failed={result.get('failed', '?')} pid={case['pid']} elapsed={case['elapsed_s']}s")
     if failed:
         print("FAILED: " + json.dumps(failed, ensure_ascii=False))

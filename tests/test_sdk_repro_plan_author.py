@@ -69,6 +69,35 @@ class ValidateCaseResultTests(unittest.TestCase):
         self.assertTrue(runner.validate_case_result(dict(GOOD_RESULT, passed=2)))
 
 
+
+    def test_passed_must_equal_recomputed_checks(self):
+        bad = {"schema": "r289/sdk-repro/case/v1", "checks": [{"name": "x", "ok": False}],
+               "passed": 1, "failed": []}
+        self.assertTrue(runner.validate_case_result(bad))
+
+    def test_failed_names_must_match_checks(self):
+        bad = {"schema": "r289/sdk-repro/case/v1",
+               "checks": [{"name": "x", "ok": True}, {"name": "y", "ok": False}],
+               "passed": 1, "failed": ["x"]}
+        self.assertTrue(runner.validate_case_result(bad))
+
+    def test_ok_must_be_real_bool(self):
+        for ok in ("false", "true", 1, 0, None):
+            bad = {"schema": "r289/sdk-repro/case/v1", "checks": [{"name": "x", "ok": ok}],
+                   "passed": 1, "failed": []}
+            self.assertTrue(runner.validate_case_result(bad), ok)
+
+    def test_checks_items_must_be_objects_with_non_empty_name(self):
+        for checks in (["x"], [{"ok": True}], [{"name": "", "ok": True}], [{"name": 1, "ok": True}]):
+            bad = {"schema": "r289/sdk-repro/case/v1", "checks": checks, "passed": 1, "failed": []}
+            self.assertTrue(runner.validate_case_result(bad), checks)
+
+    def test_duplicate_names_allowed_when_recomputed_matches(self):
+        good = {"schema": "r289/sdk-repro/case/v1",
+                "checks": [{"name": "a", "ok": True}, {"name": "a", "ok": False}],
+                "passed": 1, "failed": ["a"]}
+        self.assertEqual([], runner.validate_case_result(good))
+
 class CollectFailuresTests(unittest.TestCase):
     """整体判定：case 失败、结果失败项、清理未确认、入口 SHA drift 都必须进 failed。"""
 
@@ -101,6 +130,15 @@ class CollectFailuresTests(unittest.TestCase):
         self.assertEqual(["entrance-sha256"], [item["case"] for item in failed])
         self.assertFalse(failed[0]["entrance_sha256_equal"])
 
+
+
+    def test_non_dict_result_fails_without_raising(self):
+        for result in (["x"], "oops", [1, 2]):
+            meta = {"case": "a", "rc": 0, "result": result}
+            failed = runner.collect_failures([meta], True)
+            self.assertEqual(["a"], [item["case"] for item in failed], result)
+            self.assertTrue(failed[0]["result_problems"])
+            self.assertIn(failed[0]["result_type"], {"list", "str"})
 
 class CaseSelectionTests(unittest.TestCase):
     """默认 all 仍 A/B；plan-author 只显式启用；插件 5 件按 case 组取。"""
@@ -215,6 +253,21 @@ class MainFailClosedTests(unittest.TestCase):
                          run_json["entrance_sha256_after"])
         self.assertIn("entrance-sha256", [item.get("case") for item in run_json["failed"]])
 
+
+    def test_main_non_dict_result_keeps_run_json_and_entrance_manifests(self):
+        meta = {"case": "plan-author", "rc": 0, "pid": 1, "elapsed_s": 0.0, "cleanup_unconfirmed": False,
+                "result": "oops"}
+        same = {"plugin": {"index.mjs": "same"}, "sdk_lib_index": {}}
+        rc, run_json = self._run_main(meta, lambda *a, **k: same)
+        self.assertEqual(1, rc)
+        self.assertIn("plan-author", [item.get("case") for item in run_json["failed"]])
+        self.assertIn("entrance_sha256_before", run_json)
+        self.assertIn("entrance_sha256_after", run_json)
+        self.assertIn("errors", run_json)
+        self.assertTrue(run_json["errors"])
+
+
+class CliTests(unittest.TestCase):
     """CLI 形状：plan-author 显式可选；预检失败在建模目录之前就非零退出。"""
 
     def test_help_lists_plan_author_and_keeps_all(self):
