@@ -1,4 +1,9 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
+// LAST-EDIT: 2026-12-12（r381 lossless JSON）：H15 聚合作废提示的 source 只**省略值 === undefined 的可选键**
+//            （真实 `askNotice.source` 没有 `round`，缺戳/旧 source 也可能没有 goalId / revision）：真实 SDK
+//            `session.append('user/message')` 用 `snapshotJsonValue` 做 lossless 校验，任一 undefined 键会让
+//            整条提示被拒、turn 报错、提示进不了 provider request。已定义值（含 null / 字符串 / 数字 round）
+//            原样保留，⛔ 不发明 goalId/revision 默认值，⛔ 不改 consume 资格、同步 commit 窗口、真人保真语义。
 // LAST-EDIT: 2026-12-12（r345 H13）：ownAsks 的 send 薄接线第二个参数 onReceipt —— notifier 首个 Promise 结果
 //            不变，settle 后的迟到 close/error 经显式 callback 交给 lifecycle 精确路由/本地记账/audit；
 //            不改 submit/restart 策略、不改 card/fallback、不改 PLUGIN_VERSION（仍 0.3.5，父统一升 0.3.6）。
@@ -1005,7 +1010,22 @@ export function apply(ctx, raw) {
    * 审计落盘也⛔ 需要等：best-effort 本来就不保证已落盘。落盘失败/拒绝只 warn 一次：同步 throw 用
    * try/catch、异步 reject 用 `.catch(...)`，⛔ 不 throw、⛔ 不 retry、⛔ 不 unhandled reject、
    * ⛔ 不因审计挂起阻塞主轮，也⛔ 不让有消息配 stale 时出现 DOS 式等待。
+   *
+   * ⚠️ **lossless JSON（r381）**：真实 SDK 的 `session.append('user/message', …)` 对 data 做
+   * `snapshotJsonValue` 校验，任何值为 `undefined` 的键都会让**整条消息**被拒
+   * （`session event "user/message" carries non-JSON-serializable data`），turn 直接报错、提示进不了
+   * provider request。真实 `askNotice.source` 没有 `round`（缺戳/旧 source 也可能没有 goalId / revision），
+   * 所以本提示的 source 只**省略值为 undefined 的可选键**：已定义的值（含 null、字符串、数字等原值）
+   * 一律原样保留，⛔ 不发明 goalId / revision 默认值，也不改 consume 资格判据。
    */
+  function losslessSource(fields) {
+    const source = {}
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined) source[key] = value
+    }
+    return source
+  }
+
   function voidedTimeoutNotice(stale) {
     const first = stale[0]?.source ?? {}
     const asks = stale.map(message => (typeof message?.source?.askId === 'string' && message.source.askId) || '(未记录)')
@@ -1015,14 +1035,14 @@ export function apply(ctx, raw) {
     return Object.freeze({
       id: randomUUID(),
       role: 'user',
-      source: Object.freeze({
+      source: Object.freeze(losslessSource({
         kind: OBSERVER_ERROR_SOURCE,
         code: 'ask-timeout-voided',
         goalId: first.goalId,
         revision: first.revision,
         round: first.round,
         askIds: Object.freeze([...asks]),
-      }),
+      })),
       content: Object.freeze([Object.freeze({ type: 'text', text })]),
     })
   }

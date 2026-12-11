@@ -1,5 +1,8 @@
 // GENERATED-BY: DSH agent, 2026-12-12（r350 H15）
-// LAST-EDIT: 2026-12-12（r350 H15 消息级旧超时结论作废留痕）
+// LAST-EDIT: 2026-12-12（r381）作废提示 source 去 undefined：真实 SDK `session.append('user/message')`
+//            对 data 做 lossless JSON 校验，`round:undefined`（真实 askNotice source 无 round）会让整条
+//            提示被拒、turn 报错、提示进不了 provider request。本文件新增「真实 lifecycle 无 round」与
+//            「最小 stale source 缺 goalId/revision」两类 lossless 断言（JSON round-trip deepEqual）。
 // PURPOSE: 真实 apply 的 pre-step 消费过滤：失效的本插件超时结论逐条写 ask-voided + 聚合一条作废提示，
 //          其余消息原样保留、主轮照常 enter；不 resume / 不重发 / 不把旧结论当授权。
 // ORIGIN: 源适配器 filterStaleTimeoutMessages（continuable-observer.mjs）行为；便携包既有 ask-event 通道。
@@ -13,6 +16,12 @@ import { createSimHost, SIM_NOW } from './test-sim-host.mjs'
 const askEvents = agent => agent.session.events.filter(e => e.type === 'goal-observer/ask-event')
 const voidedEvents = agent => askEvents(agent).filter(e => e.data?.type === 'ask-voided')
 const errorNotices = decision => (decision.messages ?? []).filter(m => m?.source?.kind === 'goal-observer-error')
+// 真实 SDK 的 append 只收 lossless JSON：JSON round-trip 后再 deepEqual 能直接抓到丢了 undefined 键的对象。
+const assertLossless = (value, label = '') => {
+  const roundTrip = JSON.parse(JSON.stringify(value))
+  assert.deepEqual(roundTrip, value, `${label}：必须 lossless JSON（不能含 undefined 键）`)
+  return roundTrip
+}
 
 const message = (id, kind, text, source = {}) => ({
   id, role: 'user', source: { kind, ...source }, content: [{ type: 'text', text }],
@@ -71,6 +80,7 @@ test('stale 超时结论：逐条 ask-voided + 一条作废提示；其它消息
     assert.equal(event.continueWork, true)
     assert.equal(event.selectedOption, null)
     assert.equal(event.originalAllowed, true)                 // 旧值只记成审计原值
+    assertLossless(event, 'ask-voided 事件')
 
     const notices = errorNotices(decision)
     assert.equal(notices.length, 1)                           // 聚合只有一条
@@ -78,6 +88,9 @@ test('stale 超时结论：逐条 ask-voided + 一条作废提示；其它消息
     assert.notEqual(notices[0].source.kind, 'user')           // ⛔ 不当真人消息
     assert.equal(notices[0].source.code, 'ask-timeout-voided')
     assert.deepEqual(notices[0].source.askIds, ['ask-old-1'])
+    assert.equal('round' in notices[0].source, false)         // 真实 source 无 round ⇒ 提示也省略
+    assertLossless(notices[0].source, 'notice.source')
+    assertLossless(notices[0], 'notice message')
     const text = notices[0].content[0].text
     assert.match(text, /不是真人消息/)
     assert.match(text, /不代表任何选项获批/)
@@ -303,5 +316,103 @@ test('异步审计挂起不阻塞 pre-step：consume 与交付之间无 await，
     __setObserverSpawn(null)
     __setObserverTimers(null)
     __setObserverClock(null)
+  }
+})
+
+test('作废提示 source（真实 lifecycle 无 round）lossless 且保留 goalId/revision', async () => {
+  const host = createSimHost()
+  const agent = host.createAgent()
+  let now = SIM_NOW
+  const timers = []
+  __setObserverClock(() => now)
+  __setObserverTimers({ setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length - 1 }, clearTimer: () => {} })
+  __setObserverSpawn(() => {
+    const child = new EventEmitter()
+    child.stdout = new EventEmitter()
+    child.stderr = new EventEmitter()
+    child.unref = () => {}
+    queueMicrotask(() => {
+      child.stdout.emit('data', JSON.stringify({ mode: 'commit', sent: true, returncode: 0, stdout: JSON.stringify({ ok: true, data: { message_id: 'om_lossless' } }) }))
+      child.emit('close', 0)
+    })
+    return child
+  })
+  try {
+    apply(host.ctx, { enabled: true, mode: 'stateless', notification: { enabled: true, command: [process.execPath, 'fake-sender'] } })
+    host.installDriver()
+    // 真实 lifecycle 产出的 timeout user-message：其 source 无 round 字段（只有 goalId/revision 等）。
+    host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '登记提问', ask: [{ q: '要不要抬高上限', options: ['yes=抬高'] }] }) })
+    await host.dispatchPreStep({ agent, messages: [host.goalRoundMessage({ round: 2 })], signal: new AbortController().signal })
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+    now += 120000
+    await timers[0].fn()
+    const produced = agent.session.events.filter(e => e.type === 'user/message' && e.data?.source?.kind === 'goal-observer-ask-timeout')
+    const realNotice = noticeNotice(produced[0])
+    assert.equal('round' in realNotice.source, false)          // 真实 source 确实没有 round
+
+    // 让这条真实结论失效（goal 换 revision）后再走一次 pre-step：产生聚合作废提示。
+    host.setGoal({ revision: 2, roundsStarted: 2 })
+    host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '继续下一轮' }) })
+    const decision = await host.dispatchPreStep({
+      agent, messages: [host.goalRoundMessage({ round: 3 }), realNotice], signal: new AbortController().signal,
+    })
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+    const notices = errorNotices(decision)
+    assert.equal(notices.length, 1)
+    const source = assertLossless(notices[0].source, 'notice.source（真实 lifecycle 无 round）')
+    assert.deepEqual(Object.keys(source).sort(), ['askIds', 'code', 'goalId', 'kind', 'revision'])
+    assert.equal(source.goalId, realNotice.source.goalId)      // 已定义值原样保留
+    assert.equal(source.revision, realNotice.source.revision)
+    assertLossless(notices[0], 'notice message（真实 lifecycle 无 round）')
+    for (const event of voidedEvents(agent)) assertLossless(event.data, 'ask-voided 事件')
+  } finally {
+    host.dispose()
+    __setObserverSpawn(null)
+    __setObserverTimers(null)
+    __setObserverClock(null)
+  }
+})
+
+test('作废提示 source 只省略 undefined 的可选键：最小 stale 缺 goal/rev，已定义值（含 null/0）原样保留', async () => {
+  // ① 最小 stale source（无 goalId / revision / round）：这三个键都不出现，只留 kind/code/askIds。
+  {
+    const { host, agent } = boot()
+    try {
+      host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '继续本地核验' }) })
+      const minimal = message('stale-min', 'goal-observer-ask-timeout', '最小旧结论', { askId: 'ask-min' })
+      const decision = await host.dispatchPreStep({
+        agent, messages: [host.goalRoundMessage({ round: 2 }), minimal], signal: new AbortController().signal,
+      })
+      for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+      const notices = errorNotices(decision)
+      assert.equal(notices.length, 1)
+      const source = assertLossless(notices[0].source, 'notice.source（最小 stale）')
+      assert.deepEqual(Object.keys(source).sort(), ['askIds', 'code', 'kind'])
+      assert.deepEqual(source.askIds, ['ask-min'])
+      assertLossless(notices[0], 'notice message（最小 stale）')
+    } finally {
+      host.dispose()
+    }
+  }
+  // ② 已定义值（字符串 goalId / null revision / 数字 0 round）原样保留。
+  {
+    const { host, agent } = boot()
+    try {
+      host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '继续本地核验' }) })
+      const defined = staleMessage('stale-defined', 'ask-defined', { goalId: 'goal-9', revision: null, round: 0 })
+      const decision = await host.dispatchPreStep({
+        agent, messages: [host.goalRoundMessage({ round: 2 }), defined], signal: new AbortController().signal,
+      })
+      for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+      const notices = errorNotices(decision)
+      assert.equal(notices.length, 1)
+      const source = assertLossless(notices[0].source, 'notice.source（已定义值）')
+      assert.equal(source.goalId, 'goal-9')
+      assert.equal(source.revision, null)
+      assert.equal(source.round, 0)
+      assert.deepEqual(Object.keys(source).sort(), ['askIds', 'code', 'goalId', 'kind', 'revision', 'round'])
+    } finally {
+      host.dispose()
+    }
   }
 })
