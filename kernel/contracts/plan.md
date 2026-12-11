@@ -1,11 +1,13 @@
 <!--
 GENERATED-BY: portable extraction / repository bootstrap (2026-11-09 +08:00)
-LAST-EDIT: 2026-12-11 §11 改正准备过期的口径：保留原始冻结身份，核授权、实际执行与比较条件，不把主文档整份内容变更都判过期（R152）；探索性、旧格式与其余各节义务不变
-PREVIOUS-LAST-EDIT: 2026-11-13 补「门槛与对照要机器可读」（R394）与「预检/起跑记录」（R395）两段；探索性与旧格式义务不变
+LAST-EDIT: 2026-12-11 §11 补「准备后新增用户原话」的负责人自查例外（R167）：只对 prepare 之后新增的原话，接口是 `correct_audit` 的 `user_update_wording_only` 五字段；快照内已有原话的改写/删除仍过期；机制只核身份/准备绑定/逐字原文，语义靠负责人自查，不增审阅次数、不授新权
+PREVIOUS-LAST-EDIT: 2026-12-11 §11 改正准备过期的口径：保留原始冻结身份，核授权、实际执行与比较条件，不把主文档整份内容变更都判过期（R152）；探索性、旧格式与其余各节义务不变
+PREVIOUS-LAST-EDIT-2: 2026-11-13 补「门槛与对照要机器可读」（R394）与「预检/起跑记录」（R395）两段；探索性与旧格式义务不变
 PURPOSE: 一次实验的「事前设计」正文 —— 假设、一次一组同假设改动、判据与出处、三类对照与历史已通过项、结果分支、预算，以及冻结与指纹
 ORIGIN: none（新文件）。抽取自上游 EXPERIMENT_RULES.md §1.1/§1.2/§1.3/§1.5/§1.9 与 plan_audit.md §4/§6，去掉了题单规模阈值与个人渠道
-CUMULATIVE-DELTA: 2026-12-11 改正 §11 的准备过期口径（R152）：保留原始冻结身份，核授权、实际执行与比较条件；隐式主文档与 `role=narrative` 只核路径存在，`input_files` / `implementation` / 旧复盘证据仍按字节核；用户原话仍严格核，未放宽。
-PREVIOUS-CUMULATIVE-DELTA: 2026-11-09 判据source可选，新模板默认探索性；2026-11-09 增加复盘v2的下一步判据、证据、成本、负责人及审批说明；历史兼容但缺字段保留unknown。此前补齐探索性停止条件及来源、方向证据边界、工具变更与上下文纪律；生产主链加入四锚点、实现五项与文件定位、实际argv和共享预算授权绑定。
+CUMULATIVE-DELTA: 2026-12-11 §11 增补（R167）：`correct_audit` 的可选 `user_update_wording_only` 只覆盖 prepare **之后新增**的用户原话，逐条严格五字段、需非阻断报告、负责人身份须同时等于 prepare 的 `owner_session` 与报告 owner、原话须逐字且在高水位之后；快照内已有原话的改写/删除仍过期。机器不判语义，不增审阅次数、不授新权，只认事件里的规范化绑定。
+PREVIOUS-CUMULATIVE-DELTA: 2026-12-11 改正 §11 的准备过期口径（R152）：保留原始冻结身份，核授权、实际执行与比较条件；隐式主文档与 `role=narrative` 只核路径存在，`input_files` / `implementation` / 旧复盘证据仍按字节核；用户原话仍严格核，未放宽。
+PREVIOUS-CUMULATIVE-DELTA-2: 2026-11-09 判据source可选，新模板默认探索性；2026-11-09 增加复盘v2的下一步判据、证据、成本、负责人及审批说明；历史兼容但缺字段保留unknown。此前补齐探索性停止条件及来源、方向证据边界、工具变更与上下文纪律；生产主链加入四锚点、实现五项与文件定位、实际argv和共享预算授权绑定。
   2026-11-13 增补：§3.1 显式 `gate`/`control`（或显式 confirmatory）时门槛必须机器可读且不得被对照读数满足（R394）；§11 只读预检记录与实际起跑记录的区分（R395，预检不冒充已启动）。探索性不强制数字阈值、旧格式不添新义务的既有语义未改。
 -->
 
@@ -235,7 +237,15 @@ PREVIOUS-CUMULATIVE-DELTA: 2026-11-09 判据source可选，新模板默认探索
 `--source-file` 的条目**默认 `evidence`**，只有显式写 `role=narrative` 才按叙述处理。
 计划的 `input_files`、`implementation.files`、`provision.json` 与旧复盘证据仍把同名文件拉回字节核验 ——
 即使同时被声明为 narrative 也照字节核，⛔ 不能靠标记豁免。
-该会话的**用户原话**目前仍逐条严格核：新增或改写即过期，这一处尚未放宽。
+该会话的**用户原话**默认逐条严格核：prepare 快照里已有的原话被改写或删除 ⇒ 过期，只能重新 prepare。
+唯一例外是 prepare **之后新增**的原话：负责人在 `correct_audit` 的 `user_update_wording_only`
+（严格五字段 `workflow_prepared_id` / `source_session` / `seq` / `quote` / `why`）里逐条自查，
+声明它不改变授权边界、运行身份与比较条件；须已有非阻断报告（`proceed` / `minor_fix`），
+`actor` 同时是那条 prepare 的 `owner_session` 与报告负责人（只做 `session-` 前缀规范化，⛔ 不用
+`main` / `local-cli` 冒充），`seq` 须在快照高水位之后且是真实登记原话、`quote` 逐字相同。
+机制只核身份 / 准备绑定 / 逐字原文，**语义靠负责人自查**，⛔ 不判断也不自动改变授权；
+不增审阅次数、不授新权；结论只写进 `governance_audit_corrected` 事件的规范化绑定，
+⛔ 不凭调用方自报的附加字段放行。
 只改 mtime 不过期。已经启动的轮次不得补造事前准备。
 
 `authorization` 显式声明 `scope`、`series_id` 和 `reservation_id`；扩大测试与线上提交还需对应 `decision_id`。计划成本只是事前声明，必须另有真实用户授权的共享预算账号和足额预留；不得由计划本身生成额度。`authorization` 参与关键指纹，不能当作措辞小修。
