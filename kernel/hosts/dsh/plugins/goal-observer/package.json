@@ -1,6 +1,6 @@
 {
   "name": "@autoresearch/dsh-goal-observer",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "type": "module",
   "description": "Host 插件：为带 objectivePrefix 的原生 goal 生成每轮观察指令；默认走按专题固定的无工具续接包装，显式 stateless 才直调；可选 rootSessionIds 精确限制根会话，observeOnly 只观察不改控制面，disarmOnDispose 支持共存实例卸载不 disarm；失败继续，绝不暂停 goal，通知默认关闭。",

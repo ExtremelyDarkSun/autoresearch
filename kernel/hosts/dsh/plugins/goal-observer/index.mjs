@@ -88,7 +88,7 @@ export const name = 'goal-observer'
 // 缺这两个服务时由 apply 内的续接创建失败路径给出明确诊断（如 sdk-load-failed / continuation-create-failed），
 // 0 次直调并让原生 goal 轮继续；真实 Cordis 加载层夹具见 evidence/round22/cordis-inject-fixture.mjs。
 export const inject = ['agents', 'goals', 'llm']
-export const PLUGIN_VERSION = '0.3.3'
+export const PLUGIN_VERSION = '0.3.4'
 
 // 测试用注入点：替换 spawn 和时钟，避免任何真实发送、避免真等 5 分钟。
 // 生产路径永远是 node:child_process.spawn + Date.now。

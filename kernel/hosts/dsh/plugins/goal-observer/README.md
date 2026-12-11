@@ -1,10 +1,12 @@
 <!--
 GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-LAST-EDIT: 2026-12-11（0.3.3 代答边界对齐：只剩平台线上提交不能代答，不再逐类列付款 / 注册 / 重启为需人决定）
-PREVIOUS-LAST-EDIT: 2026-12-09（0.3.2 纯观察接入：observeOnly）
+LAST-EDIT: 2026-12-12（0.3.4 本地构建版本：本轮 ask 分类/协议字段修复 + 离线覆盖；真实 card / fallback / 三处 deadline 迟到重排仍 partial）
+PREVIOUS-LAST-EDIT: 2026-12-11（0.3.3 代答边界对齐：只剩平台线上提交不能代答，不再逐类列付款 / 注册 / 重启为需人决定）
 PURPOSE: 说明观察者 Host 插件的分工、行为边界、配置、测试与未验证项。
 ORIGIN: 部署模块 dsh-goal-observer-v013/index.mjs（2026-11-13 读码提取）与 docs/dsh.md 的装载/验收口径
-CUMULATIVE-DELTA: 2026-12-11 0.3.3 代答边界对齐：已获当前用户明确委托且在既有预算与边界内的继续做、不再逐项问人，
+CUMULATIVE-DELTA: 2026-12-12 0.3.4 本地构建版本声明：包含本轮 ask 分类/协议字段修复与离线覆盖；
+  真实 card 生成、fallback 通道与三处 deadline（迟到重排）仍 partial，不宣称 H8–H17 全等价，也不抹 0.3.3 历史。
+  2026-12-11 0.3.3 代答边界对齐：已获当前用户明确委托且在既有预算与边界内的继续做、不再逐项问人，
   缺权限只隔离该动作；代答不作数的只剩平台线上提交；沉默不产生许可，不解除原生提问等待。⛔ 不新增授权机制、不解析代答前缀。
   2026-12-09 0.3.2 新增 observeOnly（纯观察：仍观察/续接身份，但不注入、不 complete/pause、
   不写根诊断、不 notify、不 provide goalObserver、不覆盖下游 decision；卸载不 disarm 根）。它**不是**零成本：
