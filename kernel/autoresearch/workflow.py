@@ -1,4 +1,6 @@
 # GENERATED-BY: research execution main chain migration, 2026-11-09
+# LAST-EDIT: 2026-12-11（r168）原话自查绑定改为按 (prepared_id, seq) 定位并保留完整绑定逐项对账；
+#            未核明文案改为「尚未核明是否影响…旧准备暂不可复用」；不修 d5129d6 历史、不动文档。
 # LAST-EDIT: 2026-11-13，R395 起跑/预检记录（`launch_record()` · 只在闸全过时产生 · 预检不冒充已启动）；
 #            门槛可分辨性由 `governance.validate_plan()` 统一判（R394），本层不另写一套
 # PURPOSE: 一次研究执行的主链 —— 事前四锚点与冻结、来源哈希过期、统一起跑闸（审计 / 意图 / 监控 / 实际 argv）、
@@ -1172,7 +1174,7 @@ class Workflow:
                     continue
                 if not isinstance(sha, str) or len(sha) != 64:
                     continue
-                stored_binding = declared_items.get(seq)
+                stored_binding = declared_items.get((prepared_id, seq))
                 if stored_binding is None:
                     continue
                 # 逐项相等：同 seq / 同 hash 但被伪换成别的 prepare / 会话，一律不认。
@@ -1191,11 +1193,15 @@ class Workflow:
 
     @staticmethod
     def _stored_user_update_bindings(detail_json):
-        """从修正行 `detail_json` 取**规范化**原话绑定：`{seq: 完整条目}`。
+        """从修正行 `detail_json` 取**规范化**原话绑定：`{(prepared_id, seq): 完整条目}`。
 
         ⛔ 只认字段集恰好等于 `_USER_UPDATE_BINDING_FIELDS` 的条目：旧版 raw 行可能带着
         调用方任意附加字段 / 缺字段，凭它放行等于给未知字段开后门。解析失败 ⇒ 空映射。
-        返回值保留完整字段，供调用方与事件 item 做**逐项相等**（⛔ 不是只比 seq + hash）。
+
+        ⚠️ 定位键必须是 `(prepared_id, seq)`，⛔ 不是 `seq`：`correct_audit` 允许同一批里
+        对旧 prep A 与当前 prep B 登记同一条原话自查（去重键就是 `(prepared_id, seq)`），
+        只按 seq 记会造成「先写的 A 顶掉 B、当前准备被误拒」。返回值保留完整字段，供调用方
+        与事件 item 做**逐项相等**（⛔ 不是只比 seq + hash）。
         """
         try:
             entries = json.loads(detail_json)
@@ -1215,10 +1221,13 @@ class Workflow:
                     continue
                 if set(binding) != _USER_UPDATE_BINDING_FIELDS:
                     continue
+                prepared_id = binding.get("prepared_id")
                 seq = binding.get("seq")
+                if not isinstance(prepared_id, str) or not prepared_id.strip():
+                    continue
                 if type(seq) is not int or seq <= 0:
                     continue
-                out.setdefault(seq, dict(binding))
+                out.setdefault((prepared_id, seq), dict(binding))
         return out
 
     def _user_update_problems(self, conn, prep, snapshot):
@@ -1277,7 +1286,8 @@ class Workflow:
                 + ",".join(sorted(undeclared, key=lambda item: int(item)
                                    if item.isdigit() else 0)[:8])
                 + ("…" if len(undeclared) > 8 else "")
-                + "）：默认按授权边界 / 运行身份 / 比较条件变化处理 ⇒ 事前材料过期。"
+                + "）：尚未核明是否影响授权边界 / 运行身份 / 比较条件 ⇒ 旧准备暂不可复用"
+                "（事前材料过期）。"
                 "如确不影响这三样，由该会话负责人在 governance audit-correct 里逐条登记 "
                 "user_update_wording_only（绑定 workflow_prepared_id / source_session / seq / "
                 "逐字 quote / why）；否则把新要求落到计划与专题后重新 prepare")

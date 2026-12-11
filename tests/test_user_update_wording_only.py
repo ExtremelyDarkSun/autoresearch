@@ -1,4 +1,6 @@
 # GENERATED-BY: r159 用户原话「准备后新增」自查绑定（correct_audit 最小扩展）
+# LAST-EDIT: 2026-12-11（r168）新增第 14 项永久回归：同批对旧 prep A 与当前 prep B 登记同一
+#   seq 的自查必须放行当前 prep（定位键 = (prepared_id, seq)，完整绑定逐项对账）；旧 13 项不变。
 # LAST-EDIT: 2026-12-11（r161）新增该类用例：正向 check + 事务内再核、未声明仍拒、
 #   计划/argv/题单/实现字节不放宽、跨 owner / 跨 plan / 跨 prep / 伪造事件全拒。
 # PURPOSE: 证明 J2 的用户原话口径只对**准备后新增且无自查声明**的原话判过期，且
@@ -331,6 +333,51 @@ class UserUpdateWordingOnlyCase(FlowCase):
         self.declare(prepared_id, 3, second)
         gate = self.check(built["plan"])
         self.assertTrue(gate["ok"], gate["problems"])
+
+    # -- ⑥.1 同批两个 prepare 说同一句原话：定位键必须是 (prepared_id, seq) ----------
+
+    def test_same_batch_two_preps_same_seq_lets_current_prep_pass(self):
+        """r168 永久回归：一次 correct_audit 里先旧 prep A、后当前 prep B 登记同一 seq。
+
+        旧实现以 `seq` 为解析键（first-wins）只留 A ⇒ 当前准备 B 被误拒；定位键必须
+        是 `(prepared_id, seq)`，且仍保留完整绑定的逐项相等（⛔ 不回退 hash-only）。
+        """
+        built = self.prepare("P1")
+        prep_a = built["prepared"]["prepared_id"]
+        self.audit_as_owner("P1")
+        fresh = self.flow.prepare(topic=TOPIC, plan=built["plan"], owner_session=SESSION)
+        prep_b = fresh["prepared_id"]
+        self.assertNotEqual(prep_a, prep_b)
+        self.assertEqual(self.check(built["plan"])["preparation"]["prepared_id"], prep_b)
+        self.append_quote(2, WORDING_QUOTE)
+
+        def binding(prep, why):
+            return {"workflow_prepared_id": prep, "source_session": SESSION,
+                    "seq": 2, "quote": WORDING_QUOTE, "why": why}
+
+        result = self.flow.gov.correct_audit(
+            self.report_id("P1"),
+            [{"what": "同批给旧 prep 与当前 prep 登记同一条原话自查",
+              "self_check": "同一句原话；先旧后新，两者都是真实准备",
+              "user_update_wording_only": [binding(prep_a, "旧准备"),
+                                           binding(prep_b, "当前准备")]}],
+            actor=SESSION)
+        self.assertEqual(len(result["user_update_wording_only"]), 2)
+
+        with self.store.transaction() as conn:
+            detail = conn.execute(
+                "SELECT detail_json FROM gov_audit_corrections ORDER BY id DESC LIMIT 1"
+            ).fetchone()["detail_json"]
+            parsed = self.flow._stored_user_update_bindings(detail)
+        self.assertEqual(set(parsed), {(prep_a, 2), (prep_b, 2)})
+
+        gate = self.check(built["plan"])
+        self.assertTrue(gate["ok"], gate["problems"])
+        self.assertEqual(gate["preparation"]["prepared_id"], prep_b)
+        recheck = self.recheck(built)
+        self.assertTrue(recheck["ok"], recheck)
+        self.assertEqual(self.run_row_count(), 0)
+        self.assertEqual(self.marker_lines(), [])
 
     # -- ⑦ 伪造「新版事件」：对不回修正行 / 借别的计划 / 换别的 prepare ----------
 
