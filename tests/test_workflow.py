@@ -1845,6 +1845,52 @@ class WorkRoundGateTests(FlowCase):
         self.assertEqual(self.marker_lines(), ["A"])
         self.assertEqual(self.run_row_count(), 1)
 
+    def test_actual_plan_without_workline_ignores_stale_implicit_file(self):
+        """实际计划没声明工作线时，⛔ 过期隐式文件不能覆盖它、也不能注入错误拦截。
+
+        正反三件事：
+        1. 公开 `check`（实际 plan 未声明工作线）**不受** `.autoresearch/P1/plan.json` 里
+           别的被占工作线干扰；
+        2. 直接 legacy 调用（没传 actual plan）**仍**按旧别名读该文件并拦（默认 fallback=True 保留）；
+        3. 实际计划显式值优先：文件写 wl-free、计划写 wl-main（被占）⇒ 按 wl-main 拦。
+        """
+        built = self.prepare_with_workline(plan_id="P1")          # 实际计划：未声明工作线
+        self.begin_round(exp="E2", session="session-other", workline="wl-other")
+        state_dir = self.ws / ".autoresearch" / "P1"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / "plan.json").write_text(
+            json.dumps({"work_round": {"workline": "wl-other"}}, ensure_ascii=False),
+            encoding="utf-8")
+
+        result = self.check(built["plan"])                        # 生产 caller：有实际计划
+        self.assertTrue(result["ok"], result["problems"])         # ⛔ 不被过期文件拦
+        gate = result["checks"]["work_round"]
+        self.assertEqual(gate["problems"], [])
+        self.assertIsNone(gate["workline"])
+        self.assertEqual(gate["workline_source"], "plan")
+
+        legacy = self.work_rounds().launch_problems(exp="P1", session=SESSION)  # 没传 actual plan
+        self.assertIn("工作线 wl-other 在别的实验里仍未结束", "；".join(legacy))
+        no_fallback = self.work_rounds().launch_problems(
+            exp="P1", session=SESSION, allow_implicit_workline=False)
+        self.assertEqual(no_fallback, [])
+
+        explicit = self.prepare_with_workline(plan_id="P2",
+                                              workline_block={"workline": "wl-main"})
+        p2_dir = self.ws / ".autoresearch" / "P2"
+        p2_dir.mkdir(parents=True, exist_ok=True)
+        (p2_dir / "plan.json").write_text(
+            json.dumps({"work_round": {"workline": "wl-free"}}, ensure_ascii=False),
+            encoding="utf-8")
+        self.begin_round(exp="E2b", session="session-other", workline="wl-main")
+        explicit_result = self.check(explicit["plan"])
+        self.assertFalse(explicit_result["ok"])
+        explicit_gate = explicit_result["checks"]["work_round"]
+        self.assertEqual(explicit_gate["workline"], "wl-main")    # 计划显式值优先于文件
+        self.assertIn("工作线 wl-main 在别的实验里仍未结束",
+                      "；".join(explicit_gate["problems"]))
+        self.assertNotIn("wl-free", "；".join(explicit_gate["problems"]))
+
 
 if __name__ == "__main__":
     unittest.main()

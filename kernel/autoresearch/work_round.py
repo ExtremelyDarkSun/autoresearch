@@ -33,7 +33,9 @@
   ⛔ 仍未替换 `Workflow` 的 prepare / check / start / finish / review 任何判据，也不发执行资格。
   **工作线从哪来（2026-12-11 r323 对齐）**：闸把**手中已解析的计划对象**交给 `plan_workline()`
   再显式传 `workline=`；隐式文件路径 `<root>/.autoresearch/<exp>/plan.json` 只是旧别名的
-  兜底，主链计划不在那儿（`lifecycle.plan_projection` 写 `topics/<topic>/plans/<plan>/plan.json`）。
+  兜底（`launch_problems(allow_implicit_workline=…)`，默认 True 保直接调用；闸在有实际计划时
+  传 False ⇒ 过期文件不覆盖「计划未声明」也不注入错误拦截），主链计划不在那儿
+  （`lifecycle.plan_projection` 写 `topics/<topic>/plans/<plan>/plan.json`）。
   显式写了坏工作线 ⇒ 报错拒绝（⛔ 不静默当成「没声明」）；计划号不是 exp 形状时只跳过
   「本 exp 自己的 open 轮」这一层，会话级待压缩 / 未结束轮与工作线级判据照旧。
 * **没有执行权**：本模块不 import subprocess、不 spawn、不开机。`run_evidence()` 只把请求交给
@@ -1674,7 +1676,8 @@ class WorkRounds:
         return {"ok": not problems, "problems": problems, "workline": workline,
                 "session": session, "status": state, "claim": CLAIM}
 
-    def launch_problems(self, *, exp, session=None, workline=None) -> list[str]:
+    def launch_problems(self, *, exp, session=None, workline=None,
+                        allow_implicit_workline=True) -> list[str]:
         """启动前闸的**只读**接缝：**无轮次归属 ⇒ 返回 []**（旧实验照旧，⛔ 不误伤）。
 
         判据（跨 exp，因为一条工作线可以跨实验）——按「判断需不需要 exp」分三层：
@@ -1691,6 +1694,14 @@ class WorkRounds:
         无从判），① / ② / ④ 照旧 —— ⛔ 不因为一个自由文本计划号就把整段闸跳过（那等于
         静默失效），也⛔ 不把「不可映射」当成「实验非法」：不追加任何拒绝理由，边界由闸写进
         `checks.work_round` 的 `exp_mapped` / `note`。
+
+        `allow_implicit_workline`（**显式开关，默认 True 保旧用法**）：
+          * True（默认）⇒ `workline is None` 时仍按旧别名读
+            `<root>/.autoresearch/<exp>/plan.json`（直接调用本接缝、手里没有计划对象的旧用法）；
+          * False ⇒ **不读那个文件**：调用方已经给了真实计划（哪怕它没声明工作线），
+            ⛔ 不允许一份过期的隐式文件覆盖「实际计划未声明」或注入别的工作线造成错误拦截。
+            `Workflow._work_round_gate` 在 `plan is not None` 时固定传 False。
+
         ⛔ 本函数**不写盘**（`readonly=True` 构造即可），也⛔ 不给任何执行资格。自 2026-12-11
         （r281）起它是生产调用（`Workflow._gate` 第 9 步），不再只是「等调用方的接缝」。
         """
@@ -1714,8 +1725,8 @@ class WorkRounds:
             # 库在但没有 wr_* 表 ⇒ 这套轮次账还没启用（旧工作区照旧，⛔ 不误伤旧实验）。
             return []
         workline_problem = None
-        if workline is None and exp is not None:
-            # legacy 隐式路径：只有调用方没有把计划交给本层时才会走到这里。
+        if workline is None and exp is not None and allow_implicit_workline:
+            # legacy 隐式路径：**只有调用方明确允许**（默认；手里没有真实计划）才读这个文件。
             workline, workline_problem = self._plan_workline(exp)
         rounds = state["rounds"]
         problems: list[str] = []

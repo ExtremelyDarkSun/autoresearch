@@ -1679,6 +1679,9 @@ class Workflow:
         `work_round.workline` 优先、顶层 `workline` 兼容）。⛔ 不用
         `.autoresearch/<plan_id>/plan.json` 那条**主链从不写**的隐式路径去猜「没声明」：
         计划对象就在 `_gate` 手里（`_load_plan` 已解析），拿它判才是接线。
+        `plan is not None` 时固定传 `allow_implicit_workline=False`：**实际计划没声明工作线
+        就是没声明**，一份过期的隐式文件不能覆盖它、也不能凭空注入别的工作线造成错误拦截；
+        只有 `plan is None`（直接调用本层的旧用法）才保留那条隐式文件兜底。
 
         口径全部**委托** `work_round.launch_problems()`（本层⛔ 不另判一套）：
           ① 本会话有「已结束但压缩未确认」的轮次 ⇒ 拒（先让宿主写可信压缩回执）；
@@ -1724,7 +1727,10 @@ class Workflow:
         try:
             rounds = WorkRounds(self.root, db=self.db, readonly=True)
             problems = [str(item) for item in rounds.launch_problems(
-                exp=plan_id, session=owner_session, workline=workline)]
+                exp=plan_id, session=owner_session, workline=workline,
+                # 有真实计划 ⇒ 禁掉隐式文件兜底：实际计划没声明工作线就是没声明，
+                # ⛔ 不让一份过期 `.autoresearch/<plan>/plan.json` 覆盖它或注入错误拦截。
+                allow_implicit_workline=plan is None)]
         except Exception as exc:  # noqa: BLE001 - 轮次账坏掉不等于核过
             gate.update(ok=False, applied=True,
                         problems=[f"通用轮次状态不可判（{type(exc).__name__}: {exc}）："
