@@ -1,8 +1,7 @@
 # GENERATED-BY: agent implementation, 2026-11-24 +08:00
-# LAST-EDIT: 2026-12-11（r214）`_run_gate` 的 3 秒预算只给回归 phase：实测本机一次「用例本体
-#   0.00–0.14 秒」的 pytest，墙钟 2.34–3.91 秒（全是冷启动），统一预算会把题目 phase 自己判成
-#   124、回归闸根本没进（r197 的假失败）。题目 phase 改用真实但放大的预算，回归 phase 仍是真
-#   timeout；另补「题目 phase 必须 exit 0」「不挂的回归文件必须放行」两条断言。判据与产品语义未改。
+# LAST-EDIT: 2026-12-11（r214）`_run_gate` 的 3 秒预算只留给故意挂起的回归文件；题目 phase 与
+#   正常回归都真实运行、预算给足（原先统一 3 秒会把题目 phase 自己判成 124、回归闸没进）；
+#   另补「题目 phase 必须 exit 0」「不挂的回归文件必须放行」两条断言。判据与产品语义未改。
 # PREVIOUS-LAST-EDIT: 2026-11-24 +08:00
 # PURPOSE: 钉住 `tools/unfix.py` 的判据 —— 这套判据在做实验时**连续错三次**，必须有用例守着。
 # ORIGIN: none（新文件）。
@@ -444,27 +443,23 @@ class TestFalseGreens(unittest.TestCase):
         self._commit(repo, "add regression tests")
         return repo, task
 
+    #: 夹具里唯一的**故意挂起**回归文件；只有它的回归调用保留调用方的短预算。
+    HANG_REGRESSION = "tests/test_hang.py"
+
     def _run_gate(self, regression_tests):
         repo, task = self._gate_repo()
         out = self._tmp()
-        # 3 秒预算只该套在**挂住的那一步**（回归 phase）上。
-        #
-        # r214 实测（同一台机器、空载，5 轮）：一次「只有一条断言、用例本体 0.00–0.14 秒」
-        # 的 `python -m pytest`，墙钟是 2.34–3.91 秒 —— 两秒多全是解释器 + pytest 冷启动。
-        # 而 `timeout` 同时套在题目 phase 上：冷启动一旦超过 3 秒，题目 phase 自己就被判
-        # `TIMEOUT_EXIT`（`tools/unfix.py` 的 failed 分支），**回归闸根本没进** ——
-        # r197 的失败读数里 `steps` 确实只有 `pytest: {exit: 124}`、没有 `regression`。
-        # 也就是说那条红是「夹具把两段预算混成一段」，不是「回归闸判据坏了」。
-        #
-        # 所以：题目 phase 给足预算让它真跑完（仍是真实子进程、真实 pytest），
-        # 回归 phase 照旧用调用方给的 3 秒 —— 挂住的那一步仍被真 timeout 杀掉。
+        # 实测题目 phase 的 pytest 墙钟可超过 3 秒，那段预算会把题目 phase 自己判成 124、
+        # 回归闸根本没进（r197 的假失败：steps 里只有 pytest.exit=124，没有 regression）。
+        # 所以只有**故意挂起**的回归调用留 3 秒短预算，其余阶段（题目红/绿、正常回归文件）
+        # 都真实运行、预算给足；挂住的那一步仍被真 timeout 杀掉。
         real_sh = unfix.sh
 
         def phase_aware(argv, cwd=None, timeout=1800):
-            joined = " ".join(str(a) for a in argv)
-            if any(str(t) in joined for t in regression_tests):
-                return real_sh(argv, cwd=cwd, timeout=timeout)   # 回归 phase：原预算
-            return real_sh(argv, cwd=cwd, timeout=max(timeout, 120))  # 题目 phase：给足
+            args = [str(a) for a in argv]
+            if "-m" in args and "pytest" in args and self.HANG_REGRESSION in args:
+                return real_sh(argv, cwd=cwd, timeout=timeout)   # 故意挂起的回归：短预算
+            return real_sh(argv, cwd=cwd, timeout=max(timeout, 120))  # 其余：真实运行给足
 
         unfix.sh = phase_aware
         try:
