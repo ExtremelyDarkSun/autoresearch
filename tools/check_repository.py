@@ -1,8 +1,8 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-13 +08:00
+# LAST-EDIT: 2026-12-11 +08:00
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: none
-# CUMULATIVE-DELTA: 2026-11-13 增加私人通道ID模式，防止部署通知字面量外泄。 Independent kernel and target profile integration.
+# CUMULATIVE-DELTA: 2026-12-11 Markdown 链接提取先屏蔽 fenced/inline code，避免代码样例误报断链；PRIVATE 扫描仍读原始全文，清单/hash 仍覆盖全部 bytes。 2026-11-13 增加私人通道ID模式，防止部署通知字面量外泄。 Independent kernel and target profile integration.
 """Static public-source checks. Does not import project modules or read ignored state."""
 from __future__ import annotations
 import argparse
@@ -20,6 +20,21 @@ PRIVATE=[('source workspace',re.compile(r'kaggle_competition',re.I)),
          ('private channel identity',re.compile(r'\b(?:oc_|ou_|on_)[0-9a-f]{32}\b',re.I)),
          ('private key',re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'))]
 TEXT={'.py','.md','.json','.jsonl','.toml','.js','.mjs','.cjs','.yml','.yaml','.ps1','.txt','.gitignore','.gitattributes'}
+
+def markdown_link_text(text):
+    """Mask fenced blocks and inline code spans before Markdown link extraction."""
+    out=[];fence=None
+    for line in text.splitlines(keepends=True):
+        stripped=line.lstrip(' \t');newline='\n' if line.endswith('\n') else ''
+        if fence is None:
+            opening=re.match(r'(`{3,}|~{3,})',stripped)
+            if opening:
+                fence=opening.group(1);out.append(newline);continue
+            out.append(re.sub(r'(`+)([^\n]*?)\1',lambda m:' '*len(m.group(0)),line))
+        else:
+            if stripped.startswith(fence):fence=None
+            out.append(newline)
+    return ''.join(out)
 
 def inspect(root):
     root=Path(root).resolve();errors=[];manifest=[]
@@ -45,7 +60,7 @@ def inspect(root):
                 line=text.count('\n',0,found.start())+1
                 errors.append(f'{relative}:{line}: {label}')
         if path.suffix=='.md':
-            for target in re.findall(r'(?<!!)\[[^\]]*\]\(([^\n)]+)\)',text):
+            for target in re.findall(r'(?<!!)\[[^\]]*\]\(([^\n)]+)\)',markdown_link_text(text)):
                 target=target.strip().strip('<>')
                 if not target or target.startswith(('#','http:','https:','mailto:')):continue
                 local=target.split('#',1)[0]
