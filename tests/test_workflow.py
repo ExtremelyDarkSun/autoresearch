@@ -19,7 +19,7 @@
 判据（不是「跑通就行」）：
 1. 任何一条拒绝路径之后，`wf_runs` 为空、marker 日志不存在；
 2. 通过之后 marker 日志真的出现，且 run 记录里的 `exitcode` 等于子进程真实退出码；
-3. 只 `touch` 不改内容 **不**使准备过期；改一个字节就过期；
+3. 只 `touch` 与专题叙述改字不使准备过期；运行输入和实现改字节仍过期；
 4. 同专题前轮未复盘 ⇒ 新轮拒绝；复盘后放行；
 5. 已启动过的轮次不能再 prepare / 再启动；
 6. 两个操作系统进程同时 launch ⇒ 只有一个真的启动。
@@ -602,7 +602,7 @@ class ExpiryTests(FlowCase):
         self.assertTrue(refreshed["prepared"]["ok"])
         self.assertTrue(self.check(refreshed["plan"])["ok"])
 
-    def test_topic_objective_and_doc_change_expire(self):
+    def test_topic_objective_expires_but_doc_narration_does_not(self):
         built = self.ready()
         topic = self.topics.get_topic(TOPIC)
         self.topics.set_topic_fields(TOPIC, topic["version"], objective="把通过题数从 3 提到 5")
@@ -612,8 +612,85 @@ class ExpiryTests(FlowCase):
         self.doc.write_text(self.doc.read_text(encoding="utf-8") + "- 目标补充：只改入口校验\n",
                             encoding="utf-8")
         gate = self.check(refreshed["plan"])
+        self.assertTrue(gate["ok"], gate["problems"])
+
+    def test_narration_keeps_original_before_evidence_and_transaction_recheck(self):
+        built = self.ready()
+        before_dir = next((self.topic_dir / "snapshots" / "P1").iterdir())
+        originals = {p.name: p.read_bytes() for p in before_dir.iterdir()}
+        self.doc.write_text("# 历史背景\n\n" + self.doc.read_text(encoding="utf-8")
+                            + "\n历史叙述修订。\n", encoding="utf-8")
+        gate = self.check(built["plan"])
+        self.assertTrue(gate["ok"], gate["problems"])
+        with self.store.transaction() as conn:
+            result = self.flow._readonly_launch_recheck(
+                conn, gate["preparation"], json.loads((self.ws / built["plan"]).read_text(
+                    encoding="utf-8")), plan_id="P1", owner_session=SESSION, intent_none=True)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(originals, {p.name: p.read_bytes() for p in before_dir.iterdir()})
+        self.assertEqual(self.run_row_count(), 0)
+        self.assertEqual(self.marker_lines(), [])
+
+    def test_doc_explicitly_used_as_execution_input_still_binds_bytes(self):
+        built = self.ready(input_files=["evidence/readings.md", "topics/T1/TOPIC.md"])
+        self.doc.write_text(self.doc.read_text(encoding="utf-8") + "\n改输入\n", encoding="utf-8")
+        gate = self.check(built["plan"])
         self.assertFalse(gate["ok"])
-        self.assertTrue(any("专题主文档" in item for item in gate["problems"]), gate["problems"])
+        self.assertTrue(any("来源内容变了" in p for p in gate["problems"]), gate)
+
+    def test_structured_completion_criteria_change_expires(self):
+        built = self.ready()
+        topic = self.topics.get_topic(TOPIC)
+        self.topics.set_topic_fields(TOPIC, topic["version"], completion_criteria="改成通过全部题")
+        gate = self.check(built["plan"])
+        self.assertFalse(gate["ok"])
+        self.assertTrue(any("专题完成条件" in p for p in gate["problems"]), gate)
+
+    def test_doc_explicitly_used_as_implementation_still_binds_bytes(self):
+        implementation = self.plan()["implementation"]
+        implementation["files"] = [{"path": "topics/T1/TOPIC.md", "locator": "L1"}]
+        built = self.ready(implementation=implementation)
+        self.doc.write_text(self.doc.read_text(encoding="utf-8") + "\n改实现\n", encoding="utf-8")
+        gate = self.check(built["plan"])
+        self.assertFalse(gate["ok"])
+        self.assertTrue(any("来源内容变了" in p for p in gate["problems"]), gate)
+
+    def test_before_snapshot_tamper_even_with_matching_receipt_is_rejected(self):
+        built = self.ready()
+        before_dir = next((self.topic_dir / "snapshots" / "P1").iterdir())
+        before = before_dir / "before.md"
+        before.write_text("伪造旧证据", encoding="utf-8")
+        receipt = before_dir / "before.json"
+        data = json.loads(receipt.read_text(encoding="utf-8"))
+        data["sha256"] = hashlib.sha256(before.read_bytes()).hexdigest()
+        receipt.write_text(json.dumps(data), encoding="utf-8")
+        gate = self.check(built["plan"])
+        self.assertFalse(gate["ok"])
+        self.assertTrue(any("prepare 时" in p for p in gate["problems"]), gate)
+
+    def test_control_samples_argv_authorization_and_source_changes_still_reject(self):
+        built = self.ready()
+        plan_path = self.ws / built["plan"]
+        original = plan_path.read_text(encoding="utf-8")
+        changes = [
+            ("对照", lambda p: p["criteria"]["control"].update(k=2)),
+            ("分母", lambda p: p["criteria"]["gate"].update(n=7)),
+            ("样本", lambda p: p["case_sets"]["target"].append("t3")),
+            ("argv", lambda p: p["execution_argv"].append("changed")),
+            ("授权", lambda p: p["authorization"].update(scope="large")),
+            ("目标", lambda p: p.update(goal="改研究目标")),
+        ]
+        for label, change in changes:
+            with self.subTest(label=label):
+                payload = json.loads(original)
+                change(payload)
+                plan_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+                self.assertFalse(self.check(built["plan"])["ok"])
+                plan_path.write_text(original, encoding="utf-8")
+        self.entry.write_text("raise RuntimeError('changed')\n", encoding="utf-8")
+        self.assertFalse(self.check(built["plan"])["ok"])
+        self.assertEqual(self.run_row_count(), 0)
+        self.assertEqual(self.marker_lines(), [])
 
     def test_new_user_quote_expires_and_blocks_launch(self):
         built = self.ready()

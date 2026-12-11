@@ -905,7 +905,7 @@ class Workflow:
         return refs
 
     def _source_manifest(self, plan, implementation, extra_refs, topic_doc, topic=None):
-        """把本轮依据的文件摊成 {相对路径: sha256}。J2 的过期判据就是它 + 专题目标/原话。
+        """保留本轮来源的原始字节身份；J2 按来源角色核过期，不冻结专题叙述。
 
         ⚠️ `<topics>/<topic>/provision.json`（真实独立代码/环境落点）也进清单：
         改落点或重建环境会让旧 prepare 过期，⛔ 不能拿旧事前的哈希去新环境起跑。
@@ -964,7 +964,7 @@ class Workflow:
         return []
 
     def _expiry_problems(self, prep, conn, *, prefer_topics=True):
-        """准备记录是否过期。**只按哈希判**：touch / 改 mtime 不失效；内容一变就失效。"""
+        """准备记录是否过期：运行输入仍核字节，专题叙述不充当比较条件。"""
         try:
             snapshot = json.loads(prep["snapshot_json"])
         except (TypeError, json.JSONDecodeError):
@@ -983,18 +983,39 @@ class Workflow:
             if int(latest["version"]) != int(plan_snapshot.get("version", -1)) \
                     or current != plan_snapshot.get("plan_sha256"):
                 problems.append("计划在 prepare 之后被改动或重新冻结（J2）⇒ 事前材料过期，重新 prepare")
+        topic_snapshot = snapshot.get("topic") or {}
+        doc = topic_snapshot.get("doc") or {}
+        # 主文档的隐式来源身份是叙述；若作者还把它声明为运行输入/实现，
+        # 或旧复盘拿它作证据，仍必须核原始字节，不能凭扩展名豁免。
+        byte_bound = set((snapshot.get("review_sources") or {}).keys())
+        byte_bound.update(ref["path"] for ref in
+                          ((snapshot.get("implementation") or {}).get("files") or []))
+        if latest is not None:
+            for ref in json.loads(latest["plan_json"]).get("input_files") or []:
+                try:
+                    byte_bound.add(self._file_ref(ref, "input_files")["path"])
+                except WorkflowError as exc:
+                    problems.append(str(exc))
         for rel, expected in sorted((snapshot.get("sources") or {}).items()):
+            if rel == doc.get("path") and rel not in byte_bound:
+                continue
             problems.extend(self._file_hash_problems(rel, expected, "来源"))
         for rel, expected in sorted((snapshot.get("review_sources") or {}).items()):
             problems.extend(self._file_hash_problems(rel, expected, "旧复盘来源"))
-        topic_snapshot = snapshot.get("topic") or {}
         row = self._topic_row(conn, prep["topic"], prefer_topics=prefer_topics)
         if row is None:
             problems.append(f"专题 {prep['topic']} 已不在专题库 ⇒ 事前材料过期")
         elif (row.get("objective") or "") != (topic_snapshot.get("objective") or ""):
-            problems.append("专题目标在 prepare 之后变了（J2）⇒ 事前材料过期")
-        doc = topic_snapshot.get("doc") or {}
-        problems.extend(self._file_hash_problems(doc.get("path"), doc.get("sha256"), "专题主文档"))
+            problems.append("专题目标在 prepare 之后变了（J2 授权边界）⇒ 事前材料过期")
+        if row is not None and "completion_criteria" in topic_snapshot \
+                and row.get("completion_criteria") != topic_snapshot["completion_criteria"]:
+            problems.append("专题完成条件在 prepare 之后变了（J2 比较条件）⇒ 事前材料过期")
+        try:
+            current_doc = self._topic_doc(prep["topic"])
+            if current_doc["path"] != doc.get("path"):
+                problems.append("专题主文档路径在 prepare 之后变了（J2）")
+        except WorkflowError as exc:
+            problems.append(str(exc))
         if self._user_updates(conn, prep["owner_session"]) != (snapshot.get("user_updates") or {}):
             problems.append("该会话的用户原话在 prepare 之后变了（新增或改写，J2）⇒ 事前材料过期")
         return problems
@@ -1475,7 +1496,7 @@ class Workflow:
             return {"ok": False, "wired": True, "kind": kind, "error": detail}
 
     def _lifecycle_before_problem(self, preparation, conn=None):
-        """启动前必须有一份与这份 preparation 绑定、且与当前主文档字节一致的 before 快照。"""
+        """核原 before 快照与准备记录的绑定；不要求当前叙述逐字不变。"""
         topic = preparation.get("topic")
         plan_id = preparation.get("plan_id")
         if not _filled(topic) or not _filled(plan_id):
@@ -1505,9 +1526,19 @@ class Workflow:
             problems.append("before 收据的 source_fingerprint 与准备记录不一致")
         if receipt.get("sha256") != snapshot_sha:
             problems.append("before 快照字节与收据里的 sha256 不一致")
-        doc = self._topic_doc(topic)
-        if receipt.get("sha256") != doc["sha256"]:
-            problems.append("before 快照与当前专题主文档字节不一致（主文档在 prepare 后变过）")
+        try:
+            prepared_doc = json.loads(preparation["snapshot_json"])["topic"]["doc"]
+        except (KeyError, TypeError, ValueError):
+            problems.append("准备记录缺专题主文档快照身份")
+        else:
+            if snapshot_sha != prepared_doc.get("sha256"):
+                problems.append("before 快照与 prepare 时的专题主文档字节不一致")
+            try:
+                doc = self._topic_doc(topic)
+                if doc["path"] != prepared_doc.get("path"):
+                    problems.append("专题主文档路径与准备记录不一致")
+            except WorkflowError as exc:
+                problems.append(str(exc))
         if conn is not None and self._table_exists(conn, "wf_events"):
             incomplete = self._one(
                 conn, "SELECT 1 AS x FROM wf_events WHERE kind='lifecycle_incomplete'"
@@ -1566,6 +1597,7 @@ class Workflow:
                          "key_fingerprint": latest["key_fingerprint"],
                          "plan_sha256": plan_sha256},
                 "topic": {"id": topic, "objective": topic_row.get("objective") or "",
+                          "completion_criteria": topic_row.get("completion_criteria"),
                           "status": topic_row.get("status"), "doc": topic_doc},
                 "user_updates": self._user_updates(conn, owner_session),
                 "review_sources": self._review_sources(conn, topic),
