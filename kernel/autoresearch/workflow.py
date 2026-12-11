@@ -903,7 +903,20 @@ class Workflow:
             if not isinstance(payload, list):
                 raise WorkflowError("来源清单文件必须是 JSON 数组（元素是路径或 {path, locator}）", code=2)
             refs.extend(payload)
+        for ref in refs:
+            if isinstance(ref, dict) and ref.get("role", "evidence") not in ("evidence", "narrative"):
+                raise WorkflowError("来源 role 只能是 evidence 或 narrative", code=2)
         return refs
+
+    def _source_roles(self, refs):
+        """只对显式附加来源分配用途；角色不改变输入、实现和复盘证据身份。"""
+        roles = {}
+        for ref in refs:
+            path = self._file_ref(ref, "sources")["path"]
+            role = ref.get("role", "evidence") if isinstance(ref, dict) else "evidence"
+            if roles.get(path) != "evidence":
+                roles[path] = role
+        return roles
 
     def _source_manifest(self, plan, implementation, extra_refs, topic_doc, topic=None):
         """保留本轮来源的原始字节身份；J2 按来源角色核过期，不冻结专题叙述。
@@ -988,7 +1001,12 @@ class Workflow:
         doc = topic_snapshot.get("doc") or {}
         # 主文档的隐式来源身份是叙述；若作者还把它声明为运行输入/实现，
         # 或旧复盘拿它作证据，仍必须核原始字节，不能凭扩展名豁免。
+        roles = snapshot.get("source_roles") or {}
+        if not isinstance(roles, dict):
+            return ["准备记录的 source_roles 损坏 ⇒ 重新 prepare"]
         byte_bound = set((snapshot.get("review_sources") or {}).keys())
+        byte_bound.update(path for path, role in roles.items() if role != "narrative")
+        byte_bound.add(self._rel(self.layout.topic_dir(str(prep["topic"])) / "provision.json"))
         byte_bound.update(ref["path"] for ref in
                           ((snapshot.get("implementation") or {}).get("files") or []))
         if latest is not None:
@@ -998,7 +1016,12 @@ class Workflow:
                 except WorkflowError as exc:
                     problems.append(str(exc))
         for rel, expected in sorted((snapshot.get("sources") or {}).items()):
-            if rel == doc.get("path") and rel not in byte_bound:
+            if (rel == doc.get("path") or roles.get(rel) == "narrative") and rel not in byte_bound:
+                try:
+                    if not self._resolve(rel, "叙述来源").is_file():
+                        problems.append(f"叙述来源已不存在：{rel}")
+                except WorkflowError as exc:
+                    problems.append(str(exc))
                 continue
             problems.extend(self._file_hash_problems(rel, expected, "来源"))
         for rel, expected in sorted((snapshot.get("review_sources") or {}).items()):
@@ -1605,6 +1628,7 @@ class Workflow:
                 "user_updates": self._user_updates(conn, owner_session),
                 "review_sources": self._review_sources(conn, topic),
                 "sources": manifest,
+                "source_roles": self._source_roles(extra_refs),
                 "implementation": normalized_impl,
                 "argv": [list(group) for group in argv_variants],
             }
