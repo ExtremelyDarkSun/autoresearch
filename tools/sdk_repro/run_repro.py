@@ -1,8 +1,8 @@
 # GENERATED-BY: r289 SDK 复现入口
-# LAST-EDIT: 2026-12-11（首次提交）：参数化 SDK 根/插件根/node；独占输出目录；A/B 两 case；缺依赖只预检不建 ctx。
+# LAST-EDIT: 2026-12-11（合并前修正）：UTC 时间戳、junction 用词（不承诺写保护）、入口文件前后 SHA、kill 树退出确认、cmd 元字符预检。
 # PURPOSE: 在本地已构建的 DSH SDK 上复现观察者插件的真实 Agent/Session/子会话生命周期（固定 provider，不联网、不装依赖）。
 # ORIGIN: r278 的 run_stage.py profile/stage-a.mjs stage-b.mjs；只读 import DSH 已构建包，不改 DSH/main/candidate。
-# CUMULATIVE-DELTA: 首版。可选工具，不在默认 selftest 必需项；缺 SDK 构建件时非零退出并写明未验，不下载不安装。
+# CUMULATIVE-DELTA: 2026-12-11：①时间戳改 UTC aware（旧目录名里的 Z 实为本地 UTC+8，不重命名不改写）；②README/注释不再声称 junction 写保护；③记录入口 13+5 文件 before/after SHA（只证记录一致，不称物理只读）；④kill 树后 wait(timeout=10)，确认不了退出记 cleanup_unconfirmed 且非零；⑤预检拒绝 cmd 元字符路径。
 """可选的 SDK 复现入口：A=真实 SDK 池三轮/挂起恢复/停止确认/错模式拒绝；B=真实 goal 轮三轮同 child。
 
 用法（示例）::
@@ -14,10 +14,12 @@
 
 要点：
 - `--sdk-root` 必须是**已构建**的 DSH checkout（各包有 `lib/index.js`）。缺构建件就非零退出，不下载、不安装。
+- 预检只核对直接 import 的 12 个模块与插件解析用的 4 个模块的 `lib/index.js`；它们的**传递依赖**不在预检内，导入期报错会如实非零（此时仍未建 context/child）。
 - `--plugin-root` 缺省按本文件位置定位（`kernel/hosts/dsh/plugins/goal-observer`），不按 cwd 猜。
-- 每次运行在 `--out-root` 下独占创建带时间戳与随机后缀的目录；结果/日志/身份/版本 SHA 都写在本轮目录，不覆盖。
-- HOME/DSH_* / TEMP 等全部指向本轮目录；SDK 包只以只读 junction 进本轮的临时 profile，用于解析，不共享写。
-- 唯一替身是进程内脚本化模型回复；**不证明**真实模型策略、真实 Host 加载或外部服务。不联网、不下载、不装依赖。
+- 每次运行在 `--out-root` 下独占创建带 UTC 时间戳与随机后缀的目录；结果/日志/身份/版本 SHA 都写在本轮目录，不覆盖。
+- HOME/USERPROFILE/DSH_HOME/DSH_AGENTS_HOME/DSH_PROFILE/DSH_PROFILE_DIR/DSH_TELEMETRY_DIR/TEMP/TMP 指向本轮目录，其余环境变量继承；并显式设 `DSH_TELEMETRY_DISABLED=1`。这只是测试侧隔离，不等于所有 DSH_* 都已隔离，也不证明凭据不可达。
+- SDK 包以 junction 进入本轮临时 profile，**仅供模块解析**：不施加写保护、不改 ACL/属性，因此不承诺源包不可写。
+- 唯一替身是进程内脚本化模型回复；固定 adapter 不等于网络阻断。**不证明**真实模型策略、真实 Host 加载或外部服务。本工具不下载、不安装依赖。
 - 本工具不是默认 selftest 必需项；普通项目不装 DSH 也能跑。
 """
 from __future__ import annotations
@@ -66,6 +68,35 @@ ENV_OVERRIDES = [
     "HOME", "USERPROFILE", "DSH_HOME", "DSH_AGENTS_HOME", "DSH_PROFILE",
     "DSH_PROFILE_DIR", "DSH_TELEMETRY_DIR", "TEMP", "TMP",
 ]
+# 除上面这些键被覆盖外，其余环境变量原样继承；另外显式追加 DSH_TELEMETRY_DISABLED=1（不属于路径覆盖）。
+CMD_UNSAFE_CHARS = set('&|<>^%!"\'')
+FIXED_ENTRY_FILES = {
+    "sdk": ["lib/index.js"],
+    "plugin": ["index.mjs", "observer-core.mjs", "continuable.mjs", "observer-continuation.mjs", "package.json"],
+}
+
+
+def utc_now() -> _dt.datetime:
+    return _dt.datetime.now(_dt.timezone.utc)
+
+
+def utc_stamp(moment: _dt.datetime) -> str:
+    return moment.strftime("%Y%m%dT%H%M%SZ")
+
+
+def utc_iso(moment: _dt.datetime) -> str:
+    return moment.astimezone(_dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def cmd_unsafe_values(*values: str) -> list[str]:
+    """预检：cmd.exe 的 mklink 参数路径里不接受这些元字符（含引号），也不接受换行。"""
+    bad = []
+    for value in values:
+        text = str(value)
+        if any(char in CMD_UNSAFE_CHARS for char in text) or "\n" in text or "\r" in text:
+            bad.append(text)
+    return bad
+
 
 
 def find_module_dir(sdk_root: pathlib.Path, name: str) -> pathlib.Path | None:
@@ -120,11 +151,25 @@ def sha256(path: pathlib.Path) -> str:
 
 
 def make_junction(dest: pathlib.Path, target: pathlib.Path) -> None:
+    """建目录联接只用于模块解析：junction 不提供写保护，也不改源包的 ACL/属性。"""
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         return
     subprocess.run(["cmd", "/c", "mklink", "/J", str(dest), str(target)],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def entrance_manifest(found: dict[str, pathlib.Path], plugin_root: pathlib.Path) -> dict:
+    """记录入口文件（SDK 各包 lib/index.js + 插件 5 件）的 SHA；只证记录一致，不声称物理只读。"""
+    sdk = {}
+    for name, directory in sorted(found.items()):
+        lib = directory / "lib" / "index.js"
+        sdk[name] = sha256(lib) if lib.is_file() else ""
+    plugin = {}
+    for name in FIXED_ENTRY_FILES["plugin"]:
+        path = plugin_root / name
+        plugin[name] = sha256(path) if path.is_file() else ""
+    return {"sdk_lib_index": sdk, "plugin": plugin}
 
 
 def build_profile(run_dir: pathlib.Path, found: dict[str, pathlib.Path]) -> pathlib.Path:
@@ -155,7 +200,7 @@ def write_versions(run_dir: pathlib.Path, found: dict[str, pathlib.Path], plugin
     for name in ["index.mjs", "observer-core.mjs", "continuable.mjs", "observer-continuation.mjs", "package.json"]:
         path = plugin_root / name
         plugin[name] = sha256(path) if path.is_file() else ""
-    out = {"when_local": _dt.datetime.now().isoformat(timespec="seconds"), "node": None, "modules": modules, "plugin": plugin}
+    out = {"when_local": _dt.datetime.now().astimezone().isoformat(timespec="seconds"), "node": None, "modules": modules, "plugin": plugin}
     (run_dir / "versions.json").write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return out
 
@@ -172,6 +217,8 @@ def run_case(case: str, run_dir: pathlib.Path, sdk_root: pathlib.Path, plugin_ro
     stderr_path = case_dir / "stderr.log"
     argv = [node, str(CASES), "--case", case, "--sdk-root", str(sdk_root), "--plugin-root", str(plugin_root), "--out-dir", str(case_dir)]
     started = time.time()
+    cleanup_unconfirmed = False
+    cleanup_detail = ""
     with open(stdout_path, "wb") as out, open(stderr_path, "wb") as err:
         proc = subprocess.Popen(argv, cwd=run_dir, env=env, stdout=out, stderr=err)
         pid = proc.pid
@@ -181,10 +228,16 @@ def run_case(case: str, run_dir: pathlib.Path, sdk_root: pathlib.Path, plugin_ro
         except subprocess.TimeoutExpired:
             timed_out = True
             kill_tree(pid)
-            proc.wait()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                # 杀树后 10s 仍无法确认退出：如实记未确认，不当“已回收”。
+                cleanup_unconfirmed = True
+                cleanup_detail = "taskkill /T /F 后 10s 仍无法确认子进程退出"
     elapsed = round(time.time() - started, 3)
     meta = {"case": case, "argv": argv, "pid": pid, "rc": proc.returncode, "elapsed_s": elapsed,
-            "timed_out": timed_out, "stdout": str(stdout_path), "stderr": str(stderr_path)}
+            "timed_out": timed_out, "cleanup_unconfirmed": cleanup_unconfirmed,
+            "cleanup_detail": cleanup_detail, "stdout": str(stdout_path), "stderr": str(stderr_path)}
     result_path = case_dir / "result.json"
     if result_path.is_file():
         meta["result"] = json.loads(result_path.read_text(encoding="utf-8"))
@@ -222,15 +275,22 @@ def main() -> int:
         return 2
 
     out_root = pathlib.Path(args.out_root).resolve() if args.out_root else pathlib.Path(os.environ.get("TEMP", ".")).resolve()
+    unsafe = cmd_unsafe_values(sdk_root, plugin_root, out_root, node)
+    if unsafe:
+        print("PATH_UNSUPPORTED（cmd 元字符路径，未运行、未建目录、未 spawn；换不含 & | < > ^ % ! \" ' 的路径）", file=sys.stderr)
+        for item in unsafe:
+            print("  - " + item, file=sys.stderr)
+        return 2
     out_root.mkdir(parents=True, exist_ok=True)
-    stamp = _dt.datetime.now().strftime("%Y%m%dT%H%M%SZ")
-    run_dir = out_root / f"sdk-repro-{stamp}-{secrets.token_hex(4)}"
+    run_started = utc_now()
+    run_dir = out_root / f"sdk-repro-{utc_stamp(run_started)}-{secrets.token_hex(4)}"
     try:
         run_dir.mkdir(parents=True, exist_ok=False)
     except FileExistsError:
         print(f"OUT_EXISTS：输出目录已存在（拒绝覆盖）：{run_dir}", file=sys.stderr)
         return 2
 
+    entrance_before = entrance_manifest(found, plugin_root)
     build_profile(run_dir, found)
     for name in ["home", "dsh-home", "dsh-agents-home", "dsh-profile", "dsh-profile-dir", "telemetry", "tmp"]:
         (run_dir / name).mkdir(parents=True, exist_ok=True)
@@ -245,6 +305,7 @@ def main() -> int:
         "DSH_TELEMETRY_DIR": str(run_dir / "telemetry"),
         "TEMP": str(run_dir / "tmp"),
         "TMP": str(run_dir / "tmp"),
+        "DSH_TELEMETRY_DISABLED": "1",
     })
 
     versions = write_versions(run_dir, found, plugin_root)
@@ -254,13 +315,16 @@ def main() -> int:
     cases = ["a", "b"] if args.case == "all" else [args.case]
     run_meta = {
         "schema": "r289/sdk-repro/run/v1",
-        "started_at": _dt.datetime.now().isoformat(timespec="seconds"),
+        "started_at": utc_iso(run_started),
         "argv": sys.argv[1:],
         "sdk_root": str(sdk_root),
         "plugin_root": str(plugin_root),
         "node": node,
         "out_dir": str(run_dir),
         "env_overrides": {k: env[k] for k in ENV_OVERRIDES},
+        "env_extra": {"DSH_TELEMETRY_DISABLED": env.get("DSH_TELEMETRY_DISABLED", "")},
+        "env_note": "仅覆盖上面列出的键，其余继承；固定 adapter 不等于网络阻断",
+        "entrance_sha256_before": entrance_before,
         "cases": [],
     }
     failed = []
@@ -268,9 +332,13 @@ def main() -> int:
         meta = run_case(case, run_dir, sdk_root, plugin_root, node, env, args.timeout)
         run_meta["cases"].append(meta)
         result = meta.get("result") or {}
-        if meta["rc"] != 0 or result.get("failed"):
-            failed.append({"case": case, "rc": meta["rc"], "failed": result.get("failed")})
-    run_meta["finished_at"] = _dt.datetime.now().isoformat(timespec="seconds")
+        if meta["rc"] != 0 or result.get("failed") or meta.get("cleanup_unconfirmed"):
+            failed.append({"case": case, "rc": meta["rc"], "failed": result.get("failed"),
+                           "cleanup_unconfirmed": meta.get("cleanup_unconfirmed")})
+    entrance_after = entrance_manifest(found, plugin_root)
+    run_meta["entrance_sha256_after"] = entrance_after
+    run_meta["entrance_sha256_equal"] = entrance_after == entrance_before
+    run_meta["finished_at"] = utc_iso(utc_now())
     run_meta["failed"] = failed
     (run_dir / "run.json").write_text(json.dumps(run_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"RUN_DIR {run_dir}")

@@ -1,8 +1,6 @@
 // GENERATED-BY: r289 SDK 复现入口（把 r278 的 Stage A/B 提纯为可复用入口）
-// LAST-EDIT: 2026-12-11（首次提交）：A=真实 SDK 池三轮/挂起恢复/停止确认/错模式拒绝；B=真实 goal-round-driver 三轮同 child + tools[] + policy + identity + header。
-// PURPOSE: 在**本地已构建**的 DSH SDK 上，用唯一替身（进程内脚本化模型回复）复现观察者插件的真实 Agent/Session/子会话生命周期。
-// ORIGIN: r278 的 profile/stage-a.mjs、stage-b.mjs；不改 DSH/main/candidate 源码，只读 import。
-// CUMULATIVE-DELTA: 首版。SDK 模块全部按 `--sdk-root` 的绝对路径动态加载，不依赖仓库 node_modules；插件根由参数给出。
+// LAST-EDIT: 2026-12-11（合并前修正）：负例改断言确切前缀；负例池 dispose 失败记 fail；B 增 goal-observer 事件 3 条 + observerSession 对应本 child。
+// CUMULATIVE-DELTA: 2026-12-11：A 负例只认「续接子会话未保持只读模式」前缀；负例池 cleanup 报错单独 FAIL；B 从父 session 事件读 source.kind=goal-observer 3 条且 source.observerSession===childId。
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs'
 import path from 'node:path'
@@ -190,8 +188,11 @@ async function caseA(mods, dir) {
       await pool2.run({ parent, key: JSON.stringify(['goal-observer-topic', 'r289-a-neg']), prompt: '负例轮。', agentOptions: { provider: 'mock', model: 'mock' }, timeoutMs: 30_000 })
     } catch (error) { negativeError = error.message }
     results.negative = { error: negativeError }
-    record('负例：模式错时池 fail closed', /只读|read-only|未保持只读/.test(negativeError), negativeError)
-    await pool2.dispose().catch(() => {})
+    record('负例：模式错时池 fail closed（确切前缀「续接子会话未保持只读模式」）', negativeError.startsWith('续接子会话未保持只读模式'), negativeError)
+    let negativeCleanup = ''
+    try { await pool2.dispose() } catch (error) { negativeCleanup = error?.message ?? String(error) }
+    results.negative_cleanup = negativeCleanup
+    record('负例池 cleanup 未报错', negativeCleanup === '', negativeCleanup)
   } catch (error) {
     record('case a 无异常完成', false, { error: error?.stack ?? String(error) })
   } finally {
@@ -262,6 +263,17 @@ async function caseB(mods, dir) {
     results.goal_rounds = rounds
     record('自动 goal 轮由 driver 产生（source.kind=goal round 1..3）', JSON.stringify(rounds) === '[1,2,3]', rounds)
 
+    // 观察者记录：从父 session 的真实事件里读 source.kind='goal-observer'，不自己补字段。
+    const observerMessages = events.filter(e => e.type === 'user/message' && e.data?.source?.kind === 'goal-observer')
+    results.observer_messages = observerMessages.map(e => ({
+      round: e.data.source.round,
+      observerSession: e.data.source.observerSession ?? '',
+      text: String(e.data.content?.[0]?.text ?? '').slice(0, 80),
+    }))
+    record('父事件 user/message source.kind=goal-observer 恰 3 条（round 1..3）',
+      observerMessages.length === 3 && JSON.stringify(observerMessages.map(e => e.data.source.round)) === '[1,2,3]',
+      results.observer_messages.map(m => m.round))
+
     const childRequests = model.requests.filter(r => r.sessionId !== parent.id)
     results.request_counts = { child: childRequests.length, main: model.requests.length - childRequests.length }
     record('每轮观察者 child 模型请求一次（3 次）', childRequests.length === 3, results.request_counts)
@@ -272,6 +284,9 @@ async function caseB(mods, dir) {
     const childIds = [...new Set(childRequests.map(r => r.sessionId))]
     results.observer_sessions = childIds
     record('3 轮同一 observerSession/childId', childIds.length === 1, childIds)
+    record('goal-observer 事件的 source.observerSession 等于本 childId（3 条逐轮）',
+      observerMessages.length === 3 && childIds.length === 1 && observerMessages.every(e => e.data.source.observerSession === childIds[0]),
+      observerMessages.map(e => e.data.source.observerSession))
     results.child_probes = childProbes
     record('child 每轮真实 sandbox/mode=read-only（请求时刻读取）',
       childProbes.length === 3 && childProbes.every(p => p.found && p.sandboxModes.length > 0 && p.sandboxModes.every(m => m === 'read-only')),
