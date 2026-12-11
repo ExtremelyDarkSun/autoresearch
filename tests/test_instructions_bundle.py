@@ -53,6 +53,23 @@ class GenericBundleTests(unittest.TestCase):
         # deferred 不出现在 documents 里（没有被当成本包正文）
         self.assertFalse(any('topics/{topic}' in item['source'] for item in manifest['documents']))
 
+    def test_static_bundle_inputs_are_still_fully_included(self):
+        """旧兼容：根入口/主 session 指令/读取政策/机读清单本身仍整份在包里（⛔ 不被清单去重掉）。"""
+        manifest = context.instruction_manifest(ROOT, PROFILE)
+        by_source = {item['source']: item for item in manifest['documents']}
+        for relative in ('AGENTS.md', 'kernel/instructions/main_session.md',
+                         'kernel/contracts/reading_policy.md',
+                         'kernel/contracts/reading_required.json'):
+            with self.subTest(source=relative):
+                document = by_source[relative]
+                self.assertEqual('full_document', document['scope'])
+                self.assertEqual((ROOT / relative).read_text(encoding='utf-8'),
+                                 document['content'])
+        bundle = context.render_bundle(manifest)
+        self.assertTrue(context.verify_injection(manifest, bundle)['complete'])
+        self.assertFalse(context.verify_injection(
+            manifest, bundle.replace(by_source['AGENTS.md']['content'], ''))['complete'])
+
 
 class ScopeAndTailTests(unittest.TestCase):
     """用临时 root + 假 profile 只测 context 层的清单形态处理（不读真实仓库）。"""
@@ -93,7 +110,9 @@ class ScopeAndTailTests(unittest.TestCase):
         ])
         manifest = context.instruction_manifest(self.root, PROFILE)
         by_id = {item['source']: item for item in manifest['documents']}
-        tail = by_id['kernel/contracts/status.md']
+        rows = [item for item in manifest['documents'] if item['source'] == 'kernel/contracts/status.md']
+        self.assertEqual(1, len(rows), '静态包与清单同一路径必须去重为一份')
+        tail = rows[0]
         self.assertEqual('tail_lines', tail['scope'])
         self.assertEqual(200, tail['tail_lines'])
         self.assertEqual('第 051 行', tail['content'].splitlines()[0])

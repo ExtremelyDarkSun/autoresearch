@@ -53,14 +53,22 @@ def instruction_manifest(repo_root, profile_path):
     errors = validate_profile(profile)
     if errors:
         raise ValueError('; '.join(errors))
-    paths = [root / 'AGENTS.md']
-    paths += sorted((root / 'kernel' / 'instructions').glob('*.md'))
-    paths += sorted((root / 'kernel' / 'contracts').glob('*.md'))
     import json
     reading_path = root / 'kernel' / 'contracts' / 'reading_required.json'
     reading = json.loads(reading_path.read_text(encoding='utf-8-sig'))
-    paths.append(reading_path)
-    deferred, specs = [], []
+    # 静态包输入（根入口 + 内核指令 + 契约正文 + 机读清单本身）：原语义是**全部整份进包**，
+    # 不能因为它们在 reading_required 里也有条目就被去重掉。
+    static_paths = [root / 'AGENTS.md']
+    static_paths += sorted((root / 'kernel' / 'instructions').glob('*.md'))
+    static_paths += sorted((root / 'kernel' / 'contracts').glob('*.md'))
+    static_paths.append(reading_path)
+    specs, order = {}, []
+    for candidate in static_paths:
+        path = candidate.resolve()
+        if path not in specs:
+            order.append(path)
+            specs[path] = {'scope': 'full_document', 'tail_lines': None, 'content': None}
+    deferred = []
     for index, entry in enumerate(reading.get('entries', [])):
         if not isinstance(entry, dict) or not isinstance(entry.get('path'), str) or not entry['path'].strip():
             raise ValueError('reading_required entry must contain a nonempty path')
@@ -79,17 +87,27 @@ def instruction_manifest(repo_root, profile_path):
         content = candidate.read_text(encoding='utf-8-sig')
         if entry.get('anchor') and entry['anchor'] not in content:
             raise ValueError('missing reading anchor: ' + raw_path + ' ' + entry['anchor'])
-        specs.append({'path': candidate, 'scope': 'full_document' if full else 'tail_lines',
-                      'tail_lines': tail_lines, 'content': None if full else _tail(content, tail_lines)})
+        spec = {'scope': 'full_document' if full else 'tail_lines', 'tail_lines': tail_lines,
+                'content': None if full else _tail(content, tail_lines)}
+        # 优先级：清单里**显式**的 tail 例外覆盖静态全量默认（⛔ 不被「先来的 full spec」去重成全文）；
+        # 其余重复路径保持先到者（静态包在前）。
+        if candidate in specs:
+            if not full:
+                specs[candidate] = spec
+        else:
+            order.append(candidate)
+            specs[candidate] = spec
     for relative in profile.get('instructions', {}).get('required', []):
-        specs.append({'path': Path(profile['_profile_dir']) / relative, 'scope': 'full_document',
-                      'tail_lines': None, 'content': None})
+        path = (Path(profile['_profile_dir']) / relative).resolve()
+        if path not in specs:
+            order.append(path)
+            specs[path] = {'scope': 'full_document', 'tail_lines': None, 'content': None}
     unique, documents = set(), []
-    for spec in specs:
-        path = Path(spec['path']).resolve()
+    for path in order:
         if path in unique:
             continue
         unique.add(path)
+        spec = specs[path]
         raw = path.read_bytes()
         text = spec['content'] if spec['content'] is not None else raw.decode('utf-8-sig')
         label = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
