@@ -170,3 +170,29 @@ test('consumeTimeout 核 source.goalEpoch：旧 epoch/旧 source 不消费新 re
   assert.equal(f.manager.consumeTimeout(current),true)
   assert.equal(f.manager.consumeTimeout(current),false)
 })
+test('QUESTION_SPAWN_ERROR 无论 reason 都不猜：pre/post-spawn 一律 unknown/delivery-unknown',async()=>{
+  // 同码覆盖：pre-spawn 抛错、spawn 返回不可用对象、post-spawn 采集异常、异步 child error；
+  // child 可能已发送，不能按 reason 文本拆成「已知失败」。
+  for (const reason of ['spawn 抛错：boom', 'spawn 返回对象不可用', '无法采集发送进程输出', '发送进程 error：boom']) {
+    const f=fixture({ok:false,exitCode:null,messageId:'',code:'QUESTION_SPAWN_ERROR',reason})
+    const rec=await f.manager.ask(input)
+    assert.equal(rec.state,'unknown',reason)
+    assert.equal(f.timers.length,0,reason)
+    assert.equal(f.deliveries.length,1,reason)
+    assert.equal(f.deliveries[0].verdict,'delivery-unknown',reason)
+    assert.equal(f.deliveries[0].delivery,'unknown',reason)
+    assert.equal(f.deliveries[0].allowed,false,reason)
+    assert.equal(f.manager.consumeTimeout(f.deliveries[0]),true,reason)
+    await f.manager.ask(input); assert.equal(f.sends.length,1,reason)
+  }
+})
+test('0 spawn 的 TEXT_TOO_LONG / ABORTED 仍是已知失败；NONZERO 已有用例保持',async()=>{
+  for (const code of ['QUESTION_TEXT_TOO_LONG', 'QUESTION_ABORTED']) {
+    const f=fixture({ok:false,exitCode:null,messageId:'',code,reason:code})
+    const rec=await f.manager.ask(input)
+    assert.equal(rec.state,'delivery-failed',code)
+    assert.equal(f.deliveries[0].verdict,'delivery-failed',code)
+    assert.equal(f.deliveries[0].delivery,'failed',code)
+    assert.equal(f.deliveries[0].allowed,false,code)
+  }
+})

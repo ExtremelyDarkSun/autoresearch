@@ -4,6 +4,7 @@
 //           固定 allowed=false / continueWork=true / selectedOption=null；落盘失败记 persist-failed 且不伪造正常超时；
 //           失效改留 ask-voided（兼容旧 ask-cancel 字段）；确认送达才起 120 秒窗口；入口 deadline 复核保留，
 //           await 后 / 投递前三处复核与迟到回执重排**未实现**（H13 仍 partial，别按已支持写）。
+//           QUESTION_SPAWN_ERROR 因同码覆盖 pre/post-spawn，一律保守 unknown（不按 reason 拆类）。
 // PREVIOUS-LAST-EDIT: 2026-12-11
 // PURPOSE: 注入式提问状态；严格回执后独立等待120秒，沉默不批准。
 // ORIGIN: 导出源观察者等待语义、现有question-notifier返回契约。
@@ -12,10 +13,11 @@ import { createHash, randomUUID } from 'node:crypto'
 const WINDOW_MS = 120000
 const DEDUP_MS = 600000
 const outcome = Object.freeze({allowed:false,continueWork:true,selectedOption:null})
-// 只有这些发送器返回码能被证明为「已知失败」：0 spawn / spawn 抛错 / 明确非零退出 / 文本超限未发出。
-// 其余非 confirmed 码（exit0 缺 message_id、解析失败、超时、输出溢出、spawn 后取消）一律按「送达未确认」处理，
-// 不把事实升级成「发送失败」，也都不自动重试。
-const FAILED_RECEIPT_CODES = Object.freeze(['QUESTION_TEXT_TOO_LONG', 'QUESTION_ABORTED', 'QUESTION_SPAWN_ERROR', 'QUESTION_EXIT_NONZERO'])
+// 只有这些返回码能被证明为「已知失败」：文本超限 / 发送前取消（0 spawn，未发出）与明确非零退出
+// （进程失败，但可能已发送 —— 文案不得暗示可以重发）。QUESTION_SPAWN_ERROR 同时覆盖 pre-spawn 抛错、
+// spawn 返回不可用对象、post-spawn 输出采集异常与异步 child error（child 可能已发送），不能证明未发送 ⇒
+// 一律按「送达未确认」处理，不按 reason 中文字符串拆类。
+const FAILED_RECEIPT_CODES = Object.freeze(['QUESTION_TEXT_TOO_LONG', 'QUESTION_ABORTED', 'QUESTION_EXIT_NONZERO'])
 const clone = value => JSON.parse(JSON.stringify(value))
 const deliveryOf = state => state === 'waiting' || state === 'continued' ? 'delivered'
   : state === 'delivery-failed' ? 'failed' : state === 'sending' ? 'sending' : 'unknown'
