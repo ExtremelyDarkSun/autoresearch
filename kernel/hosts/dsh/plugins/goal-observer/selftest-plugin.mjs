@@ -110,6 +110,7 @@ await check('正常 continue：追加一条独立来源指令，goal 与 goal �
 })
 
 await check('系统提示词接线：实际发给模型的 system 只留线上提交不能代答，已授权项不逐项问人', async () => {
+  // 本检查只证明 prompt 文本真的接到了模拟模型的 system，不证明模拟模型会按它自主决策。
   const h = setup() // stateless 直调：system 就是 DEFAULT_POLICY（+ 可选 config.policy）
   h.host.llm.push({ text: answer({ action: 'continue', instruction: '跑离线测试', evidence: '在既有授权内' }) })
   await h.host.dispatchPreStep({ agent: h.agent, messages: [h.host.goalRoundMessage({ round: 2 })], signal: h.controller.signal })
@@ -119,6 +120,8 @@ await check('系统提示词接线：实际发给模型的 system 只留线上�
   assert.match(sent, /当前用户明确的委托/)
   assert.match(sent, /已授权的继续做，不再逐项问人/)
   assert.match(sent, /只隔离该动作/)
+  // 「已授权继续不问」不得被读成允许换受控执行入口。
+  assert.match(sent, /受控执行入口、计划动作审计与安全停止纪律照旧/)
   // 代答不作数的只剩平台线上提交。
   assert.match(sent, /平台线上提交始终不能由你代答/)
   // 沉默不产生许可、不解除原生提问等待、不替用户作答。
