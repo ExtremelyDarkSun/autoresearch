@@ -156,11 +156,25 @@ async function untilEvent(diagnosticsPath, predicate, ms = 6000, label = '审计
 async function askCreatedEvent(diagnosticsPath) {
  return untilEvent(diagnosticsPath, event => event.kind === 'ask-created', 6000, 'ask-created 事件');
 }
-// 真人/暂停事件要发生在「仍在窗口内」时，先取 ask-created 的 deadlineAt 作真实证据；
-// 之后等过该 deadline 再看有没有超时结论，才说明取消真的清掉了 timer。
-async function waitPastDeadline(created, marginMs = 250) {
- if (!Number.isSafeInteger(created?.deadlineAt)) return;
- const left = created.deadlineAt + marginMs - Date.now();
+// 真人/暂停事件要发生在「仍在窗口内」时，先取 ask-created 的 deadlineAt 作证据；但确认送达成功后
+// recordSendResult 会把 deadline 推到「确认送达 + askTimeoutMs」，慢发送时初始 deadlineAt 不再是真实上界。
+// ask-send 事件的 at 由 appendObserverEvent 在 appendFile 前打时间戳，且经 queueAskEvent→persistChain 排在
+// recordSendResult 的确认时刻之后（at 只可能更晚）⇒ 用 同 askId 的成功 send.at + 显式 askTimeoutMs 作保守上界。
+// 取消后条目已非 pending，recordSendResult 不会再延长 deadline；所以先等「取消已写事件」再取上界即为完整集合。
+async function waitPastDeadline(diagnosticsPath, created, {askTimeoutMs, expectDelivered = false, marginMs = 250} = {}) {
+ assert.ok(Number.isSafeInteger(created?.deadlineAt), 'ask-created 缺 deadlineAt：无法判定真实窗口上界（判测试失败，不静默返回）');
+ assert.ok(Number.isSafeInteger(askTimeoutMs), 'waitPastDeadline 需要显式 askTimeoutMs 才能算送达后的真实 deadline');
+ const askId = created.askId ?? created.id;
+ const events = await askEvents(diagnosticsPath);
+ const sends = events.filter(event => event.kind === 'ask-send' && event.askId === askId && event.ok === true && event.messageId);
+ if (expectDelivered) assert.ok(sends.length >= 1, '期望的成功送达 ask-send 事件没有落盘：无法证明已过「送达后」真实 deadline');
+ let bound = created.deadlineAt;
+ for (const send of sends) {
+  const at = Date.parse(send.at);
+  assert.ok(Number.isFinite(at), 'ask-send 缺可解析 at：无法判定送达后的真实 deadline');
+  bound = Math.max(bound, at + askTimeoutMs);
+ }
+ const left = bound + marginMs - Date.now();
  if (left > 0) await sleepMs(left);
 }
 async function untilIdentity(identityPath, check, ms = 8000, label = 'identity.json 落盘') {
@@ -272,7 +286,7 @@ test('线上提交类超时按未批：submit=true 的问题不自动允许',asy
  // 窗口内真人输入 ⇒ 取消为 handled（不是批准），不写超时提示
  await h.handlers.get('agent/inbox/inserted')({agent:h.theAgent,message:{source:{kind:'user'},content:[]}});
  await untilEvent(diagnosticsPath,event=>event.kind==='ask-cancelled'&&event.reason==='human-input'&&event.status==='handled',6000,'真人输入取消为 handled');
- await waitPastDeadline(created);
+ await waitPastDeadline(diagnosticsPath, created, {askTimeoutMs:400});
  assert.equal(h.appended.filter(x=>x.data.source?.kind==='goal-observer-ask-timeout').length,0);
  // 取消不是「无声永久去重」：同题再次被问会重新登记为新的 pending（有状态）。
  await preStepAsk(h);
@@ -1281,7 +1295,7 @@ test('真人白名单：status-review / plugin:tool-catalog 等自动来源不�
  assert.ok(Date.now()<created.deadlineAt,'真人输入时仍必须在默认真人窗口内');
  await h2.handlers.get('agent/inbox/inserted')({agent:h2.theAgent,message:{source:{kind:'user'},content:[]}});
  await untilEvent(diagnosticsPath2,event=>event.kind==='ask-cancelled'&&event.reason==='human-input'&&event.status==='handled',6000,'真人输入取消为 handled');
- await waitPastDeadline(created);
+ await waitPastDeadline(diagnosticsPath2, created, {askTimeoutMs:400});
  assert.equal(h2.followups.length,0,'真人输入后不投超时');
  const cancelled=(await askEvents(diagnosticsPath2)).filter(e=>e.kind==='ask-cancelled');
  assert.ok(cancelled.some(e=>e.reason==='human-input'&&e.status==='handled'&&e.allowed===false),'要留 human-input 审计且不是批准');
@@ -1715,7 +1729,7 @@ test('2026-11-29 人工 hold：窗口内真人说「先别动」⇒ 取消为 ha
  assert.ok(Date.now()<created.deadlineAt,'真人 hold 必须发生在默认真人窗口内');
  await h.handlers.get('agent/inbox/inserted')({agent:h.theAgent,message:{source:{kind:'user'},content:[{type:'text',text:'先别动，等我确认'}]}});
  await untilEvent(diagnosticsPath,event=>event.kind==='ask-cancelled'&&event.reason==='human-input'&&event.status==='handled',6000,'人工 hold 取消为 handled');
- await waitPastDeadline(created);
+ await waitPastDeadline(diagnosticsPath, created, {askTimeoutMs:400, expectDelivered:true});
  assert.equal(h.followups.length,0,'真人 hold 后不得再投超时推进结论');
  assert.equal(h.appended.filter(x=>x.data.source?.kind==='goal-observer-ask-timeout').length,0,'人工 hold 不写超时结论');
  const ev=await askEvents(diagnosticsPath);
@@ -1756,7 +1770,7 @@ test('2026-11-29：暂停 / disarm 下 hold 首项也不投递、不自动恢复
   await h.handlers.get('goal/changed')({agent:h.theAgent});
   const expected=flip.phase?'goal-paused':'goal-disarmed';
   await untilEvent(diagnosticsPath,event=>event.kind==='ask-cancelled'&&event.allowed===false&&event.reason===expected,6000,'暂停/disarm 取消审计');
-  await waitPastDeadline(created);
+  await waitPastDeadline(diagnosticsPath, created, {askTimeoutMs:400, expectDelivered:true});
   assert.equal(h.followups.length,0,`${JSON.stringify(flip)} 不许投递`);
   assert.equal(h.appended.filter(x=>x.data.source?.kind==='goal-observer-ask-timeout').length,0);
   assert.equal(h.current.phase,flip.phase??'active','插件不得自动恢复');
