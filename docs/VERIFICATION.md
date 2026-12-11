@@ -1,11 +1,128 @@
 <!--
 GENERATED-BY: repository bootstrap and integration acceptance, 2026-11-09 +08:00
-LAST-EDIT: 2026-12-04，新增干净克隆复现读数与开发依赖前置；2026-11-13，当前观察者与推进器同步的统一回归
+LAST-EDIT: 2026-12-11（晚段：新增下方「当前结论」唯一正文节，含 plan-author 机制 case 主复试 33 与各层证据；数字、分层与未验边界统一见该节，头部不再复制）；2026-12-11（早段），新增工作树统一回归、独立插件后缀诊断、时间竞态修正后的原批复试、统一入口真实 full run（06:51 历史 + 07:58 失败 + 08:23 修复后通过）、真实隔离 CLI 加载（0.3.2/0.3.3，L1）、r278 SDK 组件集成与 r281 新 worktree 干净复现读数；2026-12-04，新增干净克隆复现读数与开发依赖前置；2026-11-13，当前观察者与推进器同步的统一回归
 PURPOSE: 记录公开仓库已实测的行为、证据种类和真实部署未验边界。
 ORIGIN: isolated offline tests, direct CLI checks and private host probes
-CUMULATIVE-DELTA: 2026-12-04 新增「干净克隆复现：开发依赖前置与两轮真实读数」（含未绿事实与未确证项）。2026-11-13 增加当前全库与五插件结果，保留旧计数为历史，不混作当前部署证据。 2026-11-09 最新政策与文档生成完整回归；用最终集成验收替换早期批次数；保留宿主实测与合成日志的区别。
+CUMULATIVE-DELTA: 2026-12-11 晚段新增「当前结论」唯一正文节（数字与分层一律见正文，本头部不复制计数；含 plan-author 机制 case 主复试 33）；2026-12-11 早段新增「2026-12-11 工作树统一回归」小节，含首次读数、失败定位与修正、原位复试、独立插件后缀诊断和时间竞态修正后的原 15 文件批复试（335/335），并增补统一入口真实 full run（06:51 rc 0；275/2121；37 Node 段 786 项；10 段 selftest 313 条）与真实隔离 CLI 加载（L1）读数（0.3.2 r2 env 修正后通过；0.3.3 新包一次 23/23）；同节另补 r278 真实 SDK 组件集成（Stage A/B）、r281 新 worktree 干净复现（不证明准入/读取义务等价）、07:58 失败历史与 08:23 修复后 fresh full 通过（rc 0；275/2150/2425；38 Node 段 791 项；49 后缀）。2026-12-04 新增「干净克隆复现：开发依赖前置与两轮真实读数」（含未绿事实与未确证项）。2026-11-13 增加当前全库与五插件结果，保留旧计数为历史，不混作当前部署证据。 2026-11-09 最新政策与文档生成完整回归；用最终集成验收替换早期批次数；保留宿主实测与合成日志的区别。
 -->
 # 验收记录
+
+## 当前结论（2026-12-11 13:48Z full 之后）
+
+**本节是唯一当前结论位。** 其它日期的读数一律按历史读；[EXPECTATIONS_ACCEPTANCE.md](<EXPECTATIONS_ACCEPTANCE.md>) 的总览只指向本节，不再复制结论。
+
+【基线分层】本轮 full 与定点读数在 **main 工作树**上运行；main HEAD `171441ae` 仍是未提交基线（**不是被测 commit**），main index 未动。candidate 侧：`53ea56b` 是 **0.3.5 包源码候选**；新增 SDK case 后候选为 `653356c`（`88912bf` + `653356c`）。已验的是**实际工作树字节**，不把 dirty HEAD 当实现提交。
+
+【整库 full（0.3.4）】tag `r324-final-full`：**rc 0**；`2026-12-11T13:48:22Z` → `13:54:15Z`，**352.839 s**。Python：**275 项 `Ran 275 tests … OK`** + **2179 项 `OK (skipped=11)`**，合计 **2454**（含 11 skip，⛔ 不称 2454 全过）。**全程 51 RUN，其中 2 Python + 49 后缀**（38 Node `--test` + 10 text selftest + 1 UI text）；Node **800 tests / 796 pass / 4 skip / 0 fail**；text **10 段 / 313 条声明通过**。冻结：**641 个成员 = 538 tracked + 103 untracked，drift 0**（pre/post 都 complete）。stdout sha256 `C76D4016D7886875…`、stderr `9540D9AB32D58472…`。原始目录：`candidate/temp/r295-freeze/fullrun-20261211T134822Z/`（`call-result.json`、`parse.json`、`freeze-drift.json`、`stderr.log`）。**这次 full 属于 0.3.4 源码；0.3.5 full 未跑**，不能用 2454 覆盖现行 0.3.5。
+
+【0.3.4 包与组件（历史层）】0.3.4 包 manifest `3c2b50cb…`（2340 B）、tgz `923c7c78…`（109673 B，14 件）。SDK 固定 provider 组件 **A 12 + B 13 = 25/25**（批次 r324，`plugin_root=main/kernel/hosts/dsh/plugins/goal-observer`；13 个 SDK `lib/index.js` + 5 件入口 SHA 前后相等；14 件 payload sidecar 也前后相等）；L1 隔离 CLI **23/23**（5 个 env override，无 prompt / server）。r278 的 0.3.3 读数（Stage A 12 + Stage B 11 = **23**）保留为历史：**23 与 25 是两批，不合并、不互相替换**。
+
+【现行 0.3.5（只到最小 followup，未整库）】0.3.5 已集成到 candidate `53ea56b`：只改 `QUESTION_SPAWN_ERROR` 一律保守 `unknown`（不按 reason 拆类；`TEXT_TOO_LONG` / `ABORTED` / `NONZERO` 仍 `failed`）。定点：**ask 36 + version/pack 46，rc 0**。包：version `0.3.5`、14 件、integrity `d1a2a664…`、tgz `a6dde758…`（109837 B）、`index.mjs` `cab156e4…`、patch `7e29c12e…`；新 CLI 隔离加载 **23/23**。⛔ **0.3.5 未跑整库 full 与 SDK 25**；本节不写 0.3.5 整库通过。
+
+【静态与工作区】`tools/check_repository.py` 当前 **rc 1，182 条**（历史 184 → 182：去掉 3 加回 1；类别：断链 112、私有 Windows 布局 26、source workspace 25、live session 17、机器名 1、私钥 1）。其中**私钥 1 条是测试内的合成 private key 夹具**（`tests/test_unfix.py:1365` 的发布闸负例），不是真实泄露；`source workspace` 与 `live session` 两类是扫描匹配计数，**不等于泄露判定**（需要人核，自动化判不了就不判违规）。历史「0 错误」（2026-11-13）与 60 / 158 快照都不是当前；⛔ **不称 static green**。ws 仍有 **100 个旧 temp fixture errors**（before/after 相同、无新增，⛔ 不称 ws 全绿）；R11 现为 tail probe **4 tests**；读取侧 schema 1、open 9，**不称与源 schema 2 的 eight 等价**。source 旧 `restart-denied` 口径已废：2026-11-30 真人裁定后只剩「平台线上提交」不能代答。
+
+【plan-author 机制 case：独立分支与主复试均已验（固定 provider）】e800 最终交付基线 `83ded1d` → `aa16561` → `f863ca6`；76 已合入主：candidate `653356c`（`88912bf` + `653356c`），main HEAD `171441ae` / index 不动；4 files CAS matched、新 test create-only；main 单元 **32 项 rc 0**。主 case **一次 33/33、rc 0**，`plugin_root=main/kernel/hosts/dsh/plugins/plan-author`；raw：candidate `temp/r330-sdk-planauthor/sdk-repro-20261211T140737Z-51ae365c/`（`run.json`、`case-plan-author/result.json`；out-root 在该 candidate temp 下，按 `run.json.argv` 实读，不按口述猜路径）。入口 5 件按 `run.json` 实读是 `index.mjs / continuable.mjs / prompt.mjs / result.mjs / package.json`（不是 index/core/… 的口述版本）。读数：父三轮各一次真实工具调用；宿主实际 `start=2 / send=1`（不读自报 turn）；同一 workflow 两轮复用**同一 child**、第 3 次新 workflow 走**不同 child**（childId 属活会话，公开文档不贴具体值；raw 已留）；第 1 轮 child 输出独特句在第 2 轮真实 messages 中仍在（非 tool args 重注）；四类非空材料值 marker、审阅 R1 完整原文与处置、父 system / chat 私密 marker 不泄到 child、raw 独立正文 sha 贯通 tool / state / 主 system v2 全文；child JSONL 2 assistant + 2 turn/end，父 3 tool/result；缺 / 错 baseline 前置拒且 0 增长，模型回错版本被后置拒且已交付 v1 不被覆盖。runner 边界另有 32 项 tests（OK），helper 逐 check 重算 bool，空 / 非 dict / 自报假 passed / 入口 drift 都判红。**这是用户最新关注的「同一子 agent + 上下文传入传出」的当前证据；⛔ 未重跑 full / A/B / CLI / pack，不称最终源码整库已过；⛔ 固定 provider 不证模型理解质量、真实 Host、冷恢复、压缩或并发；⛔ 不调用共享 Host 的 propose 工具；⛔ observer 的 25 不并入本项。**
+
+【发现数】当前 `unittest` 发现数 **275 / 2211 / 2486**（比 0.3.4 full 的 2454 多 32，来自 plan-author 新测试；仍只是发现数，不是完整回归通过数）。0.3.4 full 的 2454 是当时分母，保留为历史。
+
+【明确未验】真实模型回合与策略、共享 GUI 部署等价、真实 Host 加载 / 注入、0.3.5 的整库 full 与 SDK、plan-author 的模型理解质量 / 真实 Host / 冷恢复 / 压缩 / 并发、真飞书与远端。H8 card / H12 fallback / H13 三处 deadline 迟到重排仍 partial。
+
+【历史】下面 2026-12-11 早段（06:51 / 07:58 / 08:23，含 2425 分母）都是历史读数；早段把 08:23 写成「当前状态」的那句以本节为准作废，但原读数、失败归因与冻结边界保留不改。
+
+## 2026-12-11 工作树统一回归
+
+【实测】2026-12-11 在主工作树单次运行统一入口 `python -X utf8 -B research.py selftest --plugins`。解释器为 Python 3.13。实际总退出码 **1**。
+
+| 段 | Ran | 用时 | 结果 |
+|---|---|---|---|
+| 事务运行时 | 275 | 26.012 s | OK |
+| 仓库 unittest | 2121 | 1444.967 s | **FAILED**（failures=1, skipped=11） |
+| 插件后缀 | 未执行 | 无 | 命令 2 失败后直接返回，node 插件一条未跑 |
+
+合计 2,396 项，其中 2,384 项通过、1 项失败、11 项跳过。
+
+唯一失败是 `test_unfix.TestFalseGreens.test_regression_gate_hang_is_infra_error`。用例期望 `infra_error`，实际得到 `failed`。证据中 `steps.pytest.exit` 为 124，表示子进程 3.2 s 未跑完。源码 [tools/unfix.py](<../tools/unfix.py>) 第 883 行说明只有 code 0 才进回归阶段。后续定位到：夹具把同一个 3 s 预算共用于题目相位与回归相位。题目相位超时，回归因此没跑。工具的生产判定未改。修正只对故意挂起的回归保留短预算，其余真实运行给足预算。
+
+对该用例单独 discover 重跑，得 1 项 OK（11.973 s）。这只表明单次没有复现，**不能抹掉上面的失败**。
+
+【实测】定位后，在主目录原位做单次复试（同一 `-k regression_gate` 过滤）：3 个测试方法 OK，65.142 s。4 条结果如下。
+
+| 用例 | status | pytest exit | 回归 exit |
+|---|---|---|---|
+| hang | `infra_error` | 0 | 124 |
+| clean | `passed` | 0 | 0 |
+| missing-path | `infra_error` | 0 | 4 |
+| empty | `infra_error` | 0 | 5 |
+
+只有 hang 是故意挂起的回归，保留短预算。主 `tests/test_unfix.py` 磁盘 SHA256 `58065CCD82AC4AB763AAB3B9826048FA37ECA1B14CF685539D4964D4857A4F66`。该字节来自候选提交 `9bb5255`，该提交只改这一测试文件（+14/−19）。主 HEAD `171441ae` 仍不是被测 commit。本次只证明这一组用例，**不称全库通过**。
+
+【实测】独立插件后缀诊断：48 条命令各执行一次，总 rc **1**。首批 15 个测试文件共 335 项，321 通过、14 失败、0 跳过。14 项失败全部在 [continuable-observer.test.mjs](<../kernel/adapters/dsh-source/dsh-goal-observer/continuable-observer.test.mjs>)。其余 47 条 rc 0，含新 CLI `cli.test.mjs` 9 项通过、0 跳过。诊断沿用同一清单与顺序，但 runner 在首个失败后继续逐条各跑一次，**未遵循统一入口的首失败即停**，所以这不是统一入口复试。Python 前缀 275/2121 未重跑。62 个执行测试源文件 SHA 前后 0 漂移，10 个关键文件与 r197 相符。14 项失败集中在同一文件。后续定点修正后原批复试（主 cwd，严格沿用 r221 `plan.json` 的 `command[0]` 原 15 个绝对路径与逐字顺序）：**335 项全部通过、0 失败、0 跳过、0 cancelled，rc 0，19.695 s，stderr 空**；13 个 keys-only 文件前后 drift=[]，只声明这些文件，不是全工作树冻结。主目录 after-CAS 测试文件 SHA256 `13C10CD9E3D7…`（候选先 `B95192B…`，经 deadline 审阅补强为 `65A5184`）；生产实现未改。测试按实际 spawn、写入事件和写入磁盘的进度同步：取消类用例改为先确认送达后的 deadline 再判；询问窗口 60→400 ms 属夹具变化，窗口内 guard 仍保留，**不是把生产预算从未加大写成已加大**。候选整文件 138 项通过只作历史支撑，不并入本批计数。完整统一入口当时尚未启动；后续 full run 已真实跑通（见下），本节仍不把批次计数合并成全库总数。本轮未证明真实 Host、远端或模型。
+
+主目录 HEAD `171441ae` 是未提交基线，**不是被测代码 commit**。10 个关键文件在运行前后 SHA256 相同。这只覆盖这 10 个文件，不代表整个工作树已冻结。
+
+原始结果留在本地，不入库。本仓库只记文件名与哈希。`selftest.result.json` 记录运行上下文。stdout 30,387 B，SHA256 `293141d53d4d25b9bc11b0f4ba6152d8583550258ab06db6374d21f911935e35`。stderr 2,437 B，SHA256 `d19f28c2ba893e2de1a004af4512de752d84d9eab2a9fe41ed0475ae4954f1b9`。
+
+上述回归与插件诊断不证明真实 Host 加载；限定独立 CLI 加载见下节。
+
+### 统一入口真实 full run（2026-12-11）
+
+【实测】统一入口 `selftest --plugins` 真实运行一次，job 7783，owner 收到实际 **rc 0**：`06:51:36.909Z` → `06:59:44.501Z`，**486.066 s**。运行时 **275 项 / 20.311 s / OK**；仓库 unittest **2121 项 / 427.998 s / OK（skipped=11）**。首个统一 run 的失败与 r197 / r221 历史保留，本次通过不删除也不改写那些历史读数。
+
+【实测】stdout 共 **50 个 RUN 段**（2 个 Python + 48 个后缀）。Node 标准 **37 段 / 786 tests / 782 pass / 0 fail / 4 skip**（skip 分布：expectations-regression 3、plan-author 1）；其中原 15 文件 batch 在本 full 为 **335/335 全通过**（只算这一次，不与前文单独复试相加）。selftest 文本另有 **10 段 / 313 条**（20+17+67+42+24+51+25+42+11+14）；doc-gap 的 24/51 与 question-handoff 的 11/14 属不同 runner，各按自身段记，不合成一个统一分母。`observer-ui/client.test` 只声明 PASS、无计数，单列。
+
+【实测】冻结与漂移：**538 个 tracked 文件实际磁盘 sha/bytes 前后 0 drift**，missing / error 均为 0；**95 个 untracked source 只记录路径、未逐个 sha**，因此不宣称全部 source 已冻结。main HEAD `171441ae` 仍是未提交基线，**不是被测 commit**。
+
+【实测】库级单文件同步：`context_budget.md` 的 workspace render 保留目标 **`5864517d…` / 6807 B**，source `2013D21B…` / 6762 B；`required_bytes` 由 66,566 变为 68,082，只对应这一条 entry 的测量变化，其余 109 条历史 entry 未动。layout 仍为 **100 个旧 temp fixture errors**，before/after 集合相同、本轮无新增；**不称全 ws 校验通过**。
+
+【实测】策略 `0.3.3` 窄修只收窄现行授权 scope；25/42/29/10 是针对性计数，不与本 full 相加。0.3.3 历史 tgz sha256 **`7bf94d35…`**、**14 文件**，tgz 与 source 逐文件一致（现行包见顶部 0.3.5）。
+
+【实测】修复后 fresh full（`r295-final-full-v2`，`2026-12-11T08:23:15Z`）**真实通过**：job pwsh 8610 自然结束；started `08:23:15.209Z` → `08:29:24.817Z`，**369.279 s**；`test_rc=0`、`exit=0`、`integrity_ok=true`；538 tracked + 101 relevant untracked（共 639）pre/post complete，无 missing/errors/added/removed/changed，drift 0。Python **275 / 14.099 s OK** + **2150 / 320.074 s OK（skipped=11）**，总 2425（含 skip 11，**不能算 2425 全 pass**）；**49 个后缀段 = 38 Node --test + 10 text selftest + 1 UI text**；Node **791 tests / 787 pass / 4 skip / 0 fail**，text 10 段 313 条全过，UI 只 PASS 无计数；stdout sha256 `F79F822A…`、stderr `CD27B221…`。06:51 与 07:58 均为历史读数；08:23 之后又有 0.3.4 整库 full（`2026-12-11T13:48:22Z`，见顶部「当前结论」），因此本句不再表示当前状态，只作早段历史保留。
+
+【实测】此前 07:58 full 自然失败保留为历史（`r295-final-full`，`07:58:57Z`）：duration 377.582 s；`test_rc=1`、driver exit 2、外壳 exit 1；integrity true；538 tracked + 100 relevant untracked 0 drift；stderr 275 / 16.055 s OK + 2141 / 360.033 s FAILED（failures=2, errors=2, skipped=11）；stdout 414 行仅 2 个 RUN（2 Python），后缀未启动，嵌套 SELFTEST 不能记插件通过。坏点：framework_upgrade / context_budget ERROR、integration / complete_bundle_omission ERROR（`context.py:35` 读 literal `{topic}/TOPIC.md`）、goal_entry / H2 FAIL（限定语）、repro_matrix / doctor FAIL；`research.py instructions` rc 2、FileNotFoundError，stderr 空；R11 tail ValueError 只潜在。修复后这次不再出现。
+
+【实测】并行主结果与合入（早段历史）：SDK 主 **25（12+13）rc 0**（075049Z 批，`22134bc0` plugin_root=main；与顶部 0.3.4 批次 r324 同口径、不同批次）；13 个 SDK lib index + 5 个 plugin before/after 相等（**不是整个 SDK 冻结/RO**）；读取主 **179 rc 0**。e800 context + R12 当时已合入 working tree：candidate `4bba0c8`（当时读数；当前候选 `53ea56b`），main HEAD `171441ae` / index 不动，已验的是 working-tree bytes，**不把 dirty HEAD 当实现提交**。主 instructions 同命令 rc 0、**7310 B**、stderr 0；doctor 0、**8879 B**；旧 7053/8608 是 R12 前读数，不沿用。影响点 214 tests，0 fail/error/skip；当时 discovery 275/2150/2425（现行发现数 275/2211/2486，见顶部）。generic deferred R10/R11 不计 Host 注入；static full 恢复；R12 full missing 拒、补读 green、正文变 PARTIAL 等生产 chain pos/neg；机械 open 9 条、20 entries；**不宣称与源 schema 2 eight 等价**。
+
+【实测】ws 最后 3 必要 entry：framework_expectations source `E16BEEB5…` → target `e2e3e22f…` / 35,815 B；reading_policy `95BD828D…` / 7,842 B；reading_required `666A4FD0…` / 7,891 B；manifest `753595DD…`；20 entries / open 9 / R11 tail 200 / R12 入 schema 1；validate 100 old / 100 after、new_errors=[]；**不称 ws 全绿**，未伪 measurement 历史。
+
+### 独立 CLI 隔离加载（L1）
+
+【实测】真实隔离 CLI 进程只加载 `dsh-base`、便携观察者（0.3.2 与 0.3.3 各一个隔离实例）与只读探针；进程未收到用户 prompt，也未启动 headless runner 或 server；本节只验加载。首轮 r1 进程 rc=0、加载判据全过，但进程继承了宿主 `DSH_PROFILE_DIR=desktop`；因此 r1 只算加载，不算全隔离。启动前夹具预检曾拒绝，修正常量后才创建进程。
+
+【实测】r2 显式覆盖 5 个环境值（`DSH_HOME`、`DSH_AGENTS_HOME`、`DSH_TELEMETRY_DISABLED`、`DSH_PROFILE`、`DSH_PROFILE_DIR`）后单次运行：rc **0**，23 项判据全满足，start→finish 约 **1.62 s**，子进程 pid 已退出。profileContext 的 name/dir/home 与启动器一致；`session-telemetry-otel` effective `disabled=true`；目标观察者 entry 唯一、fiber=2(ACTIVE)、`enabled=true`、`observeOnly=true`、`rootSessionIds=[]`、无 goalObserver 服务；目标模块 SHA256 `D51A7184…`，静态 version `0.3.2`；包与 profile patch 前后无漂移。
+
+【实测】同一 L1 夹具随后用 **0.3.3** 新包（tgz `7BF94D35…`、14 文件、tgz 与 source 逐件一致）再跑一次：rc **0**、23/23、约 **1.83 s**、pid 已退出；profileContext 与 env5 隔离、telemetry effective `disabled=true`、observer entry 唯一/fiber=2、version **0.3.3**、index `D64FB4B7…`、probe `69FE8894…`、patch `38295386…`（接入前占位版 `27E6D634…`）；包与 profile 无漂移。这仍是**独立 CLI 加载级**；SDK 组件集成见下节，本节不把加载当组件集成。
+
+| 来源 | 版本 / SHA256 |
+|---|---|
+| Node | v24.18.0 |
+| CLI built `apps/cli/lib/bin.js` | `1A03DEE1…` |
+| base bundle | 0.2.0-rc.2，`8E609BB7…` |
+| cordis | 4.0.4，`6A9394C0…` |
+| cordis-plugin-loader | 1.0.5，`B57C5075…` |
+| 目标包 `index.mjs` | 0.3.2 `D51A7184…`；0.3.3 `D64FB4B7…` |
+| r2 stdout / result | `A3A144A5…` / `55410CD4…` |
+
+前置离线 mock 12 项通过不计入本节 23 项真实验收；stderr 为空不等于零发送。CLI built 不等于 GUI 安装 asar，GUI 等价仍未验。
+
+仅证明**本节**限定的独立 CLI 加载（0.3.2 与 0.3.3）；下节 SDK 组件集成是另一层证据，不并入本节；0.3.4 / 0.3.5 的 L1 各为 23/23（见顶部当前结论）；不证明共享 GUI 部署等价、真实 SDK child 多轮/冷恢复（组件级证据见下节与顶部）、真飞书或 remote。
+
+### 真实 SDK 组件集成（r278，本地 temp；0.3.3 历史层）
+
+本节是 **0.3.3** 的历史组件读数（12 + 11 = 23）；0.3.4 的 25 与现行 0.3.5 的分层见顶部「当前结论」。
+
+【实测】便携 0.3.3 实际包（14 件；index `D64FB4B7…`、observer-core `61650939…`）在**真实 cordis Context 组件装配**上 `apply` 成功，`goalObserver` 报 version 0.3.3 / mode continuable。唯一替身是进程内脚本化模型回复；装配范围是 SDK 组件，不是整个 CLI Host，也不等于共享 GUI、生产 provider 或真实模型。runner 只覆盖 `HOME` / `USERPROFILE` / `DSH_HOME` / `DSH_PROFILE_DIR` / `TEMP` 五项，**不等于 L1 的 5 个 DSH override**；它没有设置 `DSH_PROFILE` / `DSH_AGENTS_HOME` / telemetry，故不宣称这些 env 已隔离——隔离来自本 temp cwd、显式指向本 temp 的 SessionPersistence 与固定 adapter。node 由 PATH 解析（本次记录 v24.18.0），不把 argv 写成固定绝对 node 路径。
+
+【实测】Stage A（12/12、rc 0；child `CC0AF446…`；不可变归档 `runs/2026-12-11T070640Z-stage-a`）：真实 AgentLoop / SessionStore / SubagentRuntime / spawn provider / SandboxPolicyService / JSONL 持久化组成的池连续 **3 轮同一 childId**，每轮模型实际请求 `tools=[]`、child `sandbox/mode=read-only`；park 后 run 冷恢复同一 childId；dispose 返回 confirmed（interrupt+drain）且已从 registry 移除；负例「mode 错 + requireReadOnly」被池 fail closed 拒绝。
+
+【实测】Stage B（11/11、rc 0；child `CF649127…`；不可变归档 `2026-12-11T070644Z-stage-b`）：真实 GoalService + goal-round-driver 自行产生 round 1..3（`source.kind=goal`，未手编），**3 main / 3 child**且 3 轮同一 observerSession；每次 child 真实请求 `tools=[]` 且 user 文本含新 policy 三句标记；child 真实 header `parentSession=父会话`、`origin=subagent`；identity.json 真落盘、同 childId、turns=3；goal 终态 `blocked` 由宿主 `maxGoalRounds=3` 正常关闸（`round-limit`），**不是观察者 pause**。
+
+【实测】执行史不是一次通过：Stage A 共 6 次（4 fail / 2 pass），Stage B 共 7 次（5 fail / 2 pass）；早轮只有当时真实 zstd/transcript，原 results/logs 被后次同路径运行覆盖且无备份，**不造副本**。B 轮曾因未挂 `session-query` 续接失败，挂真实服务后通过——这是环境前置，不算插件故障。
+
+【未验】模型按策略自主决策、生产 provider/真实外部模型、真实 Host 加载、共享 GUI 部署；固定回复只证链路，不证智能判断。
+
+### 新 worktree 干净复现（r281，本地）
+
+【实测】新 worktree 公开 `init` 生成 **110 文件**；layout 与 **144 条 link 有效**，其中 **20 条 external 指本 worktree**；ASCII 空格 / decoy install / 中文+空格三个实例文件集合与测量相同；从 decoy cwd 运行 doctor/instructions 时 profile/rules 正文 hash 指本 worktree；缺 reading 或坏 path base 被拒，合法 local contract edit 按 **current bytes** 实读接受（SHA 等于被编辑文件）。**不证明准入通过、读取义务等价或全语义迁移**：portable schema 1 required 4 与源 schema 2 通常 8 的 phase/role 等价仍 unknown，不设合同冻结闸；新 worktree 0 code commit。
 
 ## 2026-12-04 干净克隆复现：开发依赖前置与两轮真实读数
 
