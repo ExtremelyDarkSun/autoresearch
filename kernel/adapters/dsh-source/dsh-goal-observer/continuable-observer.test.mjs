@@ -136,6 +136,41 @@ async function preStepAsk(h,decision){
  await new Promise(r=>setTimeout(r,25));
  return result;
 }
+// ══ 2026-12-11（r234）：异步结算按真实状态同步，不靠固定 sleep ══
+// 实测机制：ask timer 是真实 setTimeout（会被负载推迟）、超时/回执要先写 events.jsonl 再造消息、
+// identity.json 落盘是「读-改-写」整文件；固定 wait(60~140ms) 只是碰运气。下面只等真实状态出现，
+// 等待有上限，超限明确 fail。⛔ 不改任何断言/业务判据，也不靠放大 sleep 掩盖时序。
+const sleepMs = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function untilAsync(check, ms = 6000, label = '异步状态') {
+ const start = Date.now();
+ while (Date.now() - start < ms) { const hit = await check(); if (hit) return hit; await sleepMs(20); }
+ assert.fail(`${label} 未在 ${ms}ms 内出现（只等真实状态，超限即失败）`);
+}
+async function untilSpawned(h, count = 1, ms = 6000) {
+ const ok = await until(() => h.spawned.length >= count, ms);
+ assert.ok(ok, `等待第 ${count} 条发送进程启动超时（实际 ${h.spawned.length}）`);
+}
+async function untilEvent(diagnosticsPath, predicate, ms = 6000, label = '审计事件') {
+ return untilAsync(async () => (await askEvents(diagnosticsPath)).find(predicate) ?? false, ms, label);
+}
+async function askCreatedEvent(diagnosticsPath) {
+ return untilEvent(diagnosticsPath, event => event.kind === 'ask-created', 6000, 'ask-created 事件');
+}
+// 真人/暂停事件要发生在「仍在窗口内」时，先取 ask-created 的 deadlineAt 作真实证据；
+// 之后等过该 deadline 再看有没有超时结论，才说明取消真的清掉了 timer。
+async function waitPastDeadline(created, marginMs = 250) {
+ if (!Number.isSafeInteger(created?.deadlineAt)) return;
+ const left = created.deadlineAt + marginMs - Date.now();
+ if (left > 0) await sleepMs(left);
+}
+async function untilIdentity(identityPath, check, ms = 8000, label = 'identity.json 落盘') {
+ const start = Date.now();
+ while (Date.now() - start < ms) {
+  try { const doc = JSON.parse(await readFile(identityPath, 'utf8')); if (check(doc)) return doc; } catch { /* 写盘中间态：重试 */ }
+  await sleepMs(20);
+ }
+ assert.fail(`${label} 未在 ${ms}ms 内达到期望状态（只轮询真实盘面）`);
+}
 // 2026-11-28：发送结算改 close + 结构化回执。mock 必须同时支持 stdout/stderr data 与 close。
 function receiptSpawn(spawned){
  return (bin,argv)=>{spawned.push(argv);const h={};(spawned.handlers??=[]).push(h);return {
@@ -219,18 +254,25 @@ test('线上提交类超时按未批：submit=true 的问题不自动允许',asy
 });
  test('同问不重发；窗口内真人输入取消为 handled 且不写超时；取消后同题可重新登记',async()=>{
  __resetObserverNotifyThrottle();
+ const dir=askEventDir('cancel-window');await mkdir(dir,{recursive:true});
+ const diagnosticsPath=path.join(dir,'loaded.json');
  const decisionJson='{"action":"continue","instruction":"继续","evidence":"需要人决定：同一条","ask":[{"q":"批不批第三次审计","options":["yes=批准"]}]}';
  const pool=fixture([decisionJson,decisionJson,decisionJson]).pool;
  const h=runtimeFixture(pool);
- await apply(h.runtime,{enabled:true,timeoutMs:1000,maxTokens:1000,askTimeoutMs:60},{createContinuationPool:async()=>pool});
+ // r234：两次真实 pre-step 本身就要几十毫秒，60ms 窗口会在真人输入前先到期（实测取消那刻已过 deadline）。
+ // 窗口放大到 400ms，并用 ask-created 的 deadlineAt 证明真人输入确实发生在窗口内；判据不变。
+ await apply(h.runtime,{enabled:true,timeoutMs:1000,maxTokens:1000,askTimeoutMs:400,diagnosticsPath},{createContinuationPool:async()=>pool});
  await preStepAsk(h);
  assert.equal(h.spawned.length,1,'首次登记发一条');
  // 同题（同 q 同 options）下一轮仍在未决 ⇒ 不重发、不重置窗口
  await preStepAsk(h);
  assert.equal(h.spawned.length,1,'同题未决不重发、不重置窗口');
+ const created=await askCreatedEvent(diagnosticsPath);
+ assert.ok(Date.now()<created.deadlineAt,'两次 pre-step 后必须仍在默认真人窗口内（否则测的不是「窗口内取消」）');
  // 窗口内真人输入 ⇒ 取消为 handled（不是批准），不写超时提示
  await h.handlers.get('agent/inbox/inserted')({agent:h.theAgent,message:{source:{kind:'user'},content:[]}});
- await new Promise(r=>setTimeout(r,140));
+ await untilEvent(diagnosticsPath,event=>event.kind==='ask-cancelled'&&event.reason==='human-input'&&event.status==='handled',6000,'真人输入取消为 handled');
+ await waitPastDeadline(created);
  assert.equal(h.appended.filter(x=>x.data.source?.kind==='goal-observer-ask-timeout').length,0);
  // 取消不是「无声永久去重」：同题再次被问会重新登记为新的 pending（有状态）。
  await preStepAsk(h);
@@ -569,17 +611,19 @@ async function askOnce(decisionJson,{askTimeoutMs=60,spawn=exitSpawn,followup=fa
 test('2026-11-27：送达失败（exit 非 0）⇒ 不把沉默当授权，写未获批准',async()=>{
  const dir=askEventDir('delivery-failed');await mkdir(dir,{recursive:true});
  const diagnosticsPath=path.join(dir,'loaded.json');
- const h=await askOnce('{"action":"continue","instruction":"等回复","ask":[{"q":"审阅上限要不要抬高"}]}',{diagnosticsPath});
+ // r234：发送/超时都是真异步（落盘后才 spawn，close 后才结算）；等真实状态，不靠固定 sleep。
+ // 本题没有选项 ⇒ 走 text 通道（没有 card 回退），非零 exit 就是该条确认失败。
+ const h=await askOnce('{"action":"continue","instruction":"等回复","ask":[{"q":"审阅上限要不要抬高"}]}',{diagnosticsPath,askTimeoutMs:1000});
+ await untilSpawned(h,1);
  h.spawned.handlers[0].close(2);
- await new Promise(r=>setTimeout(r,140));
- const timeout=h.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout');
+ const timeout=await untilAsync(()=>h.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout'),6000,'超时结论');
  assert.ok(timeout);
  assert.match(timeout.data.content[0].text,/送达失败/);
  assert.match(timeout.data.content[0].text,/不把沉默当授权/);
  assert.match(timeout.data.content[0].text,/交主 agent 修通道/);
  assert.doesNotMatch(timeout.data.content[0].text,/已确认送达/);
  assert.doesNotMatch(timeout.data.content[0].text,/已自动允许/);
- const delivered=(await askEvents(diagnosticsPath)).find(e=>e.kind==='ask-timeout');
+ const delivered=await untilEvent(diagnosticsPath,event=>event.kind==='ask-timeout',6000,'ask-timeout 事件');
  assert.equal(delivered.delivery,'failed','非零 exit 确认失败才记 failed');
 });
 test('2026-11-27：送达未确认（从未 exit）⇒ 仍按未获批准，不代批',async()=>{
@@ -778,10 +822,11 @@ test('P1-1：原始 options 的标签不丢；重启授权仍永不代批，金�
  const dir=path.join(process.cwd(),'temp','observer-ask-events');await mkdir(dir,{recursive:true});
  const diagnosticsPath=path.join(dir,'opts-'+Math.random().toString(36).slice(2,8)+'.json');
  // ① 重启授权：即便送达成功也永不代批
- const hr=await askOnce(JSON.stringify({action:'continue',instruction:'等回复',ask:[{q:'下一步怎么走',options:['重启机器再跑']}]}),{diagnosticsPath});
+ // r234：先等卡片真的 spawn 再喂回执（发送在 ask 事件落盘之后异步发生），并等真实超时结论，不靠固定 sleep。
+ const hr=await askOnce(JSON.stringify({action:'continue',instruction:'等回复',ask:[{q:'下一步怎么走',options:['重启机器再跑']}]}),{diagnosticsPath,askTimeoutMs:1000});
+ await untilSpawned(hr,1);
  emitReceipt(hr.spawned,0);
- await new Promise(r=>setTimeout(r,140));
- const tr=hr.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout');
+ const tr=await untilAsync(()=>hr.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout'),6000,'重启类超时结论');
  assert.ok(tr,'超时提示要写');
  assert.match(tr.data.content[0].text,/永不代批/);
  assert.doesNotMatch(tr.data.content[0].text,/按默认处理/);
@@ -789,10 +834,10 @@ test('P1-1：原始 options 的标签不丢；重启授权仍永不代批，金�
  assert.equal(tr.data.source.verdict,'restart-denied');
  assert.equal(tr.data.source.continueWork,true,'拦的只是重启本身，仍放权继续权限内工作');
  // ② 金额：不再永不代批，但也不因沉默获批
- const hm=await askOnce(JSON.stringify({action:'continue',instruction:'等回复',ask:[{q:'下一步怎么走',options:[{key:'A',label:'支付 800 元继续微调'}]}]}),{diagnosticsPath});
+ const hm=await askOnce(JSON.stringify({action:'continue',instruction:'等回复',ask:[{q:'下一步怎么走',options:[{key:'A',label:'支付 800 元继续微调'}]}]}),{diagnosticsPath,askTimeoutMs:1000});
+ await untilSpawned(hm,1);
  emitReceipt(hm.spawned,0);
- await new Promise(r=>setTimeout(r,140));
- const tm=hm.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout');
+ const tm=await untilAsync(()=>hm.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout'),6000,'金额类超时结论');
  assert.match(tm.data.content[0].text,/已确认送达/);
  assert.match(tm.data.content[0].text,/申请未获批准/);
  assert.doesNotMatch(tm.data.content[0].text,/按默认处理|永不代批/);
@@ -1202,8 +1247,8 @@ test('问人链路：普通跨轮推进不取消 timer，超时只投一次（�
  emitReceipt(h.spawned,0);
  h.current={...h.current,roundsStarted:1};
  await h.handlers.get('goal/changed')({agent:h.theAgent});
- await wait(140);
- assert.equal(h.followups.length,1,'跨普通轮只投一次');
+ const delivered=await until(()=>h.followups.length===1,6000);
+ assert.ok(delivered,'跨普通轮只投一次（等真实投递，不靠固定 sleep）');
  assert.match(h.followups[0].content[0].text,/沉默表示放权推进，不是批准申请/);
  assert.doesNotMatch(h.followups[0].content[0].text,/按默认处理/);
  assert.equal(h.followups[0].source.allowed,false);
@@ -1212,6 +1257,7 @@ test('问人链路：普通跨轮推进不取消 timer，超时只投一次（�
  await h.handlers.get('goal/changed')({agent:h.theAgent});
  await wait(80);
  assert.equal(h.followups.length,1,'后续轮不重复投');
+ await untilEvent(diagnosticsPath,event=>event.kind==='ask-delivered',6000,'ask-delivered 事件');
  const events=await askEvents(diagnosticsPath);
  assert.equal(events.filter(e=>e.kind==='ask-timeout').length,1);
  assert.equal(events.filter(e=>e.kind==='ask-delivered').length,1);
@@ -1223,14 +1269,19 @@ test('真人白名单：status-review / plugin:tool-catalog 等自动来源不�
  for(const kind of ['status-review','plugin:tool-catalog','subagent-settled','compact-checkpoint','agent-message','runtime-context','autodl-events']){
   await h.handlers.get('agent/inbox/inserted')({agent:h.theAgent,message:{source:{kind},content:[]}});
  }
- await wait(120);
+ await untilEvent(diagnosticsPath,event=>event.kind==='ask-delivered',6000,'自动来源不影响超时投递');
  assert.equal(h.followups.length,1,'自动来源不算真人，超时照常投递');
  assert.equal((await askEvents(diagnosticsPath)).filter(e=>e.kind==='ask-cancelled'&&e.reason==='human-input').length,0,'自动来源不许触发 human-input 取消');
  const dir2=askEventDir('human-kind');await mkdir(dir2,{recursive:true});
  const diagnosticsPath2=path.join(dir2,'loaded.json');
- const h2=await askFixture({decision:askDecision('批不批审计',['yes=批']),followup:true,diagnosticsPath:diagnosticsPath2,askTimeoutMs:60});
+ // r234：真人输入必须发生在窗口内才叫「窗口内取消」；60ms 会在 askFixture 就绪前就到期，
+ // 放大到 400ms 并用 ask-created 的 deadlineAt 证明；判据仍是「取消不投递、不是批准」。
+ const h2=await askFixture({decision:askDecision('批不批审计',['yes=批']),followup:true,diagnosticsPath:diagnosticsPath2,askTimeoutMs:400});
+ const created=await askCreatedEvent(diagnosticsPath2);
+ assert.ok(Date.now()<created.deadlineAt,'真人输入时仍必须在默认真人窗口内');
  await h2.handlers.get('agent/inbox/inserted')({agent:h2.theAgent,message:{source:{kind:'user'},content:[]}});
- await wait(120);
+ await untilEvent(diagnosticsPath2,event=>event.kind==='ask-cancelled'&&event.reason==='human-input'&&event.status==='handled',6000,'真人输入取消为 handled');
+ await waitPastDeadline(created);
  assert.equal(h2.followups.length,0,'真人输入后不投超时');
  const cancelled=(await askEvents(diagnosticsPath2)).filter(e=>e.kind==='ask-cancelled');
  assert.ok(cancelled.some(e=>e.reason==='human-input'&&e.status==='handled'&&e.allowed===false),'要留 human-input 审计且不是批准');
@@ -1364,17 +1415,19 @@ test('热重载：新实例不接受旧实例队列里的 timeout（instanceId �
  assert.ok(decision.messages.some(m=>m.source?.kind==='goal-observer-error'),'要有作废说明');
 });
 test('同题已有终态（continued）后 10 分钟内不再 spawn',async()=>{
- const h=await askFixture({decision:askDecision('审阅上限要不要抬高'),askTimeoutMs:80});
- await wait(140);
+ const dir=askEventDir('dedupe-terminal');await mkdir(dir,{recursive:true});
+ const diagnosticsPath=path.join(dir,'loaded.json');
+ const h=await askFixture({decision:askDecision('审阅上限要不要抬高'),diagnosticsPath,askTimeoutMs:80});
+ await untilEvent(diagnosticsPath,event=>event.kind==='ask-timeout',6000,'先到 continued 终态');
  assert.equal(h.spawned.length,1);
  await preStepAsk(h);
  assert.equal(h.spawned.length,1,'continued 终态后同题不重发');
  // 确认送达后的 continued 终态同样不重发
- const dir=askEventDir('dedupe-continued');await mkdir(dir,{recursive:true});
- const diagnosticsPath=path.join(dir,'loaded.json');
- const h2=await askFixture({decision:askDecision('另一件事要不要抬高上限',['yes=抬高']),diagnosticsPath,askTimeoutMs:80,followup:true});
+ const dir2=askEventDir('dedupe-continued');await mkdir(dir2,{recursive:true});
+ const diagnosticsPath2=path.join(dir2,'loaded.json');
+ const h2=await askFixture({decision:askDecision('另一件事要不要抬高上限',['yes=抬高']),diagnosticsPath:diagnosticsPath2,askTimeoutMs:80,followup:true});
  emitReceipt(h2.spawned,0);
- await wait(140);
+ await untilEvent(diagnosticsPath2,event=>event.kind==='ask-delivered',6000,'确认送达后的 continued 终态');
  assert.equal(h2.followups.length,1);
  await preStepAsk(h2);
  assert.equal(h2.spawned.length,1,'continued 终态后同题不重发');
@@ -1383,22 +1436,21 @@ test('长问题尾部金额实际发出但同样不按默认；超 900 字截断
  const dir=askEventDir('payload');await mkdir(dir,{recursive:true});
  const diagnosticsPath=path.join(dir,'loaded.json');
  const tailQ=`${'甲'.repeat(300)}，费用上限 80 元`;
- const h=await askFixture({decision:askDecision(tailQ,['yes=做','no=不做']),diagnosticsPath,askTimeoutMs:60});
+ // r234：确认送达会重置 deadline；发送/回执/超时都异步，等真实超时结论，不靠固定 sleep。
+ const h=await askFixture({decision:askDecision(tailQ,['yes=做','no=不做']),diagnosticsPath,askTimeoutMs:1000});
  emitReceipt(h.spawned,0);
- await wait(140);
+ const t1=await untilAsync(()=>h.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout'),8000,'长问题超时结论');
  const sent=(h.spawned[0]||[]).join(' ');
  assert.ok(sent.includes('费用上限 80 元'),'尾部金额必须在实际 payload 里');
- const t1=h.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout');
  assert.match(t1.data.content[0].text,/已确认送达/);
  assert.match(t1.data.content[0].text,/申请未获批准/);
  assert.doesNotMatch(t1.data.content[0].text,/按默认处理/);
  assert.match(t1.data.content[0].text,/费用上限 80 元/);
  assert.equal(t1.data.source.allowed,false);
  const hugeQ=`${'乙'.repeat(950)}，费用上限 80 元`;
- const h2=await askFixture({decision:askDecision(hugeQ,['yes=做','no=不做']),diagnosticsPath,askTimeoutMs:60});
+ const h2=await askFixture({decision:askDecision(hugeQ,['yes=做','no=不做']),diagnosticsPath,askTimeoutMs:1000});
  emitReceipt(h2.spawned,0);
- await wait(140);
- const t2=h2.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout');
+ const t2=await untilAsync(()=>h2.appended.find(x=>x.data.source?.kind==='goal-observer-ask-timeout'),8000,'截断问题超时结论');
  assert.match(t2.data.content[0].text,/被截断|payloadTruncated/);
  assert.match(t2.data.content[0].text,/申请未获批准/);
  assert.doesNotMatch(t2.data.content[0].text,/按默认处理/,'未实际发出的尾部条件不能算获批');
@@ -1655,10 +1707,15 @@ test('2026-11-29：yes=批准 / 同意 也不因沉默产生批准（只放权�
 test('2026-11-29 人工 hold：窗口内真人说「先别动」⇒ 取消为 handled（不是批准），不投超时',async()=>{
  const dir=askEventDir('human-hold');await mkdir(dir,{recursive:true});
  const diagnosticsPath=path.join(dir,'loaded.json');
- const h=await askOnce(JSON.stringify({action:'continue',instruction:'继续推进',ask:[{q:'下一步怎么走',options:['hold=先不动','go=推进']}]}),{followup:true,diagnosticsPath,askTimeoutMs:60});
+ // r234：pre-step 本身就要几十毫秒，60ms 窗口会在真人输入前到期；放大到 400ms 并用 deadlineAt 证明仍在窗口内。
+ const h=await askOnce(JSON.stringify({action:'continue',instruction:'继续推进',ask:[{q:'下一步怎么走',options:['hold=先不动','go=推进']}]}),{followup:true,diagnosticsPath,askTimeoutMs:400});
+ await untilSpawned(h,1);
+ const created=await askCreatedEvent(diagnosticsPath);
  emitReceipt(h.spawned,0);
+ assert.ok(Date.now()<created.deadlineAt,'真人 hold 必须发生在默认真人窗口内');
  await h.handlers.get('agent/inbox/inserted')({agent:h.theAgent,message:{source:{kind:'user'},content:[{type:'text',text:'先别动，等我确认'}]}});
- await wait(140);
+ await untilEvent(diagnosticsPath,event=>event.kind==='ask-cancelled'&&event.reason==='human-input'&&event.status==='handled',6000,'人工 hold 取消为 handled');
+ await waitPastDeadline(created);
  assert.equal(h.followups.length,0,'真人 hold 后不得再投超时推进结论');
  assert.equal(h.appended.filter(x=>x.data.source?.kind==='goal-observer-ask-timeout').length,0,'人工 hold 不写超时结论');
  const ev=await askEvents(diagnosticsPath);
@@ -1667,10 +1724,11 @@ test('2026-11-29 人工 hold：窗口内真人说「先别动」⇒ 取消为 ha
 test('2026-11-29 人工 hold：旧推进结论作废、真人消息不被吞、不 resume/不重启',async()=>{
  const dir=askEventDir('human-hold-queue');await mkdir(dir,{recursive:true});
  const diagnosticsPath=path.join(dir,'loaded.json');
- const h=await askOnce(JSON.stringify({action:'continue',instruction:'继续推进',ask:[{q:'下一步怎么走',options:['hold=先不动','go=推进']}]}),{followup:true,diagnosticsPath,askTimeoutMs:60});
+ const h=await askOnce(JSON.stringify({action:'continue',instruction:'继续推进',ask:[{q:'下一步怎么走',options:['hold=先不动','go=推进']}]}),{followup:true,diagnosticsPath,askTimeoutMs:100});
+ await untilSpawned(h,1);
  emitReceipt(h.spawned,0);
- await wait(140);
- assert.equal(h.followups.length,1);
+ const got=await until(()=>h.followups.length===1,8000);
+ assert.ok(got,'超时推进结论必须先真实投递一次（等真实投递，不靠固定 sleep）');
  const old=h.followups[0];
  const human={id:'u-hold',role:'user',source:{kind:'user'},content:[{type:'text',text:'先别动，等我确认'}]};
  // 真人消息走宿主 inbox 事件（真实路径：先通知插件，再进 pre-step）——这一步应当让旧推进结论失效。
@@ -1689,11 +1747,16 @@ test('2026-11-29：暂停 / disarm 下 hold 首项也不投递、不自动恢复
  for(const flip of [{phase:'paused'},{activation:'disarmed'}]){
   const dir=askEventDir('hold-paused-'+String(flip.phase??flip.activation));await mkdir(dir,{recursive:true});
   const diagnosticsPath=path.join(dir,'loaded.json');
-  const h=await askOnce(JSON.stringify({action:'continue',instruction:'继续推进',ask:[{q:'下一步怎么走',options:['hold=先不动','go=推进']}]}),{followup:true,diagnosticsPath,askTimeoutMs:60});
+  // r234：same window/deadline 证据；60ms 会在发送就绪前先超时。
+  const h=await askOnce(JSON.stringify({action:'continue',instruction:'继续推进',ask:[{q:'下一步怎么走',options:['hold=先不动','go=推进']}]}),{followup:true,diagnosticsPath,askTimeoutMs:400});
+  await untilSpawned(h,1);
+  const created=await askCreatedEvent(diagnosticsPath);
   emitReceipt(h.spawned,0);
   h.current={...h.current,...flip};
   await h.handlers.get('goal/changed')({agent:h.theAgent});
-  await wait(120);
+  const expected=flip.phase?'goal-paused':'goal-disarmed';
+  await untilEvent(diagnosticsPath,event=>event.kind==='ask-cancelled'&&event.allowed===false&&event.reason===expected,6000,'暂停/disarm 取消审计');
+  await waitPastDeadline(created);
   assert.equal(h.followups.length,0,`${JSON.stringify(flip)} 不许投递`);
   assert.equal(h.appended.filter(x=>x.data.source?.kind==='goal-observer-ask-timeout').length,0);
   assert.equal(h.current.phase,flip.phase??'active','插件不得自动恢复');
@@ -1707,7 +1770,7 @@ test('2026-11-29：无送达仍继续权限内工作，但不产生批准',async
  const diagnosticsPath=path.join(dir,'loaded.json');
  const h=await askOnce(JSON.stringify({action:'continue',instruction:'继续推进',ask:[{q:'批不批第三次审计',options:['yes=批准']}]}),{followup:true,diagnosticsPath,askTimeoutMs:60});
  // 不喂任何回执：送达未确认
- await wait(140);
+ await until(()=>h.followups.length===1,8000);
  const text=h.followups[0].content[0].text;
  assert.match(text,/送达未确认/);
  assert.match(text,/申请未获批准/);
@@ -1842,13 +1905,12 @@ test('2026-11-29 sticky-stop：busy:true 崩溃兜底不被缺结论的旧快照
  await apply(h.runtime,{enabled:true,identityPath,diagnosticsPath:path.join(dir,'loaded.json')},{createContinuationPool:async()=>pool});
  h.current={...topicGoal,phase:'paused',activation:'disarmed'};
  await h.handlers.get('goal/activation-changed')({sessionId:h.theAgent.session.id});
- await new Promise(r=>setTimeout(r,60));
- let disk=await readIdentity(identityPath);
+ // r234：落盘是「读-改-写整文件」真异步；等盘面真的写出这一轮（at 已变）再断言，不靠 60ms sleep。
+ let disk=await untilIdentity(identityPath,doc=>doc.at!=='seed'&&doc.topics?.[key]?.busy===true&&doc.topics?.[key]?.turns===2,8000,'首轮崩溃兜底落盘');
  assert.equal(disk.topics[key].busy,true,'没有真实结论时不许把崩溃兜底 busy:true 清掉');
  pool.durable.get(key).turns=3;
  await h.handlers.get('goal/activation-changed')({sessionId:h.theAgent.session.id});
- await new Promise(r=>setTimeout(r,60));
- disk=await readIdentity(identityPath);
+ disk=await untilIdentity(identityPath,doc=>doc.topics?.[key]?.busy===false&&doc.topics?.[key]?.turns===3,8000,'真实进展更新 busy:false');
  assert.equal(disk.topics[key].busy,false,'同一 child 真实跑出更多轮次后可更新 busy:false');
  assert.equal(disk.topics[key].turns,3);
 });
@@ -1906,8 +1968,8 @@ test('2026-11-29 sticky-stop：两个模块副本共享每 identityPath 串行�
  await apply(hA.runtime,{enabled:true,identityPath,diagnosticsPath:path.join(dir,'a.json')},{createContinuationPool:async()=>a.pool});
  await second.apply(hB.runtime,{enabled:true,identityPath,diagnosticsPath:path.join(dir,'b.json')},{createContinuationPool:async()=>b.pool});
  await Promise.all([hA.handlers.get('goal/activation-changed')({sessionId:hA.theAgent.session.id}),hB.handlers.get('goal/activation-changed')({sessionId:hB.theAgent.session.id})]);
- await new Promise(r=>setTimeout(r,80));
- const disk=await readIdentity(identityPath);
+ // r234：两个副本的落盘共享同一条串行链，两次读-改-写要真写完才看盘面（80ms 固定 sleep 不够）。
+ const disk=await untilIdentity(identityPath,doc=>Boolean(doc.topics?.[observerKey(goalA)]&&doc.topics?.[observerKey(goalB)]&&doc.topics?.[topicKey]?.stopUnconfirmed===true),8000,'两个副本并发落盘');
  assert.ok(disk.topics[observerKey(goalA)],'并发落盘不许丢 A 的 key');
  assert.ok(disk.topics[observerKey(goalB)],'并发落盘不许丢 B 的 key');
  assert.equal(disk.topics[topicKey].stopUnconfirmed,true,'盘面保护不许被并发覆盖');
@@ -2422,7 +2484,9 @@ test('2026-11-29 恢复接线（跨层·真实池）：新实例从盘面墓碑�
  h.runtime.get = name => name === 'sessions' ? { get: id => host.children.get(id)?.session } : undefined
  const pool = await createContinuationPool(h.runtime, { sdk: host.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000, adoptOnParentChange: true, detachOnParentGone: true })
  await apply(h.runtime, { enabled: true, timeoutMs: 1000, maxTokens: 1000, identityPath, diagnosticsPath: path.join(dir, 'loaded.json') }, { createContinuationPool: async () => pool })
+ // r234：恢复要 读盘→宿主复核→写回→冷续接，全是真异步；等 sendMessage 真的发生（有上限），不靠隐含时序。
  await preStepRound(h, 1)
+ if (!await until(() => host.sent.includes('child-old'), 8000)) assert.fail('本轮没有冷续接既有 child-old（可证恢复未在时限内发生）')
  assert.equal(host.started.length, 0, '不许新 start 一个 child')
  assert.deepEqual(host.sent, ['child-old'], '只能 sendMessage 既有 child-old（同一 childId 冷续接）')
  const disk = await readIdentity(identityPath)
