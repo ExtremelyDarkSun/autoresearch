@@ -175,7 +175,9 @@ if str(_REPO_ROOT) not in sys.path:  # 让 `python kernel/autoresearch/workflow_
 from kernel.autoresearch.governance import (  # noqa: E402  (先补 sys.path 再导入)
     Governance,
     GovernanceError,
+    USER_UPDATE_WORDING_ONLY_VERSION,
     plan_substantive_fingerprint,
+    same_identity,
     validate_plan,
 )
 from kernel.autoresearch.review_continuation import project as project_continuation, validate as validate_continuation
@@ -265,6 +267,14 @@ _DDL = (
 )
 
 _APPEND_ONLY_TABLES = ("wf_preparations", "wf_runs", "wf_finishes", "wf_reviews", "wf_events")
+
+#: 规范化原话自查绑定的**完整**字段集（与 `governance._user_update_wording_only` 的返回值一致）。
+#: 事件 item 与修正行 detail 里的条目必须**逐项相等**；只比 seq+hash 会把同一句原话
+#: 换成另一个 prepare / 会话也放过。
+_USER_UPDATE_BINDING_FIELDS = frozenset({
+    "prepared_id", "plan_id", "report_id", "owner_session", "source_session",
+    "seq", "quote_sha256", "quote_chars", "why",
+})
 
 #: 监控状态枚举（`Monitoring.check_start` 的协议字段；gate 只认这些）。
 #: `disabled` = 监控**默认关闭**（缺开关文件）：不要求登记、不要求声明意图、不拦起跑。
@@ -1062,8 +1072,215 @@ class Workflow:
                 problems.append("专题主文档路径在 prepare 之后变了（J2）")
         except WorkflowError as exc:
             problems.append(str(exc))
-        if self._user_updates(conn, prep["owner_session"]) != (snapshot.get("user_updates") or {}):
-            problems.append("该会话的用户原话在 prepare 之后变了（新增或改写，J2）⇒ 事前材料过期")
+        problems.extend(self._user_update_problems(conn, prep, snapshot))
+        return problems
+
+    def _user_update_declarations(self, conn, prepared_id, owner_session, plan_id):
+        """读**新版校验后**写进 `governance_audit_corrected` 事件的原话自查绑定。
+
+        ⛔ 只认版本标记 + 规范化字段，且要能对回**真实的修正行**：
+
+        * `corrections_row_id` 指向的 `gov_audit_corrections` 行必须存在：`report_id`、`actor`
+          与事件块 / 本轮负责人一致，`detail_json` 的 sha256 与事件里记的一致；
+        * 报告身份另从 `gov_audit_reports.plan_id` + `gov_audits.owner` 现查并匹配
+          （⛔ 不拿事件块里自称的 `plan_id` 当证据，防别的 plan / prepare 的事件借旧修正行过关）；
+        * 事件里的每条 item 必须**逐项对回该修正行规范化内容**（字段集、准备 ID、会话、
+          seq、原文 hash 全对上），且 `plan_id` / `report_id` / `source_session` 与报告一致；
+        * 缺任何一字段的**旧事件保守忽略**（`continue`），⛔ 不抛异常 —— 旧库照旧走严格比对。
+
+        返回 `{seq: quote_sha256}`；同一 seq 多次声明只认**最早**那条（后来的不能覆盖原文）。
+        """
+        if not self._table_exists(conn, "events"):
+            return {}
+        if not self._table_exists(conn, "gov_audit_corrections"):
+            return {}
+        if not (self._table_exists(conn, "gov_audit_reports")
+                and self._table_exists(conn, "gov_audits")):
+            return {}
+        out = {}
+        rows = self._all(conn, "events",
+                         "SELECT id,actor,payload_json FROM events WHERE kind=?"
+                         " ORDER BY id", ("governance_audit_corrected",))
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"])
+            except (TypeError, ValueError):
+                continue
+            block = payload.get("user_update_wording_only") if isinstance(payload, dict) else None
+            if not isinstance(block, dict):
+                continue
+            if block.get("version") != USER_UPDATE_WORDING_ONLY_VERSION:
+                continue
+            if block.get("plan_id") != plan_id:
+                continue
+            if payload.get("report_id") != block.get("report_id"):
+                continue
+            if not same_identity(row.get("actor"), owner_session):
+                continue
+            report_id = block.get("report_id")
+            row_id = block.get("corrections_row_id")
+            detail_sha = block.get("detail_sha256")
+            if not isinstance(report_id, str) or not report_id.strip():
+                continue
+            if not isinstance(row_id, int) or isinstance(row_id, bool):
+                continue
+            if not isinstance(detail_sha, str) or len(detail_sha) != 64:
+                continue
+            stored = self._one(
+                conn, "SELECT report_id,detail_json,actor FROM gov_audit_corrections WHERE id=?",
+                (row_id,))
+            if stored is None or stored.get("report_id") != report_id:
+                continue
+            if not same_identity(stored.get("actor"), owner_session):
+                continue
+            try:
+                if _sha_text(stored["detail_json"]) != detail_sha:
+                    continue
+            except (KeyError, TypeError):
+                continue
+            # 报告身份从表里现查：plan 与 owner 都不信事件块自述。
+            audit = self._one(
+                conn, "SELECT r.plan_id AS plan_id, a.owner AS owner FROM gov_audit_reports r"
+                      " JOIN gov_audits a ON a.prepared_id=r.prepared_id WHERE r.report_id=?",
+                (report_id,))
+            if audit is None or audit.get("plan_id") != plan_id:
+                continue
+            if not same_identity(audit.get("owner"), owner_session):
+                continue
+            declared_items = self._stored_user_update_bindings(stored["detail_json"])
+            items = block.get("items")
+            if not declared_items or not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                if set(item) != _USER_UPDATE_BINDING_FIELDS:
+                    continue
+                if item.get("prepared_id") != prepared_id:
+                    continue
+                if item.get("plan_id") != plan_id:
+                    continue
+                if item.get("report_id") != report_id:
+                    continue
+                if not same_identity(item.get("owner_session"), owner_session):
+                    continue
+                if not same_identity(item.get("source_session"), owner_session):
+                    continue
+                seq = item.get("seq")
+                sha = item.get("quote_sha256")
+                if type(seq) is not int or seq <= 0:
+                    continue
+                if not isinstance(sha, str) or len(sha) != 64:
+                    continue
+                stored_binding = declared_items.get(seq)
+                if stored_binding is None:
+                    continue
+                # 逐项相等：同 seq / 同 hash 但被伪换成别的 prepare / 会话，一律不认。
+                exact = ("prepared_id", "plan_id", "report_id", "seq",
+                         "quote_sha256", "quote_chars", "why")
+                if {key: item.get(key) for key in exact} \
+                        != {key: stored_binding.get(key) for key in exact}:
+                    continue
+                if not (same_identity(item.get("owner_session"),
+                                      stored_binding.get("owner_session"))
+                        and same_identity(item.get("source_session"),
+                                          stored_binding.get("source_session"))):
+                    continue
+                out.setdefault(seq, sha)
+        return out
+
+    @staticmethod
+    def _stored_user_update_bindings(detail_json):
+        """从修正行 `detail_json` 取**规范化**原话绑定：`{seq: 完整条目}`。
+
+        ⛔ 只认字段集恰好等于 `_USER_UPDATE_BINDING_FIELDS` 的条目：旧版 raw 行可能带着
+        调用方任意附加字段 / 缺字段，凭它放行等于给未知字段开后门。解析失败 ⇒ 空映射。
+        返回值保留完整字段，供调用方与事件 item 做**逐项相等**（⛔ 不是只比 seq + hash）。
+        """
+        try:
+            entries = json.loads(detail_json)
+        except (TypeError, ValueError):
+            return {}
+        if not isinstance(entries, list):
+            return {}
+        out = {}
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            bindings = entry.get("user_update_wording_only")
+            if not isinstance(bindings, list):
+                continue
+            for binding in bindings:
+                if not isinstance(binding, dict):
+                    continue
+                if set(binding) != _USER_UPDATE_BINDING_FIELDS:
+                    continue
+                seq = binding.get("seq")
+                if type(seq) is not int or seq <= 0:
+                    continue
+                out.setdefault(seq, dict(binding))
+        return out
+
+    def _user_update_problems(self, conn, prep, snapshot):
+        """J2 用户原话：未核明的默认拒，只有负责人自查覆盖的新原话才免除这一条。
+
+        ⛔ 不按关键词猜语义；「未知」既不等于违规、也不等于确定实变 —— 它只是**还没核明**。
+
+        三条分开办，⛔ 都不放宽：
+
+        1. prepare 快照里的原话：逐条核 sha256。`gov_user_updates` 是 append-only（只能
+           INSERT），改写或消失只可能是直接改库 ⇒ 篡改，**硬拒**；
+        2. prepare **之后新增**的原话：逐条要有负责人语义自查声明（`correct_audit` 的
+           `user_update_wording_only`，只认事件里的规范化绑定 + 版本标记 + 修正行对账）。
+           没有声明 ⇒ **尚未核明是否影响**授权边界 / 运行身份 / 比较条件，旧准备暂不可复用
+           （默认拒，⛔ 不默认忽略新消息，也⛔ 不宣称它已经改了）；
+        3. 声明过又被改写 ⇒ 硬拒（声明绑定的是那句逐字原文）。
+
+        ⛔ 不直接读 `gov_audit_corrections.detail_json` 里的附加字段当凭据：历史行可能
+        原样保存过调用方输入（任意键）；只接受与事件、报告、修正行三方对得上的规范化条目。
+        """
+        frozen = snapshot.get("user_updates")
+        if not isinstance(frozen, dict):
+            return ["准备记录的用户原话快照损坏（不是 {seq: 引文哈希}）⇒ 重新 prepare"]
+        current = self._user_updates(conn, prep["owner_session"])
+        problems = []
+        rewritten = sorted(key for key, value in frozen.items()
+                           if current.get(key) != value)
+        if rewritten:
+            problems.append(
+                "prepare 时登记的用户原话被改写或删除（seq " + ",".join(rewritten[:8])
+                + ("…" if len(rewritten) > 8 else "")
+                + "）：原话身份不可核（J2 授权边界）⇒ 事前材料过期")
+        declared = self._user_update_declarations(
+            conn, prep["prepared_id"], prep["owner_session"], prep["plan_id"])
+        undeclared, declared_but_changed = [], []
+        for key in current:
+            if key in frozen:
+                continue
+            try:
+                seq = int(key)
+            except (TypeError, ValueError):
+                undeclared.append(str(key))
+                continue
+            sha = declared.get(seq)
+            if sha is None:
+                undeclared.append(str(key))
+            elif sha != current[key]:
+                declared_but_changed.append(str(seq))
+        if declared_but_changed:
+            problems.append(
+                "自查声明之后用户原话又被改写（seq " + ",".join(declared_but_changed[:8])
+                + "）：声明只覆盖那一句逐字原文 ⇒ 事前材料过期")
+        if undeclared:
+            problems.append(
+                "prepare 之后新增的用户原话未经负责人自查（seq "
+                + ",".join(sorted(undeclared, key=lambda item: int(item)
+                                   if item.isdigit() else 0)[:8])
+                + ("…" if len(undeclared) > 8 else "")
+                + "）：默认按授权边界 / 运行身份 / 比较条件变化处理 ⇒ 事前材料过期。"
+                "如确不影响这三样，由该会话负责人在 governance audit-correct 里逐条登记 "
+                "user_update_wording_only（绑定 workflow_prepared_id / source_session / seq / "
+                "逐字 quote / why）；否则把新要求落到计划与专题后重新 prepare")
         return problems
 
     # -- 前轮与重试（J5 / J6） ------------------------------------------------
