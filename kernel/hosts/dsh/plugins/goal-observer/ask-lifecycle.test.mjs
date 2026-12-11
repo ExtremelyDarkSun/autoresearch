@@ -355,3 +355,69 @@ test('receipt 延窗与 timeout 落盘失败同时发生：先 deferred，下一
   assert.equal(f.deliveries.length,0)
   assert.equal(f.m.pending().length,0)
 })
+test('首个严格成功按收到时刻起算：ask-send 慢落盘不把 deadline 推后',async()=>{
+  let now=1000
+  const timers=[]
+  const m=createAskLifecycle({
+    now:()=>now, isCurrent:()=>true,
+    send:async()=>({ok:true,exitCode:0,messageId:'om'}),
+    persist:async event=>{if(event.type==='ask-send') now=31000},
+    deliver:async()=>{}, setTimer:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer}, clearTimer:()=>{},
+  })
+  const rec=await m.ask(input)
+  assert.equal(rec.deadline,121000)
+  assert.equal(m.pending()[0].remainingMs,90000)
+})
+test('确认时刻 0 是合法时间戳：慢落盘仍 120000；多个 updates 只延不缩',async()=>{
+  let now=0, captured=null
+  const timers=[]
+  const m=createAskLifecycle({
+    now:()=>now, isCurrent:()=>true,
+    send:async (input,onReceipt)=>{captured=onReceipt; return {ok:true,exitCode:0,messageId:'om'}},
+    persist:async event=>{if(event.type==='ask-send') now=30000},
+    deliver:async()=>{}, setTimer:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer}, clearTimer:()=>{},
+  })
+  const rec=await m.ask(input)
+  assert.equal(rec.deadline,120000)
+  assert.equal(m.pending()[0].remainingMs,90000)
+  now=0; captured({ok:true,exitCode:0,messageId:'om_1',seq:1})
+  assert.equal(m.pending()[0].deadline,120000)
+  now=5000; captured({ok:true,exitCode:0,messageId:'om_2',seq:2})
+  assert.equal(m.pending()[0].deadline,125000)
+  now=1000; captured({ok:true,exitCode:0,messageId:'om_3',seq:3})
+  assert.equal(m.pending()[0].deadline,125000)
+  assert.equal(m.pending()[0].remainingMs,124000)
+})
+test('first unknown 已收到后，ask-send 落盘期间 success 只 audit：不复活、不延窗、只 1 条 notice',async()=>{
+  let now=0, captured=null
+  const timers=[], events=[], deliveries=[]
+  const m=createAskLifecycle({
+    now:()=>now, isCurrent:()=>true,
+    send:async (input,onReceipt)=>{captured=onReceipt; return {ok:false,exitCode:0,messageId:'',code:'QUESTION_RECEIPT_INVALID'}},
+    persist:async event=>{events.push(event); if(event.type==='ask-send'){ now=5000; captured({ok:true,exitCode:0,messageId:'om_late',seq:1}) }},
+    deliver:async record=>deliveries.push(record),
+    setTimer:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer}, clearTimer:()=>{},
+  })
+  const rec=await m.ask(input)
+  assert.equal(rec.state,'unknown')
+  assert.equal(rec.deadline,undefined)
+  assert.equal(deliveries.length,1)
+  assert.equal(deliveries[0].verdict,'delivery-unknown')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.ok(events.some(event=>event.type==='ask-receipt-late'))
+  assert.equal(events.some(event=>event.type==='ask-receipt'),false)
+})
+test('首个结果 resolve 前的 success 可等待；不因 resolve 后 callback 复活',async()=>{
+  let now=0
+  const timers=[], deliveries=[]
+  const m=createAskLifecycle({
+    now:()=>now, isCurrent:()=>true,
+    send:async (input,onReceipt)=>{onReceipt({ok:true,exitCode:0,messageId:'om_pre',seq:1}); return {ok:false,exitCode:0,messageId:'',code:'QUESTION_RECEIPT_INVALID'}},
+    persist:async()=>{}, deliver:async record=>deliveries.push(record),
+    setTimer:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer}, clearTimer:()=>{},
+  })
+  const rec=await m.ask(input)
+  assert.equal(rec.state,'waiting')
+  assert.equal(rec.deadline,120000)
+  assert.equal(deliveries.length,0)
+})

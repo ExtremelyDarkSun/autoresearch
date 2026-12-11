@@ -2,9 +2,12 @@
 // LAST-EDIT: 2026-12-12（r345 H13）：可注入 receipt transport 的最小复用实现 ——
 //   notifier 首个 Promise 不变，显式 onReceipt 只回报 settle 后的迟到 close/error；lifecycle 的 send 拿到
 //   第二个参数 onReceipt，同 ask/instance/epoch 精确路由，本地 now()/本地 seq 记账，deadline 只延不缩；
+//   首个严格成功按“拿到首个结果时”的 now() 起算（不因 ask-send 慢落盘推后），时间戳 0 用 Number.isFinite 判定；
+//   first unknown 已 resolve 后的 success 只 audit（口径 B），resolve 前已记录的 success 仍可用于等待；
 //   timeout 结算期间保持 pending（settling 锁，不先终态 continued），稳定 persist chain，写前/await 后/
 //   写超时事件后投递前三次 deadline+current/state 复核；receipt 改变版本时留 deferred 并重排，不复用旧 outcome；
-//   真正终态/handled/voided/unloaded 后的迟到 receipt 只 audit（ask-receipt-late），不改结论、不复活、不重发。
+//   recordGeneration 防同 askId 重建后的旧 notice 消费新 record；真正终态/handled/voided/unloaded 后的迟到
+//   receipt 只 audit（ask-receipt-late），不改结论、不复活、不重发。
 // PREVIOUS-LAST-EDIT: 2026-12-12（r324 ask-contract）：ask 元数据、submit 优先 verdict、persist-failed、
 //   ask-voided、确认送达起 120 秒窗口、入口 deadline 复核；三处复核/迟到重排当时未实现（H13 partial）。
 // PURPOSE: 注入式提问状态；严格回执后独立等待120秒，沉默不批准。
@@ -127,12 +130,15 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     }
     record.delivery=[...(record.delivery??[]),item]
     record.deliveryVersion=(record.deliveryVersion??0)+1
-    const pending=PENDING_STATES.includes(record.state) && record.committed!==true
+    // first unknown 已 resolve 且此前没有严格成功：之后到达的 success 只 audit，不复活、不延窗（口径 B）；
+    // first strict success 或 resolve 前的 success 仍允许 pending 更新。
+    const lateAfterFirstUnknown=record.firstResolved===true && record.firstOk===false && !Number.isFinite(record.deliveredConfirmedAt)
+    const pending=PENDING_STATES.includes(record.state) && record.committed!==true && !lateAfterFirstUnknown
     if(ok && pending){
       record.messageId=item.messageId
       record.deliveredConfirmedAt=item.receivedAt
       const deadline=item.receivedAt+WINDOW_MS
-      if(!record.deadline || deadline>record.deadline) record.deadline=deadline
+      if(!Number.isFinite(record.deadline) || deadline>record.deadline) record.deadline=deadline
       if(record.state==='waiting' && !record.settling) schedule(record,Math.max(1,record.deadline-now()))
     }
     const type=pending?'ask-receipt':'ask-receipt-late'
@@ -210,7 +216,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     if(old && (old.terminalAt===undefined || now()-old.terminalAt<DEDUP_MS)) return view(old)
     const record={
       askId,goalId:input.goalId,revision:input.revision,q,options,submit,restart,requiresHuman,kind,
-      state:'sending',epoch,generation:++generationSeq,committed:false,delivery:[],deliveryVersion:0,receiptSeq:0,lastTransportSeq:0,
+      state:'sending',epoch,generation:++generationSeq,committed:false,firstResolved:false,delivery:[],deliveryVersion:0,receiptSeq:0,lastTransportSeq:0,
       persistChain:Promise.resolve(true),persistOk:true,settling:false,
     }
     records.set(askId,record)
@@ -220,10 +226,18 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     let receipt
     try {receipt=await send(clone({q,options,askId,submit,restart,requiresHuman}),value=>{try{recordReceipt(record,value)}catch{/* transport 回调异常不 crash 主链 */}})} catch {receipt=null}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
-    // 首个 Promise 结果照旧；若 pending 阶段已有严格成功回执（多通道/迟到前），按已确认送达等待完整窗口。
-    const confirmed=strictOk(receipt) || Boolean(record.deliveredConfirmedAt)
+    // 首个严格成功按“拿到首个结果时”的本地 now() 起算；ask-send 慢落盘不得把确认时刻推后。
+    const firstOk=strictOk(receipt)
+    const firstConfirmedAt=firstOk ? now() : null
+    if(firstOk) record.deliveredConfirmedAt=Number.isFinite(record.deliveredConfirmedAt)
+      ? Math.max(record.deliveredConfirmedAt,firstConfirmedAt) : firstConfirmedAt
+    // 首个结果已 resolve：此后（ask-send 落盘期间）到达的 success 不再把 first unknown 复活（口径 B），只 audit；
+    // resolve 之前已记录的 success 仍可用于等待。
+    record.firstResolved=true; record.firstOk=firstOk
     if(!await queueEvent(record,'ask-send',{receipt:receipt??null,deliveryVersion:record.deliveryVersion})) {terminal(record,'persist-failed'); return view(record)}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
+    // 读最新 callback 记录（不是旧布尔快照）：resolve 前的 success 可等待；first unknown 后的 callback 已被 audit。
+    const confirmed=firstOk || Number.isFinite(record.deliveredConfirmedAt)
     if(!confirmed) {
       const failure=failureOf(receipt)
       record.state=failure.state; record.deliveryReason=failure.reason; record.terminalAt=now()
@@ -233,9 +247,9 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     }
     record.state='waiting'
     record.messageId=record.messageId || (receipt?.messageId || '')
-    const confirmedAt=record.deliveredConfirmedAt || now()
+    const confirmedAt=Number.isFinite(record.deliveredConfirmedAt) ? record.deliveredConfirmedAt : (firstConfirmedAt ?? now())
     const deadline=confirmedAt+WINDOW_MS
-    if(!record.deadline || deadline>record.deadline) record.deadline=deadline
+    if(!Number.isFinite(record.deadline) || deadline>record.deadline) record.deadline=deadline
     schedule(record,Math.max(1,record.deadline-now()))
     return view(record)
   }
