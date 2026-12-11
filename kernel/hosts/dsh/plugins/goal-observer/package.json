@@ -17,6 +17,7 @@
     "observer-continuation.mjs",
     "continuable.mjs",
     "observer-turn-queue.mjs",
+    "ask-lifecycle.mjs",
     "question-handoff-protocol.mjs",
     "question-notifier.mjs",
     "question-handoff-provider.mjs",
