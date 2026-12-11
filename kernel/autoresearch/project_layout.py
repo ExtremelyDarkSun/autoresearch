@@ -1,9 +1,14 @@
 # GENERATED-BY: project layout installation, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-12 +08:00（r111 reading-discovery：新增**清单发现专用** helper + 规则常量；
-#            ⛔ 未改 `_documents` / `_named_documents` 的通用口径）
+# LAST-EDIT: 2026-12-12 +08:00（链接提取屏蔽围栏/行内代码：新增 `mask_markdown_code()`，
+#            ⛔ 未改 `_documents` / `_named_documents` 集合口径、未改 `MAX_LINK_ERRORS`）
 # PURPOSE: 从仓库内 project 模板确定性地安装项目目录、重写 Markdown 链接、返回回执并只读校验结果。
 # ORIGIN: 用户要求（模板安装、@FRAMEWORK@ 替换、manifest 回执、只读 validate_layout）
-# CUMULATIVE-DELTA: 2026-12-12 新增 `DISCOVERY_HISTORY_DIR_NAMES` 与 `discover_named_documents()`：
+# CUMULATIVE-DELTA: 2026-12-12 链接提取先遮掉围栏代码块与行内代码：代码样例里的
+#   `[&](int)`（C++ lambda）一类不再当成 Markdown 链接（与 tools/check_repository.py 的
+#   `markdown_link_text` 同一判据，运行时侧独立实现、不 import 工具脚本）；遮罩保持原长度
+#   与换行位置，按 match 偏移算行号不错位。围栏外同样的字面仍按链接校验，全树与 `temp/`
+#   范围、错误上限、契约正文均未改。
+#   2026-12-12 新增 `DISCOVERY_HISTORY_DIR_NAMES` 与 `discover_named_documents()`：
 #   给「必读清单发现」用的当前文档面（排除相对 root 的 `temp/` `archive/` `历史/`，依据
 #   `project/temp/README.md`、`project/DOC_DESIGN.md` §6、实验记录 README §2、根 `AGENTS.md`）；
 #   仍委托 `_named_documents()`，所以安装复制 / Markdown 链接校验 / `_validate_reading_plans`
@@ -732,7 +737,8 @@ def validate_layout(root):
 
     规则（精确边界）：
 
-    * 只看 ``*.md`` 里的行内链接；``#锚点``、带 scheme 的目标与协议相对链接跳过。
+    * 只看 ``*.md`` 里的行内链接；围栏代码块与行内代码里的样例不算链接（Markdown 语义）；
+      ``#锚点``、带 scheme 的目标与协议相对链接跳过。
     * 相对链接解析后落在 ``root`` 内：必须存在，否则报错。
     * 相对链接词法上在 ``root`` 内、解析后越界：符号链接逃逸，报错。
     * 相对链接解析后越出 ``root``：目标必须存在且位于某个含 ``kernel`` 目录的祖先仓库内
@@ -1052,9 +1058,58 @@ def discover_named_documents(root, name):
     return current
 
 
+#: 围栏代码块的开启标记：行首（允许缩进）连续 3 个以上反引号或波浪号。
+_FENCE_OPEN = re.compile(r'(`{3,}|~{3,})')
+#: 行内代码：同一行内成对的等长反引号串（`` `样例` ``）。
+_INLINE_CODE = re.compile(r'(`+)([^\n]*?)\1')
+
+
+def _blank(chunk):
+    """把一段文本的非换行字符换成空格：长度与换行位置都不变。"""
+    return re.sub(r'[^\n]', ' ', chunk)
+
+
+def mask_markdown_code(text):
+    """把围栏代码块与行内代码遮成空白，避免代码样例被当成 Markdown 链接。
+
+    只遮「链接提取」用的那份文本，⛔ 不改原文件、⛔ 不改集合范围（仍全树、仍扫
+    ``temp/`` / ``archive/``）、⛔ 不改错误上限：
+
+    * 围栏：行首（允许缩进）3 个以上反引号或波浪号开启，遇到同字符且不短于开启串的
+      行关闭；围栏内（含两条围栏行）整行遮成空白。
+    * 行内：同一行内成对反引号包住的片段遮成空白。
+
+    **遮罩保持原长度、保留所有换行**（非换行字符逐字换成空格），所以按 ``match`` 偏移
+    用 ``masked.count('\\n', 0, match.start())`` 算出的行号与原文一致 —— 不把
+    ``tools/check_repository.py::markdown_link_text`` 那种「围栏内只留 newline」的做法
+    照搬，免得将来按偏移定位时行号映射错位。判据（哪些算围栏 / 行内）与该公开检查器一致，
+    但运行时侧独立实现，**不动态 import 工具脚本**。
+    """
+    pieces = []
+    fence = None
+    for line in text.splitlines(keepends=True):
+        stripped = line.lstrip(' \t')
+        if fence is None:
+            opening = _FENCE_OPEN.match(stripped)
+            if opening:
+                fence = opening.group(1)
+                pieces.append(_blank(line))
+                continue
+            pieces.append(_INLINE_CODE.sub(lambda match: _blank(match.group(0)), line))
+        else:
+            if stripped.startswith(fence):
+                fence = None
+            pieces.append(_blank(line))
+    return ''.join(pieces)
+
+
 def _link_targets(text):
-    """按出现顺序给出 Markdown 行内链接的原始目标文本。"""
-    return [match.group('target') for match in _LINK.finditer(text)]
+    """按出现顺序给出 Markdown 行内链接的原始目标文本。
+
+    围栏代码块与行内代码里的样例不是链接，先由 ``mask_markdown_code`` 遮掉再提取；
+    围栏外同样的字面（例如 ``[&](int)``）仍按链接校验，不做按字符串的豁免。
+    """
+    return [match.group('target') for match in _LINK.finditer(mask_markdown_code(text))]
 
 
 def _skip_target(target):
