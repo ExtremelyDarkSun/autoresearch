@@ -977,6 +977,28 @@ class Workflow:
             return [f"{label}内容变了：{rel}（J2 按哈希判过期，不看 mtime）"]
         return []
 
+    def _prepared_plan_matches(self, conn, prep, current_plan=None):
+        """原始准备身份仍须逐字可核；后续每个版本只准纯叙述差异。"""
+        rows = self._all(conn, "gov_plans",
+                         "SELECT version,plan_json FROM gov_plans WHERE plan_id=? AND version>=?"
+                         " ORDER BY version", (prep["plan_id"], prep["plan_version"]))
+        if not rows or int(rows[0]["version"]) != int(prep["plan_version"]):
+            return False
+        if [int(row["version"]) for row in rows] != list(
+                range(int(prep["plan_version"]), int(rows[-1]["version"]) + 1)):
+            return False
+        try:
+            original = json.loads(rows[0]["plan_json"])
+            if _sha_text(canonical_json(original)) != prep["plan_sha256"]:
+                return False
+            identity = plan_substantive_fingerprint(original)
+            if any(plan_substantive_fingerprint(json.loads(row["plan_json"])) != identity
+                   for row in rows):
+                return False
+            return current_plan is None or plan_substantive_fingerprint(current_plan) == identity
+        except (TypeError, ValueError, KeyError):
+            return False
+
     def _expiry_problems(self, prep, conn, *, prefer_topics=True):
         """准备记录是否过期：运行输入仍核字节，专题叙述不充当比较条件。"""
         try:
@@ -993,10 +1015,10 @@ class Workflow:
         if latest is None:
             problems.append("计划的已冻结版本已不在治理库 ⇒ 事前材料过期，重新 prepare")
         else:
-            current = _sha_text(canonical_json(json.loads(latest["plan_json"])))
-            if int(latest["version"]) != int(plan_snapshot.get("version", -1)) \
-                    or current != plan_snapshot.get("plan_sha256"):
-                problems.append("计划在 prepare 之后被改动或重新冻结（J2）⇒ 事前材料过期，重新 prepare")
+            if int(prep["plan_version"]) != int(plan_snapshot.get("version", -1)) \
+                    or prep["plan_sha256"] != plan_snapshot.get("plan_sha256") \
+                    or not self._prepared_plan_matches(conn, prep):
+                problems.append("计划在 prepare 之后发生实质变化或原始冻结身份不可核（J2）⇒ 事前材料过期，重新 prepare")
         topic_snapshot = snapshot.get("topic") or {}
         doc = topic_snapshot.get("doc") or {}
         # 主文档的隐式来源身份是叙述；若作者还把它声明为运行输入/实现，
@@ -1745,10 +1767,7 @@ class Workflow:
                               " ORDER BY version DESC LIMIT 1", (plan_id,))
         plan_sha256 = _sha_text(canonical_json(json.loads(latest["plan_json"]))) if latest else None
         version_ok = (latest is not None
-                      and int(latest["version"]) == int(preparation["plan_version"])
-                      and plan_sha256 == preparation["plan_sha256"]
-                      and plan_substantive_fingerprint(plan_obj)
-                      == plan_substantive_fingerprint(json.loads(latest["plan_json"])))
+                      and self._prepared_plan_matches(conn, preparation, plan_obj))
         checks["plan_version_recheck"] = {
             "ok": version_ok,
             "version": (None if latest is None else int(latest["version"])),

@@ -82,12 +82,12 @@ python -X utf8 -B research.py selftest --plugins
 |---|---|
 | `doctor` | exit 0；JSON 里 `errors: []`；`evaluation.can_run: false`（**这是初始正常态**，不是故障） |
 | `demo` | exit 0；`.local/demo/` 下生成 `REPORT.md` / `REPORT.json` / `runtime.autoresearch/` |
-| `selftest` | exit 0；输出里出现 `Ran 275 tests ... OK` 和 `Ran 2103 tests ... OK`（数量为当前版本发现数；跳过项不算通过） |
+| `selftest` | exit 0；输出里出现 `Ran 275 tests ... OK` 和 `Ran 2107 tests ... OK`（数量为当前版本发现数；跳过项不算通过） |
 | `selftest --plugins` | exit 0；Python 与所有已调度 Node 测试均结束且无失败；不以历史末行 `51 passed` 判断当前版本 |
 
-合计 **2378 个 Python 测试**（当前版本发现数）。Node 插件测试由当前必需清单与有边界的发现规则调度，数量以实际输出为准。
+合计 **2382 个 Python 测试**（当前版本发现数）。Node 插件测试由当前必需清单与有边界的发现规则调度，数量以实际输出为准。
 
-> 说明：上表里的 275 / 2103 / 2378 都是 `unittest` **发现数**（`discovered_counts()` 只 import、不执行，
+> 说明：上表里的 275 / 2107 / 2382 都是 `unittest` **发现数**（`discovered_counts()` 只 import、不执行，
 > 和 `selftest` 打印的 `Ran N tests` 是同一个量），**不是本轮在这台机器上跑过全量并全绿**；
 > 真实通过情况以你本机 `selftest` 的实际输出为准。
 
