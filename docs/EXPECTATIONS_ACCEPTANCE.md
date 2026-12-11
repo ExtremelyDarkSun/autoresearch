@@ -1,9 +1,11 @@
 <!--
 GENERATED-BY: full expectations migration audit
-LAST-EDIT: 2026-12-10（r109：H8/H9 改为现行、补 H10–H20；A3/H2 已按源现行裁定同步）
+LAST-EDIT: 2026-12-11（J2 行口径订正：不再写「来源按 sha256 判过期」，改为按授权、实际运行身份与比较条件判过期，并指向计划契约 §11；状态仍「本地实现」，⛔ 不宣称 Host 已验）
+PREVIOUS-LAST-EDIT: 2026-12-10（r109：H8/H9 改为现行、补 H10–H20；A3/H2 已按源现行裁定同步）
 PURPOSE: 保留全部预期编号并作为迁移功能验收依据。
 ORIGIN: upstream FRAMEWORK_EXPECTATIONS_2026-10-10.md, current working content
-CUMULATIVE-DELTA: 2026-12-10（r109 补）：按源 §10 / §10.1 / §10.2 把 H8/H9 改为现行要求并补 H10–H20；2026-11-30 真人裁定：只有平台线上提交永不代答，沉默本身不给任何许可。旧 109 编号子序列与顺序不变，当前表共 120 行；本 lane 只做文档契约验收，⛔ 不宣称真实 Host 实现或真实飞书送达。 2026-12-10 按源现行裁定同步 A3/H2 行为条目（按专题续接独立无工具子会话、同一 observerSession；旧直调口径已取代）；109 编号与顺序不变，不改全局测试总数。 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 监控默认关闭、三项重点审计、判据source可选及文档骨架生成；109编号顺序保留。2026-11-09 依据当前源码与实测复核逐项状态：workflow/reporting/monitoring/decisions/progress/progress_host/issues/admission/workspace/lifecycle/host_evidence/channels/backends
+CUMULATIVE-DELTA: 2026-12-11（J2 订正）：J2 行改为「按授权、实际运行身份与比较条件判过期；叙述来源与同实质版本可复用，证据/实现字节仍核；准备后新增用户原话可经负责人逐条自查复用」，并链接计划契约 §11；只改这一行与文件头，其它行状态不动，仍不宣称真实 Host 实现或飞书送达。
+PREVIOUS-CUMULATIVE-DELTA: 2026-12-10（r109 补）：按源 §10 / §10.1 / §10.2 把 H8/H9 改为现行要求并补 H10–H20；2026-11-30 真人裁定：只有平台线上提交永不代答，沉默本身不给任何许可。旧 109 编号子序列与顺序不变，当前表共 120 行；本 lane 只做文档契约验收，⛔ 不宣称真实 Host 实现或真实飞书送达。 2026-12-10 按源现行裁定同步 A3/H2 行为条目（按专题续接独立无工具子会话、同一 observerSession；旧直调口径已取代）；109 编号与顺序不变，不改全局测试总数。 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 监控默认关闭、三项重点审计、判据source可选及文档骨架生成；109编号顺序保留。2026-11-09 依据当前源码与实测复核逐项状态：workflow/reporting/monitoring/decisions/progress/progress_host/issues/admission/workspace/lifecycle/host_evidence/channels/backends
 已有可调用入口（含 CLI 与专项测试）；把「旧双账统一 / 事务内复核 / 审批绑执行规范 / goal 持久事件」从在途改为已接；
 新增「部分验收」与「待验」两种说法；不恢复旧终点闸；不把合成语义核或单次探针写成完整真实云实验。
 -->
@@ -150,7 +152,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 | I9 | 本地实现 | 八节内容与四段来源由 `validate_status_page` 校验；页面是否真的易读仍靠写页者与人。 |
 | I10 | 本地实现 | 旧流程字段不再是新页必填，旧页按 `legacy` 只读兼容。 |
 | J1 | 本地实现 | `workflow prepare`核假设、判据、实现五项+files和显式argv；source可选，新模板默认exploratory并含停止条件；确认性保留阈值+理由。探索性无source正例已走准备主链。 |
-| J2 | 本地实现 | 来源按 sha256 判过期（专题目标 / 主文档 / 用户原话 / 旧复盘来源）；只 `touch` 不改内容不失效。 |
+| J2 | 本地实现 | 按授权、实际运行身份与比较条件判过期；叙述来源与同实质版本可复用，证据/实现字节仍核；准备后新增用户原话可经负责人逐条自查复用，详见[计划契约 §11](<../kernel/contracts/plan.md>)。 |
 | J3 | 本地实现 | `check` 与 `launch` 都用实际 argv 与事前声明逐项比对；不符时零子进程。 |
 | J4 | 本地实现 | 本地与远端复用门槛/对照检查，按精确比值判；显式null不可绕过，探索计划不强加数字阈值。全过才产出预检记录（launched=false），真实启动记录绑定`wf_runs`的计划哈希、实际argv、UTC及run_id；仍需有证据的`wf_reviews`，不恢复旧终点闸。见[起跑回归](<../tests/test_launch_record.py>)。 |
 | J5 | 本地实现 | 同专题前轮已结束但未复盘 ⇒ 拒开新轮；被否定假设重试必须在计划里写新条件与来源。 |
