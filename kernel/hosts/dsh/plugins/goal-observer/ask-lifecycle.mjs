@@ -1,11 +1,12 @@
 // GENERATED-BY: DSH agent, 2026-12-11
-// LAST-EDIT: 2026-12-12（r324 ask-contract）：ask 元数据（submit/restart/requiresHuman/kind）从 parse 一路进 record /
-//           ask-created 事件 / pendingAsks 投影 / 结论 source；超时与送达失败都产出显式 verdict（submit 优先），
-//           固定 allowed=false / continueWork=true / selectedOption=null；落盘失败记 persist-failed 且不伪造正常超时；
-//           失效改留 ask-voided（兼容旧 ask-cancel 字段）；确认送达才起 120 秒窗口；入口 deadline 复核保留，
-//           await 后 / 投递前三处复核与迟到回执重排**未实现**（H13 仍 partial，别按已支持写）。
-//           QUESTION_SPAWN_ERROR 因同码覆盖 pre/post-spawn，一律保守 unknown（不按 reason 拆类）。
-// PREVIOUS-LAST-EDIT: 2026-12-11
+// LAST-EDIT: 2026-12-12（r345 H13）：可注入 receipt transport 的最小复用实现 ——
+//   notifier 首个 Promise 不变，显式 onReceipt 只回报 settle 后的迟到 close/error；lifecycle 的 send 拿到
+//   第二个参数 onReceipt，同 ask/instance/epoch 精确路由，本地 now()/本地 seq 记账，deadline 只延不缩；
+//   timeout 结算期间保持 pending（settling 锁，不先终态 continued），稳定 persist chain，写前/await 后/
+//   写超时事件后投递前三次 deadline+current/state 复核；receipt 改变版本时留 deferred 并重排，不复用旧 outcome；
+//   真正终态/handled/voided/unloaded 后的迟到 receipt 只 audit（ask-receipt-late），不改结论、不复活、不重发。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r324 ask-contract）：ask 元数据、submit 优先 verdict、persist-failed、
+//   ask-voided、确认送达起 120 秒窗口、入口 deadline 复核；三处复核/迟到重排当时未实现（H13 partial）。
 // PURPOSE: 注入式提问状态；严格回执后独立等待120秒，沉默不批准。
 // ORIGIN: 导出源观察者等待语义、现有question-notifier返回契约。
 // CUMULATIVE-DELTA: r146公开记录、发送、落盘与投递均深拷贝；保持严格回执、120秒等待及失效重核。
@@ -18,12 +19,15 @@ const outcome = Object.freeze({allowed:false,continueWork:true,selectedOption:nu
 // spawn 返回不可用对象、post-spawn 输出采集异常与异步 child error（child 可能已发送），不能证明未发送 ⇒
 // 一律按「送达未确认」处理，不按 reason 中文字符串拆类。
 const FAILED_RECEIPT_CODES = Object.freeze(['QUESTION_TEXT_TOO_LONG', 'QUESTION_ABORTED', 'QUESTION_EXIT_NONZERO'])
+const PENDING_STATES = Object.freeze(['sending', 'waiting', 'settling'])
 const clone = value => JSON.parse(JSON.stringify(value))
-const deliveryOf = state => state === 'waiting' || state === 'continued' ? 'delivered'
+const deliveryOf = state => state === 'waiting' || state === 'settling' || state === 'continued' ? 'delivered'
   : state === 'delivery-failed' ? 'failed' : state === 'sending' ? 'sending' : 'unknown'
 const goalEpochOf = record => Number.isSafeInteger(record?.epoch) ? record.epoch : 0
 const view = record => {
-  const snapshot = structuredClone({ ...record, timer: undefined, goalEpoch: goalEpochOf(record) })
+  // persistChain 是 Promise，不能 structuredClone；timer 也不外泄。
+  const { persistChain, timer, ...rest } = record
+  const snapshot = structuredClone({ ...rest, timer: undefined, goalEpoch: goalEpochOf(record) })
   if (snapshot.state === 'persist-failed') {
     // 对外可见的失败分类只说明「该条记录失败」：不表示已落盘、不表示已投递，也不恢复任何投递。
     snapshot.verdict = 'persist-failed'
@@ -48,6 +52,11 @@ function failureOf(receipt) {
   if (FAILED_RECEIPT_CODES.includes(code)) return { state: 'delivery-failed', reason: reason || code }
   return { state: 'unknown', reason: reason || code || '发送结果未知' }
 }
+// 严格送达：ok + exit0 + 非空 messageId；不接受人话/截断/自报时间。
+function strictOk(receipt) {
+  return receipt?.ok === true && receipt.exitCode === 0
+    && typeof receipt.messageId === 'string' && receipt.messageId.trim().length > 0
+}
 export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}={}) {
   for (const fn of [send,persist,deliver,isCurrent]) if(typeof fn!=='function') throw new TypeError('提问状态依赖必须是函数')
   const instanceId=randomUUID(), records=new Map()
@@ -55,14 +64,36 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
   const current=record=>{
     try {return !disposed && !record.invalidated && record.epoch===epoch && isCurrent(record)===true} catch {return false}
   }
-  const event=async(record,type,extra={})=>{
-    try {await persist(structuredClone({type,askId:record.askId,instanceId,goalId:record.goalId,revision:record.revision,at:now(),...extra})); return true}
-    catch {return false}
+  // 每条 ask 的事件串行落盘：chain 解析为「至今所有 ask 事件都写成功」；任一失败都记 persistOk=false，
+  // 后续超时结算不能拿旧成功值覆盖新失败。
+  const queueEvent=(record,type,extra={})=>{
+    const run=async okSoFar=>{
+      let ok=false
+      try {await persist(structuredClone({type,askId:record.askId,instanceId,goalId:record.goalId,revision:record.revision,at:now(),...extra})); ok=true} catch {}
+      if(!ok) record.persistOk=false
+      return okSoFar && ok
+    }
+    record.persistChain=(record.persistChain??Promise.resolve(true)).then(run,run).catch(()=>{record.persistOk=false;return false})
+    return record.persistChain
+  }
+  // 等当前 chain 稳定：await 期间可能有新 receipt 再排队事件，必须等最新 chain 才算 outcome。
+  const stablePersist=async record=>{
+    let ok=false
+    for(let guard=0;guard<8;guard++){
+      const chain=record.persistChain
+      ok=await Promise.resolve(chain).catch(()=>false)
+      if(record.persistChain===chain) break
+    }
+    return ok===true && record.persistOk!==false
+  }
+  const schedule=(record,delay)=>{
+    if(record.timer!==undefined) clearTimer(record.timer)
+    record.timer=setTimer(()=>expire(record),Math.max(0,delay))
   }
   const terminal=(record,state)=>{
-    if(record.state!=='sending' && record.state!=='waiting') return false
-    record.state=state; record.terminalAt=now()
-    if(record.timer!==undefined) clearTimer(record.timer)
+    if(!PENDING_STATES.includes(record.state)) return false
+    record.state=state; record.terminalAt=now(); record.settling=false
+    if(record.timer!==undefined) {clearTimer(record.timer); record.timer=undefined}
     return true
   }
   // 投递一条结论：始终 allowed=false / continueWork=true / selectedOption=null；成功/失败/未知各自带 verdict。
@@ -74,18 +105,94 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     try { await deliver(payload) } catch { record.noticeDelivery = 'failed' }
     return verdict
   }
+  // 迟到/更新回执入口：只由本 record 的 send 回调绑定调用；校验精确身份与单调 transport seq。
+  function recordReceipt(record, receipt) {
+    if(!record || records.get(record.askId)!==record) return {accepted:false,reason:'stale-record'}
+    if(receipt?.askId!==undefined && receipt.askId!==record.askId) return {accepted:false,reason:'ask-mismatch'}
+    if(receipt?.instanceId!==undefined && receipt.instanceId!==instanceId) return {accepted:false,reason:'instance-mismatch'}
+    if(receipt?.goalEpoch!==undefined && receipt.goalEpoch!==goalEpochOf(record)) return {accepted:false,reason:'epoch-mismatch'}
+    // transport seq 只作单调去重；时间一律用本地 now()，不信 receipt.receivedAt/at。
+    if(Number.isSafeInteger(receipt?.seq) && receipt.seq<=(record.lastTransportSeq??0)) return {accepted:false,reason:'duplicate-seq'}
+    if(Number.isSafeInteger(receipt?.seq)) record.lastTransportSeq=receipt.seq
+    const ok=strictOk(receipt)
+    const item={
+      ok,
+      messageId: typeof receipt?.messageId==='string'?receipt.messageId:'',
+      exitCode: Number.isSafeInteger(receipt?.exitCode)?receipt.exitCode:null,
+      reason: typeof receipt?.reason==='string'?receipt.reason:'',
+      code: typeof receipt?.code==='string'?receipt.code:'',
+      receivedAt: now(),
+      seq: (record.receiptSeq=(record.receiptSeq??0)+1),
+    }
+    record.delivery=[...(record.delivery??[]),item]
+    record.deliveryVersion=(record.deliveryVersion??0)+1
+    const pending=PENDING_STATES.includes(record.state)
+    if(ok && pending){
+      record.messageId=item.messageId
+      record.deliveredConfirmedAt=item.receivedAt
+      const deadline=item.receivedAt+WINDOW_MS
+      if(!record.deadline || deadline>record.deadline) record.deadline=deadline
+      if(record.state==='waiting' && !record.settling) schedule(record,Math.max(1,record.deadline-now()))
+    }
+    const type=pending?'ask-receipt':'ask-receipt-late'
+    void queueEvent(record,type,{receipt:item,stateAtReceipt:record.state,deliveryVersion:record.deliveryVersion,deadline:record.deadline??null})
+    return {accepted:true,auditOnly:!pending,ok}
+  }
   async function expire(record) {
-    if(record.state!=='waiting') return
-    if(!current(record)) {terminal(record,'voided'); await event(record,'ask-voided',{reason:'not-current',legacyType:'ask-cancel'}); return}
+    if(record.state!=='waiting' || record.settling) return
+    if(!current(record)) {
+      if(terminal(record,'voided')) void queueEvent(record,'ask-voided',{reason:'not-current',legacyType:'ask-cancel'})
+      return
+    }
     const remaining=record.deadline-now()
-    if(remaining>0) {record.timer=setTimer(()=>expire(record),remaining); return}
-    // 先抢占终态，防止两个已排队回调重复投递。
-    if(!terminal(record,'continued')) return
-    const verdict = verdictOf(record)
-    // 落盘失败 ⇒ persist-failed，不投递伪造的「正常超时」结论（H14）。
-    if(!await event(record,'ask-timeout',{outcome,verdict,delivery:deliveryOf(record.state)})) {record.state='persist-failed'; return}
-    if(!current(record) || record.state!=='continued') return
-    await notify(record)
+    if(remaining>0){ schedule(record,remaining); return }
+    record.settling=true; record.state='settling'; record.timer=undefined
+    try {
+      // ① 进入复核（current 已核）后等稳定 persist chain；期间新 receipt 会改版本/延 deadline。
+      const persisted=await stablePersist(record)
+      // ② await 后复核 state/current/deadline。
+      if(record.state!=='settling') return
+      if(!current(record)) {
+        if(terminal(record,'voided')) void queueEvent(record,'ask-voided',{reason:'not-current',legacyType:'ask-cancel'})
+        return
+      }
+      if(now()<record.deadline){
+        record.settling=false; record.state='waiting'
+        schedule(record,Math.max(1,record.deadline-now()))
+        return
+      }
+      const versionAtDecision=record.deliveryVersion
+      const verdict=verdictOf(record)
+      const wrote=await queueEvent(record,'ask-timeout',{outcome,verdict,delivery:deliveryOf(record.state),deadline:record.deadline,deliveryVersion:versionAtDecision})
+      // ③ 写超时事件后、投递前复核：state/current/版本/期限。
+      if(record.state!=='settling') return
+      if(!current(record)) {
+        if(terminal(record,'voided')) void queueEvent(record,'ask-voided',{reason:'not-current',legacyType:'ask-cancel'})
+        return
+      }
+      if(record.deliveryVersion!==versionAtDecision){
+        void queueEvent(record,'ask-timeout-deferred',{reason:'delivery-changed-during-persist',deadline:record.deadline,deliveryVersion:record.deliveryVersion})
+        record.settling=false; record.state='waiting'
+        schedule(record,Math.max(1,(record.deadline??now())-now()))
+        return
+      }
+      if(now()<record.deadline){
+        void queueEvent(record,'ask-timeout-deferred',{reason:'late-delivery-extended-window',deadline:record.deadline})
+        record.settling=false; record.state='waiting'
+        schedule(record,Math.max(1,record.deadline-now()))
+        return
+      }
+      // 落盘失败（含期间新 receipt 的落盘失败）⇒ persist-failed，不投递伪造的正常超时。
+      if(!wrote || record.persistOk===false || !persisted){ record.state='persist-failed'; record.terminalAt=now(); return }
+      if(record.state!=='settling' || !current(record)) return
+      record.state='continued'; record.terminalAt=now(); record.settling=false
+      await notify(record)
+    } finally {
+      if(record.state==='settling'){
+        record.state='waiting'; record.settling=false
+        if(record.timer===undefined) schedule(record,Math.max(1,(record.deadline??now())-now()))
+      }
+    }
   }
   async function ask(input) {
     if(!input || typeof input.goalId!=='string' || !input.goalId || !Number.isSafeInteger(input.revision)
@@ -98,18 +205,21 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     const askId=createHash('sha256').update(JSON.stringify([input.goalId,input.revision,q,options])).digest('hex')
     const old=records.get(askId)
     if(old && (old.terminalAt===undefined || now()-old.terminalAt<DEDUP_MS)) return view(old)
-    const record={askId,goalId:input.goalId,revision:input.revision,q,options,submit,restart,requiresHuman,kind,state:'sending',epoch}
+    const record={
+      askId,goalId:input.goalId,revision:input.revision,q,options,submit,restart,requiresHuman,kind,
+      state:'sending',epoch,delivery:[],deliveryVersion:0,receiptSeq:0,lastTransportSeq:0,
+      persistChain:Promise.resolve(true),persistOk:true,settling:false,
+    }
     records.set(askId,record)
     if(!current(record)) {terminal(record,'cancelled'); return view(record)}
-    if(!await event(record,'ask-created',{q,options,submit,restart,requiresHuman,kind})) {terminal(record,'persist-failed'); return view(record)}
+    if(!await queueEvent(record,'ask-created',{q,options,submit,restart,requiresHuman,kind})) {terminal(record,'persist-failed'); return view(record)}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
     let receipt
-    try {receipt=await send(clone({q,options,askId,submit,restart,requiresHuman}))} catch {receipt=null}
+    try {receipt=await send(clone({q,options,askId,submit,restart,requiresHuman}),value=>recordReceipt(record,value))} catch {receipt=null}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
-    // send 必须复用严格外层/内层回执适配器；ok本身不能替代exitCode与messageId。
-    const confirmed=receipt?.ok===true && receipt.exitCode===0 && typeof receipt.messageId==='string' && receipt.messageId.trim()
-    const confirmedAt=now()
-    if(!await event(record,'ask-send',{receipt:receipt??null})) {terminal(record,'persist-failed'); return view(record)}
+    // 首个 Promise 结果照旧；若 pending 阶段已有严格成功回执（多通道/迟到前），按已确认送达等待完整窗口。
+    const confirmed=strictOk(receipt) || Boolean(record.deliveredConfirmedAt)
+    if(!await queueEvent(record,'ask-send',{receipt:receipt??null,deliveryVersion:record.deliveryVersion})) {terminal(record,'persist-failed'); return view(record)}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
     if(!confirmed) {
       const failure=failureOf(receipt)
@@ -118,26 +228,30 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
       if(current(record)) await notify(record)
       return view(record)
     }
-    record.state='waiting'; record.messageId=receipt.messageId; record.deadline=confirmedAt+WINDOW_MS
-    record.timer=setTimer(()=>expire(record),Math.max(0,record.deadline-now()))
+    record.state='waiting'
+    record.messageId=record.messageId || (receipt?.messageId || '')
+    const confirmedAt=record.deliveredConfirmedAt || now()
+    const deadline=confirmedAt+WINDOW_MS
+    if(!record.deadline || deadline>record.deadline) record.deadline=deadline
+    schedule(record,Math.max(1,record.deadline-now()))
     return view(record)
   }
   function humanInput(source) {
     if(source?.kind!=='user') return
     epoch++
-    for(const record of records.values()) if(terminal(record,'handled')) void event(record,'ask-handled')
+    for(const record of records.values()) if(terminal(record,'handled')) void queueEvent(record,'ask-handled')
   }
   function dispose(reason='unloaded') {
     disposed=true
     for(const record of records.values()) {
-      if(terminal(record,'voided')) void event(record,'ask-voided',{reason,legacyType:'ask-cancel'})
+      if(terminal(record,'voided')) void queueEvent(record,'ask-voided',{reason,legacyType:'ask-cancel'})
       else record.invalidated=true
     }
   }
   function invalidate(reason='invalidated') {
     for(const record of records.values()) if(!current(record)) {
       record.invalidated=true
-      if(terminal(record,'voided')) void event(record,'ask-voided',{reason,legacyType:'ask-cancel'})
+      if(terminal(record,'voided')) void queueEvent(record,'ask-voided',{reason,legacyType:'ask-cancel'})
     }
   }
   function consumeTimeout(source) {
@@ -156,7 +270,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
   }
   function pending() {
     return [...records.values()]
-      .filter(record=>record.state==='sending'||record.state==='waiting')
+      .filter(record=>PENDING_STATES.includes(record.state))
       .map(record=>{
         const remaining=Number.isSafeInteger(record.deadline) ? Math.max(0,record.deadline-now()) : null
         const projected=view(record)

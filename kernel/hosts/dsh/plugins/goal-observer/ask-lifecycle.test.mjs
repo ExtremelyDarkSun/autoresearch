@@ -150,6 +150,7 @@ test('超时事件落盘失败记 persist-failed：不投递伪造的正常超�
 test('失效留 ask-voided（带 reason，兼容旧 ask-cancel 字段），不投递旧结论',async()=>{
   const f=fixture(); await f.manager.ask(input)
   f.invalidate(); f.manager.invalidate('goal-changed')
+  await new Promise(resolve=>setImmediate(resolve))
   const voided=f.events.find(e=>e.type==='ask-voided')
   assert.ok(voided); assert.equal(voided.reason,'goal-changed'); assert.equal(voided.legacyType,'ask-cancel')
   f.setNow(120000); await f.timers[0].fn(); assert.equal(f.deliveries.length,0)
@@ -195,4 +196,131 @@ test('0 spawn 的 TEXT_TOO_LONG / ABORTED 仍是已知失败；NONZERO 已有用
     assert.equal(f.deliveries[0].delivery,'failed',code)
     assert.equal(f.deliveries[0].allowed,false,code)
   }
+})
+// ── r345 H13：可注入 receipt transport（同 ask/instance/epoch、本地时间/seq、只延不缩、迟到 audit） ──
+function receiptFixture({onPersist,onTimeoutPersist}={}) {
+  let now=0, captured=null, release=null, valid=true, timeoutHook=null
+  const gate=new Promise(resolve=>{release=resolve})
+  const timers=[], events=[], deliveries=[]
+  const m=createAskLifecycle({
+    now:()=>now, isCurrent:()=>valid,
+    send:async (input,onReceipt)=>{captured=onReceipt; return {ok:true,exitCode:0,messageId:'om_1'}},
+    persist:async event=>{
+      events.push(event)
+      if(event.type==='ask-timeout'){ if(timeoutHook) timeoutHook(); await gate }
+      await onPersist?.(event)
+    },
+    deliver:async record=>deliveries.push(record),
+    setTimer:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer}, clearTimer:()=>{},
+  })
+  return {m,timers,events,deliveries,setNow:n=>now=n,release,captured:()=>captured,setTimeoutHook:fn=>{timeoutHook=fn},invalidate:()=>{valid=false}}
+}
+test('超时结算 await 期间迟到成功：只延不缩、不提前投递、新 deadline 只 1 条 notice',async()=>{
+  const f=receiptFixture()
+  await f.m.ask({goalId:'g',revision:1,q:'q',options:['a=1']})
+  f.setNow(120000)
+  f.setTimeoutHook(()=>f.captured()({ok:true,exitCode:0,messageId:'om_late',seq:1}))
+  const settling=f.timers.at(-1).fn()
+  const during=f.m.pending()[0]
+  assert.equal(during.state,'settling'); assert.equal(during.delivery,'delivered')
+  await new Promise(resolve=>setImmediate(resolve)) // 让 ask-timeout 落盘 await 内的 hook 先跑
+  const after=f.m.pending()[0]
+  assert.equal(after.deadline,240000); assert.equal(after.remainingMs,120000)
+  f.release(); await settling
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.deliveries.length,0)
+  assert.ok(f.events.some(event=>event.type==='ask-timeout-deferred'))
+  assert.equal(f.events.filter(event=>event.type==='ask-timeout').length,1)
+  f.setNow(240000)
+  await f.timers.at(-1).fn()
+  assert.equal(f.deliveries.length,1)
+  assert.equal(f.deliveries[0].verdict,'delegated-progress')
+  assert.equal(f.deliveries[0].deadline,240000)
+})
+test('pending 重复成功只延不缩；旧 seq/错 ask/instance/epoch 均无影响',async()=>{
+  let now=0, captured=null
+  const timers=[], deliveries=[]
+  const m=createAskLifecycle({
+    now:()=>now, isCurrent:()=>true,
+    send:async (input,onReceipt)=>{captured=onReceipt; return {ok:true,exitCode:0,messageId:'om_1'}},
+    persist:async()=>{}, deliver:async record=>deliveries.push(record),
+    setTimer:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer}, clearTimer:()=>{},
+  })
+  await m.ask({goalId:'g',revision:1,q:'q',options:['a=1']})
+  assert.equal(m.pending()[0].deadline,120000)
+  now=10000; captured({ok:true,exitCode:0,messageId:'om_2',seq:1})
+  assert.equal(m.pending()[0].deadline,130000)
+  now=5000; captured({ok:true,exitCode:0,messageId:'om_3',seq:2})
+  assert.equal(m.pending()[0].deadline,130000)      // 5000+120000 < 130000：不缩
+  assert.equal(m.pending()[0].remainingMs,125000)
+  captured({ok:true,exitCode:0,messageId:'om_4',seq:2})          // 重复 seq
+  captured({ok:true,exitCode:0,messageId:'om_5',seq:1})          // 旧 seq
+  captured({ok:true,exitCode:0,messageId:'om_6',askId:'wrong',seq:3})
+  captured({ok:true,exitCode:0,messageId:'om_7',instanceId:'wrong',seq:4})
+  captured({ok:true,exitCode:0,messageId:'om_8',goalEpoch:1,seq:5})
+  assert.equal(m.pending()[0].deadline,130000)
+  now=20000; captured({ok:true,exitCode:0,messageId:'om_9',seq:6})
+  assert.equal(m.pending()[0].deadline,140000)
+  assert.equal(deliveries.length,0)
+})
+test('真正终态后的迟到成功只 audit（ask-receipt-late），不改结论/不复活',async()=>{
+  const f=receiptFixture()
+  await f.m.ask({goalId:'g',revision:1,q:'q',options:['a=1']})
+  f.setNow(120000)
+  const settling=f.timers.at(-1).fn()
+  f.release(); await settling
+  assert.equal(f.deliveries.length,1)
+  f.captured()({ok:true,exitCode:0,messageId:'om_late',seq:1})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.deliveries.length,1)
+  assert.equal(f.m.pending().length,0)
+  const late=f.events.find(event=>event.type==='ask-receipt-late')
+  assert.ok(late); assert.equal(late.receipt.ok,true); assert.equal(late.receipt.messageId,'om_late')
+  assert.equal(f.events.filter(event=>event.type==='ask-timeout').length,1)
+})
+test('结算 await 期间真人输入/goal 失效仍优先抑制投递（不复活）',async()=>{
+  for (const mode of ['human','goal']) {
+    const f=receiptFixture()
+    await f.m.ask({goalId:'g',revision:1,q:'q',options:['a=1']})
+    f.setNow(120000)
+    const settling=f.timers.at(-1).fn()
+    if(mode==='human') f.m.humanInput({kind:'user'})
+    else { f.invalidate(); f.m.invalidate('goal-changed') }
+    f.release(); await settling
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(f.deliveries.length,0,mode)
+    assert.equal(f.events.some(event=>event.type==='ask-voided'),mode==='goal',mode)
+    assert.equal(f.m.pending().length,0,mode)
+  }
+})
+test('期间新 receipt 落盘失败不得被旧成功覆盖：persist-failed、不通知',async()=>{
+  const f=receiptFixture({onPersist:async event=>{if(event.type==='ask-receipt') throw Error('disk')}})
+  await f.m.ask({goalId:'g',revision:1,q:'q',options:['a=1']})
+  f.setNow(120000)
+  f.setTimeoutHook(()=>f.captured()({ok:true,exitCode:0,messageId:'om_late',seq:1}))
+  const settling=f.timers.at(-1).fn()
+  await new Promise(resolve=>setImmediate(resolve))
+  f.release(); await settling
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.deliveries.length,0)
+  assert.ok(f.events.some(event=>event.type==='ask-timeout-deferred'))
+  f.setNow(240000); await f.timers.at(-1).fn()
+  assert.equal(f.deliveries.length,0)
+  assert.equal(f.m.pending().length,0)
+})
+test('超时事件期间新失败：deferred 重排、不复用旧版本，最终只 1 条 notice',async()=>{
+  const f=receiptFixture()
+  await f.m.ask({goalId:'g',revision:1,q:'q',options:['a=1']})
+  f.setNow(120000)
+  f.setTimeoutHook(()=>f.captured()({ok:false,exitCode:2,messageId:'',code:'QUESTION_EXIT_NONZERO',seq:1}))
+  const settling=f.timers.at(-1).fn()
+  await new Promise(resolve=>setImmediate(resolve))
+  f.release(); await settling
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.deliveries.length,0)
+  assert.ok(f.events.some(event=>event.type==='ask-timeout-deferred'))
+  f.setNow(120001)
+  await f.timers.at(-1).fn()
+  assert.equal(f.deliveries.length,1)
+  assert.equal(f.deliveries[0].verdict,'delegated-progress')
 })

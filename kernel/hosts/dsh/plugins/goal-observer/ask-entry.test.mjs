@@ -134,3 +134,35 @@ test('实际 apply：system 暴露 ask schema；submit/restart 进 pending；120
     assert.equal(filtered.messages.includes(n2),false)
   } finally {host.dispose(); __setObserverSpawn(null); __setObserverTimers(null); __setObserverClock(null)}
 })
+// ── r345 H13：真实 index 接线 —— notifier 迟到 close 严格成功经 callback 落 ask-receipt-late 审计 ──
+test('实际 apply：迟到 close 严格成功经真实 callback 落 ask-receipt-late 审计，不改结论',async()=>{
+  const host=createSimHost(), agent=host.createAgent(), spawns=[]
+  __setObserverSpawn(()=>{
+    const child=new EventEmitter()
+    child.stdout=new EventEmitter(); child.stderr=new EventEmitter(); child.unref=()=>{}
+    spawns.push(child); return child
+  })
+  try {
+    apply(host.ctx,{enabled:true,mode:'stateless',notification:{enabled:true,command:[process.execPath,'fake-sender']}})
+    host.installDriver()
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'登记提问',ask:[{q:'q1',options:['a=1']}]})})
+    await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:2})],signal:new AbortController().signal})
+    for(let i=0;i<10;i++) await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(spawns.length,1)
+    // 首个 close 非 0：首个 Promise 明确失败 → lifecycle 终态 delivery-failed + 一次 notice。
+    spawns[0].emit('close',1)
+    for(let i=0;i<10;i++) await new Promise(resolve=>setImmediate(resolve))
+    const firstNotices=agent.session.events.filter(e=>e.type==='user/message'&&e.data?.source?.kind==='goal-observer-ask-timeout')
+    assert.equal(firstNotices.length,1)
+    // 迟到 close(0)+严格成功：notifier onReceipt → index send callback → lifecycle audit-only。
+    spawns[0].stdout.emit('data',JSON.stringify({mode:'commit',sent:true,returncode:0,stdout:JSON.stringify({ok:true,data:{message_id:'om_late'}})}))
+    spawns[0].emit('close',0)
+    for(let i=0;i<10;i++) await new Promise(resolve=>setImmediate(resolve))
+    const events=agent.session.events.filter(e=>e.type==='goal-observer/ask-event')
+    const late=events.find(e=>e.data.type==='ask-receipt-late')
+    assert.ok(late); assert.equal(late.data.receipt.ok,true); assert.equal(late.data.receipt.messageId,'om_late')
+    const notices=agent.session.events.filter(e=>e.type==='user/message'&&e.data?.source?.kind==='goal-observer-ask-timeout')
+    assert.equal(notices.length,1)
+    assert.equal(events.some(e=>e.data.type==='ask-timeout'),false)
+  } finally {host.dispose(); __setObserverSpawn(null)}
+})

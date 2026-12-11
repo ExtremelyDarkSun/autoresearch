@@ -1,6 +1,8 @@
 // GENERATED-BY: DSH agent 子会话（工程委托，2026-12-10 02:05 +08:00）
-// LAST-EDIT: 2026-12-10 02:05 +08:00（接口修正：factory 直接返回 async sendQuestionNotice；exe 与固定前缀在创建时快照）
-// PREVIOUS-LAST-EDIT: 无（新文件，工程委托）
+// LAST-EDIT: 2026-12-12（r345 H13）：sendQuestionNotice 新增可选 onReceipt：首个 Promise 结果不变；
+//   已 settle 后的 close/error 以显式回调回报迟到回执（seq/receivedAt 由本地闭包产生，不信发送进程自报），
+//   0 spawn 不回调、不重发、不 kill、不二次 resolve。
+// PREVIOUS-LAST-EDIT: 2026-12-10 02:05 +08:00（接口修正：factory 直接返回 async sendQuestionNotice；exe 与固定前缀在创建时快照）
 // PURPOSE: 把一条完整问题原文交给受控配置的发送器命令（完整 text 作为最后一个 argv），
 //   只在进程真正 close 后按「exit 0 + 外层 mode/sent/returncode + 内层 ok/data.message_id」严格判定送达；
 //   不截断、不重试、不 kill、不做网络 API。供 goal-observer 提问转交的发送层单独复用。
@@ -9,8 +11,9 @@
 //   :140–254（真实回执解析与 close 结算）、:1905–1974（完整原文不截断/发送前重核/必须 message_id）。
 //   仅复用口径；⛔ 未复制 PYTHON_BIN / CHAT_ID / 私有固定路径 / env 授权开关，也不猜 profile/cwd/凭据。
 // CUMULATIVE-DELTA: 首版。冻结接口：
-//   createQuestionNotifier({command,cwd,timeoutMs=10000,maxTextChars=24000,spawn}) -> async sendQuestionNotice({text,signal})
-//   -> {ok,messageId,exitCode,reason,code?}。配置非法在创建时抛结构化错（QUESTION_NOTIFIER_CONFIG，spawn 前）；
+//   createQuestionNotifier({command,cwd,timeoutMs=10000,maxTextChars=24000,spawn}) -> async sendQuestionNotice({text,signal,onReceipt})
+//   -> {ok,messageId,exitCode,reason,code?}（首个结果形状不变；onReceipt 只收 settle 后的迟到回执）。
+//   配置非法在创建时抛结构化错（QUESTION_NOTIFIER_CONFIG，spawn 前）；
 //   文本/取消/超时/回执问题返回结构化结果。exe 与固定前缀在创建时快照，创建后改原数组不影响发送。
 //   ⚠️ 本模块只是离线传输适配器：真实发送器命令与真实送达仍需受控配置与外部验证，本文件不证明真人已读。
 import { spawn as nodeSpawn } from 'node:child_process'
@@ -81,7 +84,7 @@ export function createQuestionNotifier({ command, cwd, timeoutMs = 10000, maxTex
   const exe = command[0]
   const fixed = command.slice(1)
 
-  async function sendQuestionNotice({ text, signal } = {}) {
+  async function sendQuestionNotice({ text, signal, onReceipt } = {}) {
     if (typeof text !== 'string') {
       return { ok: false, messageId: '', exitCode: null, reason: 'text 必须是字符串', code: 'QUESTION_TEXT_INVALID' }
     }
@@ -103,8 +106,19 @@ export function createQuestionNotifier({ command, cwd, timeoutMs = 10000, maxTex
       let settled = false
       let timer = null
       let onAbort = null
-      const finish = (result) => {
-        if (settled) return
+      // 迟到回执回调：只在**已 settle 之后**的 close/error 才回调；seq 由本闭包产生，receivedAt 用本地接收时间，
+      // 不信任发送进程自报的时间/序号。0 spawn 的早期失败不会走到这里（没有 child）。
+      let receiptSeq = 0
+      const emitLate = (result) => {
+        if (typeof onReceipt !== 'function') return
+        receiptSeq++
+        try { onReceipt({ ...result, seq: receiptSeq, receivedAt: Date.now() }) } catch { /* 回调异常不影响已结算结果 */ }
+      }
+      const finish = (result, late = false) => {
+        if (settled) {
+          if (late) emitLate(result)
+          return
+        }
         settled = true
         if (timer) clearTimeout(timer)
         try {
@@ -186,9 +200,10 @@ export function createQuestionNotifier({ command, cwd, timeoutMs = 10000, maxTex
       }
       // ⚠️ 必须挂 error 监听，否则 ENOENT 一类会以未处理事件把宿主带下去。
       child.on('error', (error) => {
-        finish({ ok: false, messageId: '', exitCode: null, reason: `发送进程 error：${messageOf(error)}`, code: 'QUESTION_SPAWN_ERROR' })
+        finish({ ok: false, messageId: '', exitCode: null, reason: `发送进程 error：${messageOf(error)}`, code: 'QUESTION_SPAWN_ERROR' }, true)
       })
       // close（stdio 已排空）才结算；⛔ 不用 spawn/exit0/人话/正则 messageId 判成功。
+      // close 之后的迟到 close/error 走 emitLate：只回报显式 onReceipt，不二次 resolve 首个 Promise。
       child.on('close', (code) => {
         const exitCode = Number.isSafeInteger(code) ? code : null
         if (overflow) {
@@ -198,19 +213,19 @@ export function createQuestionNotifier({ command, cwd, timeoutMs = 10000, maxTex
             exitCode,
             reason: `stdout/stderr 超过 ${OUTPUT_CAP_BYTES} 字节上限（不截断前缀、不认成功）`,
             code: 'QUESTION_OUTPUT_OVERFLOW',
-          })
+          }, true)
           return
         }
         if (exitCode !== 0) {
-          finish({ ok: false, messageId: '', exitCode, reason: `发送进程 exit=${exitCode ?? 'n/a'} 不是 0`, code: 'QUESTION_EXIT_NONZERO' })
+          finish({ ok: false, messageId: '', exitCode, reason: `发送进程 exit=${exitCode ?? 'n/a'} 不是 0`, code: 'QUESTION_EXIT_NONZERO' }, true)
           return
         }
         const receipt = parseReceipt(stdoutText)
         if (!receipt.ok) {
-          finish({ ok: false, messageId: '', exitCode, reason: receipt.reason, code: 'QUESTION_RECEIPT_INVALID' })
+          finish({ ok: false, messageId: '', exitCode, reason: receipt.reason, code: 'QUESTION_RECEIPT_INVALID' }, true)
           return
         }
-        finish({ ok: true, messageId: receipt.messageId, exitCode, reason: '' })
+        finish({ ok: true, messageId: receipt.messageId, exitCode, reason: '' }, true)
       })
 
       // 不让后台发送进程把宿主吊住（不 kill；数据监听仍有效）。

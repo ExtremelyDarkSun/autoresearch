@@ -1,5 +1,8 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: 2026-12-12（r324 ask-contract）：ownAsks 把 ask 元数据（submit/restart/requiresHuman/kind）交给
+// LAST-EDIT: 2026-12-12（r345 H13）：ownAsks 的 send 薄接线第二个参数 onReceipt —— notifier 首个 Promise 结果
+//            不变，settle 后的迟到 close/error 经显式 callback 交给 lifecycle 精确路由/本地记账/audit；
+//            不改 submit/restart 策略、不改 card/fallback、不改 PLUGIN_VERSION（仍 0.3.5，父统一升 0.3.6）。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r324 ask-contract）：ownAsks 把 ask 元数据（submit/restart/requiresHuman/kind）交给
 //            ask-lifecycle，超时与送达失败结论的 source 显式带 verdict/allowed/continueWork/selectedOption/delivery，
 //            通知文本按 verdict 区分；新增只用于离线测试的 __setObserverTimers（生产仍是 setTimeout）。
 // PREVIOUS-LAST-EDIT: 2026-12-11（0.3.3）：PLUGIN_VERSION 升 0.3.3；DEFAULT_POLICY 代答边界随 observer-core 对齐现行裁定（只剩平台线上提交不能代答）。
@@ -582,7 +585,11 @@ export function apply(ctx, raw) {
             const current = ctx.goals.get(agent)
             return current?.id === record.goalId && current?.revision === record.revision && current.phase === 'active' && current.activation === 'armed'
           },
-          send: ({ q, options }) => sendNotice({ text: [q, ...options.map(option => typeof option === 'string' ? option : JSON.stringify(option))].join('\n') }),
+          send: ({ q, options }, onReceipt) => sendNotice({
+            text: [q, ...options.map(option => typeof option === 'string' ? option : JSON.stringify(option))].join('\n'),
+            // 真实接线：notifier 只在首个 Promise 之后回报迟到 close/error；lifecycle 负责精确路由/本地记账。
+            onReceipt: receipt => { try { onReceipt?.(receipt) } catch { /* 回调异常不影响发送结果 */ } },
+          }),
           persist: async event => { await agent.session.append('goal-observer/ask-event', event) },
           deliver: async record => {
             const notice = askNotice(record)

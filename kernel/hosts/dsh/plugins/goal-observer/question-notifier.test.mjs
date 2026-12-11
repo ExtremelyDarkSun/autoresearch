@@ -249,3 +249,51 @@ test('spawn 后取消：不 kill、不假称撤回、不再发第二次；迟到
   await tick()
   assert.equal(cancelled.ok, false)
 })
+
+// ── r345 H13：显式 onReceipt 只回报 settle 后的迟到 close/error；首个 Promise 不变 ──
+test('timeout 后迟到 close 严格成功：onReceipt 回报一次、Promise 只 resolve 一次、0 重试/0 kill', async () => {
+  const { calls, children, spawn } = makeFake()
+  const late = []
+  let resolutions = 0
+  const send = notifier(spawn, { timeoutMs: 25 })
+  const pending = send({ text: 'q', onReceipt: receipt => late.push(receipt) })
+  pending.then(() => { resolutions++ })
+  const first = await pending
+  assert.equal(first.code, 'QUESTION_TIMEOUT')
+  children[0].stdout.emit('data', outer(innerOk('om_late')))
+  children[0].emit('close', 0)
+  await tick()
+  assert.equal(late.length, 1)
+  assert.equal(late[0].ok, true)
+  assert.equal(late[0].messageId, 'om_late')
+  assert.equal(late[0].seq, 1)
+  assert.equal(typeof late[0].receivedAt, 'number')
+  assert.equal(resolutions, 1)
+  assert.equal(calls.length, 1, '迟到回执不得触发重发')
+})
+
+test('0 spawn 的早期失败不调用 onReceipt', async () => {
+  const { calls, spawn } = makeFake()
+  const late = []
+  const send = notifier(spawn, { maxTextChars: 5 })
+  await send({ text: 'toolong', onReceipt: receipt => late.push(receipt) })
+  await send({ text: 42, onReceipt: receipt => late.push(receipt) })
+  await tick()
+  assert.equal(late.length, 0)
+  assert.equal(calls.length, 0)
+})
+
+test('重复迟到 close 各自回调、seq 递增；首个 Promise 不二次 resolve', async () => {
+  const { children, spawn } = makeFake()
+  const late = []
+  const send = notifier(spawn, { timeoutMs: 25 })
+  const pending = send({ text: 'q', onReceipt: receipt => late.push(receipt) })
+  await pending
+  children[0].stdout.emit('data', outer(innerOk('om_1')))
+  children[0].emit('close', 0)
+  children[0].emit('close', 0)
+  await tick()
+  assert.equal(late.length, 2)
+  assert.deepEqual(late.map(receipt => receipt.seq), [1, 2])
+  assert.equal(late[0].messageId, 'om_1')
+})
