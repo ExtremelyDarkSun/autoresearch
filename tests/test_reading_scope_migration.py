@@ -27,7 +27,7 @@ from kernel.autoresearch import project_layout  # noqa: E402
 
 TOPIC = 'fx-topic'
 CONTRACT_REL = 'AutoDL实验/框架/contracts/reading_required.json'
-OPEN_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11']
+OPEN_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12']
 
 
 def sha256(path: Path) -> str:
@@ -84,24 +84,27 @@ class InstalledTopicScopeTests(unittest.TestCase):
         self.assertEqual('framework', data.get('path_base'))
         self.assertEqual('../实验分析/topics/{topic}/TOPIC.md', by_id['R10']['path'])
         self.assertEqual('../实验分析/topics/{topic}/STATUS.md', by_id['R11']['path'])
+        self.assertEqual('../实验记录/EXPERIMENT_RULES.md', by_id['R12']['path'])
         self.assertEqual('open', by_id['R10']['phase'])
         self.assertEqual('open', by_id['R11']['phase'])
+        self.assertEqual('open', by_id['R12']['phase'])
+        self.assertEqual('full_document', by_id['R12']['scope'])
         self.assertEqual('open', by_id['R2']['phase'])
         self.assertEqual('open', by_id['R8']['phase'])
         # 回执里这两条路径确实被改写（不是原样 project/ 前缀）
         receipt = {entry['path']: entry for entry in self.manifest['files']}
         installed_entry = receipt[CONTRACT_REL]
         self.assertTrue(installed_entry['rewritten'])
-        # 19 条 entries 全部按安装基准重写了路径（原 17 条 + 新增 R10/R11 两条专题占位）
-        self.assertEqual(19, installed_entry['json_paths_rewritten'])
+        # 20 条 entries 全部按安装基准重写了路径（原 17 条 + R10/R11 专题占位 + R12 实验规则）
+        self.assertEqual(20, installed_entry['json_paths_rewritten'])
 
     def test_layout_check_passes_before_any_topic_exists(self):
         """新建/安装时还没有专题实例 ⇒ ⛔ 不把 `{topic}` 判成断链；前缀目录必须已就位。"""
         result = project_layout.validate_layout(self.installed)
         self.assertTrue(result['ok'], result['errors'])
         self.assertEqual(1, result['reading_manifests'])
-        # 19 条 entries（17 + R10/R11）都参与校验；其中专题占位条目只核前缀
-        self.assertEqual(19, result['reading_paths_checked'])
+        # 20 条 entries（17 + R10/R11 + R12）都参与校验；其中专题占位条目只核前缀
+        self.assertEqual(20, result['reading_paths_checked'])
 
     # -- 正例：缺专题材料拒；有材料则按当前专题 id 选中并回报真实 sha ---------
     def test_missing_topic_material_is_rejected_with_resolved_target(self):
@@ -127,11 +130,15 @@ class InstalledTopicScopeTests(unittest.TestCase):
         paths = [item['path'] for item in out['required']]
         self.assertEqual(f'AutoDL实验/实验分析/topics/{TOPIC}/TOPIC.md', paths[6])
         self.assertEqual(f'AutoDL实验/实验分析/topics/{TOPIC}/STATUS.md', paths[7])
+        self.assertEqual('AutoDL实验/实验记录/EXPERIMENT_RULES.md', paths[8])
         # 唯一显式 tail 例外：专题现状页最近 200 行（沿用源 T1 收窄授权），其余仍是整份。
         self.assertEqual((True, None), (out['required'][6]['full'], out['required'][6]['tail_lines']))
         self.assertEqual((False, 200), (out['required'][7]['full'], out['required'][7]['tail_lines']))
-        for item in out['required'][:6]:
-            self.assertEqual((True, None), (item['full'], item['tail_lines']))
+        self.assertEqual((True, None), (out['required'][8]['full'], out['required'][8]['tail_lines']))
+        for index, item in enumerate(out['required']):
+            if index == 7:
+                continue
+            self.assertEqual((True, None), (item['full'], item['tail_lines']), item['id'])
         # 选中集合内的每条：解析结果落在本工作区且真实存在（路径解析层断言）
         for item in out['required']:
             with self.subTest(entry=item['id']):

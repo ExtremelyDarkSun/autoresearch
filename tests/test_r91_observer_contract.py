@@ -78,7 +78,7 @@ class InstalledObservanceContractTest(unittest.TestCase):
         """安装副本的 reading_required 在 researcher/open 阶段选出 109 预期正文（整份读）。"""
         self.assertTrue((self.dest / READING_REL).is_file(), READING_REL)
         self.assertEqual('framework', self.reading.get('path_base'))
-        self.assertEqual(['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11'],
+        self.assertEqual(['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12'],
                          [entry['id'] for entry in self.selected])
         # 专题占位条目（R10/R11）声明 `{topic}`；没有专题实例时本路不读它们（⛔ 不伪装成已读）。
         by_id = {entry['id']: entry for entry in self.selected}

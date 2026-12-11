@@ -3,7 +3,7 @@
 #         源 sha256 = F84B98E3F4EDCE179EC2417FBB28FDEC9DA10AF815D96DDB964EAEA2F04C8F5E；⛔ 未删改任何判据。
 #         只读临时工作区 / 合成清单；不读真实 ws、⛔ 不部署、⛔ 不声明与源 schema 2 的 8 条等价。
 # GENERATED-BY: DSH subagent（session-63bb0ca2，parent session-61297eb7，2026-12-07 12:2x +08:00）
-# LAST-EDIT: 2026-12-07 12:2x +08:00（首版：公开 schema 1 契约适配的单元级测试）
+# LAST-EDIT: 2026-12-12（r315）open 义务补上实验规则 R12；只按 required set 的**实际变更**改，未动适配逻辑
 # PURPOSE: 只测 `kernel/autoresearch/topic_admission.py` 的**契约适配层**：
 #          schema 1（researcher/open/full_document + 显式 path_base）与 schema 2（旧 main/open/full|tail）
 #          的解析、路径基准、唯一发现、拒绝码，以及 proof 契约快照的反篡改。
@@ -13,6 +13,8 @@
 #          与 `AutoDL实验/框架/contracts/reading_required.json`（schema 2）；安装基准
 #          `kernel/autoresearch/project_layout.py::_validate_reading_plans`。
 # CUMULATIVE-DELTA: 首版。全部临时目录 + 合成文档；⛔ 不碰真实 ws/DB/profile/~/.dsh；⛔ 不联网。
+#   2026-12-12（r315）：open 义务补上实验规则 R12（`project/AutoDL实验/实验记录/EXPERIMENT_RULES.md`，
+#   full_document）；与源 schema 2 的 8 条**等价仍未证**，`equivalence` 串保持原样不改判。
 """公开 schema 1 必读契约适配的离线测试。"""
 from __future__ import annotations
 
@@ -38,7 +40,7 @@ from kernel.autoresearch.topic_objective import read_topic_objective  # noqa: E4
 
 TOPIC = 'finetune'
 SESSION = '11111111-1111-4111-8111-111111111111'
-OPEN_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11']
+OPEN_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12']
 
 
 def doc(path: Path, text='正文\n'):
@@ -98,11 +100,13 @@ class PublicSchema1Tests(AdapterCase):
             shutil.copy2(source / name, target / name)
         doc(self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'WAITING.md')
         doc(self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'MECHANISMS.md')
+        # 实验规则（R12）：合成正文；⛔ 不复制真实规则材料。
+        doc(self.ws / 'project' / 'AutoDL实验' / '实验记录' / 'EXPERIMENT_RULES.md')
         # 专题占位条目（R10/R11）：按 TOPIC 替换后必须真实存在，因此造**合成**专题材料。
         doc(self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'topics' / TOPIC / 'TOPIC.md')
         doc(self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'topics' / TOPIC / 'STATUS.md')
 
-    def test_current_open_obligations_are_exactly_the_declared_eight(self):
+    def test_current_open_obligations_are_exactly_the_declared_set(self):
         out = self.inspect()
         self.assertEqual(1, out['schema'])
         self.assertEqual('researcher', out['role'])
@@ -119,7 +123,8 @@ class PublicSchema1Tests(AdapterCase):
                           'project/AutoDL实验/实验分析/MECHANISMS.md',
                           'project/AutoDL实验/实验分析/WAITING.md',
                           f'project/AutoDL实验/实验分析/topics/{TOPIC}/TOPIC.md',
-                          f'project/AutoDL实验/实验分析/topics/{TOPIC}/STATUS.md'],
+                          f'project/AutoDL实验/实验分析/topics/{TOPIC}/STATUS.md',
+                          'project/AutoDL实验/实验记录/EXPERIMENT_RULES.md'],
                          [item['path'] for item in out['required']])
         # anchor 只作导航：除**显式** tail 例外（R11 专题现状页，源 T1 收窄授权）外全部仍是整份
         for item in out['required']:
@@ -129,7 +134,11 @@ class PublicSchema1Tests(AdapterCase):
             else:
                 self.assertIs(True, item['full'])
                 self.assertIsNone(item['tail_lines'])
-        # 显式标注：与源 schema 2 的 8 条等价未证
+        # 实验规则 R12：open 期整份读，不因 anchor 缩短范围
+        rules = {item['id']: item for item in out['required']}['R12']
+        self.assertEqual('project/AutoDL实验/实验记录/EXPERIMENT_RULES.md', rules['path'])
+        self.assertIs(True, rules['full'])
+        # 显式标注：与源 schema 2 的 8 条等价未证（现行公开 open 集合已不止 8 条，修后仍**不**声明等价）
         self.assertEqual('not-proven-vs-source-schema2-eight', out['equivalence'])
 
     def test_other_roles_and_phases_are_not_pulled_in(self):
@@ -145,7 +154,7 @@ class PublicSchema1Tests(AdapterCase):
         data['entries'] = [entry for entry in data['entries'] if entry['id'] != 'R9']
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         out = self.inspect()
-        self.assertEqual(['R1', 'R2', 'R6', 'R7', 'R8', 'R10', 'R11'],
+        self.assertEqual(['R1', 'R2', 'R6', 'R7', 'R8', 'R10', 'R11', 'R12'],
                          [item['id'] for item in out['required']])
         # 少了 R9 不是「绿」：义务集合变小必须能被看见（compare 到期望集合即失败）
         self.assertNotEqual(OPEN_IDS, [item['id'] for item in out['required']])

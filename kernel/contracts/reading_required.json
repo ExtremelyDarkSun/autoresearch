@@ -167,6 +167,15 @@
       "tail_lines": 200
     },
     {
+      "id": "R12",
+      "role": "researcher",
+      "phase": "open",
+      "path": "project/AutoDL实验/实验记录/EXPERIMENT_RULES.md",
+      "anchor": "## 1 开工前的研究要求",
+      "why": "接手 / 设计判读前要整份读现行实验规则（预期先写、判据、三类对照、冻结、成本、分支表、收工与自检）：只读框架通用规则读不出实验专属纪律，只读节选或用别处摘要代替都不算读完。",
+      "scope": "full_document"
+    },
+    {
       "id": "D2",
       "role": "scribe",
       "phase": "write",

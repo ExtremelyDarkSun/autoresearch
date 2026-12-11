@@ -403,9 +403,9 @@ SCHEMA2_DOCS = {
 TAIL_TOTAL = 237
 TAIL_REQUIRED = 200
 TAIL_START = TAIL_TOTAL - TAIL_REQUIRED + 1
-#: 公开 schema 1 现行的 8 条（researcher/open，含 `{topic}` 专题目标/现状两条）；
+#: 公开 schema 1 现行的 9 条（researcher/open，含 `{topic}` 专题目标/现状两条与实验规则 R12）；
 #: ⛔ 与上面 8 条不是同一集合，也不等价。
-PUBLIC_SCHEMA1_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11']
+PUBLIC_SCHEMA1_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12']
 
 
 def _schema2_rel(entry_id: str) -> str:
@@ -764,7 +764,7 @@ class AdmissionIntegrationAcceptanceTests(unittest.TestCase):
         self.assertEqual('准备之后被改过的正文',
                          self.topics.get_topic(ACCEPT_TOPIC)['objective'])
 
-    # ── schema 1（8 条公开义务）⛔ 不冒充 schema 2（8 条）等价 ───────────────
+    # ── schema 1（现行 9 条公开义务）⛔ 不冒充 schema 2（8 条）等价 ───────────────
     def test_schema1_four_obligations_do_not_substitute_for_schema2_eight(self):
         schema2 = topic_admission.inspect_required_reading(str(self.ws), ACCEPT_TOPIC)
         # 公开 schema 1 清单按字节复制到**另一个**临时 root：旧位置 + 显式 path_base=workspace。
@@ -780,6 +780,11 @@ class AdmissionIntegrationAcceptanceTests(unittest.TestCase):
         (analysis / 'WAITING.md').write_text('合成等待册\n', encoding='utf-8', newline='\n')
         (analysis / 'MECHANISMS.md').write_text('# 跨专题机制清单\n\n合成机制册\n',
                                                 encoding='utf-8', newline='\n')
+        # 实验规则（R12）：合成正文；⛔ 不复制真实规则材料。
+        rules = ws1 / 'project' / 'AutoDL实验' / '实验记录'
+        rules.mkdir(parents=True, exist_ok=True)
+        (rules / 'EXPERIMENT_RULES.md').write_text('# 合成实验规则\n\n## 1 开工前的研究要求\n合成\n',
+                                                   encoding='utf-8', newline='\n')
         topics = analysis / 'topics' / ACCEPT_TOPIC
         topics.mkdir(parents=True, exist_ok=True)
         (topics / 'TOPIC.md').write_text('# 合成专题\n\n## 1 最终目的\n合成目标\n',
@@ -810,7 +815,7 @@ class AdmissionIntegrationAcceptanceTests(unittest.TestCase):
                 required=[(item['id'], item['path']) for item in schema1['required']],
                 role='researcher')
         self.assertEqual('reading-schema-invalid', caught.exception.code)
-        # 反过来：只有 schema 1 的 8 条 ⇒ 对 schema 2 的 8 条是「必读集合不完整」。
+        # 反过来：只有 schema 1 的现行 9 条 ⇒ 对 schema 2 的 8 条是「必读集合不完整」。
         schema1_payload = {
             'ok': True, 'verdict': 'GREEN', 'session': SESSION, 'role': 'researcher',
             'phase': 'open', 'contract_schema': 1,
