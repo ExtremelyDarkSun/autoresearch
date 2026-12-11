@@ -3,17 +3,21 @@
 // PURPOSE: 提问转交桥 ↔ 观察者接口的**实际入口**接口集成复现（正反例）：真实 `question-handoff` 的 `apply(ctx, config)`
 //          → 真实 `user-questions/request` 钩子 → 真实 `goalObserver.notifyQuestion`（goal-observer 的 provider，不是假服务）
 //          → 真 wrapper/真池（假 SDK 当模型）→ 通知生成的发送进程 → GUI 回执结算。并复现「观察者向人提问」通道
-//          （同一边界：严格回执 → 确认送达才起算 120s → 沉默不批准）。
+//          的**严格回执事件与真人插话取消**（120s 起算/到期不由本文件验证，见 CUMULATIVE-DELTA ③ 与 BOUNDARY）。
 // ORIGIN: r281 提问转交与观察者接口便携迁移表现复现。复用已有测试宿主夹具：`goal-observer/test-sim-host.mjs`
 //          （模拟宿主契约）、`goal-observer/test-continuation-host.mjs`（假 SDK 续接接口）。夹具口径与
 //          `question-handoff-provider.wrapper.test.mjs` / `tools/r98-observer-handoff-joint.test.mjs` 一致。
-// CUMULATIVE-DELTA: 首版。三类覆盖：①正例全链一次转交 + 通知原文完整 + 答案原样 settle + 迟到回执不改写 + 同 callId 不重发；
-//          ②反例「问题缺 id」与「观察者回执不是 ACK」都失败关闭：GUI 答案照常原样返回、0 通知、0 重试、主 agent 收到点名步骤的
-//          可见失败；③观察者自己的提问通道：严格回执确认后才计时，真人插话即结束且不产生任何许可/选项。
+// CUMULATIVE-DELTA: 首版。四类覆盖：①正例全链一次转交 + 通知原文完整 + 答案原样 settle + 迟到回执不改写 +
+//          同一 callId 复用同一回执且观测窗内无第二次通知；②反例「问题缺 id」与「观察者回执不是 ACK」都失败关闭：
+//          GUI 答案照常原样返回、0 通知、观测窗内无重试、主 agent 收到点名步骤的可见失败；③真人答复优先（入队前已答）；
+//          ④观察者自己的提问通道：严格回执**事件**（ok + exitCode=0 + messageId）落盘、真人插话即结束且不产生任何
+//          许可/选项。⚠️ 120s 起算与到期**不在**本文件：本文件不注入假时钟、不推进时间，那条由既有
+//          `goal-observer/ask-lifecycle.test.mjs` 的假时钟用例覆盖（本文件不复述、不重复实现）。
 // BOUNDARY（⛔ 不冒充真机）：
 //   · 本文件是**模拟宿主 + 假 SDK + 假发送器**：不证明真实 Cordis 装载、真实 SDK、真实模型、真实专题库、真实送达；
 //   · 发送器 argv 断言只证明「本插件按契约生成了完整原文并 spawn 一次」，⛔ 不代表真人已收到/已读；
-//   · 绑定查询是本地桩（`boundTopics` 返回合成行），⛔ 不读任何真实库、不写 profile、不联网。
+//   · 绑定查询是本地桩（`boundTopics` 返回合成行），⛔ 不读任何真实库、不写 profile、不联网；
+//   · 「不重发/不重试」类断言只在各自 **观测窗**（`sleep` 毫秒数写在各处）内成立，⛔ 不证明永不重试。
 import { strict as assert } from 'node:assert'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -230,7 +234,7 @@ function buildChain({ mode = 'continuable' } = {}) {
   }
 }
 
-test('正例：真实入口全链 —— 真人轮来源 → 真实 provider 一次转交原 child → 通知原文完整 → GUI 答案原样 settle → 迟到回执不改写 → 同 callId 不重发', async () => {
+test('正例：真实入口全链 —— 真人轮来源 → 真实 provider 一次转交原 child → 通知原文完整 → GUI 答案原样 settle → 迟到回执不改写 → 同 callId 复用同一回执且观测窗内无第二次通知', async () => {
   const chain = buildChain()
   try {
     chain.installFakeSender({ autoReceipt: false }) // 先挂住通知回执，让「GU 先答」这条时序可测
@@ -282,7 +286,7 @@ test('正例：真实入口全链 —— 真人轮来源 → 真实 provider 一
     await sleep(200)
     assert.equal(receipt.status(), 'answered', '迟到回执不得覆盖 answered')
     assert.equal(receipt.sendAttempted, true)
-    assert.equal(chain.notifications.length, 1, '答案只送一次')
+    assert.equal(chain.notifications.length, 1, '在本次 200ms 观测窗内没有第二次发送（快照，⛔ 不证明永不重发）')
 
     // 同一 callId 重放：不重复转交、不重复通知，GUI 答案仍原样返回。
     const replayBox = deferred()
@@ -291,8 +295,8 @@ test('正例：真实入口全链 —— 真人轮来源 → 真实 provider 一
     replayBox.resolve(replayAnswer)
     assert.equal(await replayed, replayAnswer, '重放的 GUI 答案仍原样返回')
     await sleep(200)
-    assert.equal(chain.notifications.length, 1, '同一 callId 不得二次通知')
-    assert.equal(chain.host.calls.send.filter((id) => id === childId).length, 2, '重放不得再起观察者回合')
+    assert.equal(chain.notifications.length, 1, '同一 callId 在本次 200ms 观测窗内没有第二次通知（快照）')
+    assert.equal(chain.host.calls.send.filter((id) => id === childId).length, 2, '重放后观测点仍是普通轮 + 原提问轮两次发送（未再起回合；快照）')
     assert.equal(chain.receipts.length, 1, '同一 callId 复用同一回执')
   } finally {
     chain.dispose()
@@ -301,7 +305,7 @@ test('正例：真实入口全链 —— 真人轮来源 → 真实 provider 一
   }
 })
 
-test('反例：问题缺 id —— 真实 provider 拒绝该回合（点名步骤的可见失败 + 0 通知 + 0 重试），GUI 答案照常原样返回', async () => {
+test('反例：问题缺 id —— 真实 provider 拒绝该回合（点名步骤的可见失败 + 0 通知 + 观测窗内无重试），GUI 答案照常原样返回', async () => {
   const chain = buildChain()
   try {
     chain.installFakeSender()
@@ -328,14 +332,14 @@ test('反例：问题缺 id —— 真实 provider 拒绝该回合（点名步�
     assert.equal(receipt.ok, true, '受理阶段（入队）本身是成功的：失败发生在观察回合')
     assert.equal(receipt.error.step, 'queue-task-failed', `失败必须点名到队列回合：${JSON.stringify(receipt.error)}`)
     assert.equal(chain.notifications.length, 0, '缺 id 不得发送任何通知（不伪造转交）')
-    assert.equal(chain.host.calls.send.filter((id) => id === chain.host.calls.start[0]).length, 1, '不得重试观察者回合')
+    assert.equal(chain.host.calls.send.filter((id) => id === chain.host.calls.start[0]).length, 1, '该失败时刻只有普通轮一次发送（快照，⛔ 不证明永不重试）')
     const notice = chain.visibleFailures.at(-1)
     assert.ok(notice, '主 agent 必须收到可见失败，而不是静默')
     assert.equal(notice.source.kind, 'question-handoff-error')
     assert.equal(notice.source.step, 'queue-task-failed')
     assert.match(notice.content[0].text, /没有代答/)
     await sleep(100)
-    assert.equal(chain.notifications.length, 0, '失败后不得重试发送')
+    assert.equal(chain.notifications.length, 0, '失败后 100ms 观测窗内没有发送（快照，⛔ 不证明永不重试）')
   } finally {
     chain.dispose()
     __setObserverSpawn(null)
@@ -343,7 +347,7 @@ test('反例：问题缺 id —— 真实 provider 拒绝该回合（点名步�
   }
 })
 
-test('反例：观察者回执不是 ACK（模型输出 continue JSON）—— 0 通知、0 重试、可见失败点名 ack-invalid；GUI 答案原样', async () => {
+test('反例：观察者回执不是 ACK（模型输出 continue JSON）—— 0 通知、观测窗内无重问、可见失败点名 ack-invalid；GUI 答案原样', async () => {
   const chain = buildChain()
   try {
     chain.installFakeSender()
@@ -367,7 +371,7 @@ test('反例：观察者回执不是 ACK（模型输出 continue JSON）—— 0
     assert.equal(chain.notifications.length, 0, 'ACK 不合法不得发送通知')
     const notice = chain.visibleFailures.at(-1)
     assert.equal(notice.source.step, 'ack-invalid')
-    assert.equal(chain.host.calls.send.filter((id) => id === chain.host.calls.start[0]).length, 2, '只试一次，不重问')
+    assert.equal(chain.host.calls.send.filter((id) => id === chain.host.calls.start[0]).length, 2, '该时刻仍是普通轮 + 本回合两次发送（未重问；快照，⛔ 不证明永不重试）')
   } finally {
     chain.dispose()
     __setObserverSpawn(null)
@@ -375,7 +379,7 @@ test('反例：观察者回执不是 ACK（模型输出 continue JSON）—— 0
   }
 })
 
-test('真人答复优先：GUI 先答 ⇒ 该回合不再入队/不发通知（取消与真人 hold 优先于后台转交）', async () => {
+test('真人答复优先：GUI 先答 ⇒ 该回合在入队前被结算成 answered，观测窗内 0 观察回合 / 0 通知（取消与真人 hold 优先）', async () => {
   const chain = buildChain()
   try {
     chain.installFakeSender()
@@ -393,8 +397,8 @@ test('真人答复优先：GUI 先答 ⇒ 该回合不再入队/不发通知（�
     const receipt = chain.receipts[0]
     assert.equal(receipt.answer, answer)
     await sleep(200)
-    assert.equal(chain.host.calls.send.length, sendBefore, '真人已答 ⇒ 不得再起观察者回合')
-    assert.equal(chain.notifications.length, 0, '真人已答 ⇒ 不得发送通知')
+    assert.equal(chain.host.calls.send.length, sendBefore, '真人已答后 200ms 观测窗内未再起观察者回合（快照）')
+    assert.equal(chain.notifications.length, 0, '真人已答后 200ms 观测窗内未发送通知（快照）')
     assert.equal(chain.visibleFailures.length, 0, '这不是失败，不得报错给主 agent')
   } finally {
     chain.dispose()
@@ -403,7 +407,7 @@ test('真人答复优先：GUI 先答 ⇒ 该回合不再入队/不发通知（�
   }
 })
 
-test('观察者向人提问通道（同一边界）：严格回执确认后才计时 120s；真人插话即结束，沉默不产生任何许可/选项', async () => {
+test('观察者向人提问通道：严格回执事件（ok+exitCode=0+messageId）落盘 → 真人插话即取消 → 不产生许可/选项（120s 起算与到期由 ask-lifecycle 假时钟用例覆盖，本文件不推进时钟）', async () => {
   const chain = buildChain({ mode: 'stateless' })
   try {
     chain.installFakeSender()
@@ -426,10 +430,10 @@ test('观察者向人提问通道（同一边界）：严格回执确认后才�
     const created = askEvents().find((event) => event.data.type === 'ask-created')
     const sent = askEvents().find((event) => event.data.type === 'ask-send')
     assert.ok(created, '必须先落 ask-created')
-    assert.equal(sent.data.receipt.ok, true, '严格回执：只有确认送达才进入等待')
+    assert.equal(sent.data.receipt.ok, true, '严格回执事件：ok 为 true 时才记录 ask-send（送入等待与否由 ask-lifecycle 决定，本文件不推进时钟）')
     assert.equal(sent.data.receipt.exitCode, 0)
     assert.ok(typeof sent.data.receipt.messageId === 'string' && sent.data.receipt.messageId !== '', '必须有 messageId')
-    assert.equal(askEvents().some((event) => event.data.type === 'ask-timeout'), false, '没有超时就不得有 ask-timeout')
+    assert.equal(askEvents().some((event) => event.data.type === 'ask-timeout'), false, '本文件不推进时钟：此刻不应已出现 ask-timeout（不证明 120s 起点/期限）')
 
     // 真人插话：结束等待，但**不**产生 ask-timeout 投递、不选中任何选项。
     const round = chain.sim.goalRoundMessage({ round: 2 })
@@ -442,7 +446,7 @@ test('观察者向人提问通道（同一边界）：严格回执确认后才�
     })
     assert.equal(after.kind, 'enter')
     const eventsAfter = askEvents()
-    assert.equal(eventsAfter.some((event) => event.data.type === 'ask-timeout'), false, '真人插话后不得再投递超时结论')
+    assert.equal(eventsAfter.some((event) => event.data.type === 'ask-timeout'), false, '真人插话后不得再投递超时结论（本文件未推进时钟，故也只证明此刻无该投递）')
     assert.equal(chain.notifications.length, 1, '真人插话不得再发一条提问通知')
     // 下一轮 prompt 里也看不到「已批准/已选中」这类结论（提问只在 pendingAsks 里）
     const lastPrompt = chain.sim.llm.calls.at(-1).userText
