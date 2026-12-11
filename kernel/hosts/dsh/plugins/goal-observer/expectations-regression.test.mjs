@@ -1,5 +1,6 @@
 // GENERATED-BY: DSH subagent（源预期 → 公开版观察者行为回归）, 2026-12-06
-// LAST-EDIT: 审阅修（2026-12-06 ②）：texts() 兼容事件三种形状并用 marker fixture 自证（空输入不再自称有效）；
+// LAST-EDIT: 2026-12-11 r151：更正当前离线实现与真实宿主待验的边界，全部可执行断言保持。
+// PREVIOUS-LAST-EDIT: 审阅修（2026-12-06 ②）：texts() 兼容事件三种形状并用 marker fixture 自证（空输入不再自称有效）；
 //            未启用 / enabled!=true / paused / disarmed 改核真实 goal-observer / goal-observer-error 消息面，
 //            不再扫 mock goal 文本；A6 的反向断言改扫真实事件（并在正例里给正向对照）；源码级断言只保留有意义口径
 //            （插件不代建/改额度/自动 resume，允许 complete 与卸载 disarm）；真人停止改核 AbortSignal.reason 传播；
@@ -15,7 +16,7 @@
 //         现行判据只取正文；文件头与「历史诊断」段（L297/L525）不作要求。
 // CUMULATIVE-DELTA: 首版。用例分两类，⛔ 不混：
 //   ① 真实实现可满足 ⇒ 有断言、应通过（源预期逐字保留在诊断行里）。
-//   ② 已知未实现（源现行是按专题 continuable 子会话 / claim 四步 / ask 超时通道）⇒ 显式 skip 并写明源编号与缺口，
+//   ② 真实宿主与通道未验 ⇒ 显式 skip。对应离线实现的测试位置见文件末尾，不把离线覆盖当现场通过。
 //      ⛔ 不用「断言旧架构行为」把源预期弱化成通过，也不删断言。
 // ⚠️ 边界：本文件只用 test-sim-host.mjs 的假宿主，**纯离线**；不代表真实 ws/宿主行为通过（源 A3/H2 的续接、
 //    H20 的四步挂载、H8 的送达都要另在隔离根会话实测）。自报读数（如 138/138）只作线索，不当作本任务实测。
@@ -372,7 +373,7 @@ caseRun('H3 + H15：goal 改 revision ⇒ 旧观察结果不消费，新 revisio
   note(
     t,
     'H3（源 L494）「旧 revision 的观察结论作废」+ H15（源 L518）「换 revision ⇒ 不投递」',
-    `${OFFLINE} 不核 ask-voided 事件（公开版无 ask 通道）。`,
+    `${OFFLINE} 本文件不核提问失效事件，另见 ask-lifecycle.test.mjs 与 ask-boundary.test.mjs。`,
   )
 
   const h = setup({ driver: 'before' })
@@ -416,7 +417,7 @@ caseRun('H15：真人停止中断在途观察 ⇒ 不注入、不改 goal、不�
   note(
     t,
     'H15（源 L518）「暂停 / 卸载 ⇒ 不投递、不唤醒」+ H18（源 L521）停止真实生效',
-    `${OFFLINE} 不核 stopUnconfirmed/identity.json（公开版无盘面保护）。`,
+    `${OFFLINE} 本文件不核 stopUnconfirmed/identity.json，另见 continuation.test.mjs。`,
   )
 
   const h = setup()
@@ -557,7 +558,7 @@ caseRun('A7 + H6：非法响应（含冒充「用户已同意」）⇒ 不代答
   note(
     t,
     'A7（源 L295）提问不能被代答 + H6（源 L497）/H8（源 L499）「沉默/非法一律不批准」',
-    `${OFFLINE} 公开版无 ask 通道；这里只核「非法输出不变成批准」。`,
+    `${OFFLINE} 本用例只核「非法输出不变成批准」。提问链路另见 ask-entry.test.mjs。`,
   )
 
   const h = setup()
@@ -689,24 +690,25 @@ caseRun('A4 + H3：轮数已到额度上限 ⇒ 仅 goal 字段不变；未验 d
   t.diagnostic('未实现：插件没有余额检查；宿主 driver 额度闸与主会话判词都不在本文件范围，故不断言「未推进」。')
 })
 
-// ══════════════════ 已知未实现（源现行要求 vs 公开版架构）══════════════════
+// ══════════════════ 真实宿主待验（不以离线通过替代）══════════════════
 gap(
-  '未实现（非回归）A3/H2：按专题续接的独立 observerSession（identity.json、跨 pause/reload 同 childId）',
-  '源 A3（L291）/H2（L493）要 continuable 子会话 + identity.json；0.3.0 入口已默认接续接包装（entry-continuable.test.mjs 用 fake facade 核'
-  + '「默认走包装、0 次直调、来源带真实 observerSession」），但真实 SDK/真池/真实宿主的同 childId、冷恢复与跨 pause/reload 仍未有证据，'
-  + '断言源预期会红、拿 fake facade 冒充源预期又会弱化 ⇒ 保持显式 skip；等包装稳定 + 真池端到端落地后再换成正向断言。纯离线也不等于 ws 通过。',
+  '真实宿主待验 A3/H2：按专题续接、冷恢复与跨 pause/reload 同 childId',
+  '源 A3（L291）/H2（L493）要求 continuable 子会话与持久身份。离线证据见 continuation.test.mjs、'
+  + 'entry-continuable.test.mjs 与 entry-real-pool.test.mjs。它们覆盖包装、池和入口，不代表已加载到真实宿主。'
+  + '真实 SDK 与宿主中的同 childId、冷恢复和重载仍待验，因此保留 skip。',
 )
 
 gap(
-  '未实现（非回归）H20：同一真人回合的 get_goal→create_goal→get_goal→claim 四步挂载',
-  '源 H20（L523）要求绑定入口拒绝时给 next_native_tools / how_to_attach_observer / requires_direct_human，'
-  + '且四步同回合连贯完成；公开版插件没有 claim/绑定入口，也不建 goal。该能力不在本插件实现范围（属 topic admission）。',
+  '真实宿主待验 H20：同一真人回合完成 get_goal→create_goal→get_goal→claim',
+  '源 H20（L523）要求四步在同一真人回合完成。claim 属于 topic admission，观察者本身不创建 goal。'
+  + '现有离线入口测试不证明真人回合及原生工具来源链有效，故保留 skip。',
 )
 
 gap(
-  '未实现（非回归）H6/H8：ask 超时通道（allowed=false / continueWork=true / selectedOption=null）与 ask-voided',
-  '源 H6（L497）/H8（L499–L500）覆盖 ask-created/ask-send/ask-timeout/ask-voided 与飞书回执；'
-  + '公开版插件未接提问通道，也无 identity 作废戳（H15 的 ask 部分）。因此只核「不代答、不把非法输出当批准」这半边。',
+  '真实通道待验 H6/H8：确认送达、120秒超时继续与失效消息拦截',
+  '源 H6（L497）/H8（L499–L500）要求提问事件、严格回执、超时继续与失效保护。'
+  + '离线实现及测试见 ask-entry、ask-lifecycle、ask-boundary、ask-parser 与 question-notifier。'
+  + '真实送达、宿主持久化和消息回放尚未验收，跨重载的提问去重与恢复也尚未验证，故保留 skip。',
 )
 
 // ══════════════════ 边界声明（不算通过，只标口径）══════════════════
