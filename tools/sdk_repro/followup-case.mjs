@@ -1,8 +1,9 @@
-// r396 ask-followup：把已冻结并 11/11 验证的 followup→pre-step 场景接入现有 sdk_repro case 机制。
-// 只复用 cases.mjs 已加载的 SDK modules 与 CLI 传入的 plugin/profile/out 坐标；不重复构建 SDK/profile。
-// 固定本地 scripted provider + fake sender；无网络、无真实发送、无真实模型/Host/profile。
-// 11 条判据与 temp 冻结场景 ee34857f… 同义：source 四戳三处一致、notice 进真实 request 且历史块不增长、
-// 原始+重放两次 claim、重放被 consumeTimeout 过滤（timeout user 事件仍 1）、ask-voided 非批准、human 新 id 保留。
+// GENERATED-BY: r396 ask-followup SDK case（父 session-61297eb7 指派，2026-12-12）
+// LAST-EDIT: 首版
+// PURPOSE: 复用现有 sdk_repro runner 的 `--case ask-followup`：真实 followup→inbox spliced→pre-step→
+//          父 provider request 的资格戳链；固定 scripted provider + fake sender，无网络/真实发送。
+// ORIGIN: temp 冻结场景 ee34857f…（已 11/11 验证）最窄转入；不新增 SDK/profile 构建。
+// CUMULATIVE-DELTA: 首版。11 条判据与冻结场景同义；同线程内存事件，不承诺磁盘 JSONL flush。
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { writeFileSync, mkdirSync } from 'node:fs'
@@ -248,7 +249,7 @@ export async function runAskFollowup({ mods, pluginRoot, profileDir, outDir, log
       { count: state.notifierSpawnCount })
 
     writeFileSync(path.join(outDir, 'followup-raw.json'), JSON.stringify(results, null, 2) + '\n')
-    log('ask-followup 完成', { requests: state.requests.length, checks: state.requests.length })
+    log('ask-followup 完成', { requests: state.requests.length })
     try { await disposer?.() } catch { /* dispose 不改变已收集判据 */ }
     return results
   } finally {
