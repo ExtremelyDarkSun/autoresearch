@@ -1,14 +1,18 @@
 <!--
 GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-LAST-EDIT: 2026-12-11（r157 纯文档）：不再复述静态文件清单，改为指向同目录 package.json.files 作为唯一权威；
+LAST-EDIT: 2026-12-11（r159 更正）：边界段原写「本文件与 package.json.README.md 都在 files 之外」是事实错误——
+           `package.json.README.md` 在 `files` 内（改它会改变重打包内容），只有本文件不在；正文改为按实测表述
+PREVIOUS-LAST-EDIT: 2026-12-11（r157 纯文档）：不再复述静态文件清单，改为指向同目录 package.json.files 作为唯一权威；
            说明「入口的相对依赖（静态 import 与运行期动态 import）都要进包」；补同目录 packaging.test.mjs
            的独立目录正例/负例；保留 tgz 解压逐文件核验要求与「未安装」边界
-PREVIOUS-LAST-EDIT: portable synchronization (DSH agent, 2026-11-13 +08:00)
+PREVIOUS-LAST-EDIT-2: portable synchronization (DSH agent, 2026-11-13 +08:00)
 PURPOSE: 记录观察者 Host 插件如何从源码可重建地打包，以及如何校验包内容。
 ORIGIN: install/dsh-goal-observer/README.md（部署版只有固定 tgz + 机器特定验收器；这里改成源码重建）
-CUMULATIVE-DELTA: 2026-12-11（r157）正文口径修正：打包文件清单以 package.json.files 为唯一权威（本文不再复制静态列表），
+CUMULATIVE-DELTA: 2026-12-11（r159）更正边界段事实：`package.json.README.md` 在 `files` 内（改它会改变重打包内容），
+          本文件不在；已存在的 tgz 只对应其打包快照，不能当作当前源码与说明的产物。
+PREVIOUS-CUMULATIVE-DELTA: 2026-12-11（r157）正文口径修正：打包文件清单以 package.json.files 为唯一权威（本文不再复制静态列表），
           收录判据是「入口的所有相对依赖（静态与动态 import）都进包」；验收正反例由同目录 packaging.test.mjs 固化。
-PREVIOUS-CUMULATIVE-DELTA: 首版。明确三件事：只打 package.json files 列表；manifest.json 无时间戳；没有 npm 时不假装成功。
+PREVIOUS-CUMULATIVE-DELTA-2: 首版。明确三件事：只打 package.json files 列表；manifest.json 无时间戳；没有 npm 时不假装成功。
 -->
 # 打包（可重建）
 
@@ -58,6 +62,6 @@ cd kernel\hosts\dsh\plugins\goal-observer
 - 运行与打包都要求 **Node >= 20.3**（`AbortSignal.any` 从 20.3 才有；20.0/20.1/20.2 不可用）。
 - 只用本机 Node 自带的 npm 做本地 `npm pack`，不联网、不发布到 registry。
 - 打包成功 ≠ 已安装、≠ 宿主已加载、≠ 目标会话已使用；装载与三层验收见 `docs/dsh.md`。
-- 本文件与 `package.json.README.md` 都在 `files` 之外，改文档**不会**改变 tgz 内容；反过来说，
-  任何已存在的 tgz 只对应它打包时的源码快照，**不能**被当成「当前文档版本」的产物。
+- 本文件不在 `files` 内，`package.json.README.md` 在；修改后者会改变重新打包的内容。
+- 任何已存在的 tgz 只对应它打包时的源码快照，不能当作当前源码与说明的产物。
 - 本目录**没有**机器特定验收器（原部署版的 `live-probe*.mjs` / `integration-test-results.json` 依赖本机路径与会话 id，未搬入）。
