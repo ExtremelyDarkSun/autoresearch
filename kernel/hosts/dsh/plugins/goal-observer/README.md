@@ -1,7 +1,7 @@
 <!--
 GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-LAST-EDIT: 2026-12-12（0.3.5 本地 followup：QUESTION_SPAWN_ERROR 一律保守 unknown；只补分类，不重跑整库/SDK）
-PREVIOUS-LAST-EDIT: 2026-12-12（0.3.4 本地构建版本：本轮 ask 分类/协议字段修复 + 离线覆盖；真实 card / fallback / 三处 deadline 迟到重排仍 partial）
+LAST-EDIT: 2026-12-12（0.3.6 本地集成：H13 注入式 receipt transport —— 迟到 notifier callback 经显式 onReceipt 交给 lifecycle 精确路由/本地记账/audit（fake host 离线覆盖）；H15 消息级 ask-voided 审计 —— 失效超时结论逐条作废留痕 + 一条聚合提示，同步 commit 窗口消除 consume→交付 await 竞态（fake host 离线覆盖）。真实 card/fallback/真实 Host 通道与 H8–H17 等价仍 partial。）
+PREVIOUS-LAST-EDIT: 2026-12-12（0.3.5 本地 followup：QUESTION_SPAWN_ERROR 一律保守 unknown；只补分类，不重跑整库/SDK）
 PURPOSE: 说明观察者 Host 插件的分工、行为边界、配置、测试与未验证项。
 ORIGIN: 部署模块 dsh-goal-observer-v013/index.mjs（2026-11-13 读码提取）与 docs/dsh.md 的装载/验收口径
 CUMULATIVE-DELTA: 2026-12-12 0.3.5：ask 的 QUESTION_SPAWN_ERROR 不再记 delivery-failed（同码既覆盖 pre-spawn
