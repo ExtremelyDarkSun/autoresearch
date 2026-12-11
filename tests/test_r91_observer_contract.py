@@ -61,6 +61,9 @@ class InstalledObservanceContractTest(unittest.TestCase):
         cls.reading = json.loads((cls.dest / READING_REL).read_text(encoding='utf-8'))
         cls.selected = [entry for entry in cls.reading['entries']
                         if entry.get('role') == 'researcher' and entry.get('phase') == 'open']
+        # 专题占位条目（R10/R11）指向具体专题实例，安装时**还没有**实例：本路只读不依赖实例的
+        # 选中文档；占位条目按「声明了 {topic}」单独断言（⛔ 不伪装成已读）。
+        cls.readable = [entry for entry in cls.selected if '{topic}' not in entry['path']]
         cls.entry = next(entry for entry in cls.selected if entry['id'] == 'R7')
         cls.doc_bytes = (cls.framework / cls.entry['path']).read_bytes()
         cls.doc = cls.doc_bytes.decode('utf-8-sig')
@@ -75,7 +78,14 @@ class InstalledObservanceContractTest(unittest.TestCase):
         """安装副本的 reading_required 在 researcher/open 阶段选出 109 预期正文（整份读）。"""
         self.assertTrue((self.dest / READING_REL).is_file(), READING_REL)
         self.assertEqual('framework', self.reading.get('path_base'))
-        self.assertEqual(['R1', 'R6', 'R7', 'R9'], [entry['id'] for entry in self.selected])
+        self.assertEqual(['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11'],
+                         [entry['id'] for entry in self.selected])
+        # 专题占位条目（R10/R11）声明 `{topic}`；没有专题实例时本路不读它们（⛔ 不伪装成已读）。
+        by_id = {entry['id']: entry for entry in self.selected}
+        self.assertIn('{topic}', by_id['R10']['path'])
+        self.assertIn('{topic}', by_id['R11']['path'])
+        self.assertEqual('tail_lines', by_id['R11']['scope'])
+        self.assertEqual(200, by_id['R11']['tail_lines'])
         self.assertEqual('contracts/framework_expectations.md', self.entry['path'])
         self.assertEqual('full_document', self.entry['scope'])
         self.assertEqual((self.framework / self.entry['path']).resolve(),
@@ -160,7 +170,7 @@ class InstalledObservanceContractTest(unittest.TestCase):
         必须与取代指向写在同一行。
         """
         offenders = []
-        for entry in self.selected:
+        for entry in self.readable:
             text = (self.framework / entry['path']).read_text(encoding='utf-8-sig')
             for number, line in self._current_opposite_lines(text):
                 offenders.append('%s:%d %s' % (entry['path'], number, line))

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "path_base": "workspace",
-  "_note": "机读唯一住所：角色与阶段只决定哪些文件。选中的现行文档必须整份读取。anchor 仅作导航，不限定读取范围。登记默认只能标 declared。 2026-11-13 增加跨专题机制、集中等待簿与scribe交接；保留公开版角色路由，不直接套用源项目路径。 path_base 显式声明路径基准：本文件是源清单，entries[].path 相对工作区根；安装器复制到框架目录后会把 path_base 改写为 framework。",
+  "_note": "机读唯一住所：角色与阶段只决定哪些文件。选中的现行文档必须整份读取。anchor 仅作导航，不限定读取范围。登记默认只能标 declared。 2026-11-13 增加跨专题机制、集中等待簿与scribe交接；保留公开版角色路由，不直接套用源项目路径。 path_base 显式声明路径基准：本文件是源清单，entries[].path 相对工作区根；安装器复制到框架目录后会把 path_base 改写为 framework。 唯一显式读取例外：R11 专题现状页用 scope=tail_lines + tail_lines=200（沿用源 T1 的最新真人收窄授权，避免超长单行永久 block）；⛔ 这不是通用节选许可，其余条目仍是 full_document。",
   "entries": [
     {
       "id": "R1",
@@ -15,7 +15,7 @@
     {
       "id": "R2",
       "role": "researcher",
-      "phase": "plan",
+      "phase": "open",
       "path": "kernel/contracts/plan.md",
       "anchor": "## 8 写方案的顺序",
       "why": "写方案前按六步走。跳过它就会先跑再看判据，审计必然退回。",
@@ -126,13 +126,13 @@
       "phase": "open",
       "path": "kernel/contracts/framework_expectations.md",
       "anchor": "## 完整编号表",
-      "why": "以完整行为预期核对功能，不把规则、同名函数或局部测试当完整迁移；相关状态见迁移功能验收表。全部109编号保留，H8/H9按历史解释，不恢复旧推进义务。",
+      "why": "以完整行为预期核对功能，不把规则、同名函数或局部测试当完整迁移；相关状态见迁移功能验收表。全部109编号保留，H8/H9按历史解释；持续推进按现行观察者 goal 主推 + 受管推进器补足（见 context_budget §4），本条目不复述该正文。",
       "scope": "full_document"
     },
     {
       "id": "R8",
       "role": "researcher",
-      "phase": "plan",
+      "phase": "open",
       "path": "project/AutoDL实验/实验分析/MECHANISMS.md",
       "anchor": "# 跨专题机制清单",
       "why": "设计下一轮前核对跨专题机制、适用条件与证据；空清单不代表已经排查。",
@@ -146,6 +146,25 @@
       "anchor": "## 0 怎么用（三条，够用就行）",
       "why": "等批准、读数、机器或额度的事项集中登记，不另建DESIGN_*。",
       "scope": "full_document"
+    },
+    {
+      "id": "R10",
+      "role": "researcher",
+      "phase": "open",
+      "path": "project/AutoDL实验/实验分析/topics/{topic}/TOPIC.md",
+      "anchor": "## 1 最终目的",
+      "why": "接手要先读这个专题自己的目标与边界（最终目的、完成条件、研究边界与停止条件）：只读框架通用规则读不出本专题在做什么，空骨架不代表已填。",
+      "scope": "full_document"
+    },
+    {
+      "id": "R11",
+      "role": "researcher",
+      "phase": "open",
+      "path": "project/AutoDL实验/实验分析/topics/{topic}/STATUS.md",
+      "anchor": "## 2 一句话现状",
+      "why": "接手要先读本专题现状页（一句话现状、已定/已否/待定、下一步）：基线与现状在专题页，不看它就只能拿记忆或框架账当现状。读法是最近 200 行（沿用源 T1 的真人收窄授权：现状页有超长单行会永久 block 整份判定），不是通用节选许可。",
+      "scope": "tail_lines",
+      "tail_lines": 200
     },
     {
       "id": "D2",

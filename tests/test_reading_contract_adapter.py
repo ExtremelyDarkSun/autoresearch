@@ -38,7 +38,7 @@ from kernel.autoresearch.topic_objective import read_topic_objective  # noqa: E4
 
 TOPIC = 'finetune'
 SESSION = '11111111-1111-4111-8111-111111111111'
-OPEN_IDS = ['R1', 'R6', 'R7', 'R9']
+OPEN_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11']
 
 
 def doc(path: Path, text='正文\n'):
@@ -94,11 +94,15 @@ class PublicSchema1Tests(AdapterCase):
         target = self.ws / 'kernel' / 'contracts'
         target.mkdir(parents=True)
         for name in ('reading_required.json', 'CONTRACT.md', 'context_budget.md',
-                     'framework_expectations.md'):
+                     'framework_expectations.md', 'plan.md'):
             shutil.copy2(source / name, target / name)
         doc(self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'WAITING.md')
+        doc(self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'MECHANISMS.md')
+        # 专题占位条目（R10/R11）：按 TOPIC 替换后必须真实存在，因此造**合成**专题材料。
+        doc(self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'topics' / TOPIC / 'TOPIC.md')
+        doc(self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'topics' / TOPIC / 'STATUS.md')
 
-    def test_current_open_obligations_are_exactly_the_four_declared(self):
+    def test_current_open_obligations_are_exactly_the_declared_eight(self):
         out = self.inspect()
         self.assertEqual(1, out['schema'])
         self.assertEqual('researcher', out['role'])
@@ -109,13 +113,22 @@ class PublicSchema1Tests(AdapterCase):
             hashlib.sha256((self.ws / 'kernel/contracts/reading_required.json').read_bytes())
             .hexdigest(), out['manifest_sha256'])
         self.assertEqual(OPEN_IDS, [item['id'] for item in out['required']])
-        self.assertEqual(['kernel/contracts/CONTRACT.md', 'kernel/contracts/context_budget.md',
+        self.assertEqual(['kernel/contracts/CONTRACT.md', 'kernel/contracts/plan.md',
+                          'kernel/contracts/context_budget.md',
                           'kernel/contracts/framework_expectations.md',
-                          'project/AutoDL实验/实验分析/WAITING.md'],
+                          'project/AutoDL实验/实验分析/MECHANISMS.md',
+                          'project/AutoDL实验/实验分析/WAITING.md',
+                          f'project/AutoDL实验/实验分析/topics/{TOPIC}/TOPIC.md',
+                          f'project/AutoDL实验/实验分析/topics/{TOPIC}/STATUS.md'],
                          [item['path'] for item in out['required']])
-        # anchor 只作导航：全部仍是整份，⛔ 不缩成节选
-        self.assertTrue(all(item['full'] is True for item in out['required']))
-        self.assertTrue(all(item['tail_lines'] is None for item in out['required']))
+        # anchor 只作导航：除**显式** tail 例外（R11 专题现状页，源 T1 收窄授权）外全部仍是整份
+        for item in out['required']:
+            if item['id'] == 'R11':
+                self.assertIs(False, item['full'])
+                self.assertEqual(200, item['tail_lines'])
+            else:
+                self.assertIs(True, item['full'])
+                self.assertIsNone(item['tail_lines'])
         # 显式标注：与源 schema 2 的 8 条等价未证
         self.assertEqual('not-proven-vs-source-schema2-eight', out['equivalence'])
 
@@ -123,18 +136,25 @@ class PublicSchema1Tests(AdapterCase):
         out = self.inspect()
         ids = {item['id'] for item in out['required']}
         self.assertEqual(set(OPEN_IDS), ids)
-        for foreign in ('R2', 'R3', 'R4', 'R5', 'A1', 'M1', 'T1', 'L1', 'D1', 'D2'):
+        for foreign in ('R3', 'R4', 'R5', 'A1', 'M1', 'T1', 'L1', 'D1', 'D2'):
             self.assertNotIn(foreign, ids)
 
-    def test_missing_any_of_the_four_is_a_contract_error_not_green(self):
+    def test_missing_any_open_obligation_is_a_contract_error_not_green(self):
         path = self.ws / 'kernel' / 'contracts' / 'reading_required.json'
         data = json.loads(path.read_text(encoding='utf-8'))
         data['entries'] = [entry for entry in data['entries'] if entry['id'] != 'R9']
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         out = self.inspect()
-        self.assertEqual(['R1', 'R6', 'R7'], [item['id'] for item in out['required']])
+        self.assertEqual(['R1', 'R2', 'R6', 'R7', 'R8', 'R10', 'R11'],
+                         [item['id'] for item in out['required']])
         # 少了 R9 不是「绿」：义务集合变小必须能被看见（compare 到期望集合即失败）
         self.assertNotEqual(OPEN_IDS, [item['id'] for item in out['required']])
+
+    def test_missing_topic_material_is_path_invalid(self):
+        """专题占位条目的**实际文件**缺失必须按路径无效拒（⛔ 不拿「还没有专题」放行）。"""
+        (self.ws / 'project' / 'AutoDL实验' / '实验分析' / 'topics' / TOPIC / 'STATUS.md').unlink()
+        exc = self.assert_code('reading-contract-path-invalid')
+        self.assertIn(f'topics/{TOPIC}/STATUS.md', exc.reason)
 
     def test_missing_doc_on_disk_is_path_invalid(self):
         (self.ws / 'kernel' / 'contracts' / 'context_budget.md').unlink()

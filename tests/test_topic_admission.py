@@ -1246,17 +1246,22 @@ class Schema1ContractChainTests(unittest.TestCase):
     ⛔ 不 mock `reading_evidence.evaluate` / `verify_native_goal` / `recheck_native_goal`；
     patch 只有三样（父授权）：`native_goal_evidence._host` 指临时可信根、`_current_entry_tokens`
     指夹具入口、`DSH_SESSION_ID`。
-    ⚠️ 它只证明「公开清单**现行已声明的 4 条 open 义务**被逐项读完即可准入」；
-    ⛔ 不证明与源 schema 2 的 8 条等价，⛔ 不写 F8/H20 整体通过。
+    ⚠️ 它只证明「公开清单**现行已声明的 8 条 open 义务**（含 `{topic}` 专题目标/现状两条）被
+    逐项读完即可准入」；⛔ 不证明与源 schema 2 的 8 条等价，⛔ 不写 F8/H20 整体通过。
     """
 
     CONTRACT_REL = 'AutoDL实验/框架/contracts/reading_required.json'
     OPEN_PATHS = {
         'R1': 'AutoDL实验/框架/contracts/CONTRACT.md',
+        'R2': 'AutoDL实验/框架/contracts/plan.md',
         'R6': 'AutoDL实验/框架/contracts/context_budget.md',
         'R7': 'AutoDL实验/框架/contracts/framework_expectations.md',
+        'R8': 'AutoDL实验/实验分析/MECHANISMS.md',
         'R9': 'AutoDL实验/实验分析/WAITING.md',
+        'R10': f'AutoDL实验/实验分析/topics/{TOPIC}/TOPIC.md',
+        'R11': f'AutoDL实验/实验分析/topics/{TOPIC}/STATUS.md',
     }
+    OPEN_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11']
 
     def setUp(self):
         from kernel.autoresearch.project_layout import initialize_layout
@@ -1265,6 +1270,12 @@ class Schema1ContractChainTests(unittest.TestCase):
         self.base = Path(self.tmp.name).resolve()
         self.ws = self.base / 'workspace'
         initialize_layout(ROOT, self.ws, ROOT / 'profiles' / 'agent-harness')
+        # 合成专题材料（纯读取检查用；⛔ 不是真实研究 topic，⛔ 不作真实人授权证据）
+        for name, text in (('TOPIC.md', '# 合成专题\n\n## 1 最终目的\n合成目标（夹具）\n'),
+                           ('STATUS.md', '# 合成专题 · 研究现状\n\n## 2 一句话现状\n合成现状（夹具）\n')):
+            path = self.ws / 'AutoDL实验' / '实验分析' / 'topics' / TOPIC / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding='utf-8', newline='\n')
         self.trusted = self.base / 'trusted'
         self.directory = self.trusted / 'sessions' / 'project' / ('session-' + SESSION)
         self.directory.mkdir(parents=True)
@@ -1310,13 +1321,14 @@ class Schema1ContractChainTests(unittest.TestCase):
                 native_fixture.result(seq + 1, f'call-{entry_id}', text,
                                       time_ms=nge._now_ms() - 2_000)]
 
-    def build_log(self, *, entry_ids=('R1', 'R6', 'R7', 'R9'), limit_lines=None):
+    def build_log(self, *, entry_ids=('R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11'),
+                  limit_lines=None):
         rows = native_fixture.raw_rows(
             goal_value=native_fixture.goal(objective=self.goal_text),
             result_time=nge._now_ms() - 1_000,
             shell_command='python topic_cli.py --run',
             header_value=native_fixture.header(cwd=str(self.ws)))
-        # 把 goal witness 挪到 seq 20/21，给 4 组 read（4..11）腾位置（read 必须在 witness 之前）。
+        # 把 goal witness 挪到 seq 20/21，给 8 组 read（4..19）腾位置（read 必须在 witness 之前）。
         for row in rows:
             if row.get('seq') == 10:
                 row['seq'] = 20
@@ -1368,9 +1380,13 @@ class Schema1ContractChainTests(unittest.TestCase):
 
         ascii_selected = {
             'R1': 'research/contracts/CONTRACT.md',
+            'R2': 'research/contracts/plan.md',
             'R6': 'research/contracts/context_budget.md',
             'R7': 'research/contracts/framework_expectations.md',
+            'R8': 'notes/MECHANISMS.md',
             'R9': 'notes/WAITING.md',
+            'R10': f'notes/topics/{TOPIC}/TOPIC.md',
+            'R11': f'notes/topics/{TOPIC}/STATUS.md',
         }
         new_manifest_rel = 'research/contracts/reading_required.json'
         new_base = self.ws / 'research'
@@ -1378,7 +1394,8 @@ class Schema1ContractChainTests(unittest.TestCase):
         data = json.loads(old_manifest.read_text(encoding='utf-8'))
         by_id = {entry['id']: entry for entry in data['entries']}
         for entry in data['entries']:
-            target = (old_base / entry['path']).resolve()
+            # 专题占位条目按当前专题 id 解析出真实文件再搬家（搬家后路径不再含占位符）。
+            target = (old_base / entry['path'].replace('{topic}', TOPIC)).resolve()
             new_target = target
             if entry['id'] in ascii_selected:
                 new_target = self.ws / ascii_selected[entry['id']]
@@ -1396,7 +1413,7 @@ class Schema1ContractChainTests(unittest.TestCase):
         self.assertFalse(old_manifest.exists())
         self.assertTrue(safe_name.is_file())
 
-        # fixture 断言：manifest 与 4 条选定路径全部 ASCII，且仍指向真实文件
+        # fixture 断言：manifest 与 8 条选定路径全部 ASCII，且仍指向真实文件
         self.assertTrue(new_manifest_rel.isascii())
         for entry_id, rel in ascii_selected.items():
             with self.subTest(entry=entry_id):
@@ -1415,7 +1432,7 @@ class Schema1ContractChainTests(unittest.TestCase):
         self.CONTRACT_REL = new_manifest_rel
         self.OPEN_PATHS = dict(ascii_selected)
 
-        # 唯一发现 + 元数据（schema 1 / researcher / framework / 4 条）
+        # 唯一发现 + 元数据（schema 1 / researcher / framework / 8 条）
         located = topic_admission._locate_contract(str(self.ws))
         self.assertEqual(new_manifest_rel, located['relative'])
         out = topic_admission.inspect_required_reading(str(self.ws), TOPIC)
@@ -1423,20 +1440,20 @@ class Schema1ContractChainTests(unittest.TestCase):
         self.assertEqual('researcher', out['role'])
         self.assertEqual('framework', out['path_base'])
         self.assertEqual(new_manifest_rel, out['manifest'])
-        self.assertEqual(['R1', 'R6', 'R7', 'R9'],
+        self.assertEqual(self.OPEN_IDS,
                          [item['id'] for item in out['required']])
         self.assertEqual([ascii_selected[item['id']] for item in out['required']],
                          [item['path'] for item in out['required']])
         self.assertTrue(all(item['path'].isascii() for item in out['required']))
 
-        # 真实链：raw 读取 4 个 ASCII 文件 → Node → prepare → check（⛔ 不 mock verifier）
+        # 真实链：raw 读取 8 个 ASCII 文件 → Node → prepare → check（⛔ 不 mock verifier）
         self.build_log()
         proof = self.prepare()
         self.assertEqual(1, proof.reading['contract_schema'])
         self.assertEqual('researcher', proof.reading['role'])
         self.assertEqual('framework', proof.contract['path_base'])
         self.assertEqual(new_manifest_rel, proof.contract['manifest'])
-        self.assertEqual(['R1', 'R6', 'R7', 'R9'], proof.reading['required_ids'])
+        self.assertEqual(self.OPEN_IDS, proof.reading['required_ids'])
         self.assertTrue(all(entry['state'] == 'GREEN' for entry in proof.reading['entries']))
         self.assertIs(True, self.check(proof))
 
@@ -1451,8 +1468,8 @@ class Schema1ContractChainTests(unittest.TestCase):
         self.assertEqual('framework', reading['path_base'])
         self.assertEqual(self.CONTRACT_REL, reading['manifest'])
         self.assertEqual('not-proven-vs-source-schema2-eight', reading['equivalence'])
-        self.assertEqual(['R1', 'R6', 'R7', 'R9'], reading['required_ids'])
-        self.assertEqual(['R1', 'R6', 'R7', 'R9'],
+        self.assertEqual(self.OPEN_IDS, reading['required_ids'])
+        self.assertEqual(self.OPEN_IDS,
                          [entry['id'] for entry in reading['entries']])
         self.assertTrue(all(entry['state'] == 'GREEN' for entry in reading['entries']))
         contract = proof.contract
@@ -1475,9 +1492,9 @@ class Schema1ContractChainTests(unittest.TestCase):
 
     # -- 反例 ------------------------------------------------------------
     def test_missing_any_open_obligation_is_red(self):
-        for missing in ('R1', 'R6', 'R7', 'R9'):
+        for missing in self.OPEN_IDS:
             with self.subTest(missing=missing):
-                keep = tuple(item for item in ('R1', 'R6', 'R7', 'R9') if item != missing)
+                keep = tuple(item for item in self.OPEN_IDS if item != missing)
                 self.build_log(entry_ids=keep)
                 with self.assertRaises(topic_admission.AdmissionDenied) as caught:
                     self.prepare()
@@ -1487,13 +1504,17 @@ class Schema1ContractChainTests(unittest.TestCase):
                 self.assertEqual('MISSING', states[missing])
 
     def test_anchor_excerpt_is_not_full_reading(self):
-        # anchor 只作导航：只读开头 20 行 ⇒ PARTIAL ⇒ 判红（⛔ 不因 anchor 命中就算读过）
+        # anchor 只作导航：只读开头 20 行 ⇒ 通用文档 PARTIAL ⇒ 判红（⛔ 不因 anchor 命中就算读过）；
+        # 专题条目是 tail 例外/短骨架，整份读仍是 GREEN。
         self.build_log(limit_lines=20)
         with self.assertRaises(topic_admission.AdmissionDenied) as caught:
             self.prepare()
         self.assertEqual('reading-red', caught.exception.code)
-        self.assertEqual({'PARTIAL'}, {entry['state']
-                                       for entry in caught.exception.reading['entries']})
+        states = {entry['id']: entry['state'] for entry in caught.exception.reading['entries']}
+        for entry_id in ('R1', 'R2', 'R6', 'R7', 'R8', 'R9'):
+            self.assertEqual('PARTIAL', states[entry_id])
+        for entry_id in ('R10', 'R11'):
+            self.assertEqual('GREEN', states[entry_id])
 
     def test_contract_swap_after_prepare_is_rejected(self):
         self.build_log()

@@ -476,7 +476,9 @@ def _rewrite_reading_plan(text, item, dest, planned):
                 names = item['context']['layout']
                 parts[0] = {FRAMEWORK_TOP: names['framework'], PLATFORM_TOP: names['platform']}.get(parts[0], parts[0])
                 target = '/'.join(parts)
-                if target in planned:
+                # 专题占位路径（`{topic}`）在安装时**没有**对应的字面文件，但同样要按
+                # 安装后的框架基准改写；否则副本里的 `project/...` 前缀在框架目录下解析错。
+                if target in planned or r'{topic}' in value:
                     framework = (dest / item['target']).parent.parent
                     mapped = _relative_link(dest / target, framework)
         if mapped is not None and mapped != value:
@@ -905,6 +907,11 @@ def _validate_reading_plans(root):
     ``path_base='workspace'`` ⇒ 相对工作区根；``path_base='framework'`` ⇒ 相对清单文件自己的
     框架目录（``document.parent.parent``），允许 ``../`` 但真实路径必须仍在工作区内。
     缺 ``path_base`` 的旧清单按 ``workspace`` 兼容（源清单行为），安装器新写的副本总是显式声明。
+
+    专题占位路径（``{topic}``）：安装/新建时**还没有**任何专题实例，字面文件必然不存在；这里
+    只校验占位符**前面的目录前缀**真实存在且在工作区内（"专题落点已就位"），⛔ 不把
+    "还没有专题" 判成断链，也⛔ 不因此跳过前缀检查。实际文件是否存在由接手准入按当前
+    **具体专题 id** 解析后判定（``topic_admission`` 的 ``{topic}`` 替换）。
     """
     errors, manifests, checked = [], 0, 0
     for document in _named_documents(root, READING_PLAN_NAME):
@@ -928,9 +935,30 @@ def _validate_reading_plans(root):
             if not isinstance(entry, dict):
                 errors.append(label + '：entries[' + str(index) + '] 必须是对象')
                 continue
-            checked += _manifest_path(root, base, entry.get('path'),
-                                      label + ' entries[' + str(entry.get('id') or index) + '].path', errors)
+            value = entry.get('path')
+            entry_label = label + ' entries[' + str(entry.get('id') or index) + '].path'
+            if isinstance(value, str) and r'{topic}' in value:
+                checked += _topic_placeholder_prefix(root, base, value, entry_label, errors)
+                continue
+            checked += _manifest_path(root, base, value, entry_label, errors)
     return {'errors': errors, 'manifests': manifests, 'paths_checked': checked}
+
+
+def _topic_placeholder_prefix(root, base, value, label, errors):
+    """校验 ``{topic}`` 路径的**前缀目录**：必须真实存在且仍在工作区内，返回 1/0（计数）。"""
+    prefix = value.split(r'{topic}', 1)[0]
+    try:
+        candidate = (Path(base) / prefix).resolve() if prefix else Path(base).resolve()
+    except (OSError, ValueError):
+        errors.append(label + '：专题占位路径前缀无法解析 ' + value)
+        return 0
+    if not candidate.is_relative_to(Path(root).resolve()):
+        errors.append(label + '：专题占位路径前缀越出工作区 ' + value)
+        return 0
+    if not candidate.is_dir():
+        errors.append(label + '：专题占位路径前缀目录不存在 ' + value + '（解析到 ' + str(candidate) + '）')
+        return 0
+    return 1
 
 
 def _manifest_path(root, base, value, label, errors, require_local=False):

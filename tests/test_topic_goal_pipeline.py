@@ -375,7 +375,7 @@ class EvidenceShapeTests(PipelineFixture):
 # 集成测试关心的事**接在一条链上**：源 schema 2 的 **8 条**义务形状的 read 配对 + 真实 `get_goal`
 # 的 tool-call/result 读回 → 同一条合成 zstd 日志 → `prepare_admission()` → 真实写事务里的
 # `check_decision(conn=)`。然后逐项把「marker 相同、正文不同」「缺完整阅读证据」「错会话」「过期」
-# 「准备后改库」拒掉，并要求每次拒绝都 **0 接手写、0 签发**；最后证明 schema 1 的 4 条**不能**冒充
+# 「准备后改库」拒掉，并要求每次拒绝都 **0 接手写、0 签发**；最后证明 schema 1 的 8 条**不能**冒充
 # schema 2 的 8 条。
 #
 # ⛔ 不读真实 `~/.dsh` / 真实日志 / 真实专题库；⛔ 不调真实 goal / HTTP；⛔ 不改任何产品判据，
@@ -403,8 +403,9 @@ SCHEMA2_DOCS = {
 TAIL_TOTAL = 237
 TAIL_REQUIRED = 200
 TAIL_START = TAIL_TOTAL - TAIL_REQUIRED + 1
-#: 公开 schema 1 现行的 4 条（researcher/open）；⛔ 与上面 8 条不是同一集合，也不等价。
-PUBLIC_SCHEMA1_IDS = ['R1', 'R6', 'R7', 'R9']
+#: 公开 schema 1 现行的 8 条（researcher/open，含 `{topic}` 专题目标/现状两条）；
+#: ⛔ 与上面 8 条不是同一集合，也不等价。
+PUBLIC_SCHEMA1_IDS = ['R1', 'R2', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11']
 
 
 def _schema2_rel(entry_id: str) -> str:
@@ -763,20 +764,28 @@ class AdmissionIntegrationAcceptanceTests(unittest.TestCase):
         self.assertEqual('准备之后被改过的正文',
                          self.topics.get_topic(ACCEPT_TOPIC)['objective'])
 
-    # ── schema 1（4 条公开义务）⛔ 不冒充 schema 2（8 条）等价 ───────────────
+    # ── schema 1（8 条公开义务）⛔ 不冒充 schema 2（8 条）等价 ───────────────
     def test_schema1_four_obligations_do_not_substitute_for_schema2_eight(self):
         schema2 = topic_admission.inspect_required_reading(str(self.ws), ACCEPT_TOPIC)
         # 公开 schema 1 清单按字节复制到**另一个**临时 root：旧位置 + 显式 path_base=workspace。
         ws1 = self.base / 'ws-schema1'
         ws1.mkdir()
         for name in ('reading_required.json', 'CONTRACT.md', 'context_budget.md',
-                     'framework_expectations.md'):
+                     'framework_expectations.md', 'plan.md'):
             target = ws1 / 'kernel' / 'contracts' / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / 'kernel' / 'contracts' / name, target)
-        waiting = ws1 / 'project' / 'AutoDL实验' / '实验分析' / 'WAITING.md'
-        waiting.parent.mkdir(parents=True, exist_ok=True)
-        waiting.write_text('合成等待册\n', encoding='utf-8', newline='\n')
+        analysis = ws1 / 'project' / 'AutoDL实验' / '实验分析'
+        analysis.mkdir(parents=True, exist_ok=True)
+        (analysis / 'WAITING.md').write_text('合成等待册\n', encoding='utf-8', newline='\n')
+        (analysis / 'MECHANISMS.md').write_text('# 跨专题机制清单\n\n合成机制册\n',
+                                                encoding='utf-8', newline='\n')
+        topics = analysis / 'topics' / ACCEPT_TOPIC
+        topics.mkdir(parents=True, exist_ok=True)
+        (topics / 'TOPIC.md').write_text('# 合成专题\n\n## 1 最终目的\n合成目标\n',
+                                         encoding='utf-8', newline='\n')
+        (topics / 'STATUS.md').write_text('# 合成专题 · 研究现状\n\n## 2 一句话现状\n合成现状\n',
+                                          encoding='utf-8', newline='\n')
         schema1 = topic_admission.inspect_required_reading(str(ws1), ACCEPT_TOPIC)
 
         ids2 = [item['id'] for item in schema2['required']]
@@ -801,7 +810,7 @@ class AdmissionIntegrationAcceptanceTests(unittest.TestCase):
                 required=[(item['id'], item['path']) for item in schema1['required']],
                 role='researcher')
         self.assertEqual('reading-schema-invalid', caught.exception.code)
-        # 反过来：只有 schema 1 的 4 条 ⇒ 对 schema 2 的 8 条是「必读集合不完整」。
+        # 反过来：只有 schema 1 的 8 条 ⇒ 对 schema 2 的 8 条是「必读集合不完整」。
         schema1_payload = {
             'ok': True, 'verdict': 'GREEN', 'session': SESSION, 'role': 'researcher',
             'phase': 'open', 'contract_schema': 1,
@@ -815,7 +824,7 @@ class AdmissionIntegrationAcceptanceTests(unittest.TestCase):
                 role='researcher')
         self.assertEqual('reading-incomplete', caught.exception.code)
         self.assertEqual(SCHEMA2_IDS, caught.exception.detail['required'])
-        self.assertEqual(PUBLIC_SCHEMA1_IDS, caught.exception.detail['reported'])
+        self.assertEqual(sorted(PUBLIC_SCHEMA1_IDS), caught.exception.detail['reported'])
 
     # ── 合成 Node 压缩日志可用；⛔ 绝不读真实 DSH 日志 ──────────────────────
     def test_synthetic_node_zstd_log_is_usable_and_real_home_is_never_read(self):

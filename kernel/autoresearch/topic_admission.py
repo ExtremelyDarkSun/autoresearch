@@ -557,7 +557,7 @@ def _contract_path(workspace_root):
 #: 各 schema 条目的合法键（多一个都当坏契约；⛔ 不静默忽略不认识的键）。
 _CONTRACT_ENTRY_KEYS = {
     2: frozenset(('id', 'role', 'phase', 'path', 'full', 'tail_lines', 'why')),
-    1: frozenset(('id', 'role', 'phase', 'path', 'anchor', 'why', 'scope')),
+    1: frozenset(('id', 'role', 'phase', 'path', 'anchor', 'why', 'scope', 'tail_lines')),
 }
 #: 各 schema 顶层允许的键。schema 2 也接受 `path_base`，但只允许省略或 `workspace`
 #: （显式写别的值由 `_load_contract()` 给 `reading-contract-unsupported`，不是静默忽略）。
@@ -726,10 +726,29 @@ def _parse_schema2(data, *, manifest_rel, base_dir, root_key, topic):
     return out
 
 
-def _parse_schema1(data, *, manifest_rel, base_dir, root_key):
+def _topic_scoped(value, *, manifest_rel, entry_id, topic):
+    """把条目路径里的 ``{topic}`` 换成当前专题 id（与 schema 2 同一替换语义）。
+
+    - 不含占位符 ⇒ 原样返回（旧 schema 1 契约字节与行为都不变）。
+    - 含未知占位符（替换后仍留 ``{``/``}``）⇒ 结构化拒，⛔ 不把字面量当路径去猜。
+    """
+    if not isinstance(value, str) or '{' not in value:
+        return value
+    text = value.replace('{topic}', topic)
+    if '{' in text or '}' in text:
+        raise AdmissionDenied(
+            'reading-contract-path-invalid',
+            f'契约 {manifest_rel} 的 {entry_id} 含未知占位符：{value!r}（只支持 {{topic}}）')
+    return text
+
+
+def _parse_schema1(data, *, manifest_rel, base_dir, root_key, topic):
     """公开 schema 1：**只取现行已声明义务**（role=researcher、phase=open、scope=full_document）。
 
-    - `anchor` 仅作导航：**不缩小**必读范围（本函数一律给 `full=True`）。
+    - `anchor` 仅作导航：**不缩小**必读范围（默认一律给 `full=True`）。
+    - 唯一例外是**显式** `scope=tail_lines` + `tail_lines: N` 条目（源 T1 现状页的真人授权口径）；
+      `full_document`/缺省/anchor 都不构成截选许可。
+    - `path` 里的 `{topic}` 按**当前专题 id** 替换（与 schema 2 同义）；未知占位符直接拒。
     - ⛔ 不把 researcher 改写成 main；⛔ 不处理其它角色/阶段（它们不是本轮义务）。
     - 空 / 重复 id / 未知键 / 坏 scope / 坏 path_base 一律拒；⛔ 不静默猜基准。
     """
@@ -754,11 +773,30 @@ def _parse_schema1(data, *, manifest_rel, base_dir, root_key):
         seen.add(entry_id)
         if entry.get('role') != CONTRACT_ROLE_BY_SCHEMA[1] or entry.get('phase') != 'open':
             continue
-        if entry.get('scope') != 'full_document':
-            raise AdmissionDenied(
-                'reading-contract-unavailable',
-                f'必读契约 {entry_id} 的 scope 必须是 full_document（收到 {entry.get("scope")!r}）：'
-                '⛔ 不以节选替代整份')
+        scope = entry.get('scope')
+        tail = entry.get('tail_lines')
+        # 显式 tail 例外：只有 scope 明确写 `tail_lines` 的条目才接受末尾 N 行（源 T1 的现状页
+        # 授权口径）。⛔ 不把缺省、`full_document` 或 `anchor` 当成截选许可。
+        if tail is not None:
+            if scope != 'tail_lines':
+                raise AdmissionDenied(
+                    'reading-contract-unavailable',
+                    f'必读契约 {entry_id} 给了 tail_lines，但 scope={scope!r}：'
+                    '只有显式 scope=tail_lines 才是允许的例外（⛔ 不用 anchor/缺省截选）')
+            if type(tail) is not int or tail <= 0:
+                raise AdmissionDenied(
+                    'reading-contract-unavailable',
+                    f'必读契约 {entry_id} 的 tail_lines 必须是正整数（收到 {tail!r}）')
+            full, tail_lines = False, tail
+        else:
+            # 保持原来的严格口径：没有 tail 例外的条目必须显式写 scope=full_document；
+            # 缺 scope / null / 别的值一律拒（⛔ 不因为「没写」就默认整份放行）。
+            if scope != 'full_document':
+                raise AdmissionDenied(
+                    'reading-contract-unavailable',
+                    f'必读契约 {entry_id} 的 scope 必须是 full_document（或显式 tail_lines 例外），'
+                    f'收到 {scope!r}')
+            full, tail_lines = True, None
         anchor = entry.get('anchor')
         if anchor is not None and not isinstance(anchor, str):
             raise AdmissionDenied('reading-contract-unavailable',
@@ -768,10 +806,12 @@ def _parse_schema1(data, *, manifest_rel, base_dir, root_key):
             raise AdmissionDenied('reading-contract-unavailable',
                                   f'必读契约 {entry_id} 的 why 必须是字符串')
         out.append({'id': entry_id,
-                    'path': _resolve_contract_path(entry.get('path'), base_dir=base_dir,
-                                                   root_key=root_key, entry_id=entry_id,
-                                                   manifest_rel=manifest_rel),
-                    'full': True, 'tail_lines': None, 'why': why, 'anchor': anchor})
+                    'path': _resolve_contract_path(
+                        _topic_scoped(entry.get('path'), manifest_rel=manifest_rel,
+                                      entry_id=entry_id, topic=topic),
+                        base_dir=base_dir, root_key=root_key, entry_id=entry_id,
+                        manifest_rel=manifest_rel),
+                    'full': full, 'tail_lines': tail_lines, 'why': why, 'anchor': anchor})
     if not out:
         raise AdmissionDenied(
             'reading-contract-unavailable',
@@ -828,11 +868,8 @@ def _load_contract(workspace_root, topic):
         raise AdmissionDenied('reading-contract-path-invalid',
                               f'契约 {manifest_rel} 的 framework 基准越出工作区：{base_dir}')
     parser = _parse_schema2 if schema == 2 else _parse_schema1
-    if schema == 2:
-        entries = parser(data, manifest_rel=manifest_rel, base_dir=base_dir,
-                         root_key=root_key, topic=topic)
-    else:
-        entries = parser(data, manifest_rel=manifest_rel, base_dir=base_dir, root_key=root_key)
+    entries = parser(data, manifest_rel=manifest_rel, base_dir=base_dir,
+                     root_key=root_key, topic=topic)
     meta = {
         'schema': schema,
         'role': CONTRACT_ROLE_BY_SCHEMA[schema],
