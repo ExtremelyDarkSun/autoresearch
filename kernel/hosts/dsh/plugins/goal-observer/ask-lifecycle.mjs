@@ -27,7 +27,7 @@ const goalEpochOf = record => Number.isSafeInteger(record?.epoch) ? record.epoch
 const view = record => {
   // persistChain 是 Promise，不能 structuredClone；timer 也不外泄。
   const { persistChain, timer, ...rest } = record
-  const snapshot = structuredClone({ ...rest, timer: undefined, goalEpoch: goalEpochOf(record) })
+  const snapshot = structuredClone({ ...rest, timer: undefined, goalEpoch: goalEpochOf(record), recordGeneration: record.generation })
   if (snapshot.state === 'persist-failed') {
     // 对外可见的失败分类只说明「该条记录失败」：不表示已落盘、不表示已投递，也不恢复任何投递。
     snapshot.verdict = 'persist-failed'
@@ -60,7 +60,7 @@ function strictOk(receipt) {
 export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}={}) {
   for (const fn of [send,persist,deliver,isCurrent]) if(typeof fn!=='function') throw new TypeError('提问状态依赖必须是函数')
   const instanceId=randomUUID(), records=new Map()
-  let disposed=false, epoch=0
+  let disposed=false, epoch=0, generationSeq=0
   const current=record=>{
     try {return !disposed && !record.invalidated && record.epoch===epoch && isCurrent(record)===true} catch {return false}
   }
@@ -111,6 +111,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     if(receipt?.askId!==undefined && receipt.askId!==record.askId) return {accepted:false,reason:'ask-mismatch'}
     if(receipt?.instanceId!==undefined && receipt.instanceId!==instanceId) return {accepted:false,reason:'instance-mismatch'}
     if(receipt?.goalEpoch!==undefined && receipt.goalEpoch!==goalEpochOf(record)) return {accepted:false,reason:'epoch-mismatch'}
+    if(receipt?.recordGeneration!==undefined && receipt.recordGeneration!==record.generation) return {accepted:false,reason:'generation-mismatch'}
     // transport seq 只作单调去重；时间一律用本地 now()，不信 receipt.receivedAt/at。
     if(Number.isSafeInteger(receipt?.seq) && receipt.seq<=(record.lastTransportSeq??0)) return {accepted:false,reason:'duplicate-seq'}
     if(Number.isSafeInteger(receipt?.seq)) record.lastTransportSeq=receipt.seq
@@ -126,7 +127,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     }
     record.delivery=[...(record.delivery??[]),item]
     record.deliveryVersion=(record.deliveryVersion??0)+1
-    const pending=PENDING_STATES.includes(record.state)
+    const pending=PENDING_STATES.includes(record.state) && record.committed!==true
     if(ok && pending){
       record.messageId=item.messageId
       record.deliveredConfirmedAt=item.receivedAt
@@ -185,7 +186,9 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
       // 落盘失败（含期间新 receipt 的落盘失败）⇒ persist-failed，不投递伪造的正常超时。
       if(!wrote || record.persistOk===false || !persisted){ record.state='persist-failed'; record.terminalAt=now(); return }
       if(record.state!=='settling' || !current(record)) return
-      record.state='continued'; record.terminalAt=now(); record.settling=false
+      // 同步 commit-point：此后到达的 receipt 一律只 audit；deliver 的 await 不可撤回，
+      // 后续真人输入/失效只让 consumeTimeout 拒绝，不承诺撤回已提交消息。
+      record.state='continued'; record.terminalAt=now(); record.settling=false; record.committed=true
       await notify(record)
     } finally {
       if(record.state==='settling'){
@@ -207,7 +210,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     if(old && (old.terminalAt===undefined || now()-old.terminalAt<DEDUP_MS)) return view(old)
     const record={
       askId,goalId:input.goalId,revision:input.revision,q,options,submit,restart,requiresHuman,kind,
-      state:'sending',epoch,delivery:[],deliveryVersion:0,receiptSeq:0,lastTransportSeq:0,
+      state:'sending',epoch,generation:++generationSeq,committed:false,delivery:[],deliveryVersion:0,receiptSeq:0,lastTransportSeq:0,
       persistChain:Promise.resolve(true),persistOk:true,settling:false,
     }
     records.set(askId,record)
@@ -215,7 +218,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     if(!await queueEvent(record,'ask-created',{q,options,submit,restart,requiresHuman,kind})) {terminal(record,'persist-failed'); return view(record)}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
     let receipt
-    try {receipt=await send(clone({q,options,askId,submit,restart,requiresHuman}),value=>recordReceipt(record,value))} catch {receipt=null}
+    try {receipt=await send(clone({q,options,askId,submit,restart,requiresHuman}),value=>{try{recordReceipt(record,value)}catch{/* transport 回调异常不 crash 主链 */}})} catch {receipt=null}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
     // 首个 Promise 结果照旧；若 pending 阶段已有严格成功回执（多通道/迟到前），按已确认送达等待完整窗口。
     const confirmed=strictOk(receipt) || Boolean(record.deliveredConfirmedAt)
@@ -258,6 +261,9 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     const record=records.get(source?.askId)
     if(source?.instanceId!==instanceId || !record || record.consumed) return false
     if(source.goalId!==record.goalId || source.revision!==record.revision) return false
+    // 同 askId 去重过期后重建（epoch 未变）时，旧 queued notice 不得消费新 record；
+    // 缺 recordGeneration 的旧 source 保守拒绝。H9 的稳定 askId/key 不变。
+    if(!Number.isSafeInteger(source.recordGeneration) || source.recordGeneration!==record.generation) return false
     // 旧 source 没有 goalEpoch 一律保守拒绝；epoch 已前进（真人输入 / 同 askId 的新 record 覆盖 Map）时，
     // 旧结论不能消费新 record。当前安全校验（instanceId/goalId/revision/state/current）一条不删。
     if(!Number.isSafeInteger(source.goalEpoch) || source.goalEpoch!==goalEpochOf(record)) return false

@@ -297,3 +297,15 @@ test('重复迟到 close 各自回调、seq 递增；首个 Promise 不二次 re
   assert.deepEqual(late.map(receipt => receipt.seq), [1, 2])
   assert.equal(late[0].messageId, 'om_1')
 })
+
+test('onReceipt 抛错不影响首个 Promise、不 crash', async () => {
+  const { children, spawn } = makeFake()
+  const send = notifier(spawn, { timeoutMs: 25 })
+  const pending = send({ text: 'q', onReceipt: () => { throw new Error('callback boom') } })
+  const first = await pending
+  assert.equal(first.code, 'QUESTION_TIMEOUT')
+  children[0].stdout.emit('data', outer(innerOk('om_late')))
+  children[0].emit('close', 0)
+  await tick()
+  assert.equal(first.code, 'QUESTION_TIMEOUT')
+})

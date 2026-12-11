@@ -270,6 +270,7 @@ test('真正终态后的迟到成功只 audit（ask-receipt-late），不改结�
   const settling=f.timers.at(-1).fn()
   f.release(); await settling
   assert.equal(f.deliveries.length,1)
+  assert.equal(f.deliveries[0].committed,true)
   f.captured()({ok:true,exitCode:0,messageId:'om_late',seq:1})
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(f.deliveries.length,1)
@@ -323,4 +324,34 @@ test('超时事件期间新失败：deferred 重排、不复用旧版本，最�
   await f.timers.at(-1).fn()
   assert.equal(f.deliveries.length,1)
   assert.equal(f.deliveries[0].verdict,'delegated-progress')
+})
+test('同 askId 重建后旧 notice 被 recordGeneration 拒；新 notice 通过；缺戳保守拒',async()=>{
+  const f=fixture()
+  await f.manager.ask(input)
+  f.setNow(120000); await f.timers.at(-1).fn()
+  const notice1=f.deliveries[0]
+  f.setNow(720001); await f.manager.ask(input)   // 过 10 分钟去重窗口，同 askId 重建（epoch 未变）
+  f.setNow(840001); await f.timers.at(-1).fn()
+  const notice2=f.deliveries.at(-1)
+  assert.notEqual(notice1.recordGeneration,notice2.recordGeneration)
+  assert.equal(f.manager.consumeTimeout(notice1),false)
+  assert.equal(f.manager.consumeTimeout({...notice2,recordGeneration:undefined}),false)
+  assert.equal(f.manager.consumeTimeout(notice2),true)
+  assert.equal(f.manager.consumeTimeout(notice2),false)
+})
+test('receipt 延窗与 timeout 落盘失败同时发生：先 deferred，下一轮 persist-failed，不投递正常超时',async()=>{
+  const f=receiptFixture({onPersist:async event=>{if(event.type==='ask-timeout') throw Error('disk')}})
+  await f.m.ask({goalId:'g',revision:1,q:'q',options:['a=1']})
+  f.setNow(120000)
+  f.setTimeoutHook(()=>f.captured()({ok:true,exitCode:0,messageId:'om_late',seq:1}))
+  const settling=f.timers.at(-1).fn()
+  await new Promise(resolve=>setImmediate(resolve))
+  f.release(); await settling
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.deliveries.length,0)
+  assert.ok(f.events.some(event=>event.type==='ask-timeout-deferred'))
+  f.setNow(240000); await f.timers.at(-1).fn()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.deliveries.length,0)
+  assert.equal(f.m.pending().length,0)
 })

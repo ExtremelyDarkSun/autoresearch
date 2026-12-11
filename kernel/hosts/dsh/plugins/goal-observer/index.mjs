@@ -553,6 +553,7 @@ export function apply(ctx, raw) {
       askId: record.askId,
       instanceId: record.instanceId,
       goalEpoch: record.goalEpoch ?? record.epoch ?? 0,
+      recordGeneration: record.recordGeneration ?? record.generation ?? 0,
       verdict,
       allowed: false,
       continueWork: true,
