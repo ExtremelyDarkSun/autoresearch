@@ -1,9 +1,10 @@
 # GENERATED-BY: r289 SDK 复现入口
-# LAST-EDIT: 2026-12-11（合并前修正）：UTC 时间戳、junction 用词（不承诺写保护）、入口文件前后 SHA、kill 树退出确认、cmd 元字符预检。
+# LAST-EDIT: r330 plan-author：新增显式 `--case plan-author`（独立插件/额外 dsh-tools 只经 temp junction）；结果验收改 fail-closed（缺/空 result、schema/passed/failed/checks 不合规、入口 SHA drift 都整体非零）；默认 all 仍只跑 A/B。
 # PURPOSE: 在本地已构建的 DSH SDK 上复现观察者插件的真实 Agent/Session/子会话生命周期（固定 provider，不联网、不装依赖）。
 # ORIGIN: r278 的 run_stage.py profile/stage-a.mjs stage-b.mjs；只读 import DSH 已构建包，不改 DSH/main/candidate。
 # CUMULATIVE-DELTA: 2026-12-11：①时间戳改 UTC aware（旧目录名里的 Z 实为本地 UTC+8，不重命名不改写）；②README/注释不再声称 junction 写保护；③记录入口 13+5 文件 before/after SHA（只证记录一致，不称物理只读）；④kill 树后 wait(timeout=10)，确认不了退出记 cleanup_unconfirmed 且非零；⑤预检拒绝 cmd 元字符路径。
-"""可选的 SDK 复现入口：A=真实 SDK 池三轮/挂起恢复/停止确认/错模式拒绝；B=真实 goal 轮三轮同 child。
+"""可选的 SDK 复现入口：A=真实 SDK 池三轮/挂起恢复/停止确认/错模式拒绝；B=真实 goal 轮三轮同 child；
+`--case plan-author`=真实 parent agent-loop 经工具调用两轮（同 workflow/同 parent 同 childId、v1→v2），显式启用。
 
 用法（示例）::
 
@@ -38,7 +39,25 @@ import time
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_PLUGIN = REPO / "kernel" / "hosts" / "dsh" / "plugins" / "goal-observer"
+DEFAULT_PLUGIN_PLAN_AUTHOR = REPO / "kernel" / "hosts" / "dsh" / "plugins" / "plan-author"
 CASES = pathlib.Path(__file__).resolve().parent / "cases.mjs"
+
+#: 每个 case 组的插件根与插件入口件；⛔ 不按旧 observer 5 件去声称冻结了别的插件。
+PLUGIN_FILES = {
+    "goal-observer": ["index.mjs", "observer-core.mjs", "continuable.mjs", "observer-continuation.mjs", "package.json"],
+    "plan-author": ["index.mjs", "continuable.mjs", "prompt.mjs", "result.mjs", "package.json"],
+}
+#: 只由对应 case 需要、且必须经本轮 temp profile junction 解析的额外 SDK 包（不写 SDK、不装包）。
+PLUGIN_EXTRA_MODULES = {
+    "goal-observer": [],
+    "plan-author": ["@deepseek-ai/dsh-tools"],
+}
+
+
+def case_kind(cases: list[str]) -> str:
+    """case 组 → 插件种类。只有显式 `--case plan-author` 才用 plan-author；all/ab 仍是旧 observer。"""
+    return "plan-author" if cases == ["plan-author"] else "goal-observer"
+
 
 # 直接 import 的 SDK 模块（cases.mjs 用绝对路径加载，profile 的 junction 主要供插件 createRequire 解析）。
 REQUIRED_MODULES = [
@@ -119,11 +138,15 @@ def find_module_dir(sdk_root: pathlib.Path, name: str) -> pathlib.Path | None:
     return None
 
 
-def precheck(sdk_root: pathlib.Path) -> tuple[dict[str, pathlib.Path], list[str]]:
-    """返回 (name -> dir, problems)。problems 非空时调用方必须非零退出，不建 ctx/child。"""
+def precheck(sdk_root: pathlib.Path, extra_modules: list[str] | None = None) -> tuple[dict[str, pathlib.Path], list[str]]:
+    """返回 (name -> dir, problems)。problems 非空时调用方必须非零退出，不建 ctx/child。
+
+    `extra_modules` 是**本轮 case 组**显式需要的额外包（如 plan-author 的 dsh-tools）：同样要求
+    已构建，缺就如实失败；⛔ 不为它下载/安装。
+    """
     found: dict[str, pathlib.Path] = {}
     problems: list[str] = []
-    for name in REQUIRED_MODULES:
+    for name in REQUIRED_MODULES + list(extra_modules or []):
         directory = find_module_dir(sdk_root, name)
         if directory is None:
             problems.append(f"缺少模块：{name}")
@@ -159,34 +182,37 @@ def make_junction(dest: pathlib.Path, target: pathlib.Path) -> None:
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def entrance_manifest(found: dict[str, pathlib.Path], plugin_root: pathlib.Path) -> dict:
-    """记录入口文件（SDK 各包 lib/index.js + 插件 5 件）的 SHA；只证记录一致，不声称物理只读。"""
+def entrance_manifest(found: dict[str, pathlib.Path], plugin_root: pathlib.Path,
+                      plugin_files: list[str] | None = None) -> dict:
+    """记录入口文件（SDK 各包 lib/index.js + **本轮插件**入口件）的 SHA；只证记录一致，不声称物理只读。"""
     sdk = {}
     for name, directory in sorted(found.items()):
         lib = directory / "lib" / "index.js"
         sdk[name] = sha256(lib) if lib.is_file() else ""
     plugin = {}
-    for name in FIXED_ENTRY_FILES["plugin"]:
+    for name in (plugin_files or FIXED_ENTRY_FILES["plugin"]):
         path = plugin_root / name
         plugin[name] = sha256(path) if path.is_file() else ""
     return {"sdk_lib_index": sdk, "plugin": plugin}
 
 
-def build_profile(run_dir: pathlib.Path, found: dict[str, pathlib.Path]) -> pathlib.Path:
+def build_profile(run_dir: pathlib.Path, found: dict[str, pathlib.Path],
+                  extra_profile_modules: list[str] | None = None) -> pathlib.Path:
     profile = run_dir / "profile"
     (profile / "node_modules" / "@deepseek-ai").mkdir(parents=True, exist_ok=True)
     (profile / "package.json").write_text(
         json.dumps({"name": "r289-sdk-repro-profile", "private": True, "type": "module"}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    for name in PROFILE_MODULES:
+    for name in list(PROFILE_MODULES) + list(extra_profile_modules or []):
         target = found.get(name)
         if target is not None:
             make_junction(profile / "node_modules" / "@deepseek-ai" / name.split("/", 1)[1], target)
     return profile
 
 
-def write_versions(run_dir: pathlib.Path, found: dict[str, pathlib.Path], plugin_root: pathlib.Path) -> dict:
+def write_versions(run_dir: pathlib.Path, found: dict[str, pathlib.Path], plugin_root: pathlib.Path,
+                   plugin_files: list[str] | None = None) -> dict:
     modules = []
     for name, directory in sorted(found.items()):
         entry = {"name": name, "root": str(directory)}
@@ -197,7 +223,7 @@ def write_versions(run_dir: pathlib.Path, found: dict[str, pathlib.Path], plugin
         entry["lib_index_sha256"] = sha256(lib) if lib.is_file() else ""
         modules.append(entry)
     plugin = {}
-    for name in ["index.mjs", "observer-core.mjs", "continuable.mjs", "observer-continuation.mjs", "package.json"]:
+    for name in (plugin_files or FIXED_ENTRY_FILES["plugin"]):
         path = plugin_root / name
         plugin[name] = sha256(path) if path.is_file() else ""
     out = {"when_local": _dt.datetime.now().astimezone().isoformat(timespec="seconds"), "node": None, "modules": modules, "plugin": plugin}
@@ -207,6 +233,51 @@ def write_versions(run_dir: pathlib.Path, found: dict[str, pathlib.Path], plugin
 
 def kill_tree(pid: int) -> None:
     subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def validate_case_result(result) -> list[str]:
+    """按 `cases.mjs` **实际写出**的 case 结果形状核验；rc=0 但结果缺失/空/不自洽 ⇒ 问题清单非空。
+
+    形状（cases.mjs:313-332）：`schema='r289/sdk-repro/case/v1'`、`checks` 为非空数组、
+    `passed` 为**非负 int（排 bool）**、`failed` 为字符串数组，且 passed+len(failed)==len(checks)。
+    ⛔ 不臆造新 schema，也不把"没有 result"当成通过。
+    """
+    if not isinstance(result, dict) or not result:
+        return ["case 没有写出可用 result.json（缺失或空对象）"]
+    problems = []
+    if result.get("schema") != "r289/sdk-repro/case/v1":
+        problems.append(f"result.schema 不是 r289/sdk-repro/case/v1：{result.get('schema')!r}")
+    checks = result.get("checks")
+    if not isinstance(checks, list) or len(checks) < 1:
+        problems.append("result.checks 必须是至少 1 项的数组")
+    passed = result.get("passed")
+    if type(passed) is not int or passed < 0:
+        problems.append(f"result.passed 必须是非负整数（排 bool）：{passed!r}")
+    failed = result.get("failed")
+    if not isinstance(failed, list) or any(not isinstance(item, str) for item in failed):
+        problems.append("result.failed 必须是字符串数组")
+    elif isinstance(checks, list) and type(passed) is int:
+        if passed != len(checks) - len(failed):
+            problems.append(f"result 不自洽：passed={passed} 但 checks={len(checks)} failed={len(failed)}")
+    return problems
+
+
+def collect_failures(case_results: list[dict], entrance_equal: bool) -> list[dict]:
+    """把 case 结果与入口 SHA 一致性折成 failed 列表；空列表才是成功（fail-closed，不 fail-open）。"""
+    failed = []
+    for meta in case_results:
+        result_problems = validate_case_result(meta.get("result"))
+        result_failed = (meta.get("result") or {}).get("failed") if isinstance(meta.get("result"), dict) else None
+        if meta.get("rc") != 0 or result_problems or result_failed or meta.get("cleanup_unconfirmed"):
+            failed.append({"case": meta.get("case"), "rc": meta.get("rc"),
+                           "failed": (meta.get("result") or {}).get("failed"),
+                           "result_problems": result_problems,
+                           "cleanup_unconfirmed": meta.get("cleanup_unconfirmed")})
+    if not entrance_equal:
+        # 入口前后 SHA 不一致不是"仅记录"：直接并入 failed ⇒ 整体非零；两份 manifest 原样留在 run.json。
+        failed.append({"case": "entrance-sha256", "detail": "入口文件 SHA 前后不一致（manifest 已留档）",
+                       "entrance_sha256_equal": False})
+    return failed
 
 
 def run_case(case: str, run_dir: pathlib.Path, sdk_root: pathlib.Path, plugin_root: pathlib.Path,
@@ -251,12 +322,18 @@ def main() -> int:
     parser.add_argument("--node", default="", help="node 解释器绝对路径；缺省用 PATH 上的 node")
     parser.add_argument("--plugin-root", default="", help="portable 插件根；缺省按本文件位置定位，不按 cwd 猜")
     parser.add_argument("--out-root", default="", help="运行目录的父目录；缺省用系统临时目录")
-    parser.add_argument("--case", choices=["a", "b", "all"], default="all")
+    parser.add_argument("--case", choices=["a", "b", "plan-author", "all"], default="all",
+                        help="case 组：a/b/all（旧观察者；all 默认仍只跑 A/B）或 plan-author（显式启用）")
     parser.add_argument("--timeout", type=int, default=180, help="每个 case 的秒数上限（默认 180）")
     args = parser.parse_args()
 
+    cases = ["a", "b"] if args.case == "all" else [args.case]
+    kind = case_kind(cases)
+    plugin_files = PLUGIN_FILES[kind]
+    extra_modules = PLUGIN_EXTRA_MODULES[kind]
+    default_plugin = DEFAULT_PLUGIN_PLAN_AUTHOR if kind == "plan-author" else DEFAULT_PLUGIN
     sdk_root = pathlib.Path(args.sdk_root).resolve()
-    plugin_root = pathlib.Path(args.plugin_root).resolve() if args.plugin_root else DEFAULT_PLUGIN
+    plugin_root = pathlib.Path(args.plugin_root).resolve() if args.plugin_root else default_plugin
     node = args.node or shutil.which("node") or ""
     if not node or not pathlib.Path(node).is_file():
         print("NODE_MISSING：找不到 node 解释器（请用 --node 指定绝对路径）", file=sys.stderr)
@@ -267,7 +344,7 @@ def main() -> int:
     if not sdk_root.is_dir():
         print(f"SDK_PREFLIGHT_FAILED：--sdk-root 不是目录：{sdk_root}", file=sys.stderr)
         return 2
-    found, problems = precheck(sdk_root)
+    found, problems = precheck(sdk_root, extra_modules)
     if problems:
         print("SDK_PREFLIGHT_FAILED（未运行，未建 context/child；不下载、不安装）", file=sys.stderr)
         for item in problems:
@@ -290,8 +367,8 @@ def main() -> int:
         print(f"OUT_EXISTS：输出目录已存在（拒绝覆盖）：{run_dir}", file=sys.stderr)
         return 2
 
-    entrance_before = entrance_manifest(found, plugin_root)
-    build_profile(run_dir, found)
+    entrance_before = entrance_manifest(found, plugin_root, plugin_files)
+    build_profile(run_dir, found, extra_modules)
     for name in ["home", "dsh-home", "dsh-agents-home", "dsh-profile", "dsh-profile-dir", "telemetry", "tmp"]:
         (run_dir / name).mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
@@ -308,11 +385,10 @@ def main() -> int:
         "DSH_TELEMETRY_DISABLED": "1",
     })
 
-    versions = write_versions(run_dir, found, plugin_root)
+    versions = write_versions(run_dir, found, plugin_root, plugin_files)
     versions["node"] = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip()
     (run_dir / "versions.json").write_text(json.dumps(versions, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    cases = ["a", "b"] if args.case == "all" else [args.case]
     run_meta = {
         "schema": "r289/sdk-repro/run/v1",
         "started_at": utc_iso(run_started),
@@ -331,13 +407,10 @@ def main() -> int:
     for case in cases:
         meta = run_case(case, run_dir, sdk_root, plugin_root, node, env, args.timeout)
         run_meta["cases"].append(meta)
-        result = meta.get("result") or {}
-        if meta["rc"] != 0 or result.get("failed") or meta.get("cleanup_unconfirmed"):
-            failed.append({"case": case, "rc": meta["rc"], "failed": result.get("failed"),
-                           "cleanup_unconfirmed": meta.get("cleanup_unconfirmed")})
-    entrance_after = entrance_manifest(found, plugin_root)
+    entrance_after = entrance_manifest(found, plugin_root, plugin_files)
     run_meta["entrance_sha256_after"] = entrance_after
     run_meta["entrance_sha256_equal"] = entrance_after == entrance_before
+    failed = collect_failures(run_meta["cases"], run_meta["entrance_sha256_equal"])
     run_meta["finished_at"] = utc_iso(utc_now())
     run_meta["failed"] = failed
     (run_dir / "run.json").write_text(json.dumps(run_meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -348,7 +421,10 @@ def main() -> int:
     if failed:
         print("FAILED: " + json.dumps(failed, ensure_ascii=False))
         return 1
-    print("PASS: A/B 两 case 检查全过（固定 provider；不证明真实模型策略或 Host 部署）")
+    if kind == "plan-author":
+        print("PASS: plan-author case 检查全过（固定 provider；同 childId 两轮链路；不证明真实模型策略或 Host 部署）")
+    else:
+        print("PASS: A/B 两 case 检查全过（固定 provider；不证明真实模型策略或 Host 部署）")
     return 0
 
 
