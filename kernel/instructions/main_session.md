@@ -43,7 +43,7 @@ CUMULATIVE-DELTA: 2026-12-10 目标初始化入口（只加第 1 节一段 + 本
 ⛔ 这不等于 DB 全文校验；准入层已另做 DB 全文与当前专题行逐字比对 —— `topic_admission.prepare_admission()` 只读真实专题行，
 用同一 `build_objective()` 生成期望文本并与 native 返回的完整 objective 逐字比较，`check_decision(…, conn=…)` 必填**当前写事务连接**并在事务内按当前专题行重算复比；
 该准入版本**未部署**、真实宿主上未验证。有准入能力时，同一真人回合内的**顺序**是 `get_goal` →（缺则 `create_goal`）→ 再 `get_goal` 核对 → 紧接同步 `claim` / `recover`；
-⛔ 不跳步、⛔ 不自动代做；公开 schema1 阅读契约的本地适配属准入线（researcher/open R1/R6/R7/R9，迁移需 `path_base=workspace`），但尚未部署，
+⛔ 不跳步、⛔ 不自动代做；公开 schema1 阅读契约的本地适配属准入线（按清单现行声明选择 researcher/open 义务，含 `{topic}` 专题目标/现状与显式 tail 例外；迁移需 `path_base=workspace`），但尚未部署，
 拿不到适配时按拒绝 JSON 如实报缺口（详见完整预期 H20），**绑定入口不建 goal、不 resume**。普通（非专题）持续任务仍只要求 `[观察者]` 前缀，不冒造专题；
 已知同专题的既有目标若确有权限走 `edit` 保留轮数，不另建新 goal 清预算，也不把非规范的旧目标当强制重建理由。
 `[观察者]` 前缀、目标状态或配置文件都不证明观察者已加载；观察者缺能力或状态未知时明确写 unknown（未知），

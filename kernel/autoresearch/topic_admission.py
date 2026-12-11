@@ -100,9 +100,11 @@
      → `reading_evidence.evaluate()` 逐行覆盖 → 原判词结构（不可读 ≠ 判红）。
 
 ❌ 本轮**仍未做**（因此不能说「公开流程已通过」）：
-  · **只做「现行已声明义务」的适配**：schema 1 只取 role=researcher/phase=open/scope=full_document
-    的条目（当前是 R1/R6/R7/R9）。⛔ 没有新增 STATUS / 未核正文义务，⛔ 没有删除任何现行条目，
-    ⛔ 不声明它与源 schema 2 的 8 条等价（`equivalence='not-proven-vs-source-schema2-eight'`）。
+  · **只做「现行已声明义务」的适配**：schema 1 只取 role=researcher/phase=open 的条目，形态按
+    清单逐条声明（默认 `scope=full_document`；唯一显式例外是 `scope=tail_lines` 的专题现状页），
+    路径里的 `{topic}` 按当前专题 id 替换。⛔ 不在这里另列固定 id 清单（以
+    `kernel/contracts/reading_required.json` 为唯一住所），⛔ 不声明与源 schema 2 的 8 条等价
+    （`equivalence='not-proven-vs-source-schema2-eight'`）。
   · **公开契约的其它角色/阶段**（plan/review/monitor/close/write/lesson）本轮不判、不代裁。
   · ⚠️ 目标正文的来源边界：`topic_objective.TOPIC_ID_RE` 只接受 `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`
     （不含点、≤64）。本模块的 `TOPIC_RE` 仍按原准入判据允许点，但**带点的 id 拿不到库生成目标**
