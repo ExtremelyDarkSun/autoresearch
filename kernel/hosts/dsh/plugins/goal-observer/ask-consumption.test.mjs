@@ -169,35 +169,40 @@ test('仍有效的超时结论照旧消费、不作废（有资格才保留）',
   }
 })
 
-test('作废留痕落盘失败：不 throw / 不重试；stale 仍移除并给提示', async () => {
-  const { host, agent } = boot()
-  const originalAppend = agent.session.append.bind(agent.session)
-  let attempts = 0
-  agent.session.append = (type, data, ...rest) => {
-    if (type === 'goal-observer/ask-event' && data?.type === 'ask-voided') {
-      attempts++
-      throw new Error('模拟落盘失败')
+test('作废留痕落盘失败（同步 throw / 异步 reject）：只 warn 一次、不重试；stale 仍移除并给提示', async () => {
+  for (const [label, makeFailure] of [
+    ['sync-throw', () => { throw new Error('模拟同步落盘失败') }],
+    ['async-reject', () => Promise.reject(new Error('模拟异步落盘失败'))],
+  ]) {
+    const { host, agent } = boot()
+    const originalAppend = agent.session.append.bind(agent.session)
+    let attempts = 0
+    agent.session.append = (type, data, ...rest) => {
+      if (type === 'goal-observer/ask-event' && data?.type === 'ask-voided') {
+        attempts++
+        return makeFailure()
+      }
+      return originalAppend(type, data, ...rest)
     }
-    return originalAppend(type, data, ...rest)
-  }
-  try {
-    host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '继续本地核验' }) })
-    const decision = await host.dispatchPreStep({
-      agent, messages: [host.goalRoundMessage({ round: 2 }), staleMessage('stale-1', 'ask-old-1')],
-      signal: new AbortController().signal,
-    })
-    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
-    assert.equal(decision.kind, 'enter')                      // ⛔ 不 reject 主轮、不 throw
-    assert.equal(decision.messages.some(m => m?.id === 'stale-1'), false)   // 审计异常不放回 stale
-    assert.equal(voidedEvents(agent).length, 0)               // 没有伪造已落盘
-    assert.equal(errorNotices(decision).length, 1)            // 提示照常
-    assert.equal(attempts, 1)                                 // best-effort 一次，不重试
-    const warned = host.logs.warn.find(line => line.includes('作废留痕落盘失败'))
-    assert.ok(warned, host.logs.warn.join('\n'))
-    assert.match(warned, /不重试/)
-    assert.doesNotMatch(warned, /成功|已持久化/)                // ⛔ 不声称已落盘
-  } finally {
-    host.dispose()
+    try {
+      host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '继续本地核验' }) })
+      const decision = await host.dispatchPreStep({
+        agent, messages: [host.goalRoundMessage({ round: 2 }), staleMessage('stale-1', 'ask-old-1')],
+        signal: new AbortController().signal,
+      })
+      for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+      assert.equal(decision.kind, 'enter', label)                      // ⛔ 不 reject 主轮、不 throw
+      assert.equal(decision.messages.some(m => m?.id === 'stale-1'), false, label)   // 审计异常不放回 stale
+      assert.equal(voidedEvents(agent).length, 0, label)               // 没有伪造已落盘
+      assert.equal(errorNotices(decision).length, 1, label)            // 提示照常
+      assert.equal(attempts, 1, `${label}：best-effort 一次，不重试`)   // 异步 reject 也已被 .catch 吃掉
+      const warned = host.logs.warn.find(line => line.includes('作废留痕落盘失败'))
+      assert.ok(warned, `${label}：${host.logs.warn.join('\n')}`)
+      assert.match(warned, /不重试/, label)
+      assert.doesNotMatch(warned, /成功|已持久化/, label)               // ⛔ 不声称已落盘
+    } finally {
+      host.dispose()
+    }
   }
 })
 
@@ -218,5 +223,85 @@ test('observeOnly / 未授权根：零效应（不改消息、不写事件、不
     } finally {
       host.dispose()
     }
+  }
+})
+
+test('异步审计挂起不阻塞 pre-step：consume 与交付之间无 await，之后的变化交给下一次自然 guard', async () => {
+  const host = createSimHost()
+  const agent = host.createAgent()
+  let now = SIM_NOW
+  const timers = []
+  __setObserverClock(() => now)
+  __setObserverTimers({ setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length - 1 }, clearTimer: () => {} })
+  __setObserverSpawn(() => {
+    const child = new EventEmitter()
+    child.stdout = new EventEmitter()
+    child.stderr = new EventEmitter()
+    child.unref = () => {}
+    queueMicrotask(() => {
+      child.stdout.emit('data', JSON.stringify({ mode: 'commit', sent: true, returncode: 0, stdout: JSON.stringify({ ok: true, data: { message_id: 'om_race' } }) }))
+      child.emit('close', 0)
+    })
+    return child
+  })
+  try {
+    apply(host.ctx, { enabled: true, mode: 'stateless', notification: { enabled: true, command: [process.execPath, 'fake-sender'] } })
+    host.installDriver()
+    // 先产出一条**真实有效**的 120 秒结论（走真实 apply→生命周期→定时器）。
+    host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '登记提问', ask: [{ q: '要不要抬高上限', options: ['yes=抬高'] }] }) })
+    await host.dispatchPreStep({ agent, messages: [host.goalRoundMessage({ round: 2 })], signal: new AbortController().signal })
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+    now += 120000
+    await timers[0].fn()
+    const produced = agent.session.events.filter(e => e.type === 'user/message' && e.data?.source?.kind === 'goal-observer-ask-timeout')
+    const valid = noticeNotice(produced[0])
+
+    // 审计 append 挂起：pre-step 必须同步交付，不得等审计。
+    let releaseAudit
+    let auditSettled = false
+    const pendingAudit = new Promise(resolve => { releaseAudit = () => { auditSettled = true; resolve() } })
+    let auditCalls = 0
+    const originalAppend = agent.session.append.bind(agent.session)
+    agent.session.append = (type, data, ...rest) => {
+      if (type === 'goal-observer/ask-event' && data?.type === 'ask-voided') {
+        auditCalls++
+        return pendingAudit
+      }
+      return originalAppend(type, data, ...rest)
+    }
+    host.setGoal({ roundsStarted: 2 })
+    host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '继续下一轮' }) })
+    const decision = await host.dispatchPreStep({
+      agent, messages: [host.goalRoundMessage({ round: 3 }), valid, staleMessage('stale-1', 'ask-old-1')],
+      signal: new AbortController().signal,
+    })
+    assert.equal(auditSettled, false)                          // 审计仍挂起，pre-step 已返回
+    assert.equal(auditCalls, 1)
+    assert.equal(decision.kind, 'enter')
+    assert.ok(decision.messages.includes(valid))               // consume 时有效 ⇒ 同步交付
+    assert.equal(decision.messages.some(m => m?.id === 'stale-1'), false)
+    assert.equal(errorNotices(decision).length, 1)
+    const committed = decision.messages.map(m => m.id)
+
+    // commit 之后才发生的 goal 变化 + 审计结算：不撤回、不改写已同步提交的 messages。
+    host.setGoal({ revision: 2, roundsStarted: 3 })
+    releaseAudit()
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(decision.messages.map(m => m.id), committed)
+
+    // 下一次自然 guard：同一条 valid 消息此刻已失效 ⇒ 被滤掉并留痕（不会变成一次性授权）。
+    agent.session.append = originalAppend
+    host.llm.push({ text: JSON.stringify({ action: 'continue', instruction: '再核一次' }) })
+    const next = await host.dispatchPreStep({
+      agent, messages: [host.goalRoundMessage({ round: 4 }), valid], signal: new AbortController().signal,
+    })
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve))
+    assert.equal(next.messages.includes(valid), false)
+    assert.ok(voidedEvents(agent).length >= 1)
+  } finally {
+    host.dispose()
+    __setObserverSpawn(null)
+    __setObserverTimers(null)
+    __setObserverClock(null)
   }
 })

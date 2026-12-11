@@ -9,6 +9,9 @@
 //            ⛔ 不动 ownAsks / ask-lifecycle / notifier / instance-epoch 检查；事件 outcome 固定
 //            `{allowed:false,continueWork:true,selectedOption:null}`，旧 allowed 只记 `originalAllowed`；
 //            落盘失败只 warn 一次（不 throw/retry/声称已落盘），⛔ 不让审计异常放回 stale 原消息；
+//            **同步 commit 窗口**：筛选 / consumeTimeout / 组装返回都在 `await next()` 之后的同步窗口完成，
+//            审计 append 是 fire-and-forget（⛔ 不在 consume 与交付之间插入 await —— 否则期间真人输入 /
+//            goal 换 revision 会让已 consume 的有效结论在交付时已失效却仍交给模型）；
 //            真人/别来源消息一字不动；observeOnly / 未授权根零改动。⛔ 不 resume / 不重发。
 // PREVIOUS-LAST-EDIT: 2026-12-12（r324 ask-contract）：ownAsks 把 ask 元数据（submit/restart/requiresHuman/kind）交给
 //            ask-lifecycle，超时与送达失败结论的 source 显式带 verdict/allowed/continueWork/selectedOption/delivery，
@@ -994,8 +997,14 @@ export function apply(ctx, raw) {
    * ⛔ 不 resume / 不重启 goal / 不重发原问题；提示不是真人消息、不是批准。
    * 事件 outcome **固定** `{allowed:false, continueWork:true, selectedOption:null}`；旧 source 的
    * `allowed` 只记成 `originalAllowed`（审计原值），⛔ 不作为任何授权传播。
-   * 落盘失败 best-effort **一次**：只 warn、⛔ 不 throw / 不 retry、不声称已落盘；
-   * 审计异常也⛔ 不让 stale 原消息重新穿透。
+   *
+   * ⚠️ **同步 commit 窗口（r350 竞态修复）**：本函数**不是 async** —— 筛选 / consume / 组装返回
+   * 全在 `await next()` 之后的同步窗口里完成，中间⛔ 不 await。审计 append 是 **fire-and-forget**：
+   * 若在这里 await 任意一条 stale 的审计落盘，期间到来的真人输入 / goal 换 revision 会让**已经
+   * consume 过的有效 timeout** 在交付时已失效，却仍随 kept 交给模型（模型收到本应被滤掉的旧结论）。
+   * 审计落盘也⛔ 需要等：best-effort 本来就不保证已落盘。落盘失败/拒绝只 warn 一次：同步 throw 用
+   * try/catch、异步 reject 用 `.catch(...)`，⛔ 不 throw、⛔ 不 retry、⛔ 不 unhandled reject、
+   * ⛔ 不因审计挂起阻塞主轮，也⛔ 不让有消息配 stale 时出现 DOS 式等待。
    */
   function voidedTimeoutNotice(stale) {
     const first = stale[0]?.source ?? {}
@@ -1018,7 +1027,7 @@ export function apply(ctx, raw) {
     })
   }
 
-  async function voidStaleTimeoutMessages(agent, messages) {
+  function voidStaleTimeoutMessages(agent, messages) {
     const kept = []
     const stale = []
     for (const message of messages) {
@@ -1046,6 +1055,9 @@ export function apply(ctx, raw) {
         revision: source.revision ?? '',
         round: source.round ?? null,
         goalEpoch: Number.isSafeInteger(source.goalEpoch) ? source.goalEpoch : 0,
+        // 未来（1ff 合入后）source 带 recordGeneration 时只做**可选记录**，⛔ 不作为资格判据、
+        // ⛔ 不因此让缺戳的旧消息通过。
+        ...(Number.isSafeInteger(source.recordGeneration) ? { recordGeneration: source.recordGeneration } : {}),
         at: clock(),
         reason: 'message-consumed-stale-not-authoritative',
         verdict: source.verdict ?? null,
@@ -1057,12 +1069,15 @@ export function apply(ctx, raw) {
         selectedOption: null,
         originalAllowed: source.allowed === true,
       }
+      // fire-and-forget：同步 throw 与异步 reject 都只 warn 一次，⛔ 不 await / 不 retry / 不阻塞主轮。
       try {
         if (typeof agent?.session?.append !== 'function') {
           log.warn(`goal-observer 作废留痕缺少会话写入接口（不重试、不声称已落盘）askId=${event.askId} session=${agent?.id ?? '?'}`)
           continue
         }
-        await agent.session.append('goal-observer/ask-event', event)
+        Promise.resolve(agent.session.append('goal-observer/ask-event', event)).catch(error => {
+          log.warn(`goal-observer 作废留痕落盘失败（best-effort 一次，不重试）askId=${event.askId} session=${agent?.id ?? '?'}: ${reasonOf(error)}`)
+        })
       } catch (error) {
         log.warn(`goal-observer 作废留痕落盘失败（best-effort 一次，不重试）askId=${event.askId} session=${agent?.id ?? '?'}: ${reasonOf(error)}`)
       }
@@ -1073,10 +1088,12 @@ export function apply(ctx, raw) {
 
   // 队列消费前复核（H15）：失效的本插件超时结论逐条留 ask-voided 并汇总一条作废提示；
   // 其余消息一字不动、顺序不变，主轮照常 enter（⛔ 不 reject / 不 block）。
+  // ⚠️ `await next()` 之后**只调用同步 helper**：consume 与交付之间⛔ 不插入 await（否则已 consume 的
+  // 有效 timeout 可能在交付前失效却仍被交给模型）。审计落盘由 helper 内部 fire-and-forget。
   ctx.on('agent/pre-step', async ({ agent }, next) => {
     const result = await next()
     if (config.observeOnly || !scoped(agent) || result?.kind !== 'enter' || !Array.isArray(result.messages)) return result
-    const voided = await voidStaleTimeoutMessages(agent, result.messages)
+    const voided = voidStaleTimeoutMessages(agent, result.messages)
     return voided ? { ...result, messages: [...voided.kept, voided.notice] } : result
   })
 
