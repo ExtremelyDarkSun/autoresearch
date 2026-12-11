@@ -175,6 +175,7 @@ if str(_REPO_ROOT) not in sys.path:  # 让 `python kernel/autoresearch/workflow_
 from kernel.autoresearch.governance import (  # noqa: E402  (先补 sys.path 再导入)
     Governance,
     GovernanceError,
+    plan_substantive_fingerprint,
     validate_plan,
 )
 from kernel.autoresearch.review_continuation import project as project_continuation, validate as validate_continuation
@@ -1249,8 +1250,10 @@ class Workflow:
                 problems.append("计划还没有冻结过：先 prepare（会冻结并记录哈希）")
             else:
                 checks["plan"] = {"version": latest["version"], "key_fingerprint": latest["key_fingerprint"]}
-                if canonical_json(latest["plan"]) != canonical_json(plan_obj):
-                    problems.append("计划与已冻结版本不一致（内容或关键字段改了）：先 prepare 重新冻结")
+                if plan_substantive_fingerprint(latest["plan"]) != plan_substantive_fingerprint(plan_obj):
+                    problems.append("计划与已冻结版本不一致（授权、运行身份或比较条件改了）：先 prepare 重新冻结")
+                elif canonical_json(latest["plan"]) != canonical_json(plan_obj):
+                    checks["plan"]["narration_only_change"] = True
 
             # ---- 3b. 执行落点（真实独立代码 / 环境；不接受假远端）----
             target = None
@@ -1719,7 +1722,9 @@ class Workflow:
         plan_sha256 = _sha_text(canonical_json(json.loads(latest["plan_json"]))) if latest else None
         version_ok = (latest is not None
                       and int(latest["version"]) == int(preparation["plan_version"])
-                      and plan_sha256 == preparation["plan_sha256"])
+                      and plan_sha256 == preparation["plan_sha256"]
+                      and plan_substantive_fingerprint(plan_obj)
+                      == plan_substantive_fingerprint(json.loads(latest["plan_json"])))
         checks["plan_version_recheck"] = {
             "ok": version_ok,
             "version": (None if latest is None else int(latest["version"])),

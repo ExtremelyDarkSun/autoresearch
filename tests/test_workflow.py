@@ -708,12 +708,36 @@ class ExpiryTests(FlowCase):
             self.launch(built["plan"])
         self.assertEqual(self.run_row_count(), 0)
 
-    def test_plan_edit_after_prepare_expires(self):
+    def test_plan_notes_after_prepare_preserve_frozen_identity(self):
         built = self.ready()
+        frozen = self.flow.gov.latest_plan("P1")
         payload = json.loads((self.ws / built["plan"]).read_text(encoding="utf-8"))
         payload["notes"] = "补一句叙述"
         (self.ws / built["plan"]).write_text(json.dumps(payload, ensure_ascii=False, indent=2),
                                              encoding="utf-8")
+        gate = self.check(built["plan"])
+        self.assertTrue(gate["ok"], gate["problems"])
+        self.assertTrue(gate["checks"]["plan"]["narration_only_change"])
+        self.assertEqual(frozen, self.flow.gov.latest_plan("P1"))
+        with self.store.transaction() as conn:
+            result = self.flow._readonly_launch_recheck(
+                conn, gate["preparation"], payload, plan_id="P1", owner_session=SESSION,
+                intent_none=True)
+        self.assertTrue(result["ok"], result)
+        payload["authorization"]["scope"] = "large"
+        with self.store.transaction() as conn:
+            changed = self.flow._readonly_launch_recheck(
+                conn, gate["preparation"], payload, plan_id="P1", owner_session=SESSION,
+                intent_none=True)
+        self.assertFalse(changed["ok"], changed)
+        self.assertEqual(self.run_row_count(), 0)
+        self.assertEqual(self.marker_lines(), [])
+
+    def test_unknown_plan_field_after_prepare_still_expires(self):
+        built = self.ready()
+        payload = json.loads((self.ws / built["plan"]).read_text(encoding="utf-8"))
+        payload["unknown_permission"] = True
+        (self.ws / built["plan"]).write_text(json.dumps(payload), encoding="utf-8")
         gate = self.check(built["plan"])
         self.assertFalse(gate["ok"])
         self.assertTrue(any("已冻结版本不一致" in item for item in gate["problems"]), gate["problems"])
