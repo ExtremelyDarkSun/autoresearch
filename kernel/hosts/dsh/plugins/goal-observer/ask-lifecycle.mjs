@@ -2,7 +2,8 @@
 // LAST-EDIT: 2026-12-12（r324 ask-contract）：ask 元数据（submit/restart/requiresHuman/kind）从 parse 一路进 record /
 //           ask-created 事件 / pendingAsks 投影 / 结论 source；超时与送达失败都产出显式 verdict（submit 优先），
 //           固定 allowed=false / continueWork=true / selectedOption=null；落盘失败记 persist-failed 且不伪造正常超时；
-//           失效改留 ask-voided（兼容旧 ask-cancel 字段）；确认送达才起 120 秒窗口、三处 deadline 复核与迟到回执重排语义不变。
+//           失效改留 ask-voided（兼容旧 ask-cancel 字段）；确认送达才起 120 秒窗口；入口 deadline 复核保留，
+//           await 后 / 投递前三处复核与迟到回执重排**未实现**（H13 仍 partial，别按已支持写）。
 // PREVIOUS-LAST-EDIT: 2026-12-11
 // PURPOSE: 注入式提问状态；严格回执后独立等待120秒，沉默不批准。
 // ORIGIN: 导出源观察者等待语义、现有question-notifier返回契约。
@@ -19,7 +20,18 @@ const clone = value => JSON.parse(JSON.stringify(value))
 const deliveryOf = state => state === 'waiting' || state === 'continued' ? 'delivered'
   : state === 'delivery-failed' ? 'failed' : state === 'sending' ? 'sending' : 'unknown'
 const goalEpochOf = record => Number.isSafeInteger(record?.epoch) ? record.epoch : 0
-const view = record => structuredClone({ ...record, timer: undefined, goalEpoch: goalEpochOf(record) })
+const view = record => {
+  const snapshot = structuredClone({ ...record, timer: undefined, goalEpoch: goalEpochOf(record) })
+  if (snapshot.state === 'persist-failed') {
+    // 对外可见的失败分类只说明「该条记录失败」：不表示已落盘、不表示已投递，也不恢复任何投递。
+    snapshot.verdict = 'persist-failed'
+    snapshot.outcome = { allowed: false, continueWork: true, selectedOption: null }
+    snapshot.allowed = false
+    snapshot.continueWork = true
+    snapshot.selectedOption = null
+  }
+  return snapshot
+}
 function verdictOf(record) {
   // 平台线上提交优先分类；restart / requiresHuman 只是元数据，不产生独立批准或独立拒绝类别。
   if (record.submit === true) return 'submit-denied'
@@ -130,6 +142,9 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     const record=records.get(source?.askId)
     if(source?.instanceId!==instanceId || !record || record.consumed) return false
     if(source.goalId!==record.goalId || source.revision!==record.revision) return false
+    // 旧 source 没有 goalEpoch 一律保守拒绝；epoch 已前进（真人输入 / 同 askId 的新 record 覆盖 Map）时，
+    // 旧结论不能消费新 record。当前安全校验（instanceId/goalId/revision/state/current）一条不删。
+    if(!Number.isSafeInteger(source.goalEpoch) || source.goalEpoch!==goalEpochOf(record)) return false
     // 正常超时（continued）与已知失败/未知送达（unknown / delivery-failed）各只消费一次；
     // 后者仍不是「已确认送达」，只是同一条受资格保护的结论。
     if(!['continued','unknown','delivery-failed'].includes(record.state)) return false

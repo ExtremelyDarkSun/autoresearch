@@ -1,6 +1,6 @@
 // GENERATED-BY: DSH agent, 2026-12-11
 // LAST-EDIT: 2026-12-12（r324 ask-contract）：补 submit/restart 分类、确认送达起算、送达失败/未知、
-//           persist-failed 与 ask-voided；原 120 秒/去重/去抖/可变引用测试保持。
+//           persist-failed 对外 view、ask-voided 与 consumeTimeout 的 source.goalEpoch 负例；原 120 秒/去重/去抖/可变引用测试保持。
 // PURPOSE: 提问回执、独立等待及失效保护的离线正反测试。
 // ORIGIN: H8-H17 与现有createQuestionNotifier返回契约。
 // CUMULATIVE-DELTA: 首版；只用假发送器与假时钟。
@@ -50,10 +50,15 @@ test('暂停或revision失效以及卸载使旧计时作废',async()=>{
     f.setNow(120000); await f.timers[0].fn(); assert.equal(f.deliveries.length,0)
   }
 })
-test('事件写入失败不发送、不批准，也不抛给主执行链',async()=>{
-  let sent=0
-  const m=createAskLifecycle({send:async()=>{sent++},persist:async()=>{throw Error('disk')},deliver:async()=>{throw Error('不应投递')},isCurrent:()=>true})
-  assert.equal((await m.ask(input)).state,'persist-failed'); assert.equal(sent,0)
+test('事件写入失败：对外 view 固定 persist-failed/outcome，不发送、不投递、不抛给主执行链',async()=>{
+  let sent=0, deliveries=0
+  const m=createAskLifecycle({send:async()=>{sent++},persist:async()=>{throw Error('disk')},deliver:async()=>{deliveries++},isCurrent:()=>true})
+  const failed=await m.ask(input)
+  assert.equal(failed.state,'persist-failed')
+  assert.equal(failed.verdict,'persist-failed')
+  assert.deepEqual(failed.outcome,{allowed:false,continueWork:true,selectedOption:null})
+  assert.equal(failed.allowed,false); assert.equal(failed.continueWork,true); assert.equal(failed.selectedOption,null)
+  assert.equal(sent,0); assert.equal(deliveries,0)
 })
 test('终态十分钟内去重，超过窗口才可重新发送',async()=>{
   const f=fixture(); await f.manager.ask(input); f.manager.humanInput({kind:'user'})
@@ -148,4 +153,20 @@ test('失效留 ask-voided（带 reason，兼容旧 ask-cancel 字段），不�
   const voided=f.events.find(e=>e.type==='ask-voided')
   assert.ok(voided); assert.equal(voided.reason,'goal-changed'); assert.equal(voided.legacyType,'ask-cancel')
   f.setNow(120000); await f.timers[0].fn(); assert.equal(f.deliveries.length,0)
+})
+test('consumeTimeout 核 source.goalEpoch：旧 epoch/旧 source 不消费新 record，新 epoch 只消费一次',async()=>{
+  const f=fixture()
+  await f.manager.ask(input)                       // record @epoch0
+  f.manager.humanInput({kind:'user'})               // epoch=1；旧 record handled
+  f.setNow(600000)                                  // 过 10 分钟去重窗口
+  await f.manager.ask(input)                        // 同 askId 新 record @epoch1
+  f.setNow(720000); await f.timers.at(-1).fn()      // deadline=600000+120000
+  const current=f.deliveries.at(-1)
+  assert.equal(current.goalEpoch,1)
+  // 同 askId/instanceId/goalId/revision，但旧 epoch（或旧 source 没有 epoch）不得消费新 record。
+  assert.equal(f.manager.consumeTimeout({...current,goalEpoch:0}),false)
+  assert.equal(f.manager.consumeTimeout({...current,goalEpoch:undefined}),false)
+  // 新 epoch 只消费一次。
+  assert.equal(f.manager.consumeTimeout(current),true)
+  assert.equal(f.manager.consumeTimeout(current),false)
 })
