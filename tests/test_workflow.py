@@ -1463,13 +1463,19 @@ class CliTests(FlowCase):
 
 
 class WorkRoundGateTests(FlowCase):
-    """起跑闸第 9 步：通用轮次（`wr_*`）只读接缝（2026-12-11 r281）。
+    """起跑闸第 9 步：通用轮次（`wr_*`）只读接缝（2026-12-11 r281；r323 对齐工作线来源）。
 
     判据（不是「接上了就行」）：
     1. 没有这套账（`wr_*` 表不存在）⇒ 空，且这个接缝一个字节都不写（旧工作区不受影响）；
     2. 同一 exp 的 open 轮属于**别人** ⇒ 拒；这轮暂停 ⇒ 拒；本会话在**别的 exp** 还有未结束轮 ⇒ 拒；
     3. 本轮自己的 open 轮（同 exp 同会话）⇒ 不因这个接缝被拒（⛔ 不是「有轮就拒」）；
-    4. 拒绝时只加问题：轮次约束不替代审计 / 监控 / 准入，也不产出 preflight 记录。
+    4. 拒绝时只加问题：轮次约束不替代审计 / 监控 / 准入，也不产出 preflight 记录；
+    5. 计划**声明的工作线**由 `_gate` 手里已解析的 plan_obj 显式提供（嵌套 `work_round.workline`
+       优先、顶层 `workline` 兼容）：同一工作线在别的 exp 未结束 ⇒ 拒（⛔ 不靠
+       `.autoresearch/<plan>/plan.json` 那条主链从不写的隐式路径猜「没声明」）；
+       独立工作线各自推进 ⇒ 可过；显式坏工作线 ⇒ 拒（⛔ 不静默回到「不分线」）；
+    6. 计划号不是轮次 exp 形状（自由文本计划号合法）时**只跳过「本 exp 自己的 open 轮」**
+       这一层，会话级待压缩 / 未结束轮照旧拒绝，且不做过度拒绝（没有阻塞状态时照旧可跑）。
     """
 
     def work_rounds(self):
@@ -1481,6 +1487,26 @@ class WorkRoundGateTests(FlowCase):
             exp=exp, session=session, workline=workline,
             objective="确认入口只接受整数后可重跑一次同题单",
             criteria=["非法参数被拒并留原始日志"])
+
+    def prepare_with_workline(self, *, plan_id="P1", owner_session=SESSION, workline_block=None,
+                              top_level_workline=None):
+        """准备+审计一份带工作线声明的计划（真实生产形状：闸拿到的是 plan_obj 本身）。"""
+        payload = self.plan(plan_id)
+        if workline_block is not None:
+            payload["work_round"] = workline_block
+        if top_level_workline is not None:
+            payload["workline"] = top_level_workline
+        if owner_session != SESSION:
+            # 该会话也要有登记过的原话，否则闸会因「未登记来源」先拒 —— 本测试要隔离轮次判据。
+            self.flow.gov.sync_user_update(source_session=owner_session, seq=1,
+                                           quote="这一轮由另一个会话接手，只收紧入口参数")
+            self.flow.gov.assess_update(source_session=owner_session, covers_seq=1,
+                                        decision="none", quote="这句不立为跨轮意图",
+                                        answer_seq=2, actor="main")
+        rel = self.write_plan(plan_id, payload)
+        self.flow.prepare(topic=TOPIC, plan=rel, owner_session=owner_session)
+        self.audit(plan_id)
+        return {"plan": rel, "payload": payload}
 
     def test_no_round_ledger_keeps_gate_and_writes_nothing(self):
         built = self.ready()
@@ -1662,6 +1688,162 @@ class WorkRoundGateTests(FlowCase):
         ledger_round = self.work_rounds().status()["rounds"]
         self.assertEqual([row["round_id"] for row in ledger_round], [started["round_id"]])
         self.assertEqual(ledger_round[0]["state"], "open")
+
+    # -- r323：工作线由**计划对象**显式提供；计划号不可映射时的边界 ----------
+
+    def test_declared_workline_blocks_cross_session_start(self):
+        """计划声明 `work_round.workline=wl-main`；另一个会话在同一工作线上还有 open 轮。
+
+        走**公开 `check` / `start`**（真实生产调用；⛔ 不只测私有 gate）：
+        `check` 拒并点名阻挡轮；`start` 抛既有 `WorkflowError`、marker 子进程 0 次、无 wf_runs。
+        """
+        built = self.prepare_with_workline(plan_id="P1", owner_session="session-b",
+                                           workline_block={"workline": "wl-main"})
+        started = self.begin_round(exp="E2", session="session-other", workline="wl-main")
+        result = self.check(built["plan"], owner_session="session-b")
+        self.assertFalse(result["ok"])
+        joined = "；".join(result["problems"])
+        self.assertIn("通用轮次", joined)
+        self.assertIn(started["round_id"], joined)
+        self.assertIn("工作线 wl-main", joined)
+        gate = result["checks"]["work_round"]
+        self.assertTrue(gate["applied"])
+        self.assertFalse(gate["ok"])
+        self.assertEqual(gate["workline"], "wl-main")      # 来自计划对象，不是隐式路径
+        self.assertEqual(gate["workline_source"], "plan")
+        self.assertTrue(gate["exp_mapped"])
+        self.assertIsNone(result["preflight_record"])      # 被拒就不给预检记录
+
+        with self.assertRaises(WorkflowError) as caught:
+            self.flow.start(topic=TOPIC, plan=built["plan"], owner_session="session-b",
+                            argv=self.argv, intent_none=True)
+        error = caught.exception
+        self.assertEqual(getattr(error, "code", None), 9, error)
+        self.assertIn("通用轮次", "；".join(getattr(error, "errors", None) or []))
+        self.assertEqual(self.marker_lines(), [])          # 真实 argv 的子进程 0 次
+        self.assertEqual(self.run_row_count(), 0)
+
+    def test_declared_workline_other_line_is_independent(self):
+        """独立工作线各自推进：本轮自己的线（wl-other）有 open 轮 ⇒ 可过并真的起子进程。"""
+        built = self.prepare_with_workline(plan_id="P1",
+                                           workline_block={"workline": "wl-other"})
+        self.begin_round(exp="E2", session="session-other", workline="wl-main")
+        own = self.begin_round(exp="P1", session=SESSION, workline="wl-other")
+        result = self.check(built["plan"])
+        self.assertTrue(result["ok"], result["problems"])
+        gate = result["checks"]["work_round"]
+        self.assertTrue(gate["applied"])
+        self.assertEqual(gate["problems"], [])
+        self.assertEqual(gate["workline"], "wl-other")
+        run = self.launch(built["plan"])
+        self.assertEqual(run["exitcode"], 0)
+        self.assertEqual(self.marker_lines(), ["A"])
+        self.assertEqual(self.run_row_count(), 1)
+        # 起跑本身不改轮次账状态（wr_* 仍由轮次工具管）：本轮的 open 轮原样保留。
+        rounds = {row["round_id"]: row for row in self.work_rounds().status()["rounds"]}
+        self.assertIn(own["round_id"], rounds)
+        self.assertEqual(rounds[own["round_id"]]["state"], "open")
+
+    def test_top_level_workline_declaration_is_honoured(self):
+        """顶层 `workline`（旧写法）同样被读到：同一工作线的别的 exp 未结束 ⇒ 拒。"""
+        built = self.prepare_with_workline(plan_id="P1", top_level_workline="wl-main")
+        started = self.begin_round(exp="E2", session="session-other", workline="wl-main")
+        result = self.check(built["plan"])
+        self.assertFalse(result["ok"])
+        gate = result["checks"]["work_round"]
+        self.assertEqual(gate["workline"], "wl-main")
+        self.assertIn(started["round_id"], "；".join(gate["problems"]))
+        self.assertEqual(self.marker_lines(), [])
+        self.assertEqual(self.run_row_count(), 0)
+
+    def test_explicit_bad_workline_is_refused(self):
+        """显式坏工作线 ⇒ 拒（⛔ 不静默回到「没声明」）；拒绝路径 0 子进程、无 run 残留。"""
+        shapes = (
+            ("bad_pattern", {"workline": "main line!"}, "main line!"),
+            ("bad_type", {"workline": 123}, "123"),
+            ("empty_string", {"workline": ""}, "不当作"),
+            ("not_object", "wl-main", "不是对象"),
+        )
+        for index, (label, block, needle) in enumerate(shapes):
+            with self.subTest(shape=label):
+                plan_id = "Pbad%d" % index
+                built = self.prepare_with_workline(plan_id=plan_id, workline_block=block)
+                result = self.check(built["plan"])
+                self.assertFalse(result["ok"])
+                gate = result["checks"]["work_round"]
+                self.assertFalse(gate["ok"])
+                self.assertIsNone(gate["workline"])
+                self.assertIn(needle, "；".join(gate["problems"]))
+                self.assertEqual(self.marker_lines(), [])
+                self.assertEqual(self.run_row_count(), 0)
+        # 对照：`work_round` 是空对象（真的没声明工作线）⇒ legacy 照旧，不拒
+        built = self.prepare_with_workline(plan_id="Pnone", workline_block={})
+        result = self.check(built["plan"])
+        self.assertTrue(result["ok"], result["problems"])
+        self.assertEqual(result["checks"]["work_round"]["problems"], [])
+
+    def test_unmappable_plan_id_still_enforces_open_round(self):
+        """计划号不是轮次 exp 形状时，本会话的 open 轮照旧拒绝（⛔ 不被形状短路）。"""
+        built = self.prepare_with_workline(plan_id="第3轮实验")
+        started = self.begin_round(exp="E2", session=SESSION, workline="wl-main")
+        result = self.check(built["plan"])
+        self.assertFalse(result["ok"])
+        gate = result["checks"]["work_round"]
+        self.assertFalse(gate["ok"])
+        self.assertFalse(gate["exp_mapped"])
+        self.assertIn("不能在这个 exp 上起跑", "；".join(gate["problems"]))
+        self.assertIn(started["round_id"], "；".join(gate["problems"]))
+        self.assertTrue(gate["note"] and "只跳过" in gate["note"])
+        with self.assertRaises(WorkflowError):
+            self.launch(built["plan"])
+        self.assertEqual(self.marker_lines(), [])
+        self.assertEqual(self.run_row_count(), 0)
+
+    def test_unmappable_plan_id_still_enforces_pending_compaction(self):
+        """计划号不可映射时，本会话「已结束但压缩未确认」照旧拒绝（⛔ 整段闸静默失效）。"""
+        from kernel.autoresearch.work_round import WorkRounds
+        required = WorkRounds(self.ws, compaction_policy="required",
+                              host_verifier=lambda kind, payload: {"verified": False})
+        started = required.begin(exp="E2", session=SESSION, workline="wl-main",
+                                 objective="待压缩状态必须由真实状态机产生",
+                                 criteria=["压缩确认后才允许下一轮"])
+        criterion = started["criteria"][0]["id"]
+        unmet = self.ws / "evidence" / "unmet.txt"
+        unmet.write_text("入口校验未落地（原始输出见本行）\n", encoding="utf-8")
+        finished = required.finish(
+            exp="E2", round_id=started["round_id"], session=SESSION, verdict="ended_unmet",
+            reason="装置未通：本轮尝试到此为止",
+            evidence=[{"criterion": criterion, "kind": "artifact",
+                       "path": "evidence/unmet.txt", "outcome": "not_met"}])
+        self.assertTrue(finished["compaction"]["pending"])
+
+        built = self.prepare_with_workline(plan_id="第3轮实验")
+        result = self.check(built["plan"])
+        self.assertFalse(result["ok"])
+        gate = result["checks"]["work_round"]
+        self.assertFalse(gate["ok"])
+        self.assertIn("压缩未确认", "；".join(gate["problems"]))
+        self.assertIn(started["round_id"], "；".join(gate["problems"]))
+        with self.assertRaises(WorkflowError):
+            self.launch(built["plan"])
+        self.assertEqual(self.marker_lines(), [])
+        self.assertEqual(self.run_row_count(), 0)
+
+    def test_unmappable_plan_id_without_blocking_state_is_runnable(self):
+        """计划号不可映射本身**不是**拒绝理由：没有阻塞状态时照旧可跑（⛔ 不做过度拒绝）。"""
+        built = self.prepare_with_workline(plan_id="第3轮实验")
+        result = self.check(built["plan"])
+        self.assertTrue(result["ok"], result["problems"])
+        gate = result["checks"]["work_round"]
+        self.assertTrue(gate["applied"])
+        self.assertTrue(gate["ok"])
+        self.assertEqual(gate["problems"], [])
+        self.assertFalse(gate["exp_mapped"])       # 边界如实标出，但不追加拒绝理由
+        self.assertTrue(gate["note"])
+        run = self.launch(built["plan"])
+        self.assertEqual(run["exitcode"], 0)
+        self.assertEqual(self.marker_lines(), ["A"])
+        self.assertEqual(self.run_row_count(), 1)
 
 
 if __name__ == "__main__":

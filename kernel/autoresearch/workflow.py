@@ -1,4 +1,10 @@
 # GENERATED-BY: research execution main chain migration, 2026-11-09
+# LAST-EDIT: 2026-12-11（r323）第 9 步把**手中已解析的 plan_obj** 交给 `_work_round_gate`，
+#            由 `work_round.plan_workline()` 显式取工作线再传 `launch_problems(workline=…)`：
+#            ⛔ 不再退回 `.autoresearch/<plan_id>/plan.json` 那条主链从不写的隐式路径猜「没声明」；
+#            显式坏工作线记问题并拒（不静默降级）；计划号不是 exp 形状时只跳过「本 exp 自己的
+#            open 轮」这一层，会话级待压缩 / 未结束轮照旧（边界记 exp_mapped / note）。
+#            仍只增加检查，不替代专题接手、授权、源码身份与计划动作审计，不发执行资格。
 # LAST-EDIT: 2026-12-11（r281）起跑闸第 9 步接入通用轮次只读接缝 `work_round.launch_problems`：
 #            同一串行工作线的未结束轮次 / 待压缩确认在起跑前真正拒绝；本轮次约束只增加检查，
 #            不替代专题接手、授权、源码身份与计划动作审计，也不发任何执行资格。
@@ -13,6 +19,8 @@
 #         与 AutoDL实验/tool/exp_launch.py（先检查后起跑、传递真实退出码）；⛔ 不含专题号、机器、读数、渠道、预算值。
 #         记录机制对应上游请求 R395（起跑前置 + 启动记录）；判据门槛对应 R394（在 governance 侧实现）。
 # CUMULATIVE-DELTA: 2026-11-09 增加复盘v2下一步信息与真实判据来源；旧复盘兼容但缺项明确 unknown。
+#   2026-12-11（r323）：第 9 步的工作线改由**调用方 plan_obj** 显式提供（`work_round.plan_workline`），
+#   显式坏工作线 fail-closed；计划号不可映射为 exp 时不再让整段轮次闸静默 no-op。
 #   2026-12-11（r281）：`_gate` 新增第 9 步「通用轮次」（`checks["work_round"]`），委托
 #   `work_round.launch_problems()`；没有 `wr_*` 表或 `work_round` 模块的旧工作区照旧（不误伤），
 #   轮次账不可判则拒绝启动。⛔ 不改 validate_plan / prepare / 授权 / 预算任何判据。
@@ -39,7 +47,8 @@
     check    只读起跑闸：计划与已冻结版本一致 → 准备记录未过期 → 实际 argv 命中事前声明 →
              前轮无未复盘（J5）→ 未重跑同一轮（J6）→ 审计 audit_state →
              监控（**唯一意图权威**：`Monitoring.check_start`，可注入；未接线即拒）→ 执行准入 →
-             通用轮次（`work_round.launch_problems` 的只读接缝：同一工作线未结束 / 待压缩即拒）。
+             通用轮次（`work_round.launch_problems` 的只读接缝：同一工作线未结束 / 待压缩即拒；
+             工作线取**计划对象**里显式声明的那条，不靠隐式路径猜）。
              ⛔ 不写盘、⛔ 不起子进程。**全过时**返回 `preflight_record`（`kind="preflight"`、
              `launched=false`、绑定计划 sha256 / 实际 argv / UTC 时间 / 本次 gates）；不过则 `None`。
     launch   同一套闸；全过才在 **sqlite 事务里原子占用**唯一活跃 run，并在事务内**只读复核**
@@ -1599,7 +1608,9 @@ class Workflow:
 
             # ---- 9. 通用轮次（`wr_*`）：同一工作线的未结束 / 待压缩状态（只读接缝）----
             # ⛔ 只增加检查：轮次约束不替代专题接手、授权、源码身份与计划动作审计。
-            work_round = self._work_round_gate(owner_session, plan_id)
+            # 工作线**由计划对象显式给出**（闸手里已经有 plan_obj）；⛔ 不再退回
+            # `.autoresearch/<plan>/plan.json` 那条主链从不写的隐式路径去猜。
+            work_round = self._work_round_gate(owner_session, plan_id, plan=plan_obj)
             checks["work_round"] = work_round
             if not work_round["ok"]:
                 problems.extend("通用轮次：" + item for item in work_round["problems"])
@@ -1657,19 +1668,31 @@ class Workflow:
                 "hypothesis": hypothesis, "actual_argv": actual,
                 "timeout_seconds": None, "target": None}
 
-    def _work_round_gate(self, owner_session, plan_id):
+    def _work_round_gate(self, owner_session, plan_id, *, plan=None):
         """通用轮次（`wr_*`）的**只读**接缝：把 `work_round.launch_problems()` 接到起跑闸上。
 
         依据：`kernel/contracts/research_core.md` §2「开始时检查同一工作线的未结束状态」与
         框架预期 §15.9.2-4「受控执行入口核对轮次归属及状态」。⛔ 轮次约束**只增加检查**：
         它不替代专题接手、授权、源码身份与计划动作审计，也不发任何执行资格 / 判词。
 
+        工作线**从调用方已解析的 `plan` 取**（`work_round.plan_workline()`，嵌套
+        `work_round.workline` 优先、顶层 `workline` 兼容）。⛔ 不用
+        `.autoresearch/<plan_id>/plan.json` 那条**主链从不写**的隐式路径去猜「没声明」：
+        计划对象就在 `_gate` 手里（`_load_plan` 已解析），拿它判才是接线。
+
         口径全部**委托** `work_round.launch_problems()`（本层⛔ 不另判一套）：
           ① 本会话有「已结束但压缩未确认」的轮次 ⇒ 拒（先让宿主写可信压缩回执）；
-          ② 本工作线在别的 exp 仍未结束 ⇒ 拒（同一串行工作线不能并行起跑）；
+          ② 计划声明的工作线在别的 exp 仍未结束 ⇒ 拒（同一串行工作线不能并行起跑）；
           ③ 本 exp 的 open 轮不属于当前会话、或本 exp 只有 paused 轮 ⇒ 拒（换正确会话 / 先 resume）；
           ④ 本会话在别的 exp 还有 open / paused 轮 ⇒ 拒（先 finish 那一轮）。
-        没有本 exp 的轮次、当前会话也没有别的未结束轮 ⇒ 空（研究轮照旧，⛔ 不误伤旧工作区）。
+        没有本 exp 的轮次、当前会话也没有别的未结束轮、计划也没声明工作线 ⇒ 空
+        （研究轮照旧，⛔ 不误伤旧工作区 / 旧计划）。
+
+        计划号不是轮次 exp 形状时（生产允许自由文本计划号）：**只跳过 ③**（本 exp 自己的
+        open 轮无从判），① / ② / ④ 照旧；⛔ 不追加拒绝理由（不把「不可映射」当「实验非法」）。
+        这个边界写进 `checks.work_round.exp_mapped=False` 与 `note`，⛔ 不静默。
+        显式写了**坏工作线**（空 / null / 坏类型 / 非 `wl-…`）⇒ 由 `plan_workline()` 返回问题，
+        本层记成问题并拒绝（⛔ 不降级成「没声明」）。
 
         fail-open / fail-closed（⛔ 不把「不可判」当成「一轮都没有」）：
           * 库不存在、或这套账还没启用（没有 `wr_*` 表）⇒ 空（legacy 行为不变；这是
@@ -1679,25 +1702,42 @@ class Workflow:
           * 状态读失败 / 完整性错误 ⇒ 记问题并拒绝启动。
         """
         gate = {"authority": "work_round.launch_problems", "ok": True, "applied": False,
-                "unavailable": False, "problems": [], "note": None}
+                "unavailable": False, "problems": [], "note": None,
+                "workline": None, "exp_mapped": True}
         try:
-            from .work_round import WorkRounds
+            from .work_round import WorkRounds, is_round_exp, plan_workline
         except (ImportError, ModuleNotFoundError) as exc:
             gate.update(ok=False, applied=False, unavailable=True,
                         problems=[f"通用轮次判据不可用（work_round 模块导入失败："
                                   f"{type(exc).__name__}: {exc}）：⛔ 不当作「没有未结束轮次」；"
                                   "把该模块补回安装后重试（本轮不启动）"])
             return gate
+        workline, workline_problem = None, None
+        exp_mapped = is_round_exp(plan_id)
+        gate["workline_source"] = "plan" if plan is not None else "implicit"
+        if plan is not None:
+            try:
+                workline, workline_problem = plan_workline(plan)
+            except Exception as exc:  # noqa: BLE001 - 计划形状不可判不等于没有工作线
+                workline, workline_problem = None, (
+                    f"工作线不可判（{type(exc).__name__}: {exc}）：⛔ 不当作「没声明工作线」")
         try:
             rounds = WorkRounds(self.root, db=self.db, readonly=True)
             problems = [str(item) for item in rounds.launch_problems(
-                exp=plan_id, session=owner_session)]
+                exp=plan_id, session=owner_session, workline=workline)]
         except Exception as exc:  # noqa: BLE001 - 轮次账坏掉不等于核过
             gate.update(ok=False, applied=True,
                         problems=[f"通用轮次状态不可判（{type(exc).__name__}: {exc}）："
                                   "不可判即不放行"])
             return gate
-        gate.update(applied=True, ok=not problems, problems=problems)
+        if workline_problem:
+            problems.insert(0, workline_problem)
+        gate.update(applied=True, ok=not problems, problems=problems,
+                    workline=workline, exp_mapped=exp_mapped)
+        if not exp_mapped:
+            gate["note"] = ("计划号不能映射为轮次 exp：只跳过「本 exp 自己的 open 轮」这一层；"
+                            "会话级待压缩 / 未结束轮与工作线级判据照旧执行"
+                            "（⛔ 不把不可映射当成「没有轮次」）")
         return gate
 
     def _authorization_gate(self, plan, owner_session, plan_id, record):

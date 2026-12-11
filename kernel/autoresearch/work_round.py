@@ -1,4 +1,8 @@
 # GENERATED-BY: 通用 core 更新（六类工作与通用轮次）
+# LAST-EDIT: 2026-12-11（r323）工作线来源与不可映射计划号：新增 `plan_workline()` / `is_round_exp()`
+#            （闸从调用方 plan_obj 显式取工作线；显式坏值失败关闭），`launch_problems()` 不再因
+#            计划号形状提前 return[] —— 会话级待压缩 / 未结束轮与工作线冲突照旧，只跳过
+#            「本 exp 自己的 open 轮」；隐式 `<root>/.autoresearch/<exp>/plan.json` 仅旧用法兜底。
 # LAST-EDIT: 2026-12-11（r281）文档口径 + 拒绝文案：`launch_problems()` 已由 `Workflow._gate`
 #            第 9 步只读调用（受控起跑网真拒绝），不再写「未插进 Workflow.start()」；「打开中的轮次
 #            属于别人」那条补上阻挡的 round_id 与继续位置（§15.9.2-1）。⛔ 判据与阈值未改。
@@ -27,6 +31,11 @@
   **只读**查询。自 2026-12-11（r281）起 `Workflow._gate` 第 9 步（check / start 共用同一闸）
   以只读方式调用 `launch_problems()`，同一工作线的未结束 / 待压缩状态会在起跑前真正拒绝；
   ⛔ 仍未替换 `Workflow` 的 prepare / check / start / finish / review 任何判据，也不发执行资格。
+  **工作线从哪来（2026-12-11 r323 对齐）**：闸把**手中已解析的计划对象**交给 `plan_workline()`
+  再显式传 `workline=`；隐式文件路径 `<root>/.autoresearch/<exp>/plan.json` 只是旧别名的
+  兜底，主链计划不在那儿（`lifecycle.plan_projection` 写 `topics/<topic>/plans/<plan>/plan.json`）。
+  显式写了坏工作线 ⇒ 报错拒绝（⛔ 不静默当成「没声明」）；计划号不是 exp 形状时只跳过
+  「本 exp 自己的 open 轮」这一层，会话级待压缩 / 未结束轮与工作线级判据照旧。
 * **没有执行权**：本模块不 import subprocess、不 spawn、不开机。`run_evidence()` 只把请求交给
   **调用方注入的受控执行器**，未注入一律拒；执行锚点只认既有执行路径已经落库的 `wf_runs` /
   `wf_finishes` 记录，或宿主核验器核过的证据。
@@ -173,7 +182,8 @@ __all__ = [
     "COMPACTION_POLICIES", "COMPACTION_PROTOCOL", "EVIDENCE_PROTOCOL", "SESSION_ENV",
     "ATTEST_KEY_ENV", "EVIDENCE_KEY_ENV", "MIN_SECRET_CHARS", "ACK_SCOPES",
     "WorkRoundError", "InputError", "RuleError", "IntegrityError",
-    "WorkRounds", "HostKeyVerifier", "normalize_session", "main",
+    "WorkRounds", "HostKeyVerifier", "normalize_session", "plan_workline",
+    "is_round_exp", "main",
 ]
 
 
@@ -242,6 +252,53 @@ def validate_exp(exp) -> str:
     if not isinstance(exp, str) or not EXP_RE.match(exp) or ".." in exp or exp.endswith("."):
         raise InputError(f"实验号不合法（须字母数字开头的 token）：{exp!r}")
     return exp
+
+
+def is_round_exp(value) -> bool:
+    """这个值能不能当作轮次 exp（`EXP_RE` 形状）。
+
+    只回答形状，不判「这个实验该不该跑」：返回 False 表示**本 exp 自己的 open 轮**这一层
+    无从判（计划号是自由文本时就是这种情形），⛔ 不表示实验非法、也⛔ 不表示没有未结束轮次。
+    """
+    return isinstance(value, str) and bool(EXP_RE.match(value)) \
+        and ".." not in value and not value.endswith(".")
+
+
+def plan_workline(plan):
+    """从计划对象取「这条计划属于哪条串行工作线」。返回 ``(workline, problem)``。
+
+    口径（与 `_plan_workline` 的文件口径一致，嵌套优先、顶层兼容）：
+
+    * **未声明**（没有 ``work_round.workline`` 也没有顶层 ``workline``）⇒ ``(None, None)``：
+      旧计划 / 不打算登记轮次的本地工作照旧，⛔ 不因「没写」拒绝；
+    * **合法 `wl-…`** ⇒ ``(workline, None)``；
+    * **显式写了却不可用**（空串 / ``null`` / bad 类型 / 不匹配 `wl-<token>` / ``work_round``
+      不是对象）⇒ ``(None, "<问题句>")``：⛔ 不静默降级成「没声明」—— 写错的工作线不该
+      悄悄变成「不分线」，那会让同一串行工作线上并行起跑。
+
+    本函数**只读**、不碰库；返回值里的 problem 由调用方决定怎么呈现（闸里记问题并拒绝）。
+    """
+    if not isinstance(plan, dict):
+        return None, "计划必须是 JSON 对象才能取工作线：⛔ 不当作「没声明工作线」"
+    candidates = []
+    raw = plan.get("work_round")
+    if raw is not None:
+        if not isinstance(raw, dict):
+            return None, ("计划里的 work_round 显式给了但不是对象"
+                          f"（要 {{\"workline\": \"wl-…\"}}，实际 {type(raw).__name__}）："
+                          "⛔ 不当作「没声明工作线」")
+        if "workline" in raw:
+            candidates.append(("work_round.workline", raw.get("workline")))
+    if "workline" in plan:
+        candidates.append(("workline", plan.get("workline")))
+    for field, value in candidates:
+        if isinstance(value, str):
+            token = value.strip()
+            if token and WORKLINE_RE.match(token):
+                return token, None
+        return None, (f"计划的 {field} 显式给了但不可用（要求 wl-<字母数字开头的 token>）："
+                      f"{value!r} ⇒ ⛔ 不当作「没声明工作线」；改成合法值或删掉该字段")
+    return None, None
 
 
 def normalize_session(value):
@@ -1620,20 +1677,32 @@ class WorkRounds:
     def launch_problems(self, *, exp, session=None, workline=None) -> list[str]:
         """启动前闸的**只读**接缝：**无轮次归属 ⇒ 返回 []**（旧实验照旧，⛔ 不误伤）。
 
-        判据（跨 exp，因为一条工作线可以跨实验）：
-          ① 本会话有任何「已结束且待压缩确认」的轮次 ⇒ 拒；
-          ② 本工作线在**别的 exp** 仍有 open / paused 轮次 ⇒ 拒；
+        判据（跨 exp，因为一条工作线可以跨实验）——按「判断需不需要 exp」分三层：
+
+          ① 本会话有任何「已结束且待压缩确认」的轮次 ⇒ 拒（**不依赖 exp**）；
+          ② 本工作线在**别的 exp** 仍有 open / paused 轮次 ⇒ 拒（exp 不可映射时按保守口径：
+             该工作线上任何未结束轮都算「别的实验」，⛔ 不当作没有冲突）；
           ③ 本 exp 自己的轮次：没有 open 轮（或只有 paused）⇒ 拒；open 轮的负责人必须等于
-             当前会话。
+             当前会话（**只在 exp 形状可映射时判**）；
+          ④ 本会话在别处还有 open / paused ⇒ 拒（**不依赖 exp**，⛔ 不被计划号形状短路）。
+
+        ⚠️ `exp` 是**计划号**（生产由 `Workflow._gate` 第 9 步传入，不保证是 `wf`/`wr` 的
+        token 形状）。计划号不是 `EXP_RE` 形状时**只跳过 ③ 这一层**（本 exp 自己的 open 轮
+        无从判），① / ② / ④ 照旧 —— ⛔ 不因为一个自由文本计划号就把整段闸跳过（那等于
+        静默失效），也⛔ 不把「不可映射」当成「实验非法」：不追加任何拒绝理由，边界由闸写进
+        `checks.work_round` 的 `exp_mapped` / `note`。
         ⛔ 本函数**不写盘**（`readonly=True` 构造即可），也⛔ 不给任何执行资格。自 2026-12-11
         （r281）起它是生产调用（`Workflow._gate` 第 9 步），不再只是「等调用方的接缝」。
         """
         if not self.db.is_file():
             return []
+        exp_problem = None
         try:
             exp = validate_exp(exp)
-        except InputError:
-            return []
+        except InputError as exc:
+            # 计划号形状不可映射：只跳过 ③（本 exp 自己的 open 轮），其余判据照旧执行。
+            exp_problem = str(exc)
+            exp = None
         if workline is not None:
             validate_workline(workline)
         session = normalize_session(session or os.environ.get(SESSION_ENV))
@@ -1644,18 +1713,26 @@ class WorkRounds:
         if not state["readable"]:
             # 库在但没有 wr_* 表 ⇒ 这套轮次账还没启用（旧工作区照旧，⛔ 不误伤旧实验）。
             return []
-        workline = workline or self._plan_workline(exp)
+        workline_problem = None
+        if workline is None and exp is not None:
+            # legacy 隐式路径：只有调用方没有把计划交给本层时才会走到这里。
+            workline, workline_problem = self._plan_workline(exp)
         rounds = state["rounds"]
         problems: list[str] = []
+        if workline_problem is not None:
+            problems.append(workline_problem)
+        # ① 本会话待压缩：不依赖 exp 能不能映射。
         if session is not None:
             mine = [row for row in state["pending_compaction"]
                     if row["session"] == session]
             if mine:
                 problems.append("本会话有已结束但压缩未确认的轮次，下一轮不能开始：" +
                                 "、".join(f"{row['round_id']}({row['exp']})" for row in mine))
+        # ② 工作线跨 exp 串行：exp 不可映射时把该线所有未结束轮都算「别的实验」（保守）。
         if workline is not None:
             elsewhere = [row for row in rounds
-                         if row["workline"] == workline and row["exp"] != exp
+                         if row["workline"] == workline
+                         and (exp is None or row["exp"] != exp)
                          and row["state"] in ("open", "paused")]
             if elsewhere:
                 problems.append(
@@ -1663,21 +1740,32 @@ class WorkRounds:
                     "、".join(f"{row['round_id']}({row['exp']} · {row['state']})"
                              for row in elsewhere) +
                     " ⇒ 同一串行工作线不能并行起跑")
-        own = [row for row in rounds if row["exp"] == exp]
-        if own or workline is not None:
-            own_open = [row for row in own if row["state"] == "open"]
-            own_paused = [row for row in own if row["state"] == "paused"]
-            if own_paused and not own_open:
-                problems.append(f"本 exp 的轮次 {own_paused[-1]['round_id']} 处于暂停："
-                                "先 resume 再启动")
-            elif not own_open:
-                problems.append("本 exp 还没有打开的轮次：先 work-round begin 冻结目标与验收项")
-            elif session is not None and own_open[-1]["session"] != session:
-                # 「返回阻挡的轮次及继续位置」（§15.9.2-1）：点明是哪一轮、属于谁、怎么接手。
-                problems.append(f"打开中的轮次属于 {own_open[-1]['session']}，"
-                                f"当前会话不能接手启动（阻挡的轮次 {own_open[-1]['round_id']}："
-                                "先由原会话 finish，或按同一会话继续）")
+        if exp is not None:
+            own = [row for row in rounds if row["exp"] == exp]
+            if own or workline is not None:
+                own_open = [row for row in own if row["state"] == "open"]
+                own_paused = [row for row in own if row["state"] == "paused"]
+                if own_paused and not own_open:
+                    problems.append(f"本 exp 的轮次 {own_paused[-1]['round_id']} 处于暂停："
+                                    "先 resume 再启动")
+                elif not own_open:
+                    problems.append("本 exp 还没有打开的轮次：先 work-round begin 冻结目标与验收项")
+                elif session is not None and own_open[-1]["session"] != session:
+                    # 「返回阻挡的轮次及继续位置」（§15.9.2-1）：点明是哪一轮、属于谁、怎么接手。
+                    problems.append(f"打开中的轮次属于 {own_open[-1]['session']}，"
+                                    f"当前会话不能接手启动（阻挡的轮次 {own_open[-1]['round_id']}："
+                                    "先由原会话 finish，或按同一会话继续）")
+            elif session is not None:
+                mine = [row for row in rounds if row["session"] == session
+                        and row["state"] in ("open", "paused")]
+                if mine:
+                    problems.append(
+                        "本会话仍有未结束的轮次，不能在这个 exp 上起跑：" +
+                        "、".join(f"{row['round_id']}({row['exp']} · {row['workline']} · "
+                                 f"{row['state']})" for row in mine[:4]) +
+                        " ⇒ 先 finish 那一轮（或在计划里声明 workline 以便分线）")
         elif session is not None:
+            # exp 不可映射：③ 跳过（壳里没有可判的 exp），④ 照旧 —— 会话级判据不被形状短路。
             mine = [row for row in rounds if row["session"] == session
                     and row["state"] in ("open", "paused")]
             if mine:
@@ -1685,28 +1773,30 @@ class WorkRounds:
                     "本会话仍有未结束的轮次，不能在这个 exp 上起跑：" +
                     "、".join(f"{row['round_id']}({row['exp']} · {row['workline']} · "
                              f"{row['state']})" for row in mine[:4]) +
-                    " ⇒ 先 finish 那一轮（或在计划里声明 workline 以便分线）")
+                    " ⇒ 先 finish 那一轮（或在计划里声明 workline 以便分线；"
+                    f"计划号不满足轮次 exp 形状：{exp_problem}）")
         return problems
 
     def _plan_workline(self, exp):
+        """legacy 隐式路径：`<root>/.autoresearch/<exp>/plan.json` 里的工作线。
+
+        返回 ``(workline, problem)``：文件不存在 / 读不出来 ⇒ ``(None, None)``（旧行为：
+        ⛔ 不据此拒绝）；文件里**显式写了坏值** ⇒ ``(None, problem)``（⛔ 不静默当成没声明）。
+
+        ⚠️ 生产主链的计划落在 `topics/<topic>/plans/<plan>/plan.json`（`lifecycle.plan_projection`），
+        不在这个路径上；`Workflow._gate` 现在把**手中已解析的 plan_obj** 直接交给
+        `launch_problems(workline=…)`，本路径只服务「调用方没给计划」的旧用法。
+        """
         path = self.root / STATE_DIR / exp / "plan.json"
         if not path.is_file():
-            return None
+            return None, None
         try:
             plan = json.loads(path.read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            return None
+            return None, None
         if not isinstance(plan, dict):
-            return None
-        candidates = []
-        raw = plan.get("work_round")
-        if isinstance(raw, dict):
-            candidates.append(raw.get("workline"))
-        candidates.append(plan.get("workline"))
-        for value in candidates:
-            if isinstance(value, str) and WORKLINE_RE.match(value.strip()):
-                return value.strip()
-        return None
+            return None, None
+        return plan_workline(plan)
 
     # -- ack-compaction：只登记宿主接口状态（⛔ 不移植密钥、不部署） -----------
 
