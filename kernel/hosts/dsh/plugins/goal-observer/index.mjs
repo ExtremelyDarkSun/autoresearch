@@ -1,5 +1,6 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: 2026-12-11：接入严格文本回执、独立提问等待、待回答反馈和旧超时消费前过滤；仅离线验证。
+// LAST-EDIT: 2026-12-11（0.3.3）：PLUGIN_VERSION 升 0.3.3；DEFAULT_POLICY 代答边界随 observer-core 对齐现行裁定（只剩平台线上提交不能代答）。
+// PREVIOUS-LAST-EDIT: 2026-12-11：接入严格文本回执、独立提问等待、待回答反馈和旧超时消费前过滤；仅离线验证。
 // PREVIOUS-LAST-EDIT: 2026-12-10 02:35 +08:00（`Get-Date` 实测；scope-round51）：非 passive 的 goalObserver provide 冲突改为 fail closed
 //            （清 provider/queue 后抛 GOAL_OBSERVER_SERVICE_CONFLICT，不注册 pre-step/goal 监听、不写 identity）。
 //            （普通观察轮与提问转交轮按专题 FIFO；排到后重核）；continuationHold 补 DELIVERY_UNKNOWN；
@@ -20,7 +21,10 @@
 //          不改 goal 轮正文、不改消息原件、不暂停/不 block、不冒充用户授权。
 // ORIGIN: 部署模块 dsh-goal-observer-v013/index.mjs（2026-11-13 读码提取；飞书发送器、私有路径、聊天 ID、话题、
 //          Python 解释器探测、ctx.get('notifier') 通道全部移除）
-// CUMULATIVE-DELTA: 0.3.2。相对 0.3.1：
+// CUMULATIVE-DELTA: 0.3.3 相对 0.3.2：DEFAULT_POLICY 代答边界按 2026-11-30 / 11-28 现行裁定收窄 ——
+//   已获当前用户明确委托且在既有预算/边界内的继续做、不再逐项问人；缺权限只隔离该动作；只剩平台线上提交不能代答；
+//   沉默不产生许可、不解除原生提问等待。⛔ 不改控制面、不新增授权机制、不解析代答前缀、不开 ask 渠道。
+// 0.3.2。相对 0.3.1：
 //   ① observeOnly（缺省 false）：true 时入口仍观察，但撤回**全部**控制面副作用 —— 无指令注入、无 complete/pause、
 //      无 notify/appendRecord/根诊断、不 provide goalObserver（避免新先注册抢旧服务/丢 notifyQuestion）、
 //      不 restoreClaimed/reject/覆盖下游 decision；next 只调一次，返回对象或异常原样传播。
@@ -81,7 +85,7 @@ export const name = 'goal-observer'
 // 缺这两个服务时由 apply 内的续接创建失败路径给出明确诊断（如 sdk-load-failed / continuation-create-failed），
 // 0 次直调并让原生 goal 轮继续；真实 Cordis 加载层夹具见 evidence/round22/cordis-inject-fixture.mjs。
 export const inject = ['agents', 'goals', 'llm']
-export const PLUGIN_VERSION = '0.3.2'
+export const PLUGIN_VERSION = '0.3.3'
 
 // 测试用注入点：替换 spawn 和时钟，避免任何真实发送、避免真等 5 分钟。
 // 生产路径永远是 node:child_process.spawn + Date.now。

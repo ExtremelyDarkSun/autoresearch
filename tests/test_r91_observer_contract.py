@@ -176,10 +176,23 @@ class InstalledObservanceContractTest(unittest.TestCase):
             self.assertIn('观察者', text, entry['path'] + ' 不再说明观察者载体')
 
     def test_r6_keeps_stop_authorization_and_evidence_boundaries(self):
-        """纠正载体不得削弱：用户停止优先、授权边界、阶段证据与未部署边界都要留住。"""
+        """纠正载体不得削弱：用户停止优先、授权边界、阶段证据与未部署边界都要留住。
+
+        2026-12-11：代答边界按现行裁定收窄为只剩平台线上提交；这里把该口径钉在安装件上，
+        防止有人再把「付款 / 注册 / 支付 / 验证码 / 重启一律真人确认」写回成额外门槛。
+        """
         text = (self.framework / 'contracts/context_budget.md').read_text(encoding='utf-8-sig')
         for marker in ('用户停止', '授权边界', '部署验收', '不能证明'):
             self.assertIn(marker, text, 'context_budget.md 丢失既有边界：' + marker)
+        # 现行：代答不作数的只剩平台线上提交；重启 2026-11-30 移出、四类 2026-11-28 移出。
+        for marker in ('只剩平台线上提交', '2026-11-30', '2026-11-28', '超时不等于【代答】'):
+            self.assertIn(marker, text, 'context_budget.md 缺少现行代答边界：' + marker)
+        # 旧全称门槛不得回潮（它会把已获明确委托的重启/付款类又收回去）。
+        for forbidden in ('始终由真人确认', '手机验证码和重启授权'):
+            self.assertNotIn(forbidden, text, 'context_budget.md 又写回旧额外门槛：' + forbidden)
+        # 条件式授权与默认边界必须同时在场。
+        for marker in ('当前用户明确的委托', '未明确委托时', '公开模板不继承'):
+            self.assertIn(marker, text, 'context_budget.md 缺少条件式授权边界：' + marker)
 
     def test_public_sync_doc_has_no_current_opposite_observer_command(self):
         """公开同步说明里的「当前公开行为」不得仍命令每轮直调、不建常驻子会话。

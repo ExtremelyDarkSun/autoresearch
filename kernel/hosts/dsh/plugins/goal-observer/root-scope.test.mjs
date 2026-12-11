@@ -144,8 +144,8 @@ test.afterEach(() => {
 })
 
 // ── 纯函数：严格收口与统一谓词 ────────────────────────────────────────────
-test('版本 0.3.2；rootSessionIds 省略=null、显式[]=空、严格拒绝非法形状', () => {
-  assert.equal(PLUGIN_VERSION, '0.3.2')
+test('版本 0.3.3；rootSessionIds 省略=null、显式[]=空、严格拒绝非法形状', () => {
+  assert.equal(PLUGIN_VERSION, '0.3.3')
   assert.equal(normalizeSettings({ enabled: true }).rootSessionIds, null)
   assert.equal(normalizeSettings({ enabled: true }).disarmOnDispose, true)
   const empty = normalizeSettings({ enabled: true, rootSessionIds: [] }).rootSessionIds

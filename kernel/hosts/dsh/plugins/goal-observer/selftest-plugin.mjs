@@ -1,5 +1,7 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: 2026-12-09（round37 版本断言同步 0.3.2：只把 0.3.1 改成精确 0.3.2，不放宽成 /^0\.3\./ 掩盖不一致）
+// LAST-EDIT: 2026-12-11（0.3.3 代答边界对齐）：版本断言同步 0.3.3；新增一条接线检查，断言实际发给模拟模型的
+//          system 只留「平台线上提交不能代答」，并反例排除付款 / 注册 / 重启清单与私有服务字样。
+// PREVIOUS-LAST-EDIT: 2026-12-09（round37 版本断言同步 0.3.2：只把 0.3.1 改成精确 0.3.2，不放宽成 /^0\.3\./ 掩盖不一致）
 // PREVIOUS-LAST-EDIT: portable synchronization (DSH agent, 2026-11-13 +08:00)
 // PURPOSE: 观察者插件**接线**的离线自检 —— 用 test-sim-host.mjs 的假宿主驱动 index.mjs 的 apply()，
 //          覆盖：正常 continue/complete、pause 拦截、失败继续、过时 revision / 用户暂停/改目标、
@@ -104,7 +106,30 @@ await check('正常 continue：追加一条独立来源指令，goal 与 goal �
   assert.equal(h.host.calls.terminal, 1, 'next 只应走到端点一次')
   assert.equal(h.host.llm.calls.length, 1)
   assert.equal(h.driver.blocks, 0)
-  assert.equal(h.host.provided.goalObserver.version, '0.3.2')
+  assert.equal(h.host.provided.goalObserver.version, '0.3.3')
+})
+
+await check('系统提示词接线：实际发给模型的 system 只留线上提交不能代答，已授权项不逐项问人', async () => {
+  const h = setup() // stateless 直调：system 就是 DEFAULT_POLICY（+ 可选 config.policy）
+  h.host.llm.push({ text: answer({ action: 'continue', instruction: '跑离线测试', evidence: '在既有授权内' }) })
+  await h.host.dispatchPreStep({ agent: h.agent, messages: [h.host.goalRoundMessage({ round: 2 })], signal: h.controller.signal })
+  const sent = h.host.llm.calls[0].system
+  assert.equal(typeof sent, 'string', '实际发送的 system 必须是字符串')
+  // 正例：以当前用户明确委托与既有预算/边界为条件；已授权继续、缺权限只隔离。
+  assert.match(sent, /当前用户明确的委托/)
+  assert.match(sent, /已授权的继续做，不再逐项问人/)
+  assert.match(sent, /只隔离该动作/)
+  // 代答不作数的只剩平台线上提交。
+  assert.match(sent, /平台线上提交始终不能由你代答/)
+  // 沉默不产生许可、不解除原生提问等待、不替用户作答。
+  assert.match(sent, /沉默不产生任何许可/)
+  assert.match(sent, /不解除原生提问工具的等待/)
+  assert.match(sent, /不许替用户作答/)
+  // 反例：不再把付款/注册/支付/验证码/重启并列成「需要真人决定」清单，也不提私有服务。
+  assert.doesNotMatch(sent, /付款|注册账号|验证码|重启/)
+  assert.doesNotMatch(sent, /飞书|feishu|lark/i)
+  // 工具表空：观察侧不能执行工具。
+  assert.deepEqual(h.host.llm.calls[0].tools, [])
 })
 
 await check('round 0（goal 初始提示）不触发观察者', async () => {
