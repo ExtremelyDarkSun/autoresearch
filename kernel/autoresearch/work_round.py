@@ -1,4 +1,7 @@
 # GENERATED-BY: 通用 core 更新（六类工作与通用轮次）
+# LAST-EDIT: 2026-12-11（r281）文档口径 + 拒绝文案：`launch_problems()` 已由 `Workflow._gate`
+#            第 9 步只读调用（受控起跑网真拒绝），不再写「未插进 Workflow.start()」；「打开中的轮次
+#            属于别人」那条补上阻挡的 round_id 与继续位置（§15.9.2-1）。⛔ 判据与阈值未改。
 # LAST-EDIT: 2026-12-04 +08:00（沿用 12-03 源规则）。移除任意 argv 执行通道：本模块**不执行**
 #            任何命令，执行锚点只引用既有受保护执行路径已落库的运行记录；压缩默认不要求。
 # CUMULATIVE-DELTA: 首版。串行轮次、机械证据、无执行旁路及可选宿主压缩接口。
@@ -20,8 +23,10 @@
   start / finish / review 任何行为 ⇒ 旧路径行为不变。
 * **同一个库**：默认落 `.autoresearch/runtime.sqlite3`，同一套 `BEGIN IMMEDIATE` 事务与
   append-only 触发器。只读入口用 `runtime.store.ReadonlyStore`（不建库、不建目录）。
-* **可选接缝**：`precheck()` / `launch_problems()` 是给启动前闸用的**只读**查询，由调用方主动调用；
-  ⛔ 本版本不把它插进 `Workflow.start()`，所以不能声称已经全链替换。
+* **可选接缝，已被受控起跑网关调用**：`precheck()` / `launch_problems()` 是给启动前闸用的
+  **只读**查询。自 2026-12-11（r281）起 `Workflow._gate` 第 9 步（check / start 共用同一闸）
+  以只读方式调用 `launch_problems()`，同一工作线的未结束 / 待压缩状态会在起跑前真正拒绝；
+  ⛔ 仍未替换 `Workflow` 的 prepare / check / start / finish / review 任何判据，也不发执行资格。
 * **没有执行权**：本模块不 import subprocess、不 spawn、不开机。`run_evidence()` 只把请求交给
   **调用方注入的受控执行器**，未注入一律拒；执行锚点只认既有执行路径已经落库的 `wf_runs` /
   `wf_finishes` 记录，或宿主核验器核过的证据。
@@ -1620,7 +1625,8 @@ class WorkRounds:
           ② 本工作线在**别的 exp** 仍有 open / paused 轮次 ⇒ 拒；
           ③ 本 exp 自己的轮次：没有 open 轮（或只有 paused）⇒ 拒；open 轮的负责人必须等于
              当前会话。
-        ⛔ 本版本不把该函数插进 `Workflow.start()`：它只是给调用方的接缝。
+        ⛔ 本函数**不写盘**（`readonly=True` 构造即可），也⛔ 不给任何执行资格。自 2026-12-11
+        （r281）起它是生产调用（`Workflow._gate` 第 9 步），不再只是「等调用方的接缝」。
         """
         if not self.db.is_file():
             return []
@@ -1667,8 +1673,10 @@ class WorkRounds:
             elif not own_open:
                 problems.append("本 exp 还没有打开的轮次：先 work-round begin 冻结目标与验收项")
             elif session is not None and own_open[-1]["session"] != session:
+                # 「返回阻挡的轮次及继续位置」（§15.9.2-1）：点明是哪一轮、属于谁、怎么接手。
                 problems.append(f"打开中的轮次属于 {own_open[-1]['session']}，"
-                                "当前会话不能接手启动")
+                                f"当前会话不能接手启动（阻挡的轮次 {own_open[-1]['round_id']}："
+                                "先由原会话 finish，或按同一会话继续）")
         elif session is not None:
             mine = [row for row in rounds if row["session"] == session
                     and row["state"] in ("open", "paused")]

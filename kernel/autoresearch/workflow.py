@@ -1,4 +1,7 @@
 # GENERATED-BY: research execution main chain migration, 2026-11-09
+# LAST-EDIT: 2026-12-11（r281）起跑闸第 9 步接入通用轮次只读接缝 `work_round.launch_problems`：
+#            同一串行工作线的未结束轮次 / 待压缩确认在起跑前真正拒绝；本轮次约束只增加检查，
+#            不替代专题接手、授权、源码身份与计划动作审计，也不发任何执行资格。
 # LAST-EDIT: 2026-12-11（r168）原话自查绑定改为按 (prepared_id, seq) 定位并保留完整绑定逐项对账；
 #            未核明文案改为「尚未核明是否影响…旧准备暂不可复用」；不修 d5129d6 历史、不动文档。
 # LAST-EDIT: 2026-11-13，R395 起跑/预检记录（`launch_record()` · 只在闸全过时产生 · 预检不冒充已启动）；
@@ -10,6 +13,9 @@
 #         与 AutoDL实验/tool/exp_launch.py（先检查后起跑、传递真实退出码）；⛔ 不含专题号、机器、读数、渠道、预算值。
 #         记录机制对应上游请求 R395（起跑前置 + 启动记录）；判据门槛对应 R394（在 governance 侧实现）。
 # CUMULATIVE-DELTA: 2026-11-09 增加复盘v2下一步信息与真实判据来源；旧复盘兼容但缺项明确 unknown。
+#   2026-12-11（r281）：`_gate` 新增第 9 步「通用轮次」（`checks["work_round"]`），委托
+#   `work_round.launch_problems()`；没有 `wr_*` 表或 `work_round` 模块的旧工作区照旧（不误伤），
+#   轮次账不可判则拒绝启动。⛔ 不改 validate_plan / prepare / 授权 / 预算任何判据。
 #   2026-11-13：新增 `launch_record()` 与 `check()` 的 `preflight_record` / `start()` 的 `launch_record`：
 #   记录绑定冻结计划 sha256（与文件 sha256）、实际 argv、UTC 时间与本次 gates；构造时拒收任何
 #   `ok=False` 的检查 ⇒ 不为「没全过」的轮次产生记录。`kind="preflight"` 带 `run_id` 直接拒
@@ -32,7 +38,8 @@
              → 来源清单 / 专题主文档 / 专题目标 / 该会话用户原话 / 旧复盘来源 逐个哈希 → append 记录
     check    只读起跑闸：计划与已冻结版本一致 → 准备记录未过期 → 实际 argv 命中事前声明 →
              前轮无未复盘（J5）→ 未重跑同一轮（J6）→ 审计 audit_state →
-             监控（**唯一意图权威**：`Monitoring.check_start`，可注入；未接线即拒）→ 执行准入。
+             监控（**唯一意图权威**：`Monitoring.check_start`，可注入；未接线即拒）→ 执行准入 →
+             通用轮次（`work_round.launch_problems` 的只读接缝：同一工作线未结束 / 待压缩即拒）。
              ⛔ 不写盘、⛔ 不起子进程。**全过时**返回 `preflight_record`（`kind="preflight"`、
              `launched=false`、绑定计划 sha256 / 实际 argv / UTC 时间 / 本次 gates）；不过则 `None`。
     launch   同一套闸；全过才在 **sqlite 事务里原子占用**唯一活跃 run，并在事务内**只读复核**
@@ -1590,7 +1597,14 @@ class Workflow:
             if not monitor["ok"]:
                 problems.extend("监控：" + item for item in monitor["problems"])
 
-            # ---- 9. 执行准入（预算 / 规模 / 决策；可注入；未接线默认拒）----
+            # ---- 9. 通用轮次（`wr_*`）：同一工作线的未结束 / 待压缩状态（只读接缝）----
+            # ⛔ 只增加检查：轮次约束不替代专题接手、授权、源码身份与计划动作审计。
+            work_round = self._work_round_gate(owner_session, plan_id)
+            checks["work_round"] = work_round
+            if not work_round["ok"]:
+                problems.extend("通用轮次：" + item for item in work_round["problems"])
+
+            # ---- 10. 执行准入（预算 / 规模 / 决策；可注入；未接线默认拒）----
             budget = plan_obj.get("budget") if isinstance(plan_obj.get("budget"), dict) else {}
             timeout_seconds = budget.get("max_seconds") if _is_number(budget.get("max_seconds")) else None
             case_sets = plan_obj.get("case_sets") if isinstance(plan_obj.get("case_sets"), dict) else {}
@@ -1642,6 +1656,44 @@ class Workflow:
                 "argv_variants": argv_variants, "implementation": implementation,
                 "hypothesis": hypothesis, "actual_argv": actual,
                 "timeout_seconds": None, "target": None}
+
+    def _work_round_gate(self, owner_session, plan_id):
+        """通用轮次（`wr_*`）的**只读**接缝：把 `work_round.launch_problems()` 接到起跑闸上。
+
+        依据：`kernel/contracts/research_core.md` §2「开始时检查同一工作线的未结束状态」与
+        框架预期 §15.9.2-4「受控执行入口核对轮次归属及状态」。⛔ 轮次约束**只增加检查**：
+        它不替代专题接手、授权、源码身份与计划动作审计，也不发任何执行资格 / 判词。
+
+        口径全部**委托** `work_round.launch_problems()`（本层⛔ 不另判一套）：
+          ① 本会话有「已结束但压缩未确认」的轮次 ⇒ 拒（先让宿主写可信压缩回执）；
+          ② 本工作线在别的 exp 仍未结束 ⇒ 拒（同一串行工作线不能并行起跑）；
+          ③ 本 exp 的 open 轮不属于当前会话、或本 exp 只有 paused 轮 ⇒ 拒（换正确会话 / 先 resume）；
+          ④ 本会话在别的 exp 还有 open / paused 轮 ⇒ 拒（先 finish 那一轮）。
+        没有本 exp 的轮次、当前会话也没有别的未结束轮 ⇒ 空（研究轮照旧，⛔ 不误伤旧工作区）。
+
+        fail-open / fail-closed（⛔ 不把「不可判」当成「一轮都没有」）：
+          * 库不存在、或这套账还没启用（没有 `wr_*` 表）⇒ 空（legacy 行为不变）；
+          * `work_round` 模块不可导入（裁剪内核）⇒ 空 + `note` 诊断；
+          * 状态读失败 / 完整性错误 ⇒ 记问题并拒绝启动。
+        """
+        gate = {"authority": "work_round.launch_problems", "ok": True, "applied": False,
+                "problems": [], "note": None}
+        try:
+            from .work_round import WorkRounds
+        except (ImportError, ModuleNotFoundError):  # pragma: no cover - 仅在裁剪内核上出现
+            gate["note"] = "未接入 work_round：没有通用轮次账可查（旧工作区照旧）"
+            return gate
+        try:
+            rounds = WorkRounds(self.root, db=self.db, readonly=True)
+            problems = [str(item) for item in rounds.launch_problems(
+                exp=plan_id, session=owner_session)]
+        except Exception as exc:  # noqa: BLE001 - 轮次账坏掉不等于核过
+            gate.update(ok=False, applied=True,
+                        problems=[f"通用轮次状态不可判（{type(exc).__name__}: {exc}）："
+                                  "不可判即不放行"])
+            return gate
+        gate.update(applied=True, ok=not problems, problems=problems)
+        return gate
 
     def _authorization_gate(self, plan, owner_session, plan_id, record):
         """执行准入：生产预算 / 规模 / 决策的接缝。默认 fail-closed。

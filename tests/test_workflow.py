@@ -1462,5 +1462,82 @@ class CliTests(FlowCase):
         self.assertEqual(self.flow.status(topic=TOPIC)["runs"][0]["exitcode"], 2)
 
 
+class WorkRoundGateTests(FlowCase):
+    """起跑闸第 9 步：通用轮次（`wr_*`）只读接缝（2026-12-11 r281）。
+
+    判据（不是「接上了就行」）：
+    1. 没有这套账（`wr_*` 表不存在）⇒ 空，且这个接缝一个字节都不写（旧工作区不受影响）；
+    2. 同一 exp 的 open 轮属于**别人** ⇒ 拒；这轮暂停 ⇒ 拒；本会话在**别的 exp** 还有未结束轮 ⇒ 拒；
+    3. 本轮自己的 open 轮（同 exp 同会话）⇒ 不因这个接缝被拒（⛔ 不是「有轮就拒」）；
+    4. 拒绝时只加问题：轮次约束不替代审计 / 监控 / 准入，也不产出 preflight 记录。
+    """
+
+    def work_rounds(self):
+        from kernel.autoresearch.work_round import WorkRounds
+        return WorkRounds(self.ws)
+
+    def begin_round(self, *, exp="E2", session=SESSION, workline="wl-main"):
+        return self.work_rounds().begin(
+            exp=exp, session=session, workline=workline,
+            objective="确认入口只接受整数后可重跑一次同题单",
+            criteria=["非法参数被拒并留原始日志"])
+
+    def test_no_round_ledger_keeps_gate_and_writes_nothing(self):
+        built = self.ready()
+        result = self.check(built["plan"])
+        self.assertTrue(result["ok"], result["problems"])
+        gate = result["checks"]["work_round"]
+        self.assertTrue(gate["applied"])
+        self.assertTrue(gate["ok"])
+        self.assertEqual(gate["problems"], [])
+        # 只读接缝：没有账时不能顺手建表（⛔ 不写盘、不误伤旧工作区）
+        with contextlib.closing(sqlite3.connect(str(self.db))) as conn:
+            names = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertNotIn("wr_rounds", names)
+
+    def test_open_round_of_another_session_blocks_launch(self):
+        built = self.ready()
+        started = self.begin_round(exp="P1", session="session-other")
+        result = self.check(built["plan"])
+        self.assertFalse(result["ok"])
+        joined = "；".join(result["problems"])
+        self.assertIn("通用轮次", joined)
+        self.assertIn(started["round_id"], joined)
+        self.assertIn("当前会话不能接手启动", joined)
+        self.assertIsNone(result["preflight_record"])  # 被拒就不给预检记录
+        self.assertEqual(self.marker_lines(), [])  # ⛔ 没有启动任何子进程
+
+    def test_paused_round_blocks_launch(self):
+        built = self.ready()
+        started = self.begin_round(exp="P1")
+        self.work_rounds().pause(exp="P1", round_id=started["round_id"], session=SESSION,
+                                reason="等用户决定是否换题单")
+        result = self.check(built["plan"])
+        self.assertFalse(result["ok"])
+        joined = "；".join(result["problems"])
+        self.assertIn("通用轮次", joined)
+        self.assertIn("先 resume 再启动", joined)
+
+    def test_unfinished_round_in_other_exp_blocks_launch(self):
+        built = self.ready()
+        started = self.begin_round(exp="E2")
+        result = self.check(built["plan"])
+        self.assertFalse(result["ok"])
+        joined = "；".join(result["problems"])
+        self.assertIn("通用轮次", joined)
+        self.assertIn(started["round_id"], joined)
+        self.assertIn("不能在这个 exp 上起跑", joined)
+
+    def test_own_open_round_on_same_exp_is_not_blocked(self):
+        built = self.ready()
+        started = self.begin_round(exp="P1")
+        result = self.check(built["plan"])
+        gate = result["checks"]["work_round"]
+        self.assertTrue(gate["applied"])
+        self.assertEqual(gate["problems"], [], started)
+        self.assertTrue(result["ok"], result["problems"])
+
+
 if __name__ == "__main__":
     unittest.main()
