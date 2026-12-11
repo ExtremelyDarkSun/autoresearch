@@ -11,13 +11,15 @@ CUMULATIVE-DELTA: 2026-12-11 晚段新增「当前结论」唯一正文节（数
 
 **本节是唯一当前结论位。** 其它日期的读数一律按历史读；[EXPECTATIONS_ACCEPTANCE.md](<EXPECTATIONS_ACCEPTANCE.md>) 的总览只指向本节，不再复制结论。
 
-【基线分层】本轮 full 与定点读数在 **main 工作树**上运行；main HEAD `171441ae` 仍是未提交基线（**不是被测 commit**），main index 未动。candidate 侧：`53ea56b` 是 **0.3.5 包源码候选**；新增 SDK case 后候选为 `653356c`（`88912bf` + `653356c`）。已验的是**实际工作树字节**，不把 dirty HEAD 当实现提交。
+【基线分层】本轮 full 与定点读数在 **main 工作树**上运行；main HEAD `171441ae` 仍是未提交基线（**不是被测 commit**），main index 未动。candidate 侧：`53ea56b` 是 **0.3.5 包源码候选**；新增 SDK case 后候选为 `653356c`（`88912bf` + `653356c`），docs 收口后 `718b797`；H13/H15 与 0.3.6 后为 `18be91d`（0.3.6 版本提交；docs 本轮收口另提交）。已验的是**实际工作树字节**，不把 dirty HEAD 当实现提交。
 
 【整库 full（0.3.4）】tag `r324-final-full`：**rc 0**；`2026-12-11T13:48:22Z` → `13:54:15Z`，**352.839 s**。Python：**275 项 `Ran 275 tests … OK`** + **2179 项 `OK (skipped=11)`**，合计 **2454**（含 11 skip，⛔ 不称 2454 全过）。**全程 51 RUN，其中 2 Python + 49 后缀**（38 Node `--test` + 10 text selftest + 1 UI text）；Node **800 tests / 796 pass / 4 skip / 0 fail**；text **10 段 / 313 条声明通过**。冻结：**641 个成员 = 538 tracked + 103 untracked，drift 0**（pre/post 都 complete）。stdout sha256 `C76D4016D7886875…`、stderr `9540D9AB32D58472…`。原始目录：`candidate/temp/r295-freeze/fullrun-20261211T134822Z/`（`call-result.json`、`parse.json`、`freeze-drift.json`、`stderr.log`）。**这次 full 属于 0.3.4 源码；0.3.5 full 未跑**，不能用 2454 覆盖现行 0.3.5。
 
 【0.3.4 包与组件（历史层）】0.3.4 包 manifest `3c2b50cb…`（2340 B）、tgz `923c7c78…`（109673 B，14 件）。SDK 固定 provider 组件 **A 12 + B 13 = 25/25**（批次 r324，`plugin_root=main/kernel/hosts/dsh/plugins/goal-observer`；13 个 SDK `lib/index.js` + 5 件入口 SHA 前后相等；14 件 payload sidecar 也前后相等）；L1 隔离 CLI **23/23**（5 个 env override，无 prompt / server）。r278 的 0.3.3 读数（Stage A 12 + Stage B 11 = **23**）保留为历史：**23 与 25 是两批，不合并、不互相替换**。
 
-【现行 0.3.5（只到最小 followup，未整库）】0.3.5 已集成到 candidate `53ea56b`：只改 `QUESTION_SPAWN_ERROR` 一律保守 `unknown`（不按 reason 拆类；`TEXT_TOO_LONG` / `ABORTED` / `NONZERO` 仍 `failed`）。定点：**ask 36 + version/pack 46，rc 0**。包：version `0.3.5`、14 件、integrity `d1a2a664…`、tgz `a6dde758…`（109837 B）、`index.mjs` `cab156e4…`、patch `7e29c12e…`；新 CLI 隔离加载 **23/23**。⛔ **0.3.5 未跑整库 full 与 SDK 25**；本节不写 0.3.5 整库通过。
+【0.3.5（历史：只到最小 followup，未整库）】0.3.5 已集成到 candidate `53ea56b`：只改 `QUESTION_SPAWN_ERROR` 一律保守 `unknown`（不按 reason 拆类；`TEXT_TOO_LONG` / `ABORTED` / `NONZERO` 仍 `failed`）。定点：**ask 36 + version/pack 46，rc 0**。包：version `0.3.5`、14 件、integrity `d1a2a664…`、tgz `a6dde758…`（109837 B）、`index.mjs` `cab156e4…`、patch `7e29c12e…`；新 CLI 隔离加载 **23/23**。⛔ **0.3.5 未跑整库 full 与 SDK 25**；本节不写 0.3.5 整库通过。
+
+【现行 0.3.6（H13 + H15 定点，未整库 / 未 SDK）】candidate `18be91d`：H13 三提交 `7b3e512` → `44c40db` → `830405e`（注入式 receipt transport：迟到 notifier close/error 经 `onReceipt` 交给 lifecycle 精确路由 / 本地记账 / 审计，只延不缩、deferred / audit，首 unknown 后只 audit；fake host 离线覆盖）；H15 两提交 `0527967` → `8a5ca80`（消息层旧超时结论作废留痕：失效的本插件超时逐条 `ask-voided` 审计事件 + 一条聚合提示，非真人 / 非批准；同步 commit 窗口消除 consume→交付 await 竞态；af 命名 probe verified：delivery 后 goal 变化 / 人类消息不再放行、下一 guard 移除；pending 审计未 resolve 时**不称已落盘**，消费组另有真实 events 正测）。合并时 index 头只并两方 delta，保留各自逻辑。受影响 Node **一次 138/138、rc 0**（ask-lifecycle 32 / entry 6 / boundary 6 / parser 5 / notifier 18 / consumption 6 / entry-continuable 16 / continuation 36 / handoff-protocol 13；candidate 与 main 各一次，file stdio 日志在 `candidate/temp/r295-freeze/h13h15-*.log` 与 `h13h15-main-*.log`）。包：version `0.3.6`、14 件、integrity `36d977a6…`、tgz `ca123bc1…`（115873 B）、`index.mjs` `df9536c6…`、patch `b601b6f2…`；新 CLI 隔离加载 **23/23**（`temp/r326-cli-load`）。⛔ **0.3.6 未跑整库 full 与 SDK 25**；0.3.5 dist 已备份到 `temp/r350-0.3.5-dist`（旧 manifest `b62903f5…` / tgz `a6dde758…` 不覆盖）。Python discovery 仍 **2 486**，Node 新 consumption test 经统一 selftest 动态发现接入，未改 `validation.py`。
 
 【静态与工作区】`tools/check_repository.py` 当前 **rc 1，182 条**（历史 184 → 182：去掉 3 加回 1；类别：断链 112、私有 Windows 布局 26、source workspace 25、live session 17、机器名 1、私钥 1）。其中**私钥 1 条是测试内的合成 private key 夹具**（`tests/test_unfix.py:1365` 的发布闸负例），不是真实泄露；`source workspace` 与 `live session` 两类是扫描匹配计数，**不等于泄露判定**（需要人核，自动化判不了就不判违规）。历史「0 错误」（2026-11-13）与 60 / 158 快照都不是当前；⛔ **不称 static green**。ws 仍有 **100 个旧 temp fixture errors**（before/after 相同、无新增，⛔ 不称 ws 全绿）；R11 现为 tail probe **4 tests**；读取侧 schema 1、open 9，**不称与源 schema 2 的 eight 等价**。source 旧 `restart-denied` 口径已废：2026-11-30 真人裁定后只剩「平台线上提交」不能代答。
 
@@ -25,7 +27,7 @@ CUMULATIVE-DELTA: 2026-12-11 晚段新增「当前结论」唯一正文节（数
 
 【发现数】当前 `unittest` 发现数 **275 / 2211 / 2486**（比 0.3.4 full 的 2454 多 32，来自 plan-author 新测试；仍只是发现数，不是完整回归通过数）。0.3.4 full 的 2454 是当时分母，保留为历史。
 
-【明确未验】真实模型回合与策略、共享 GUI 部署等价、真实 Host 加载 / 注入、0.3.5 的整库 full 与 SDK、plan-author 的模型理解质量 / 真实 Host / 冷恢复 / 压缩 / 并发、真飞书与远端。H8 card / H12 fallback / H13 三处 deadline 迟到重排仍 partial。
+【明确未验】真实模型回合与策略、共享 GUI 部署等价、真实 Host 加载 / 注入、0.3.5 / 0.3.6 的整库 full 与 SDK、plan-author 的模型理解质量 / 真实 Host / 冷恢复 / 压缩 / 并发、真飞书与远端。H8 card / H12 fallback / H13 真实 Host 的迟到窗口与投递前复核仍 partial（注入机制已接，fake host 离线已验）；H15 消息层 voided audit 在 fake host 已接，真实 Host / 真实审计落盘未验。
 
 【历史】下面 2026-12-11 早段（06:51 / 07:58 / 08:23，含 2425 分母）都是历史读数；早段把 08:23 写成「当前状态」的那句以本节为准作废，但原读数、失败归因与冻结边界保留不改。
 

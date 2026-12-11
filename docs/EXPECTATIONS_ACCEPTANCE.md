@@ -133,9 +133,9 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 | H10 | 部分 | 只有 `source.kind=user` 算人；系统来源 / 子会话 / compact / 机器事件既不取消计时也不当批准；真人消息只记 `handled`，不推断该 ask 已批。 |
 | H11 | 部分 | 送达只认真实结构（pipe 排空 + 外层 `mode=commit` / `sent=true` / `returncode=0` + 内层 `ok=true` + `data.message_id`），不认文本或同形字样；确认送达不是批准，仍 `allowed=false`。 |
 | H12 | 部分 | 已接：确认判定取首个 receipt（strict first receipt）、120 秒窗口、`delivery-unknown` 不批准且不自动补发、仍 `allowed=false`。未接：确认失败后的一次完整 text fallback（含完整有序选项）与 `payloadTruncated` 标记；card 生成 / fallback 通道 / payload truncation 在便携包均未接，缺口唯一落点在本行。 |
-| H13 | 部分 | 已接：入口处 deadline 复核，120 秒从确认送达起算。未接：await 之后、实际投递之前的复核，以及迟到回执的窗口重排 / update / audit（source 适配器有能力但未移植到便携包）。 |
+| H13 | 部分 | 已接：入口处 deadline 复核（120 秒从确认送达起算），以及注入式 receipt transport（fake host 离线：迟到 close/error 经 `onReceipt` 由 lifecycle 精确路由 / 本地记账 / 审计，只延不缩、deferred / audit；首 unknown 后只 audit）。未接：真实 Host 通道，await 之后、实际投递之前的复核，以及真实窗口中的迟到回执重排 / update / audit 落盘。 |
 | H14 | 部分 | 事件落盘失败降级 `persist-failed`，仍 `allowed=false`，不停本轮已授权工作。 |
-| H15 | 部分 | 暂停 / 解除 / 换 revision / 换 goal / 父会话失效 / 卸载 / 重载 ⇒ 旧结论（含放权推进）作废，留 `ask-voided`；`instanceId` + `goalEpoch` 打资格戳。现仅覆盖 lifecycle 失效事件与 epoch 消费核验；消息层旧 notice 的作废审计仍 partial。 |
+| H15 | 部分 | 已接（fake host 离线）：暂停 / 解除 / 换 revision / 换 goal / 父会话失效 / 卸载 / 重载 ⇒ 旧结论（含放权推进）作废，留 `ask-voided`；消息层旧超时结论逐条 `ask-voided` 审计事件 + 一条聚合提示（source 非真人 / 非批准），同步 commit 窗口消除 consume→交付 await 竞态（verified probe：delivery 后 goal / 人类消息不再放行、下一 guard 移除）；`instanceId` + `goalEpoch` 资格戳保留。未接：真实 Host / 真实审计落盘验证。 |
 | H16 | 部分 | 账从原始工具取：读 `events.jsonl` 原始事件与 `feishu_send.py` 回执，不用报告或转述次数当证据。 |
 | H17 | 部分 | 放权不外溢：不通过审计、不改 owner / 来源判定、不放开其它高风险入口（现行只有受控 `launch_preflight` / `tool_exec` 已审动作 / 安全停机，不新增门槛）、不新增预算 / 真机 / 重启 / 线上提交授权；**M12 沉默通道尚未实现**，沉默不当批准。 |
 | H18 | 部分 | 停止未确认跨实例保留：`stopUnconfirmed` / `busy` 保护，只有同 key 同 childId 的真实 `confirmed` 能清；读盘失败 / 损坏 / 消失只暂跳该 key，主 agent 继续，childId 与预算不重建。 |
