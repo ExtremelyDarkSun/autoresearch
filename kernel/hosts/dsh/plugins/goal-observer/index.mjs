@@ -2,6 +2,14 @@
 // LAST-EDIT: 2026-12-12（r345 H13）：ownAsks 的 send 薄接线第二个参数 onReceipt —— notifier 首个 Promise 结果
 //            不变，settle 后的迟到 close/error 经显式 callback 交给 lifecycle 精确路由/本地记账/audit；
 //            不改 submit/restart 策略、不改 card/fallback、不改 PLUGIN_VERSION（仍 0.3.5，父统一升 0.3.6）。
+// LAST-EDIT: 2026-12-12（r350 H15）：队列消费前的超时结论过滤从「静默 drop」改为**消息级作废留痕** ——
+//            失效的本插件 `goal-observer-ask-timeout` 逐条写 `ask-voided` 审计事件（复用既有
+//            `agent.session.append('goal-observer/ask-event', …)`）+ 末尾追加一条聚合提示（source.kind 仍是
+//            `goal-observer-error`，⛔ 不是真人消息/批准）；资格仍只认 `consumeTimeout(source)===true`，
+//            ⛔ 不动 ownAsks / ask-lifecycle / notifier / instance-epoch 检查；事件 outcome 固定
+//            `{allowed:false,continueWork:true,selectedOption:null}`，旧 allowed 只记 `originalAllowed`；
+//            落盘失败只 warn 一次（不 throw/retry/声称已落盘），⛔ 不让审计异常放回 stale 原消息；
+//            真人/别来源消息一字不动；observeOnly / 未授权根零改动。⛔ 不 resume / 不重发。
 // PREVIOUS-LAST-EDIT: 2026-12-12（r324 ask-contract）：ownAsks 把 ask 元数据（submit/restart/requiresHuman/kind）交给
 //            ask-lifecycle，超时与送达失败结论的 source 显式带 verdict/allowed/continueWork/selectedOption/delivery，
 //            通知文本按 verdict 区分；新增只用于离线测试的 __setObserverTimers（生产仍是 setTimeout）。
@@ -974,13 +982,102 @@ export function apply(ctx, raw) {
     if (goal && goal.activation !== 'armed') parkContinuation(goal)
   })
 
-  // 队列消费前复核：不reject主轮，只移除本插件已失效的提示。
+  /**
+   * H15：队列里失效的「超时放权」结论**逐条作废留痕**，并汇总**一条**非授权提示。
+   *
+   * 只处理本插件自己的 `goal-observer-ask-timeout`：资格**只认** `consumeTimeout(source) === true`
+   * （instanceId / goalEpoch / goal / revision / 当前 active+armed / 未被消费过 的检查全在
+   * `ask-lifecycle.consumeTimeout` 里），本层⛔ 不另判一套、⛔ 不自己构造授权。
+   * 失效的：① 从本轮消息里移除；② 逐条写 `ask-voided` 审计事件（走既有
+   * `agent.session.append('goal-observer/ask-event', …)`，不新落地文件体系）；③ 末尾追加一条聚合提示。
+   * ⛔ 不吞真人 / 别来源消息（非本插件 timeout 一字不动、顺序不变），⛔ 不 reject 主轮，
+   * ⛔ 不 resume / 不重启 goal / 不重发原问题；提示不是真人消息、不是批准。
+   * 事件 outcome **固定** `{allowed:false, continueWork:true, selectedOption:null}`；旧 source 的
+   * `allowed` 只记成 `originalAllowed`（审计原值），⛔ 不作为任何授权传播。
+   * 落盘失败 best-effort **一次**：只 warn、⛔ 不 throw / 不 retry、不声称已落盘；
+   * 审计异常也⛔ 不让 stale 原消息重新穿透。
+   */
+  function voidedTimeoutNotice(stale) {
+    const first = stale[0]?.source ?? {}
+    const asks = stale.map(message => (typeof message?.source?.askId === 'string' && message.source.askId) || '(未记录)')
+    const shown = asks.slice(0, 8)
+    const more = asks.length > shown.length ? ` 等 ${asks.length} 条` : ''
+    const text = `【观察者问人超时结论已作废】goal 状态已变（暂停 / 解除 armed / 换 revision / 换 goal，或本实例已失效），队列里的下列超时结论（askId=${shown.join('、')}${more}）不再可执行、也不补批；它们不是真人消息、不是真人批准，也不代表任何选项获批。本次不执行任何默认，不 resume / 不重启 goal，也不重发原问题；继续既有权限内的工作。`
+    return Object.freeze({
+      id: randomUUID(),
+      role: 'user',
+      source: Object.freeze({
+        kind: OBSERVER_ERROR_SOURCE,
+        code: 'ask-timeout-voided',
+        goalId: first.goalId,
+        revision: first.revision,
+        round: first.round,
+        askIds: Object.freeze([...asks]),
+      }),
+      content: Object.freeze([Object.freeze({ type: 'text', text })]),
+    })
+  }
+
+  async function voidStaleTimeoutMessages(agent, messages) {
+    const kept = []
+    const stale = []
+    for (const message of messages) {
+      if (message?.source?.kind !== 'goal-observer-ask-timeout') {
+        kept.push(message)
+        continue
+      }
+      let eligible = false
+      try {
+        eligible = states.get(agent)?.asks?.consumeTimeout(message.source) === true
+      } catch {
+        eligible = false   // 消费判据自己抛错 ⇒ 不能证明仍有资格，按失效处理（fail closed）
+      }
+      if (eligible) kept.push(message)
+      else stale.push(message)
+    }
+    if (!stale.length) return null
+    for (const message of stale) {
+      const source = message?.source ?? {}
+      const event = {
+        type: 'ask-voided',
+        askId: typeof source.askId === 'string' ? source.askId : '',
+        instanceId: typeof source.instanceId === 'string' ? source.instanceId : '',
+        goalId: typeof source.goalId === 'string' ? source.goalId : '',
+        revision: source.revision ?? '',
+        round: source.round ?? null,
+        goalEpoch: Number.isSafeInteger(source.goalEpoch) ? source.goalEpoch : 0,
+        at: clock(),
+        reason: 'message-consumed-stale-not-authoritative',
+        verdict: source.verdict ?? null,
+        delivery: source.delivery ?? null,
+        // 固定结论：⛔ 不把旧 source.allowed=true 传播成任何授权。
+        outcome: { allowed: false, continueWork: true, selectedOption: null },
+        allowed: false,
+        continueWork: true,
+        selectedOption: null,
+        originalAllowed: source.allowed === true,
+      }
+      try {
+        if (typeof agent?.session?.append !== 'function') {
+          log.warn(`goal-observer 作废留痕缺少会话写入接口（不重试、不声称已落盘）askId=${event.askId} session=${agent?.id ?? '?'}`)
+          continue
+        }
+        await agent.session.append('goal-observer/ask-event', event)
+      } catch (error) {
+        log.warn(`goal-observer 作废留痕落盘失败（best-effort 一次，不重试）askId=${event.askId} session=${agent?.id ?? '?'}: ${reasonOf(error)}`)
+      }
+    }
+    log.warn(`goal-observer 队列里的问人超时结论已作废（不是批准，不执行默认、不 resume、不重发）session=${agent?.id ?? '?'} count=${stale.length}`)
+    return { kept, notice: voidedTimeoutNotice(stale) }
+  }
+
+  // 队列消费前复核（H15）：失效的本插件超时结论逐条留 ask-voided 并汇总一条作废提示；
+  // 其余消息一字不动、顺序不变，主轮照常 enter（⛔ 不 reject / 不 block）。
   ctx.on('agent/pre-step', async ({ agent }, next) => {
     const result = await next()
     if (config.observeOnly || !scoped(agent) || result?.kind !== 'enter' || !Array.isArray(result.messages)) return result
-    const messages = result.messages.filter(message => message.source?.kind !== 'goal-observer-ask-timeout'
-      || states.get(agent)?.asks?.consumeTimeout(message.source) === true)
-    return messages.length === result.messages.length ? result : { ...result, messages }
+    const voided = await voidStaleTimeoutMessages(agent, result.messages)
+    return voided ? { ...result, messages: [...voided.kept, voided.notice] } : result
   })
 
   // 原 goal 消息不变。先等观察者，再调用 next：任意注册顺序下，driver 的最终校验都在等待之后。
