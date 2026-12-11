@@ -9,8 +9,8 @@ CUMULATIVE-DELTA: 全文其它分层判定未改；只改顶部导航、L1 判�
 
 > 本文回答三个问题：**能自动复现到哪？边界为什么在那？边界之后需要什么？**
 > 分层结论来自 2026-11-10 至 11-22 的历史实测。测试发现数量按当前代码同步，不表示本轮重验全部真实部署。
-> 当前冻结候选的发现数为 `Ran 275 tests`（kernel/autoresearch/runtime）与 `Ran 2088 tests`（tests），
-> 合计 2363 个 Python 测试；这两个数字是发现数，不是执行通过数。
+> 当前冻结候选的发现数为 `Ran 275 tests`（kernel/autoresearch/runtime）与 `Ran 2103 tests`（tests），
+> 合计 2378 个 Python 测试；这两个数字是发现数，不是执行通过数。
 > **本轮（2026-12-04）的实际读数与未验边界见[宿主更新说明](<HOST_UPDATE_20261204.md>)与[验收记录](<VERIFICATION.md>)**；
 > 上一轮通用 core 的说明见[CORE_UPDATE_20261203](<CORE_UPDATE_20261203.md>)。
 
