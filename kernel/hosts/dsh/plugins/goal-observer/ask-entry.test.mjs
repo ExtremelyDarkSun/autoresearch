@@ -1,12 +1,13 @@
 // GENERATED-BY: DSH agent, 2026-12-11
+// LAST-EDIT: 2026-12-12（r324 ask-contract）：补「实际 apply 的 system schema / parse→pending 分类 / 120 秒结论只消费一次」。
 // PURPOSE: 实际apply→模型输出→严格回执发送器→提问事件的离线接线验证。
 // ORIGIN: 现有test-sim-host夹具；不调用真实模型或通知。
 // CUMULATIVE-DELTA: 首版，三类回执与默认关闭/纯观察。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
-import {apply,__setObserverSpawn} from './index.mjs'
-import {createSimHost} from './test-sim-host.mjs'
+import {apply,__setObserverSpawn,__setObserverClock,__setObserverTimers} from './index.mjs'
+import {createSimHost,SIM_NOW} from './test-sim-host.mjs'
 for(const mode of ['confirmed','unknown','disabled','observeOnly']) test(`实际入口提问接线：${mode}`,async()=>{
   const host=createSimHost(), agent=host.createAgent(), calls=[]
   const q='是否运行？最高费用100元', options=['no=否','yes=是，最高费用100元']
@@ -49,4 +50,87 @@ for(const mode of ['confirmed','unknown','disabled','observeOnly']) test(`实际
       }
     }
   } finally {host.dispose(); __setObserverSpawn(null)}
+})
+// ── r324 ask-contract：真实 apply 的 system schema / parse→pending 分类 / 120 秒结论只消费一次 ──
+test('实际 apply：system 暴露 ask schema；submit/restart 进 pending；120 秒后各自 verdict 且只投递一次',async()=>{
+  const host=createSimHost(), agent=host.createAgent(), spawns=[]
+  let now=SIM_NOW
+  const timers=[]
+  __setObserverClock(()=>now)
+  __setObserverTimers({setTimer:(fn,ms)=>{timers.push({fn,ms});return timers.length-1},clearTimer:()=>{}})
+  __setObserverSpawn((exe,argv,opts)=>{
+    spawns.push({exe,argv,opts}); const child=new EventEmitter()
+    child.stdout=new EventEmitter(); child.stderr=new EventEmitter(); child.unref=()=>{}
+    queueMicrotask(()=>{
+      child.stdout.emit('data',JSON.stringify({mode:'commit',sent:true,returncode:0,stdout:JSON.stringify({ok:true,data:{message_id:`om_${spawns.length}`}})}))
+      child.emit('close',0)
+    })
+    return child
+  })
+  try {
+    apply(host.ctx,{enabled:true,mode:'stateless',notification:{enabled:true,command:[process.execPath,'fake-sender']}})
+    host.installDriver()
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'登记两类提问',ask:[
+      {q:'是否线上提交？',options:['yes=提交','no=不提交'],submit:true},
+      {q:'是否重启服务？',options:['yes=重启','no=不重启'],restart:true,requiresHuman:true},
+    ]})})
+    const first=await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:2})],signal:new AbortController().signal})
+    for(let i=0;i<10;i++) await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(first.kind,'enter'); assert.equal(host.goal().phase,'active')
+    const system=host.llm.calls[0].system
+    assert.match(system,/"ask"/); assert.match(system,/"options"/)
+    assert.match(system,/submit/); assert.match(system,/requiresHuman/)
+    assert.doesNotMatch(system,/飞书|feishu|lark/i)
+    assert.equal(spawns.length,2); assert.equal(timers.length,2); assert.equal(timers[0].ms,120000)
+    const events=agent.session.events.filter(e=>e.type==='goal-observer/ask-event')
+    const created=events.filter(e=>e.data.type==='ask-created')
+    assert.equal(created.length,2)
+    const submitCreated=created.find(e=>e.data.submit===true)
+    const restartCreated=created.find(e=>e.data.restart===true)
+    assert.ok(submitCreated&&restartCreated)
+    assert.deepEqual(submitCreated.data.options,['yes=提交','no=不提交'])
+    assert.equal(submitCreated.data.requiresHuman,false); assert.equal(restartCreated.data.requiresHuman,true)
+    // 下一轮读 pendingAsks 投影：分类元数据 + delivery/window/remaining 都在。
+    host.setGoal({roundsStarted:2})
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'先看 pendingAsks'})})
+    await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:3}),{id:'human-1',role:'user',source:{kind:'user'},content:[{type:'text',text:'继续'}]}],signal:new AbortController().signal})
+    const input=JSON.parse(host.llm.calls.at(-1).userText)
+    assert.equal(input.pendingAsks.length,2)
+    const pendingSubmit=input.pendingAsks.find(p=>p.submit===true)
+    const pendingRestart=input.pendingAsks.find(p=>p.restart===true)
+    assert.ok(pendingSubmit&&pendingRestart)
+    assert.equal(pendingSubmit.delivery,'delivered'); assert.equal(pendingSubmit.remainingMs,120000)
+    assert.ok(pendingSubmit.windowEndsAt); assert.equal(pendingSubmit.goalEpoch,0)
+    assert.equal(typeof pendingSubmit.instanceId,'string')
+    // 120 秒后两条各自结算：submit 优先分类，restart 只是元数据；都 allowed=false 且只各投递一次。
+    now+=120000
+    await timers[0].fn(); await timers[1].fn()
+    const notices=agent.session.events.filter(e=>e.type==='user/message'&&e.data?.source?.kind==='goal-observer-ask-timeout')
+    assert.equal(notices.length,2)
+    const submitNotice=notices.find(n=>n.data.source.verdict==='submit-denied')
+    const restartNotice=notices.find(n=>n.data.source.verdict==='delegated-progress')
+    assert.ok(submitNotice&&restartNotice)
+    for(const notice of notices){
+      assert.equal(notice.data.source.allowed,false)
+      assert.equal(notice.data.source.continueWork,true)
+      assert.equal(notice.data.source.selectedOption,null)
+      assert.equal(notice.data.source.delivery,'delivered')
+      assert.ok(notice.data.source.deliveryMessageId)
+      assert.equal(typeof notice.data.source.goalEpoch,'number')
+    }
+    assert.match(submitNotice.data.content[0].text,/线上提交/)
+    assert.match(submitNotice.data.content[0].text,/没有任何选项获得批准/)
+    // pre-step 过滤：同一结论只消费一次，第二次同一批消息被移除。
+    const asMessage=event=>({role:'user',source:event.data.source,content:event.data.content})
+    const n1=asMessage(submitNotice), n2=asMessage(restartNotice)
+    host.setGoal({roundsStarted:3})
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'消费一次'})})
+    const accepted=await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:4}),n1,n2],signal:new AbortController().signal})
+    assert.ok(accepted.messages.includes(n1)); assert.ok(accepted.messages.includes(n2))
+    host.setGoal({roundsStarted:4})
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'不应再被消费'})})
+    const filtered=await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:5}),n1,n2],signal:new AbortController().signal})
+    assert.equal(filtered.messages.includes(n1),false)
+    assert.equal(filtered.messages.includes(n2),false)
+  } finally {host.dispose(); __setObserverSpawn(null); __setObserverTimers(null); __setObserverClock(null)}
 })

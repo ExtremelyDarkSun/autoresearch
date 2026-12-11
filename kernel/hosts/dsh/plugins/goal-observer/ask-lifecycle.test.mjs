@@ -1,6 +1,8 @@
 // GENERATED-BY: DSH agent, 2026-12-11
+// LAST-EDIT: 2026-12-12（r324 ask-contract）：补 submit/restart 分类、确认送达起算、送达失败/未知、
+//           persist-failed 与 ask-voided；原 120 秒/去重/去抖/可变引用测试保持。
 // PURPOSE: 提问回执、独立等待及失效保护的离线正反测试。
-// ORIGIN: H8-H17 与现有 createQuestionNotifier 返回契约。
+// ORIGIN: H8-H17 与现有createQuestionNotifier返回契约。
 // CUMULATIVE-DELTA: 首版；只用假发送器与假时钟。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -51,7 +53,7 @@ test('暂停或revision失效以及卸载使旧计时作废',async()=>{
 test('事件写入失败不发送、不批准，也不抛给主执行链',async()=>{
   let sent=0
   const m=createAskLifecycle({send:async()=>{sent++},persist:async()=>{throw Error('disk')},deliver:async()=>{throw Error('不应投递')},isCurrent:()=>true})
-  assert.equal((await m.ask(input)).state,'record-failed'); assert.equal(sent,0)
+  assert.equal((await m.ask(input)).state,'persist-failed'); assert.equal(sent,0)
 })
 test('终态十分钟内去重，超过窗口才可重新发送',async()=>{
   const f=fixture(); await f.manager.ask(input); f.manager.humanInput({kind:'user'})
@@ -76,4 +78,74 @@ test('排队后暂停再恢复不会复活旧结论',async()=>{
 test('超时持久事件后、投递前再核当前身份，终态不被第二次回调改写',async()=>{
   const f=fixture(); await f.manager.ask(input); f.setNow(120000)
   await f.timers[0].fn(); await f.timers[0].fn(); assert.equal(f.deliveries.length,1)
+})
+// ── r324 ask-contract：分类元数据 / 结论 source / 失败与作废 ──────────────────────────
+test('submit 优先判 submit-denied：元数据贯通、allowed=false 且只投递一次',async()=>{
+  const f=fixture(); const rec=await f.manager.ask({...input,submit:true,restart:true,requiresHuman:true})
+  assert.equal(rec.submit,true); assert.equal(rec.restart,true); assert.equal(rec.requiresHuman,true)
+  const projected=f.manager.pending()[0]
+  assert.equal(projected.submit,true); assert.equal(projected.delivery,'delivered')
+  assert.equal(projected.remainingMs,120000); assert.ok(projected.windowEndsAt)
+  assert.equal(typeof projected.instanceId,'string'); assert.equal(projected.goalEpoch,0)
+  assert.equal(f.sends[0].submit,true); assert.equal(f.sends[0].requiresHuman,true)
+  f.setNow(120000); await f.timers[0].fn()
+  assert.equal(f.deliveries.length,1)
+  const one=f.deliveries[0]
+  assert.equal(one.verdict,'submit-denied')
+  assert.deepEqual(one.outcome,{allowed:false,continueWork:true,selectedOption:null})
+  assert.equal(one.allowed,false); assert.equal(one.continueWork,true); assert.equal(one.selectedOption,null)
+  assert.equal(one.delivery,'delivered'); assert.equal(one.deliveryMessageId,'om_1')
+  assert.equal(f.manager.consumeTimeout(one),true)
+  assert.equal(f.manager.consumeTimeout(one),false)
+})
+test('restart / requiresHuman 只是分类：普通确认送达超时仍是 delegated-progress',async()=>{
+  const f=fixture(); await f.manager.ask({...input,restart:true,requiresHuman:true})
+  const projected=f.manager.pending()[0]
+  assert.equal(projected.restart,true); assert.equal(projected.submit,false)
+  f.setNow(120000); await f.timers[0].fn()
+  assert.equal(f.deliveries[0].verdict,'delegated-progress')
+  assert.equal(f.deliveries[0].allowed,false)
+})
+test('120 秒从确认送达起算，不是从登记起算',async()=>{
+  let now=1000, tick, delivered
+  const m=createAskLifecycle({now:()=>now,isCurrent:()=>true,persist:async()=>{},deliver:async r=>{delivered=r},send:async()=>{now=31000;return {ok:true,exitCode:0,messageId:'om'}},setTimer:(fn,ms)=>{tick={fn,ms};return tick},clearTimer:()=>{}})
+  await m.ask(input)
+  assert.equal(tick.ms,120000)
+  now=150999; await tick.fn(); assert.equal(delivered,undefined)
+  now=151000; await tick.fn(); assert.equal(delivered.verdict,'delegated-progress')
+})
+test('已知发送失败记 delivery-failed 并只投递一次失败结论，不自动重试',async()=>{
+  const f=fixture({ok:false,exitCode:2,messageId:'',code:'QUESTION_EXIT_NONZERO',reason:'发送进程 exit=2 不是 0'})
+  const rec=await f.manager.ask(input)
+  assert.equal(rec.state,'delivery-failed'); assert.equal(f.timers.length,0)
+  assert.equal(f.deliveries.length,1)
+  assert.equal(f.deliveries[0].verdict,'delivery-failed'); assert.equal(f.deliveries[0].delivery,'failed')
+  assert.equal(f.deliveries[0].allowed,false)
+  assert.equal(f.manager.consumeTimeout(f.deliveries[0]),true)
+  assert.equal(f.manager.consumeTimeout(f.deliveries[0]),false)
+  await f.manager.ask(input); assert.equal(f.sends.length,1)
+})
+test('exit0 缺 message_id 是送达未确认：投递一次 delivery-unknown、不计时、不重试',async()=>{
+  const f=fixture({ok:false,exitCode:0,messageId:'',code:'QUESTION_RECEIPT_INVALID',reason:'内层 data.message_id 缺失'})
+  const rec=await f.manager.ask(input)
+  assert.equal(rec.state,'unknown'); assert.equal(f.timers.length,0)
+  assert.equal(f.deliveries.length,1)
+  assert.equal(f.deliveries[0].verdict,'delivery-unknown'); assert.equal(f.deliveries[0].delivery,'unknown')
+  assert.equal(f.deliveries[0].allowed,false)
+  assert.equal(f.manager.consumeTimeout(f.deliveries[0]),true)
+  await f.manager.ask(input); assert.equal(f.sends.length,1)
+})
+test('超时事件落盘失败记 persist-failed：不投递伪造的正常超时',async()=>{
+  let now=0, tick, deliveries=0
+  const m=createAskLifecycle({now:()=>now,isCurrent:()=>true,persist:async e=>{if(e.type==='ask-timeout') throw Error('disk')},send:async()=>({ok:true,exitCode:0,messageId:'om'}),deliver:async()=>{deliveries++},setTimer:(fn,ms)=>{tick={fn,ms};return tick},clearTimer:()=>{}})
+  await m.ask(input); now=120000; await tick.fn()
+  assert.equal(deliveries,0)
+  await tick.fn(); assert.equal(deliveries,0)
+})
+test('失效留 ask-voided（带 reason，兼容旧 ask-cancel 字段），不投递旧结论',async()=>{
+  const f=fixture(); await f.manager.ask(input)
+  f.invalidate(); f.manager.invalidate('goal-changed')
+  const voided=f.events.find(e=>e.type==='ask-voided')
+  assert.ok(voided); assert.equal(voided.reason,'goal-changed'); assert.equal(voided.legacyType,'ask-cancel')
+  f.setNow(120000); await f.timers[0].fn(); assert.equal(f.deliveries.length,0)
 })

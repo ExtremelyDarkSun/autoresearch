@@ -1,5 +1,8 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: 2026-12-11（0.3.3）：PLUGIN_VERSION 升 0.3.3；DEFAULT_POLICY 代答边界随 observer-core 对齐现行裁定（只剩平台线上提交不能代答）。
+// LAST-EDIT: 2026-12-12（r324 ask-contract）：ownAsks 把 ask 元数据（submit/restart/requiresHuman/kind）交给
+//            ask-lifecycle，超时与送达失败结论的 source 显式带 verdict/allowed/continueWork/selectedOption/delivery，
+//            通知文本按 verdict 区分；新增只用于离线测试的 __setObserverTimers（生产仍是 setTimeout）。
+// PREVIOUS-LAST-EDIT: 2026-12-11（0.3.3）：PLUGIN_VERSION 升 0.3.3；DEFAULT_POLICY 代答边界随 observer-core 对齐现行裁定（只剩平台线上提交不能代答）。
 // PREVIOUS-LAST-EDIT: 2026-12-11：接入严格文本回执、独立提问等待、待回答反馈和旧超时消费前过滤；仅离线验证。
 // PREVIOUS-LAST-EDIT: 2026-12-10 02:35 +08:00（`Get-Date` 实测；scope-round51）：非 passive 的 goalObserver provide 冲突改为 fail closed
 //            （清 provider/queue 后抛 GOAL_OBSERVER_SERVICE_CONFLICT，不注册 pre-step/goal 监听、不写 identity）。
@@ -96,6 +99,14 @@ export function __setObserverSpawn(fn) {
 }
 export function __setObserverClock(fn) {
   clock = typeof fn === 'function' ? fn : () => Date.now()
+}
+// 测试用计时器注入点：只替换 createAskLifecycle 的 setTimer/clearTimer，避免真等 120 秒；
+// 生产路径永远是 setTimeout/clearTimeout。传入 null/非对象即复位。
+let askTimers = { setTimer: setTimeout, clearTimer: clearTimeout }
+export function __setObserverTimers(fn) {
+  askTimers = fn && typeof fn.setTimer === 'function'
+    ? { setTimer: fn.setTimer, clearTimer: typeof fn.clearTimer === 'function' ? fn.clearTimer : clearTimeout }
+    : { setTimer: setTimeout, clearTimer: clearTimeout }
 }
 
 function reasonOf(error) {
@@ -511,7 +522,51 @@ export function apply(ctx, raw) {
     return state
   }
 
-  /** 懒建续接包装：解析持久根 → 调工厂（生产=真包装+真 SDK）。失败抛出可识别的不可用错误。 */
+  /**
+   * 提问结论（正常超时 / 送达失败 / 送达未确认）的消息投影：source 显式带 verdict / allowed=false /
+   * continueWork=true / selectedOption=null / delivery，正文按 verdict 区分，绝不暗示任何选项获批。
+   * 这是给主 agent 的事实性结论，不是真人消息，也不是新的授权。
+   */
+  function askNotice(record) {
+    const verdict = record?.verdict ?? 'delegated-progress'
+    const delivery = record?.delivery ?? 'unknown'
+    const reasonSuffix = record?.deliveryReason ? `（${String(record.deliveryReason).slice(0, 300)}）` : ''
+    let head = '提问等待已结束。'
+    let reason = '继续已有权限内的有效工作。'
+    if (verdict === 'submit-denied') {
+      head = '提问等待已结束（平台线上提交类）。'
+      reason = '该事项永不代答、永不自动提交；线上提交需你本人逐次批准；继续其它已授权工作。'
+    } else if (verdict === 'delivery-failed') {
+      head = '提问未能确认送达。'
+      reason = `不自动补发；继续其它已授权工作；请主 agent 修通道${reasonSuffix}。`
+    } else if (verdict === 'delivery-unknown') {
+      head = '提问送达结果未知。'
+      reason = `不重试、不写已送达；继续其它已授权工作；请主 agent 修通道${reasonSuffix}。`
+    }
+    const source = {
+      kind: 'goal-observer-ask-timeout',
+      goalId: record.goalId,
+      revision: record.revision,
+      askId: record.askId,
+      instanceId: record.instanceId,
+      goalEpoch: record.goalEpoch ?? record.epoch ?? 0,
+      verdict,
+      allowed: false,
+      continueWork: true,
+      selectedOption: null,
+      delivery,
+      deliveryMessageId: record.messageId || '',
+    }
+    if (record.deliveryReason) source.deliveryReason = String(record.deliveryReason).slice(0, 300)
+    const text = `${head}没有任何选项获得批准；${reason}此条不是真人消息、不是新的授权，也不代表任何选项获批。`
+    return { source, text }
+  }
+
+  /**
+   * 登记本轮观察者要求问人的事项：submit/restart/requiresHuman/kind 从 parseDecision 一路带到
+   * lifecycle 的 record / ask-created 事件 / pendingAsks 投影；投递结论走 askNotice()。
+   * 只有显式 notification.enabled 才有通道（出厂关闭）；通道不可用时不发、不伪造。
+   */
   function ownAsks(agent, goal, questions) {
     if (closed || config.observeOnly || !config.notification.enabled || !Array.isArray(questions) || !questions.length) return
     const state = stateFor(agent)
@@ -520,6 +575,8 @@ export function apply(ctx, raw) {
         const sendNotice = createQuestionNotifier({ command: config.notification.command, cwd: config.notification.cwd, spawn: spawnImpl })
         state.asks = createAskLifecycle({
           now: clock,
+          setTimer: askTimers.setTimer,
+          clearTimer: askTimers.clearTimer,
           isCurrent: record => {
             if (closed || !scoped(agent) || ctx.agents.get(agent.id) !== agent) return false
             const current = ctx.goals.get(agent)
@@ -528,10 +585,11 @@ export function apply(ctx, raw) {
           send: ({ q, options }) => sendNotice({ text: [q, ...options.map(option => typeof option === 'string' ? option : JSON.stringify(option))].join('\n') }),
           persist: async event => { await agent.session.append('goal-observer/ask-event', event) },
           deliver: async record => {
+            const notice = askNotice(record)
             const message = {
               id: randomUUID(), role: 'user',
-              source: { kind: 'goal-observer-ask-timeout', goalId: record.goalId, revision: record.revision, askId: record.askId, instanceId: record.instanceId },
-              content: [{ type: 'text', text: '提问等待已结束。没有任何选项获得批准；继续已有权限内的有效工作。' }],
+              source: notice.source,
+              content: [{ type: 'text', text: notice.text }],
             }
             if (typeof agent.followup === 'function') await agent.followup(message)
             else await agent.session.append('user/message', { role: message.role, content: message.content, source: message.source }, { surfaceOp: 'append' })
@@ -539,7 +597,22 @@ export function apply(ctx, raw) {
         })
       }
       for (const question of questions) {
-        void state.asks.ask({ goalId: goal.id, revision: goal.revision, q: question.q, options: question.options })
+        const payload = {
+          goalId: goal.id,
+          revision: goal.revision,
+          q: question.q,
+          options: Array.isArray(question.options) ? question.options : [],
+          submit: question.submit === true,
+          restart: question.restart === true,
+          requiresHuman: question.requiresHuman === true || question.humanOnly === true,
+          kind: typeof question.kind === 'string' ? question.kind : '',
+        }
+        void state.asks.ask(payload)
+          .then(record => {
+            if (record && ['persist-failed', 'unknown', 'delivery-failed'].includes(record.state)) {
+              log.warn(`goal-observer 提问未送达/记录失败（不批准、不重试）askId=${record.askId} state=${record.state}${record.deliveryReason ? ` reason=${record.deliveryReason}` : ''}`)
+            }
+          })
           .catch(error => log.warn(`goal-observer 提问失败（继续已有权限内工作）：${reasonOf(error)}`))
       }
     } catch (error) { log.warn(`goal-observer 提问通道不可用（不影响主执行）：${reasonOf(error)}`) }
@@ -847,7 +920,7 @@ export function apply(ctx, raw) {
   ctx.on('agent/disposed', ({ agent }) => {
     if (!agent || !scoped(agent)) return
     states.get(agent)?.run?.abort()
-    states.get(agent)?.asks?.dispose()
+    states.get(agent)?.asks?.dispose('agent-disposed')
     states.delete(agent)
     // 父会话释放：把该父名下的续接身份转入挂起（保留同一 childId），由包装池的 detachOnParentGone 语义处理。
     if (config.mode === 'continuable' && continuation?.pool?.disposeParent) {
@@ -861,7 +934,7 @@ export function apply(ctx, raw) {
     // goal 变化本身也要纳入 tracking，避免「创建了 goal 但没排过 goal 轮」的 agent 漏在卸载 disarm 之外。
     const state = stateFor(agent)
     state.generation++
-    state.asks?.invalidate()
+    state.asks?.invalidate('goal-changed')
     state.cache = undefined
     state.run?.abort()
     if (config.mode !== 'continuable' || !continuation) return
@@ -881,7 +954,7 @@ export function apply(ctx, raw) {
     const agent = ctx.agents.get(sessionId)
     if (!agent || !scoped(agent)) return
     states.get(agent)?.run?.abort()
-    states.get(agent)?.asks?.invalidate()
+    states.get(agent)?.asks?.invalidate('activation-changed')
     if (config.mode !== 'continuable' || !continuation) return
     let goal
     try {
@@ -1126,7 +1199,7 @@ export function apply(ctx, raw) {
   const skipDisarm = config.observeOnly || !config.disarmOnDispose
   const dispose = () => {
     closed = true
-    for (const state of states.values()) state.asks?.dispose()
+    for (const state of states.values()) state.asks?.dispose('plugin-dispose')
     // 先取消提问转交的在途/等待项并关闭共用队列（只取消 waiting；running 由下面的 abort 收尾）。
     // ⛔ 不 await drained：不能把卸载挂死；随后仍必须 closeContinuation 真停原 child。
     try { handoffProvider.dispose('unloaded') } catch { /* 取消失败不改变卸载事实 */ }
