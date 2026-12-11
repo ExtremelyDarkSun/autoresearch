@@ -1538,6 +1538,131 @@ class WorkRoundGateTests(FlowCase):
         self.assertEqual(gate["problems"], [], started)
         self.assertTrue(result["ok"], result["problems"])
 
+    def round_ledger_counts(self):
+        """直接读库取 `(wr_rounds, wr_events)` 行数：只证**没追加轮次 / 事件**（状态与行数未变）。
+
+        ⚠️ 边界：本函数不比较 SQLite 文件字节，所以⛔ 不能据此声称「一个字节都没写」；
+        「只读」的结论来自 `WorkRounds(readonly=True)` 的调用方式与 `before_status` 逐项复比。
+        """
+        with contextlib.closing(sqlite3.connect(str(self.db))) as conn:
+            rounds = conn.execute("SELECT COUNT(*) FROM wr_rounds").fetchone()[0]
+            events = conn.execute("SELECT COUNT(*) FROM wr_events").fetchone()[0]
+        return rounds, events
+
+    def test_unconfirmed_compaction_blocks_launch_and_changes_no_state(self):
+        """待压缩必须由**真实状态机**产生（policy=required + 真实 finish(ended_unmet)），⛔ 不造假 host_attested。"""
+        built = self.ready()
+        from kernel.autoresearch.work_round import WorkRounds
+        # 只给「永远核不过」的核验器：⛔ 不签真证词、不伪造 trust，只让流程停在待压缩。
+        required = WorkRounds(self.ws, compaction_policy="required",
+                              host_verifier=lambda kind, payload: {"verified": False})
+        started = required.begin(exp="E2", session=SESSION, workline="wl-main",
+                                 objective="确认入口只接受整数后可重跑一次同题单",
+                                 criteria=["非法参数被拒并留原始日志"])
+        criterion = started["criteria"][0]["id"]
+        unmet = self.ws / "evidence" / "unmet.txt"
+        unmet.write_text("非法参数仍被接受：入口校验未落地（原始输出见本行）\n", encoding="utf-8")
+        finished = required.finish(
+            exp="E2", round_id=started["round_id"], session=SESSION, verdict="ended_unmet",
+            reason="装置未通：入口校验未落地，本轮尝试到此为止",
+            evidence=[{"criterion": criterion, "kind": "artifact",
+                       "path": "evidence/unmet.txt", "outcome": "not_met"}])
+        self.assertEqual(finished["verdict"], "ended_unmet")
+        self.assertEqual(finished["state"], "finished_awaiting_compaction")
+        self.assertTrue(finished["compaction"]["pending"])
+        # 待压缩是账里的真实状态（读到同一 round_id），不是测试自己写的标记
+        ledger = WorkRounds(self.ws)
+        before_status = ledger.status()
+        pending = [row["round_id"] for row in before_status["pending_compaction"]]
+        self.assertEqual(pending, [started["round_id"]])
+        before_counts = self.round_ledger_counts()
+
+        result = self.check(built["plan"])
+        self.assertFalse(result["ok"])
+        joined = "；".join(result["problems"])
+        self.assertIn("通用轮次", joined)
+        self.assertIn(started["round_id"], joined)
+        self.assertIn("压缩未确认", joined)
+        self.assertEqual(result["checks"]["work_round"]["authority"],
+                         "work_round.launch_problems")
+        # 只读：账状态与行数逐项不变（⛔ 不写 wr_*、⛔ 不顺手补压缩确认）
+        after_status = ledger.status()
+        self.assertEqual(before_status["rounds"], after_status["rounds"])
+        self.assertEqual(before_status["pending_compaction"],
+                         after_status["pending_compaction"])
+        self.assertEqual(before_status["can_begin_next"], after_status["can_begin_next"])
+        self.assertEqual(self.round_ledger_counts(), before_counts)
+
+    def test_public_start_refuses_and_launches_no_subprocess(self):
+        """负例走**公开 `Workflow.start`**：既有 WorkflowError、marker 子进程 0 次、没有 wf_runs/preflight 残留。"""
+        built = self.ready()
+        started = self.begin_round(exp="E2")  # 本会话在别的 exp 还有未结束轮
+        with self.assertRaises(WorkflowError) as caught:
+            self.launch(built["plan"])
+        error = caught.exception
+        self.assertEqual(getattr(error, "code", None), 9, error)
+        problems = "；".join(getattr(error, "errors", None) or [])
+        self.assertIn("通用轮次", problems, problems)
+        self.assertIn(started["round_id"], problems, problems)
+        self.assertIn("拒绝启动", str(error))
+        self.assertEqual(self.marker_lines(), [])   # 真实 argv 的子进程 0 次调用
+        self.assertEqual(self.run_row_count(), 0)   # 没有 wf_runs 残留
+        self.assertEqual(self.flow.status(topic=TOPIC)["runs"], [])
+        with contextlib.closing(sqlite3.connect(str(self.db))) as conn:
+            finishes = conn.execute("SELECT COUNT(*) FROM wf_finishes").fetchone()[0]
+        self.assertEqual(finishes, 0)                # 无 wf_finishes 残留（⚠️ 该表不覆盖预检，
+        #                                                ⛔ 不凭它声称「所有 preflight 记录都不存在」；
+        #                                                check 路径的 preflight_record=None 已在上一条断言）
+
+    def test_unavailable_work_round_module_is_not_treated_as_legacy(self):
+        """已启轮次账 + `work_round` 导入失败 ⇒ **拒绝**（⛔ 不伪称 legacy、⛔ 不写账、⛔ 不起进程）。
+
+        只 patch `builtins.__import__` 对 `work_round` 这一个名字抛错（测试夹具模拟打包遗漏），
+        ⛔ 不把所有 import 打坏、⛔ 不改真实包。
+        """
+        import builtins
+        built = self.ready()
+        started = self.begin_round(exp="E2")   # 账已启，且本会话确有未结束轮
+        before_counts = self.round_ledger_counts()
+        real_import = builtins.__import__
+
+        def guarded(name, *args, **kwargs):
+            if name == "work_round":
+                raise ModuleNotFoundError("No module named 'work_round'（fixture：模拟打包遗漏）")
+            return real_import(name, *args, **kwargs)
+
+        builtins.__import__ = guarded
+        try:
+            result = self.check(built["plan"])
+            refused = None
+            try:
+                self.launch(built["plan"])
+            except WorkflowError as error:
+                refused = error
+        finally:
+            builtins.__import__ = real_import
+
+        self.assertFalse(result["ok"])
+        gate = result["checks"]["work_round"]
+        self.assertFalse(gate["ok"])
+        self.assertFalse(gate["applied"])
+        self.assertTrue(gate["unavailable"])
+        joined = "；".join(result["problems"])
+        self.assertIn("通用轮次判据不可用", joined)
+        self.assertIn("补回安装", joined)
+        self.assertNotIn("没有通用轮次账可查", joined)   # ⛔ 不把不可判写成 legacy
+        self.assertIsNone(result["preflight_record"])
+        # 公开 start 同样拒绝，且真的什么都没做
+        self.assertIsNotNone(refused, "start 必须被拒，不能静默放行")
+        self.assertIn("通用轮次判据不可用", "；".join(getattr(refused, "errors", None) or []))
+        self.assertEqual(self.marker_lines(), [])
+        self.assertEqual(self.run_row_count(), 0)
+        # 账状态与行数逐项不变：拒绝路径不写 wr_*，也不补任何状态
+        self.assertEqual(self.round_ledger_counts(), before_counts)
+        ledger_round = self.work_rounds().status()["rounds"]
+        self.assertEqual([row["round_id"] for row in ledger_round], [started["round_id"]])
+        self.assertEqual(ledger_round[0]["state"], "open")
+
 
 if __name__ == "__main__":
     unittest.main()

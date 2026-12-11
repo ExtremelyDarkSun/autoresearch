@@ -1672,16 +1672,21 @@ class Workflow:
         没有本 exp 的轮次、当前会话也没有别的未结束轮 ⇒ 空（研究轮照旧，⛔ 不误伤旧工作区）。
 
         fail-open / fail-closed（⛔ 不把「不可判」当成「一轮都没有」）：
-          * 库不存在、或这套账还没启用（没有 `wr_*` 表）⇒ 空（legacy 行为不变）；
-          * `work_round` 模块不可导入（裁剪内核）⇒ 空 + `note` 诊断；
+          * 库不存在、或这套账还没启用（没有 `wr_*` 表）⇒ 空（legacy 行为不变；这是
+            `WorkRounds(readonly=True)` **实际读过库**后才敢下的结论，⛔ 不靠「没 import 到模块」猜）；
+          * `work_round` 模块不可导入（裁剪 / 打包遗漏）⇒ **拒绝启动**（ok=False、applied=False、
+            `unavailable=True`）：真实轮次账可能就在库里，只是这次安装缺模块，⛔ 不伪称 legacy；
           * 状态读失败 / 完整性错误 ⇒ 记问题并拒绝启动。
         """
         gate = {"authority": "work_round.launch_problems", "ok": True, "applied": False,
-                "problems": [], "note": None}
+                "unavailable": False, "problems": [], "note": None}
         try:
             from .work_round import WorkRounds
-        except (ImportError, ModuleNotFoundError):  # pragma: no cover - 仅在裁剪内核上出现
-            gate["note"] = "未接入 work_round：没有通用轮次账可查（旧工作区照旧）"
+        except (ImportError, ModuleNotFoundError) as exc:
+            gate.update(ok=False, applied=False, unavailable=True,
+                        problems=[f"通用轮次判据不可用（work_round 模块导入失败："
+                                  f"{type(exc).__name__}: {exc}）：⛔ 不当作「没有未结束轮次」；"
+                                  "把该模块补回安装后重试（本轮不启动）"])
             return gate
         try:
             rounds = WorkRounds(self.root, db=self.db, readonly=True)
