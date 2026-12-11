@@ -275,7 +275,7 @@ class CliTests(unittest.TestCase):
                               capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(0, proc.returncode, proc.stderr)
         self.assertIn("plan-author", proc.stdout)
-        self.assertIn("a,b,plan-author,all", proc.stdout)
+        self.assertIn("a,b,plan-author,ask-followup,all", proc.stdout)
 
     def test_missing_sdk_fails_before_creating_run_dir(self):
         with tempfile.TemporaryDirectory() as tmp:

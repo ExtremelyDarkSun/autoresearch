@@ -1,5 +1,6 @@
 // GENERATED-BY: r289 SDK 复现入口（把 r278 的 Stage A/B 提纯为可复用入口）
-// LAST-EDIT: r330 plan-author：新增 `--case plan-author`（真实 parent agent-loop 两轮 + 真实 plan-author 工具 + 固定 provider；三条负例独立 fixture）；A/B 语义未改。
+// LAST-EDIT: r396 ask-followup：新增 `--case ask-followup`（独立模块 followup-case.mjs；沿用已冻结 11 条判据）；A/B/plan-author 语义未改。
+// PREVIOUS-LAST-EDIT: r330 plan-author：新增 `--case plan-author`（真实 parent agent-loop 两轮 + 真实 plan-author 工具 + 固定 provider；三条负例独立 fixture）；A/B 语义未改。
 // CUMULATIVE-DELTA: 2026-12-11：A 负例只认「续接子会话未保持只读模式」前缀；负例池 cleanup 报错单独 FAIL；B 从父 session 事件读 source.kind=goal-observer 3 条且 source.observerSession===childId。
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs'
@@ -20,7 +21,7 @@ const SDK_ROOT = arg('sdk-root')
 const PLUGIN_ROOT = arg('plugin-root', path.join(REPO, 'kernel', 'hosts', 'dsh', 'plugins', 'goal-observer'))
 const OUT = arg('out-dir')
 if (!SDK_ROOT || !OUT) {
-  console.error('usage: node cases.mjs --case a|b|plan-author --sdk-root <dir> [--plugin-root <dir>] --out-dir <dir>')
+  console.error('usage: node cases.mjs --case a|b|plan-author|ask-followup --sdk-root <dir> [--plugin-root <dir>] --out-dir <dir>')
   process.exit(2)
 }
 // 自带 profile 根：由 launcher 放在本轮目录里，插件 createRequire 靠它解析 SDK。
@@ -787,7 +788,10 @@ async function main() {
   if (CASE === 'a') caseResult = await caseA(mods, OUT)
   else if (CASE === 'b') caseResult = await caseB(mods, OUT)
   else if (CASE === 'plan-author') caseResult = await casePlanAuthor(mods, OUT)
-  else { console.error('未知 case：' + CASE); process.exit(2) }
+  else if (CASE === 'ask-followup') {
+    const { runAskFollowup } = await import(pathToFileURL(path.join(HERE, 'followup-case.mjs')).href)
+    caseResult = await runAskFollowup({ mods, pluginRoot: PLUGIN_ROOT, profileDir: PROFILE, outDir: OUT, log, record })
+  } else { console.error('未知 case：' + CASE); process.exit(2) }
   out.finished_at = new Date().toISOString()
   out.checks = checks
   out.details = caseResult

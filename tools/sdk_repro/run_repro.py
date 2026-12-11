@@ -1,10 +1,12 @@
 # GENERATED-BY: r289 SDK 复现入口
-# LAST-EDIT: r330 plan-author：新增显式 `--case plan-author`（独立插件/额外 dsh-tools 只经 temp junction）；结果验收改 fail-closed（缺/空 result、schema/passed/failed/checks 不合规、入口 SHA drift 都整体非零）；默认 all 仍只跑 A/B。
+# LAST-EDIT: r396 ask-followup：新增显式 `--case ask-followup`（独立 followup-case.mjs 接现有 runner；沿用已冻结 11 条判据）；A/B/plan-author 选择与 fail-closed 验收未改。
+# PREVIOUS-LAST-EDIT: r330 plan-author：新增显式 `--case plan-author`（独立插件/额外 dsh-tools 只经 temp junction）；结果验收改 fail-closed（缺/空 result、schema/passed/failed/checks 不合规、入口 SHA drift 都整体非零）；默认 all 仍只跑 A/B。
 # PURPOSE: 在本地已构建的 DSH SDK 上复现观察者插件的真实 Agent/Session/子会话生命周期（固定 provider，不联网、不装依赖）。
 # ORIGIN: r278 的 run_stage.py profile/stage-a.mjs stage-b.mjs；只读 import DSH 已构建包，不改 DSH/main/candidate。
 # CUMULATIVE-DELTA: 2026-12-11：①时间戳改 UTC aware（旧目录名里的 Z 实为本地 UTC+8，不重命名不改写）；②README/注释不再声称 junction 写保护；③记录入口 13+5 文件 before/after SHA（只证记录一致，不称物理只读）；④kill 树后 wait(timeout=10)，确认不了退出记 cleanup_unconfirmed 且非零；⑤预检拒绝 cmd 元字符路径。
 """可选的 SDK 复现入口：A=真实 SDK 池三轮/挂起恢复/停止确认/错模式拒绝；B=真实 goal 轮三轮同 child；
 `--case plan-author`=真实 parent agent-loop 经工具调用两轮（同 workflow/同 parent 同 childId、v1→v2），显式启用。
+`--case ask-followup`=真实 followup→inbox spliced→pre-step→父 provider request 的资格戳链（固定 provider + fake sender），显式启用。
 
 用法（示例）::
 
@@ -55,7 +57,7 @@ PLUGIN_EXTRA_MODULES = {
 
 
 def case_kind(cases: list[str]) -> str:
-    """case 组 → 插件种类。只有显式 `--case plan-author` 才用 plan-author；all/ab 仍是旧 observer。"""
+    """case 组 → 插件种类。`plan-author` 用 plan-author；`ask-followup` 与 all/ab 都用 goal-observer。"""
     return "plan-author" if cases == ["plan-author"] else "goal-observer"
 
 
@@ -350,8 +352,8 @@ def main() -> int:
     parser.add_argument("--node", default="", help="node 解释器绝对路径；缺省用 PATH 上的 node")
     parser.add_argument("--plugin-root", default="", help="portable 插件根；缺省按本文件位置定位，不按 cwd 猜")
     parser.add_argument("--out-root", default="", help="运行目录的父目录；缺省用系统临时目录")
-    parser.add_argument("--case", choices=["a", "b", "plan-author", "all"], default="all",
-                        help="case 组：a/b/all（旧观察者；all 默认仍只跑 A/B）或 plan-author（显式启用）")
+    parser.add_argument("--case", choices=["a", "b", "plan-author", "ask-followup", "all"], default="all",
+                        help="case 组：a/b/all（旧观察者；all 默认仍只跑 A/B）、plan-author 或 ask-followup（显式启用）")
     parser.add_argument("--timeout", type=int, default=180, help="每个 case 的秒数上限（默认 180）")
     args = parser.parse_args()
 
