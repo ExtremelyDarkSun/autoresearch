@@ -127,8 +127,8 @@ test.afterEach(() => {
 })
 
 // ── 配置收口 ────────────────────────────────────────────────────────────
-test('版本 0.3.9；observeOnly 只有省略=false，其余非布尔/显式 null 拒绝', () => {
-  assert.equal(PLUGIN_VERSION, '0.3.9')
+test('版本 0.3.10；observeOnly 只有省略=false，其余非布尔/显式 null 拒绝', () => {
+  assert.equal(PLUGIN_VERSION, '0.3.10')
   assert.equal(normalizeSettings({ enabled: true }).observeOnly, false)
   assert.equal(normalizeSettings({ enabled: true, observeOnly: false }).observeOnly, false)
   assert.equal(normalizeSettings({ enabled: true, observeOnly: true }).observeOnly, true)

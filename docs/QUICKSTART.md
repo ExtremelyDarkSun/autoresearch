@@ -85,7 +85,7 @@ python -X utf8 -B research.py selftest --plugins
 | `selftest` | exit 0；输出里出现 `Ran 275 tests ... OK` 和 `Ran 2235 tests ... OK`（数量为当前版本发现数；跳过项不算通过） |
 | `selftest --plugins` | exit 0；基础 Python、额外通知适配器 Python 组与所有已调度 Node 测试均结束且无失败；不以历史末行 `51 passed` 判断当前版本 |
 
-合计 **2510 个 Python 测试**（基础两组的当前版本发现数）。`--plugins` 另外运行通知适配器 Python 组（当前 49 项），单独计数，不并入基础合计。Node 插件测试由当前必需清单与有边界的发现规则调度，数量以实际输出为准。
+合计 **2510 个 Python 测试**（基础两组的当前版本发现数）。`--plugins` 另外运行通知适配器 Python 组（当前 50 项），单独计数，不并入基础合计。Node 插件测试由当前必需清单与有边界的发现规则调度，数量以实际输出为准。
 
 > 说明：上表里的 275 / 2235 / 2510 都是 `unittest` **发现数**（`discovered_counts()` 只 import、不执行，
 > 和 `selftest` 打印的 `Ran N tests` 是同一个量），**不是本轮在这台机器上跑过全量并全绿**；

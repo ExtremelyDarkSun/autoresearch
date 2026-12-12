@@ -1,13 +1,15 @@
 <!--
 GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-LAST-EDIT: 2026-12-12（0.3.9 候选：通知回执按原始 Buffer 字节计数；close 后严格 UTF-8 解码。跨 data 事件的中文/表情不损坏消息编号；非法字节拒绝，不替换后认成功。64 KiB 限额、不重发与首个回执结论不变；仅本地测试，不代表真实通道/共享 Host 验收。）
+LAST-EDIT: 2026-12-12（0.3.10 候选：显式截断事实经发送器回执、notifier 与 lifecycle 保留至最终分类；不批准、不自动补发。Windows 本地接线使用 ASCII 转义 JSON 回执，解析值不变，严格 UTF-8 校验不放宽。）
+PREVIOUS-LAST-EDIT: 2026-12-12（0.3.9 候选：通知回执按原始 Buffer 字节计数；close 后严格 UTF-8 解码。跨 data 事件的中文/表情不损坏消息编号；非法字节拒绝，不替换后认成功。64 KiB 限额、不重发与首个回执结论不变；仅本地测试，不代表真实通道/共享 Host 验收。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.8 本地 H12 最小分类：有效 q 的原始 options 中读不出可靠标签时记 `unparsedOptions`（只按实际 options 复算，不信自报；0 不写），超时结论文本/verdict 记 `unparsed-conservative`（submit 优先，仍 allowed=false / 不重发 / 不改计时去重）。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.7 本地最窄兼容：H15 作废提示 source 省略 `undefined` 可选键（`round` / `goalId` / `revision`），满足真实 SDK lossless JSON 的 strict `session.append`，避免 buildRequest 前 reject；不改 allow=false / 不重发 / 不新增状态，真实 SDK retry 结果待验。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.6 本地集成：H13 注入式 receipt transport —— 迟到 notifier callback 经显式 onReceipt 交给 lifecycle 精确路由/本地记账/audit（fake host 离线覆盖）；H15 消息级 ask-voided 审计 —— 失效超时结论逐条作废留痕 + 一条聚合提示，同步 commit 窗口消除 consume→交付 await 竞态（fake host 离线覆盖）。真实 card/fallback/真实 Host 通道与 H8–H17 等价仍 partial。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.5 本地 followup：QUESTION_SPAWN_ERROR 一律保守 unknown；只补分类，不重跑整库/SDK）
 PURPOSE: 说明观察者 Host 插件的分工、行为边界、配置、测试与未验证项。
 ORIGIN: 部署模块 dsh-goal-observer-v013/index.mjs（2026-11-13 读码提取）与 docs/dsh.md 的装载/验收口径
-CUMULATIVE-DELTA: 2026-12-12 0.3.5：ask 的 QUESTION_SPAWN_ERROR 不再记 delivery-failed（同码既覆盖 pre-spawn
+CUMULATIVE-DELTA: 2026-12-12 0.3.10：显式截断回执的独立分类与原因贯通，非零退出仍失败但不丢标记；不扩大授权、不重发、不改计时与失效保护。只验证本地假后端，不代表真实平台截断自动识别或共享Host部署。
+  2026-12-12 0.3.5：ask 的 QUESTION_SPAWN_ERROR 不再记 delivery-failed（同码既覆盖 pre-spawn
   抛错也覆盖 post-spawn 收集异常/异步 child error），一律保守 unknown、不重发；TEXT_TOO_LONG/ABORTED/NONZERO 仍 failed。
   真实 card 生成、fallback 通道与三处 deadline（迟到重排）仍 partial，不宣称 H8–H17 全等价，也不抹 0.3.3/0.3.4 历史。
   2026-12-12 0.3.4 本地构建版本声明：包含本轮 ask 分类/协议字段修复与离线覆盖；
@@ -35,6 +37,8 @@ CUMULATIVE-DELTA: 2026-12-12 0.3.5：ask 的 QUESTION_SPAWN_ERROR 不再记 deli
 > 不暂停 goal，不替用户授权。
 
 ## 1. 它做什么 / 不做什么
+
+**0.3.10 的复现范围**：本包保留后端明确报告的 `payloadTruncated=true`，最终结论为 `payload-truncated`，仍不批准、不自动补发。它不检测平台是否暗中截断。仓库侧 Python 兼容桥位于 `tools/notifications/feishu_observer_sender.py`，不在本插件包的文件清单内；使用该桥时须另行提供该脚本，并显式配置发送命令。通知默认关闭，不内置通道、密钥或宿主配置。
 
 | 做 | 不做 |
 |---|---|
