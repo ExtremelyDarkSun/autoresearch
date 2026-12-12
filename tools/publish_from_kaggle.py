@@ -4,8 +4,8 @@
 #            Markdown / 其它文本的来源头与 `MANIFEST.json` 的 source sha256/bytes 记录保持原样。
 # PURPOSE: 把白名单配置文档发布到本仓库并做凭证扫描；疑似凭证或坏 JSON ⇒ 整批拒绝，一个文件都不写。
 # ORIGIN: 既有 tools/publish_from_kaggle.py；⛔ 不含任何真实凭证或私有 root 正文。
-# LAST-EDIT: 2026-12-12 r489：预检扁平名、大小写与保留 MANIFEST.json 冲突，dry-run 同判据、整批零写。
-# CUMULATIVE-DELTA: r489：输出名在任何写之前建立一一对应；写入复用预检名；默认白名单与历史快照未改。
+# LAST-EDIT: 2026-12-12 r490：输出名比较去掉尾部空格/句点，防 Windows 别名冲突；仅候选本地测试。
+# CUMULATIVE-DELTA: r489-r490：输出名在任何写之前建立一一对应（大小写/尾部空格句点/保留名）；写入复用预检名；默认白名单与历史快照未改。
 # PREVIOUS-CUMULATIVE-DELTA: 首版只有「无差别加 HTML 头 + 全扫完再写」。本版只改两处：JSON 不加头（字节保真）、
 #            JSON 有效性预检（在任何 mkdir/write 之前）；⛔ 不改默认白名单、⛔ 不拷私有材料、⛔ 不连平台。
 """把本地 Kaggle 工作区里的**配置文档**发布到本仓库，并在发布前做一次凭证扫描。
@@ -149,7 +149,7 @@ def publish(src: pathlib.Path, dest: pathlib.Path, files=DEFAULT_FILES,
     names = {'manifest.json': 'MANIFEST.json（生成的清单）'}
     for item in payload:
         name = item['rel'].replace('\\', '/').replace('/', '__')
-        key = name.casefold()
+        key = name.rstrip(' .').casefold()
         if key in names:
             raise SystemExit(f"拒绝发布：目标文件名冲突：{item['rel']} 与 {names[key]}")
         names[key] = item['rel']
