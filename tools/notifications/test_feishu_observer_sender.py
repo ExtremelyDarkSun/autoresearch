@@ -142,8 +142,11 @@ def dispatch(argv, commit, runner=None):
             pass
     if CFG.get("raise_after_runner"):
         raise SystemExit(2)
-    return {"mode": CFG.get("result_mode", "commit"),
-            "sent": CFG.get("result_sent", True), **result}
+    receipt = {"mode": CFG.get("result_mode", "commit"),
+               "sent": CFG.get("result_sent", True), **result}
+    if "payloadTruncated" in CFG:
+        receipt["payloadTruncated"] = CFG["payloadTruncated"]
+    return receipt
 '''
 
 
@@ -241,6 +244,33 @@ class BridgeTests(unittest.TestCase):
     @staticmethod
     def payload(raw):
         return json.loads(raw)
+
+    def test_reported_payload_truncation_overrides_success_receipt(self):
+        backend = self.make_backend(payloadTruncated=True)
+        proc = self.run_cli(backend, "--commit")
+        self.assertNotEqual(0, proc.returncode)
+        payload = self.payload(proc.stdout)
+        self.assertEqual("unknown", payload["state"])
+        self.assertTrue(payload["payloadTruncated"])
+        self.assertEqual("PAYLOAD_TRUNCATED", payload["error"]["code"])
+        self.assertFalse(notifier_accepts(proc.stdout)[0])
+        self.assertEqual(1, self.kinds().count("runner"))
+
+    def test_payload_truncation_flag_false_preserves_strict_success(self):
+        backend = self.make_backend(payloadTruncated=False)
+        proc = self.run_cli(backend, "--commit")
+        self.assertEqual(0, proc.returncode)
+        self.assertTrue(notifier_accepts(proc.stdout)[0])
+
+    def test_payload_truncation_malformed_flag_is_unknown(self):
+        for value in ("true", "false", 0, None):
+            with self.subTest(value=value):
+                backend = self.make_backend(payloadTruncated=value)
+                proc = self.run_cli(backend, "--commit")
+                self.assertNotEqual(0, proc.returncode)
+                payload = self.payload(proc.stdout)
+                self.assertEqual("PAYLOAD_TRUNCATION_INVALID", payload["error"]["code"])
+                self.assertNotIn("payloadTruncated", payload)
 
     def test_card_duplicate_json_keys_cannot_pass_integrity_check(self):
         card = {"elements": [{"text": {"content": "完整🙂"}}]}

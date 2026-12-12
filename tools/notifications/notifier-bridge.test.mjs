@@ -101,7 +101,10 @@ def dispatch(argv, commit, runner=None):
     if CONFIG.get("miss_flag") and os.environ.get("HIL_ALLOW_SEND") != "1":
         raise SystemExit("拒绝发送：缺第二把钥匙。")
     result = runner(argv)
-    return {"mode": "commit", "sent": True, "argv": argv, **result}
+    receipt = {"mode": "commit", "sent": True, "argv": argv, **result}
+    if "payloadTruncated" in CONFIG:
+        receipt["payloadTruncated"] = CONFIG["payloadTruncated"]
+    return receipt
 `
 
 const CASES = new Map()
@@ -333,6 +336,25 @@ test('⑧ card runner 后异常：即便启用回退仍 unknown、0 text、1 spa
   assert.equal(outer.text_fallback_attempted, false)
   assert.equal(records.filter(r => r.kind === 'runner').length, 1)
   assert.equal(records.filter(r => r.kind === 'build').length, 0)
+})
+
+test('⑨ fallback text 明确报告截断：保留原因、notifier 失败、不再补发', { skip: SKIP }, async () => {
+  const { result, wrapper, records } = await runCase('case09-fallback-truncated', {
+    text: FULL_TEXT, commit: true, flag: '1', card: true, fallback: true,
+    config: { card_refused: true, payloadTruncated: true },
+  })
+  assert.equal(result.ok, false)
+  assert.equal(wrapper.calls.length, 1)
+  const outer = oneLineJson(wrapper.raw.stdout)
+  assert.equal(outer.state, 'unknown')
+  assert.equal(outer.payloadTruncated, true)
+  assert.equal(outer.error.code, 'PAYLOAD_TRUNCATED')
+  assert.equal(outer.last_format, 'text')
+  assert.equal(outer.text_fallback_attempted, true)
+  assert.equal(records.filter(r => r.kind === 'runner').length, 1)
+  assert.equal(records.filter(r => r.kind === 'build').length, 1)
+  assert.equal(records.find(r => r.kind === 'build').text, FULL_TEXT)
+  assert.equal(records.filter(r => r.kind === 'dispatch').length, 2)
 })
 
 process.on('exit', () => {

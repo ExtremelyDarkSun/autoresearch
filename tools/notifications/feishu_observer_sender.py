@@ -407,6 +407,16 @@ def _from_dry_run(real_stdout, result: dict, state) -> int:
 
 
 def _from_commit(real_stdout, result: dict, state) -> int:
+    if "payloadTruncated" in result and result["payloadTruncated"] is not False:
+        truncated = result["payloadTruncated"] is True
+        payload = _unknown(
+            "PAYLOAD_TRUNCATED" if truncated else "PAYLOAD_TRUNCATION_INVALID",
+            "后端明确报告载荷截断，不认完整送达，不补发" if truncated
+            else "后端载荷截断标记不是布尔值，结果未知，不补发",
+            attempted=True, phase=PHASE_RUNNER)
+        if truncated:
+            payload["payloadTruncated"] = True
+        return _emit(real_stdout, payload, EXIT_NOT_VERIFIED)
     mode_ok = result.get("mode") == MODE_COMMIT
     sent_ok = result.get("sent") is True
     returncode = result.get("returncode")
