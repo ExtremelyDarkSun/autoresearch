@@ -1,6 +1,7 @@
 <!--
 GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-LAST-EDIT: 2026-12-12（0.3.7 本地最窄兼容：H15 作废提示 source 省略 `undefined` 可选键（`round` / `goalId` / `revision`），满足真实 SDK lossless JSON 的 strict `session.append`，避免 buildRequest 前 reject；不改 allow=false / 不重发 / 不新增状态，真实 SDK retry 结果待验。）
+LAST-EDIT: 2026-12-12（0.3.8 本地 H12 最小分类：有效 q 的原始 options 中读不出可靠标签时记 `unparsedOptions`（只按实际 options 复算，不信自报；0 不写），超时结论文本/verdict 记 `unparsed-conservative`（submit 优先，仍 allowed=false / 不重发 / 不改计时去重）。）
+PREVIOUS-LAST-EDIT: 2026-12-12（0.3.7 本地最窄兼容：H15 作废提示 source 省略 `undefined` 可选键（`round` / `goalId` / `revision`），满足真实 SDK lossless JSON 的 strict `session.append`，避免 buildRequest 前 reject；不改 allow=false / 不重发 / 不新增状态，真实 SDK retry 结果待验。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.6 本地集成：H13 注入式 receipt transport —— 迟到 notifier callback 经显式 onReceipt 交给 lifecycle 精确路由/本地记账/audit（fake host 离线覆盖）；H15 消息级 ask-voided 审计 —— 失效超时结论逐条作废留痕 + 一条聚合提示，同步 commit 窗口消除 consume→交付 await 竞态（fake host 离线覆盖）。真实 card/fallback/真实 Host 通道与 H8–H17 等价仍 partial。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.5 本地 followup：QUESTION_SPAWN_ERROR 一律保守 unknown；只补分类，不重跑整库/SDK）
 PURPOSE: 说明观察者 Host 插件的分工、行为边界、配置、测试与未验证项。
