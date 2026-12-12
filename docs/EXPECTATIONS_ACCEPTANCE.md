@@ -128,7 +128,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 | H5 | 部分 | complete先被宿主接受再落完成消息，缺证据不完成；进度采集器配置化。科学完成条件由agent和人判断。 |
 | H6 | 本地实现 | 观察者非法响应重问，异常或pause按原自动轮继续，不调用pause/block；用户停止优先。进度采集失败独立通知并留原错。 |
 | H7 | 本地实现 | 观察与诊断保留独立source，不改用户原话。推进器outcome三出口与needs_rearm保留。 |
-| H8 | 部分 | 沉默只放权推进、不批任何申请：`allowed=false` / `continueWork=true` / `selectedOption=null`，不选第一项 / hold / yes；只有平台线上提交永不代答（2026-11-30 真人裁定），沉默本身不给任何许可；旧重启特例已去掉。ask 分类的 unparsed / payloadTruncated 分支尚未实现，缺口落在 H12 一处，不在本行重复。本仓库只按读码与离线夹具记录，真实飞书通道未验。 |
+| H8 | 部分 | 沉默只放权推进、不批任何申请：`allowed=false` / `continueWork=true` / `selectedOption=null`，不选第一项 / hold / yes；只有平台线上提交永不代答（2026-11-30 真人裁定），沉默本身不给任何许可；旧重启特例已去掉。ask 分类的实现与剩余缺口统一见 H12，不在本行重复。本仓库只按读码与离线夹具记录，真实飞书通道未验。 |
 | H9 | 部分 | 每条 ask 独立身份与计时：稳定 `askId`（goal/revision + 归一化问题文本 + 实际发出的有序选项）与独立 timer / 回执 / 终态；新 ask 不覆盖旧 ask；同题不重发、不重置窗口；跨普通 goal 轮仍回传一次。真实 goal 轮未验。 |
 | H10 | 部分 | 只有 `source.kind=user` 算人；系统来源 / 子会话 / compact / 机器事件既不取消计时也不当批准；真人消息只记 `handled`，不推断该 ask 已批。 |
 | H11 | 部分 | 送达只认真实结构（pipe 排空 + 外层 `mode=commit` / `sent=true` / `returncode=0` + 内层 `ok=true` + `data.message_id`），不认文本或同形字样；确认送达不是批准，仍 `allowed=false`。 |
