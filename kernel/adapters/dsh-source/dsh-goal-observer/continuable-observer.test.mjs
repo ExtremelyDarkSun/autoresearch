@@ -1,5 +1,8 @@
 // GENERATED-BY: session-d235e57c (2026-11-21)
-// CUMULATIVE-DELTA: 2026-12-10（r98 goal-contract-marker）：新增 1 条 canonical 专题 marker 正反控用例
+// LAST-EDIT: 2026-12-12 r485：取消后重新登记等实际 spawn，不改次数/取消/超时判据。
+// CUMULATIVE-DELTA: r485：整组失败 1!==2 后，确认 pre-step 与持久化后发送不同步；
+//   复用 untilSpawned 的 6 秒上限，超限仍失败；生产实现未改。
+// CUMULATIVE-DELTA-PREV: 2026-12-10（r98 goal-contract-marker）：新增 1 条 canonical 专题 marker 正反控用例
 //   （半角冒号 / 半角句点 / 全角点 / 缺空格 / 缺句号 / 无 prefix 都必须 null；合法全角仍成功；同专题跨
 //   goal/revision 身份不变；普通 goal 不误识别）。既有断言一条未删未改；⛔ 未部署、未跑真实宿主。
 // LAST-EDIT: DSH agent（2026-12-10）。§15.10 发行目录布局用例改为从**真实模块目录**构造 temp 夹具（不再假设 cwd/install 存在）：
@@ -290,6 +293,8 @@ test('线上提交类超时按未批：submit=true 的问题不自动允许',asy
  assert.equal(h.appended.filter(x=>x.data.source?.kind==='goal-observer-ask-timeout').length,0);
  // 取消不是「无声永久去重」：同题再次被问会重新登记为新的 pending（有状态）。
  await preStepAsk(h);
+ // pre-step 不等待持久化后异步发送；用真实 spawn（6 秒上限）代替依赖固定 25ms。
+ await untilSpawned(h,2);
  assert.equal(h.spawned.length,2,'取消后同题允许重新登记，不被旧记录静默吞掉');
 });
 test('实际pre-step用续接结果形成独立来源指令，goal计数变更不重建身份',async()=>{
