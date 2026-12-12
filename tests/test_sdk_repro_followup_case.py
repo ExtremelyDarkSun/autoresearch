@@ -1,5 +1,5 @@
 # GENERATED-BY: r396 ask-followup SDK case（父 session-61297eb7 指派，2026-12-12）
-# LAST-EDIT: 首版
+# LAST-EDIT: 2026-12-12 r463：既有案例选择测试覆盖实际摘要，不将单 case 写成 A/B 全过。
 # PURPOSE: 覆盖 `tools/sdk_repro` 的 ask-followup 入口边界：CLI 枚举/预检失败、case 归类、
 #          独立模块可复用性（无硬编码本机路径）、以及 11 条 raw 判据的形状校验；不跑真实 SDK case。
 # ORIGIN: `tools/sdk_repro/{run_repro.py,cases.mjs,followup-case.mjs}`（被测件）。
@@ -41,6 +41,14 @@ class CaseSelectionTests(unittest.TestCase):
         self.assertEqual("goal-observer", runner.case_kind(["ask-followup"]))
         self.assertEqual("plan-author", runner.case_kind(["plan-author"]))
         self.assertEqual("goal-observer", runner.case_kind(["a", "b"]))
+        for cases in (["a"], ["b"], ["a", "b"], ["ask-followup"], ["plan-author"]):
+            with self.subTest(cases=cases):
+                message = runner.success_message(cases)
+                self.assertIn("case " + ", ".join(cases) + " 检查全过", message)
+                self.assertIn("不证明真实模型策略或 Host 部署", message)
+                if cases != ["a", "b"]:
+                    self.assertNotIn("A/B", message)
+                self.assertEqual(cases == ["plan-author"], "同 childId 两轮链路" in message)
 
     def test_plugin_files_and_extra_modules_unchanged(self):
         self.assertEqual(["index.mjs", "observer-core.mjs", "continuable.mjs",

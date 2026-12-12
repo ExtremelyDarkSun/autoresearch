@@ -1,5 +1,6 @@
 # GENERATED-BY: r289 SDK 复现入口
-# LAST-EDIT: r396 ask-followup：新增显式 `--case ask-followup`（独立 followup-case.mjs 接现有 runner；沿用已冻结 11 条判据）；A/B/plan-author 选择与 fail-closed 验收未改。
+# LAST-EDIT: r463：成功摘要按实际 cases 输出，修正单案例被写成 A/B 的错误；执行和 fail-closed 判据不变。
+# PREVIOUS-LAST-EDIT: r396 ask-followup：新增显式 `--case ask-followup`（独立 followup-case.mjs 接现有 runner；沿用已冻结 11 条判据）；A/B/plan-author 选择与 fail-closed 验收未改。
 # PREVIOUS-LAST-EDIT: r330 plan-author：新增显式 `--case plan-author`（独立插件/额外 dsh-tools 只经 temp junction）；结果验收改 fail-closed（缺/空 result、schema/passed/failed/checks 不合规、入口 SHA drift 都整体非零）；默认 all 仍只跑 A/B。
 # PURPOSE: 在本地已构建的 DSH SDK 上复现观察者插件的真实 Agent/Session/子会话生命周期（固定 provider，不联网、不装依赖）。
 # ORIGIN: r278 的 run_stage.py profile/stage-a.mjs stage-b.mjs；只读 import DSH 已构建包，不改 DSH/main/candidate。
@@ -346,6 +347,12 @@ def run_case(case: str, run_dir: pathlib.Path, sdk_root: pathlib.Path, plugin_ro
     return meta
 
 
+def success_message(cases: list[str]) -> str:
+    detail = "同 childId 两轮链路；" if cases == ["plan-author"] else ""
+    return ("PASS: case " + ", ".join(cases) + " 检查全过（固定 provider；"
+            + detail + "不证明真实模型策略或 Host 部署）")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="可选：在本地已构建 DSH SDK 上复现观察者真实子会话生命周期（固定 provider）。")
     parser.add_argument("--sdk-root", required=True, help="已构建的 DSH checkout 根（各包有 lib/index.js）")
@@ -454,10 +461,7 @@ def main() -> int:
     if failed:
         print("FAILED: " + json.dumps(failed, ensure_ascii=False))
         return 1
-    if kind == "plan-author":
-        print("PASS: plan-author case 检查全过（固定 provider；同 childId 两轮链路；不证明真实模型策略或 Host 部署）")
-    else:
-        print("PASS: A/B 两 case 检查全过（固定 provider；不证明真实模型策略或 Host 部署）")
+    print(success_message(cases))
     return 0
 
 
