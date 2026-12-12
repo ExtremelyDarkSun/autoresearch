@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -75,8 +76,9 @@ QUESTION_HANDOFF_TESTS = (
     'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs',
 )
 
+NOTIFICATION_TESTS = ('tools/notifications/notifier-bridge.test.mjs',)
 REQUIRED_PLUGIN_TESTS = PORTABLE_OBSERVER_TESTS + QUESTION_HANDOFF_TESTS
-REQUIRED_TESTS = ADAPTER_TOOL_TESTS + REQUIRED_PLUGIN_TESTS
+REQUIRED_TESTS = ADAPTER_TOOL_TESTS + REQUIRED_PLUGIN_TESTS + NOTIFICATION_TESTS
 
 
 def write_fixture(root, relative, text='// fixture\n'):
@@ -127,18 +129,20 @@ class ValidationTests(unittest.TestCase):
         code, commands = self.run_entry()
         self.assertEqual(code, 0)
 
-        # 这版期望：必需清单固定 28 条，且与生产常量逐条一致（多/少/重复都算错）。
-        self.assertEqual(len(REQUIRED_TESTS), 28)
-        self.assertEqual(len(REQUIRED_OFFLINE_TESTS), 28)
+        # 必需清单含通知跨进程测试，共 29 条，缺任何一条都拒绝。
+        self.assertEqual(len(REQUIRED_TESTS), 29)
+        self.assertEqual(len(REQUIRED_OFFLINE_TESTS), 29)
         self.assertEqual(sorted(REQUIRED_OFFLINE_TESTS), sorted(REQUIRED_TESTS))
 
         node = self.node_commands(commands)
-        self.assertEqual(len(node), 1 + len(REQUIRED_PLUGIN_TESTS))
+        self.assertEqual(len(node), 2 + len(REQUIRED_PLUGIN_TESTS))
         self.assertEqual(node[0][:2], ['node', '--test'])
         self.assertEqual([Path(arg) for arg in node[0][2:]],
                          [self.root / relative for relative in ADAPTER_TOOL_TESTS])
-        self.assertEqual([Path(argv[1]) for argv in node[1:]],
+        self.assertEqual([Path(argv[1]) for argv in node[1:-1]],
                          [self.root / relative for relative in REQUIRED_PLUGIN_TESTS])
+        self.assertEqual(node[-1], ['node', '--test',
+                                    str(self.root / NOTIFICATION_TESTS[0])])
 
         called = self.called_paths(node)
         self.assertEqual(sorted(os.path.normcase(str(path)) for path in called),
@@ -273,6 +277,20 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(code, 2)
             execute.assert_not_called()
             self.assertIn('缺少 Node.js', errors.getvalue())
+
+    def test_notification_interpreter_and_bounded_scope(self):
+        decoy = write_fixture(self.root, 'temp/notifier-bridge.test.mjs')
+        with patch.dict(os.environ, {'AR_TEST_PYTHON': 'invalid-inherited-python'}):
+            code, commands = self.run_entry()
+        self.assertEqual(code, 0)
+        target = str(self.root / NOTIFICATION_TESTS[0])
+        notification = [(argv, kwargs) for argv, kwargs in commands if target in argv]
+        self.assertEqual(len(notification), 1)
+        self.assertEqual(notification[0][1]['env']['AR_TEST_PYTHON'], sys.executable)
+        self.assertFalse(any(str(decoy) in argv for argv, _ in commands))
+        code, commands = self.run_entry(fail=lambda argv: 37 if target in argv else 0)
+        self.assertEqual(code, 37)
+        self.assertIn(target, commands[-1][0])
 
     def test_adapter_failure_reaches_caller(self):
         code, commands = self.run_entry(

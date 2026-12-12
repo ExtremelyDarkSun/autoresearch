@@ -1,8 +1,10 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-11 路由跨语言 work-round adapter 六条行为测试（必需清单 28）。
+# LAST-EDIT: 2026-12-12 显式纳入通知桥接线测试并使用当前 Python 解释器。
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: none
-# CUMULATIVE-DELTA: 2026-12-11 跨语言 work-round adapter（core/runner/index/install/
+# CUMULATIVE-DELTA: 2026-12-12 新增显式通知桥测试，当前必需清单 29；
+#   include_plugins 使用 sys.executable 覆盖 AR_TEST_PYTHON，防继承环境导致全跳过。
+#   2026-12-11 跨语言 work-round adapter（core/runner/index/install/
 #   interop/cordis-load）六条行为测试进入必需清单：第六批路由探针实测它们一条都不在
 #   统一入口命令图里（_discovered_plugin_tests 只扫 plugins/*，_discovered_tool_tests
 #   只扫 tools/*）。这里是**显式清单**而不是自动 glob —— 文件被删/改名会在任何子进程
@@ -63,8 +65,10 @@ QUESTION_HANDOFF_TESTS = (
     'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs',
 )
 
+NOTIFICATION_TESTS = ('tools/notifications/notifier-bridge.test.mjs',)
+
 REQUIRED_OFFLINE_TESTS = (OBSERVER_ADAPTER_TESTS + PORTABLE_OBSERVER_TESTS
-                          + QUESTION_HANDOFF_TESTS)
+                          + QUESTION_HANDOFF_TESTS + NOTIFICATION_TESTS)
 
 
 def _path_key(path):
@@ -131,6 +135,9 @@ def run_tests(root, include_plugins=False):
             if _path_key(test) in adapter_tool_keys:
                 continue
             commands.append([node, str(test)])
+        env['AR_TEST_PYTHON'] = sys.executable
+        for relative in NOTIFICATION_TESTS:
+            commands.append([node, '--test', str(root / relative)])
     for argv in commands:
         print('RUN:', ' '.join(argv), flush=True)
         # Windows: inherit stdout/stderr. Pipes are what raise EPERM in confined hosts.
