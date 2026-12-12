@@ -4,7 +4,9 @@
 #          `json.loads` 必须成功；文本/Markdown 来源头保持既有行为；坏 JSON 与凭证命中都是**整批零写**。
 # ORIGIN: 被测件 `tools/publish_from_kaggle.py`；夹具全在系统临时目录。
 #          ⛔ 不读真实 Kaggle 工作区、⛔ 不碰 `docs/from-kaggle`、⛔ 不读凭证值、⛔ 不联网、⛔ 不连平台。
-# CUMULATIVE-DELTA: 首版。判据是「可解析 + 结构与源一致 + 目标字节等同源 + manifest 记 source sha256/bytes」；
+# LAST-EDIT: 2026-12-12 r489：混合批次补扁平名/大小写/清单名碰撞，实际发布与 dry-run 都拒绝且保留既有目标。
+# CUMULATIVE-DELTA: r489：三类名称碰撞子测试；原 11 个测试方法数量不变，保留全部 JSON/凭证断言。
+# PREVIOUS-CUMULATIVE-DELTA: 首版。判据是「可解析 + 结构与源一致 + 目标字节等同源 + manifest 记 source sha256/bytes」；
 #          ⛔ 不声明静态检查全绿，⛔ 不改历史 artifact/manifest，⛔ 不扩默认白名单。
 """publish_from_kaggle 的 JSON 发布格式定点测试。"""
 from __future__ import annotations
@@ -99,6 +101,25 @@ class PublishJsonTests(unittest.TestCase):
         self.assertTrue((self.dest / 'notes.md').read_text(encoding='utf-8')
                         .startswith('<!-- 来源：Kaggle 工作区'))
         self.assertEqual(json.loads((self.dest / 'sample.json').read_text(encoding='utf-8')), SAMPLE)
+        for index, files in enumerate((('a/b.md', 'a__b.md'), ('Note.md', 'note.md'), ('MANIFEST.json',))):
+            with self.subTest(collision=files):
+                for rel in files:
+                    self.write(rel, '{}' if rel.lower().endswith('.json') else '# distinct source: ' + rel + '\n')
+                self.dest = self.tmp / ('collision-' + str(index))
+                with self.assertRaises(SystemExit) as caught:
+                    self.publish(files)
+                self.assertIn('目标文件名冲突', str(caught.exception))
+                self.assertFalse(self.dest.exists(), '目标冲突必须在任何 mkdir/write 前拒绝')
+                with self.assertRaises(SystemExit):
+                    self.publish(files, dry_run=True)
+                self.assertFalse(self.dest.exists(), 'dry-run 同样拒绝冲突且零写')
+                self.dest.mkdir()
+                sentinel = self.dest / 'sentinel.txt'
+                sentinel.write_text('unchanged', encoding='utf-8')
+                with self.assertRaises(SystemExit):
+                    self.publish(files)
+                self.assertEqual(['sentinel.txt'], sorted(p.name for p in self.dest.iterdir()))
+                self.assertEqual('unchanged', sentinel.read_text(encoding='utf-8'))
 
     # -- 反例：坏 JSON 整批零写 ------------------------------------------
     def test_invalid_json_aborts_whole_batch_before_any_write(self):
