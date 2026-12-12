@@ -2,7 +2,9 @@
 # LAST-EDIT: 2026-12-10
 # PURPOSE: Verify the unified selftest entry actually routes the offline behavior suites.
 # ORIGIN: kernel.autoresearch.validation.run_tests
-# CUMULATIVE-DELTA: Pin the portable-observer entry/pool/handoff suites, the r88 handoff
+# CUMULATIVE-DELTA: r484：Python 通知适配测试显式接线、缺件拒绝、错误码透传；
+#   真实无害进程探针同时核对 Python 标记。默认不含插件仍只运行原两组。
+#   Pin the portable-observer entry/pool/handoff suites, the r88 handoff
 #   wiring, the materials/binding/staging tools and the adapter suite as explicit required
 #   behavior tests. Assert real argv/cwd/stdio, one execution per file, missing files are
 #   red before any subprocess, opt-out never starts Node, and a harmless real Node process
@@ -95,6 +97,7 @@ class ValidationTests(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         for relative in REQUIRED_TESTS:
             write_fixture(self.root, relative)
+        write_fixture(self.root, 'tools/notifications/test_feishu_observer_sender.py', '# fixture\n')
         # Not a behavior entry: the helper is imported by portable observer tests.
         write_fixture(self.root,
                       'kernel/hosts/dsh/plugins/goal-observer/test-continuation-host.mjs')
@@ -278,6 +281,22 @@ class ValidationTests(unittest.TestCase):
             execute.assert_not_called()
             self.assertIn('缺少 Node.js', errors.getvalue())
 
+    def test_notification_python_suite_is_explicitly_routed(self):
+        relative = 'tools/notifications/test_feishu_observer_sender.py'
+        target = write_fixture(self.root, relative, '# fixture\n')
+        expected = [sys.executable, '-X', 'utf8', '-B', '-m', 'unittest', 'discover',
+                    '-s', 'tools/notifications', '-p', 'test_feishu_observer_sender.py', '-q']
+        code, commands = self.run_entry()
+        self.assertEqual(code, 0)
+        self.assertEqual(sum(argv == expected for argv, _ in commands), 1)
+        code, commands = self.run_entry(fail=lambda argv: 39 if argv == expected else 0)
+        self.assertEqual(code, 39)
+        self.assertEqual(commands[-1][0], expected)
+        target.unlink()
+        code, commands = self.run_entry()
+        self.assertEqual(code, 2)
+        self.assertEqual(commands, [])
+
     def test_notification_interpreter_and_bounded_scope(self):
         decoy = write_fixture(self.root, 'temp/notifier-bridge.test.mjs')
         with patch.dict(os.environ, {'AR_TEST_PYTHON': 'invalid-inherited-python'}):
@@ -296,7 +315,7 @@ class ValidationTests(unittest.TestCase):
         code, commands = self.run_entry(
             fail=lambda argv: 17 if '--test' in argv else 0)
         self.assertEqual(code, 17)
-        self.assertEqual(len(commands), 3)
+        self.assertEqual(len(commands), 4)
         self.assertTrue(self.node_commands(commands))
 
         r88 = str(self.root / 'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs')
@@ -334,10 +353,16 @@ class ValidationTests(unittest.TestCase):
             markers.mkdir()
             for relative in REQUIRED_TESTS:
                 write_fixture(root, relative, self.node_fixture(relative))
+            write_fixture(root, 'tools/notifications/test_feishu_observer_sender.py',
+                          'import unittest\nfrom pathlib import Path\nimport os\n'
+                          'class NotificationProbe(unittest.TestCase):\n'
+                          '    def test_routed(self):\n'
+                          '        Path(os.environ["VALIDATION_TEST_MARKER_DIR"], "notification-python.log").write_text("ran")\n')
             with patch.dict(os.environ, {'VALIDATION_TEST_MARKER_DIR': str(markers)}), \
                     contextlib.redirect_stdout(io.StringIO()):
                 code = run_tests(root, include_plugins=True)
             self.assertEqual(code, 0)
+            self.assertEqual((markers / 'notification-python.log').read_text(), 'ran')
             for relative in REQUIRED_TESTS:
                 log = markers / (Path(relative).name + '.log')
                 self.assertTrue(log.is_file(), f'真实 Node 进程没有执行 {relative}')

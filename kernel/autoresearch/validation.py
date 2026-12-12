@@ -1,8 +1,11 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-12 显式纳入通知桥接线测试并使用当前 Python 解释器。
+# LAST-EDIT: 2026-12-12 r484：统一插件自检显式执行通知适配器 Python 测试。
+# PREVIOUS-LAST-EDIT: 2026-12-12 显式纳入通知桥接线测试并使用当前 Python 解释器。
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: none
-# CUMULATIVE-DELTA: 2026-12-12 新增显式通知桥测试，当前必需清单 29；
+# CUMULATIVE-DELTA: r484：29 项 Node 必需清单之外，显式核对并执行 1 项 Python 通知测试文件；
+#   sys.executable + 精确文件模式，缺失在任何子进程前拒绝，失败码透传，仅 --plugins 接线。
+#   2026-12-12 新增显式通知桥测试，当时 Node 必需清单 29；
 #   include_plugins 使用 sys.executable 覆盖 AR_TEST_PYTHON，防继承环境导致全跳过。
 #   2026-12-11 跨语言 work-round adapter（core/runner/index/install/
 #   interop/cordis-load）六条行为测试进入必需清单：第六批路由探针实测它们一条都不在
@@ -120,10 +123,13 @@ def run_tests(root, include_plugins=False):
             print('缺少 Node.js，无法执行插件自检。', file=sys.stderr)
             return 2
         required = [root / relative for relative in REQUIRED_OFFLINE_TESTS]
+        required.append(root / 'tools/notifications/test_feishu_observer_sender.py')
         missing = [str(test) for test in required if not test.is_file()]
         if missing:
             print('缺少必需离线行为测试：' + ', '.join(missing), file=sys.stderr)
             return 2
+        commands.append([sys.executable, '-X', 'utf8', '-B', '-m', 'unittest', 'discover',
+                         '-s', 'tools/notifications', '-p', 'test_feishu_observer_sender.py', '-q'])
         adapter_tool_tests = _unique([root / relative for relative in OBSERVER_ADAPTER_TESTS]
                                      + _discovered_tool_tests(root))
         adapter_tool_keys = {_path_key(test) for test in adapter_tool_tests}
