@@ -1,13 +1,14 @@
 <!--
 GENERATED-BY: portable project organization
-LAST-EDIT: 2026-11-13（当前框架同步）
+LAST-EDIT: 2026-12-12（按实际 CLI 订正 workspace 参数适用范围）
 PURPOSE: 实际工具入口与固定路径适配
 ORIGIN: maintained layered workspace organization, neutral extraction
-CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录，工具按明确布局标记适配； 固定项目组织模板；实例事实留空，现行规则直接链接唯一正文。
+CUMULATIVE-DELTA: 2026-12-12 仅工作区动作按帮助传 workspace；doctor 与 layout-check 的适用范围分开。 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录，工具按明确布局标记适配； 固定项目组织模板；实例事实留空，现行规则直接链接唯一正文。
 -->
 # 操作入口
 
-从框架仓库运行 `research.py`，每个动作显式传 `--workspace <项目目录>`。
+从框架仓库运行 `research.py`。工作区动作仅在其帮助列出该参数时显式传 `--workspace <项目目录>`。
+`doctor` 不接受 `--workspace`；工作区链接与路由检查用 `layout-check --workspace <项目目录>`。
 所有参数以当前 `--help` 为准；这里不复制第二套命令协议。
 
 | 任务 | 主入口 |
