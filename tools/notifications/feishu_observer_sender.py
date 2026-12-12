@@ -218,12 +218,22 @@ def _dumps(payload: dict, *, ascii_only: bool = False) -> str:
     return line + "\n"
 
 
+def _unique_card_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate card JSON key")
+        result[key] = value
+    return result
+
+
 def _card_payload_matches(argv, expected_card):
     try:
         if (not isinstance(argv, list) or not all(isinstance(part, str) for part in argv)
                 or argv.count("--content") != 1):
             return False
-        actual = json.loads(argv[argv.index("--content") + 1], parse_constant=_reject_non_finite)
+        actual = json.loads(argv[argv.index("--content") + 1], parse_constant=_reject_non_finite,
+                            object_pairs_hook=_unique_card_object)
         return json.dumps(actual, ensure_ascii=False, sort_keys=True) == expected_card
     except (ValueError, TypeError, IndexError):
         return False

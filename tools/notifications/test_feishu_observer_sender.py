@@ -242,6 +242,16 @@ class BridgeTests(unittest.TestCase):
     def payload(raw):
         return json.loads(raw)
 
+    def test_card_duplicate_json_keys_cannot_pass_integrity_check(self):
+        card = {"elements": [{"text": {"content": "完整🙂"}}]}
+        expected = json.dumps(card, ensure_ascii=False, sort_keys=True)
+        normal = json.dumps(card, ensure_ascii=False, indent=2)
+        self.assertTrue(bridge._card_payload_matches(["fake", "--content", normal], expected))
+        ambiguous = '{"elements": [],' + normal.lstrip()[1:]
+        self.assertFalse(bridge._card_payload_matches(["fake", "--content", ambiguous], expected))
+        nested = normal.replace('"content":', '"content": "被替换", "content":')
+        self.assertFalse(bridge._card_payload_matches(["fake", "--content", nested], expected))
+
     def test_card_dispatch_payload_mutation_never_reaches_real_runner(self):
         backend = self.make_backend(supports_card=True, mutate_card_dispatch=True)
         proc = self.run_cli(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
