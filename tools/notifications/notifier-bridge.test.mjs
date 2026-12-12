@@ -1,11 +1,11 @@
 // GENERATED-BY: DSH agent（工程验收委托，2026-12-12 +08:00）
-// LAST-EDIT: 2026-12-12 首版。
+// LAST-EDIT: 2026-12-12 r496：第9例扩展到生命周期最终分类，断言非零失败与截断标记同时保留。
 // PURPOSE: 真实接线验收：用真实 question-notifier 的 createQuestionNotifier 经 node child_process.spawn
 //   拉起真实 Python bridge 进程（fake backend 模块 + fake runner，只写测试标记文件），证明
 //   「notifier ↔ bridge ↔ fake backend」契约闭环，并捕获真实子进程 stdout/stderr/exit code/计数。
 //   ⛔ 不导入真实发送模块/真实 default_runner、不联网、不真发；文本不构成授权。
 // ORIGIN: none（新文件，验收委托）
-// CUMULATIVE-DELTA: r469：8 条真实接线 case，新增通知卡片、一次文本回退和未知不补发；只用 fake backend。
+// CUMULATIVE-DELTA: r496：第9例锁住真实本地Python非零回执→notifier→lifecycle的截断标记与不批准；r469：8 条真实接线 case，新增通知卡片、一次文本回退和未知不补发；只用 fake backend。
 //   跑法（仓库根，node 用已知 node 可执行文件）：
 //   AR_TEST_PYTHON=<绝对 python> node --test tools/notifications/notifier-bridge.test.mjs
 //   未提供 AR_TEST_PYTHON 时全部 skip 并写明理由（不猜 PATH、不硬编码机器路径）。
@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createQuestionNotifier } from '../../kernel/hosts/dsh/plugins/goal-observer/question-notifier.mjs'
+import { createAskLifecycle } from '../../kernel/hosts/dsh/plugins/goal-observer/ask-lifecycle.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..')
@@ -355,6 +356,15 @@ test('⑨ fallback text 明确报告截断：保留原因、notifier 失败、�
   assert.equal(records.filter(r => r.kind === 'build').length, 1)
   assert.equal(records.find(r => r.kind === 'build').text, FULL_TEXT)
   assert.equal(records.filter(r => r.kind === 'dispatch').length, 2)
+  assert.equal(result.payloadTruncated, true)
+  assert.equal(result.code, 'QUESTION_EXIT_NONZERO')
+  const notices=[]
+  const manager=createAskLifecycle({send:async()=>result,persist:async()=>{},deliver:async value=>notices.push(value),isCurrent:()=>true})
+  const state=await manager.ask({goalId:'synthetic-bridge',revision:1,q:FULL_TEXT,options:[]})
+  assert.equal(state.payloadTruncated,true)
+  assert.equal(notices.length,1)
+  assert.equal(notices[0].verdict,'payload-truncated')
+  assert.deepEqual(notices[0].outcome,{allowed:false,continueWork:true,selectedOption:null})
 })
 
 process.on('exit', () => {

@@ -1,12 +1,13 @@
 // GENERATED-BY: DSH agent 子会话（工程委托，2026-12-10 02:04 +08:00）
-// LAST-EDIT: 2026-12-10 02:04 +08:00（调用面改为 factory 直接返回 async sendQuestionNotice；补 exe/前缀创建时快照的反例）
+// LAST-EDIT: 2026-12-12 r496：新增3项截断回执正反测试。
+// PREVIOUS-LAST-EDIT: 2026-12-10 02:04 +08:00（调用面改为 factory 直接返回 async sendQuestionNotice；补 exe/前缀创建时快照的反例）
 // PREVIOUS-LAST-EDIT: 无（新文件，工程委托）
 // PURPOSE: 只测 question-notifier.mjs 的离线适配语义：工厂直接可 call、配置校验、完整原文 argv、
 //   exe/前缀创建时快照、close 后严格回执、失败分类、超时/取消/error 的 once-only 收尾；全假 EventEmitter，不启动真实发送进程。
 // ORIGIN: none（新文件，工程委托）
 // REFERENCE: C:/Program Files/agent/kaggle_competition/install/dsh-goal-observer/releases/a30011fd5abe7278c7de81316ec7688a7ee07dc53da35bdbb0fb3420203c043b/continuable-observer.mjs
 //   :140–254（真实回执解析与 close 结算）、:1905–1974（完整原文不截断/发送前重核/必须 message_id）；仅复用口径，不含凭据/真实路径。
-// CUMULATIVE-DELTA: 首版冻结接口回归。
+// CUMULATIVE-DELTA: r496新增3项截断正反回归；首版冻结接口回归。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
@@ -308,4 +309,34 @@ test('onReceipt 抛错不影响首个 Promise、不 crash', async () => {
   children[0].emit('close', 0)
   await tick()
   assert.equal(first.code, 'QUESTION_TIMEOUT')
+})
+
+test('显式截断在exit0或非零均失败并保留标记，只spawn一次',async()=>{
+  for(const code of [0,3]) {
+    const {children,calls,spawn}=makeFake();const send=notifier(spawn)
+    const pending=send({text:'完整原文'})
+    children[0].stdout.emit('data',outer(innerOk('om_truncated'),{payloadTruncated:true}))
+    children[0].emit('close',code)
+    const result=await pending
+    assert.equal(result.ok,false);assert.equal(result.messageId,'')
+    assert.equal(result.payloadTruncated,true);assert.equal(result.exitCode,code)
+    assert.equal(result.code,code===0?'QUESTION_RECEIPT_INVALID':'QUESTION_EXIT_NONZERO')
+    assert.equal(calls.length,1)
+  }
+})
+test('false或仅嵌套/文本中的截断字样不增加标记，正常回执形状不变',async()=>{
+  for(const extra of [{payloadTruncated:false},{note:{payloadTruncated:true}},{note:'payloadTruncated=true'}]) {
+    const {children,spawn}=makeFake();const pending=notifier(spawn)({text:'q'})
+    children[0].stdout.emit('data',outer(innerOk('om_good'),extra));children[0].emit('close',0)
+    assert.deepEqual(await pending,{ok:true,messageId:'om_good',exitCode:0,reason:''})
+  }
+})
+test('非布尔截断字段拒绝回执，不捏造布尔截断事实',async()=>{
+  for(const payloadTruncated of ['true','false',0,null]) {
+    const {children,spawn}=makeFake();const pending=notifier(spawn)({text:'q'})
+    children[0].stdout.emit('data',outer(innerOk('om_bad'),{payloadTruncated}));children[0].emit('close',0)
+    const result=await pending
+    assert.equal(result.ok,false);assert.equal(result.code,'QUESTION_RECEIPT_INVALID')
+    assert.equal('payloadTruncated' in result,false)
+  }
 })

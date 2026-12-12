@@ -1,11 +1,11 @@
 # GENERATED-BY: DSH agent（工程委托，2026-12-12 +08:00）
-# LAST-EDIT: 2026-12-12 首版。
+# LAST-EDIT: 2026-12-12 r496：新增流编码独立性测试，6组编码/内容组合。
 # PURPOSE: 只测 tools/notifications/feishu_observer_sender.py 的离线适配语义：
 #   argv 末位完整 text、dry-run 0 次 runner、pre-flight 拒绝 vs 已尝试 unknown、
 #   exactly-1-runner 与严格内外层回执、失败不回显敏感信息、不调用后端 `_emit`/`_cmd_*`。
 #   ⛔ 全部用假 backend 模块 + 假 runner；不导入、不执行真实发送模块，不联网、不真发。
 # ORIGIN: none（新文件，工程委托）
-# CUMULATIVE-DELTA: 首版。跑法（仓库根）：python -X utf8 -B -m pytest tools/notifications/test_feishu_observer_sender.py -q
+# CUMULATIVE-DELTA: r496新增流编码独立性测试（cp936/UTF8/ASCII×中文/emoji）；首版跑法（仓库根）：python -X utf8 -B -m pytest tools/notifications/test_feishu_observer_sender.py -q
 """聚焦回归：最窄 text 回执桥的边界。"""
 
 from __future__ import annotations
@@ -758,6 +758,21 @@ class BridgeTests(unittest.TestCase):
             rc, _ = self.run_inproc(backend)
             self.assertEqual(rc, 0)
             self.assertIsNone(os.environ.get("HIL_ALLOW_SEND"))
+
+
+class ReceiptEncodingTests(unittest.TestCase):
+    def test_wire_json_is_utf8_safe_independent_of_stream_encoding(self):
+        for encoding in ("cp936", "utf-8", "ascii"):
+            for message in ("内容被截断", "内容被截断🙂"):
+                with self.subTest(encoding=encoding, message=message):
+                    raw = io.BytesIO()
+                    stream = io.TextIOWrapper(raw, encoding=encoding, write_through=True)
+                    payload = {"payloadTruncated": True, "error": {"message": message}}
+                    self.assertEqual(bridge._emit(stream, payload, 3), 3)
+                    wire = raw.getvalue()
+                    self.assertTrue(wire.isascii())
+                    self.assertEqual(json.loads(wire.decode("utf-8")), payload)
+                    stream.detach()
 
 
 if __name__ == "__main__":

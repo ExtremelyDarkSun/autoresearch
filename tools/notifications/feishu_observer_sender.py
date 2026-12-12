@@ -1,12 +1,13 @@
 # GENERATED-BY: DSH agent（工程委托，2026-12-12 +08:00）
-# LAST-EDIT: 2026-12-12 r476：卡片构造后及实际 runner 入口核对完整载荷，拒绝截断或替换。
+# LAST-EDIT: 2026-12-12 r496：回执统一ASCII转义，消除Windows管道中文可编码但非UTF8的问题。
+# PREVIOUS-LAST-EDIT: 2026-12-12 r476：卡片构造后及实际 runner 入口核对完整载荷，拒绝截断或替换。
 # PREVIOUS-LAST-EDIT: 2026-12-12 r467：可选 --message-format card，默认 text 不变；卡片无审批按钮。
 # PREVIOUS-LAST-EDIT: 2026-12-12 首版。
 # PURPOSE: 部署侧最窄兼容桥：把便携 question-notifier 的「完整 text 作为最后 argv」调用面，
 #   接到部署显式配置的后端发送模块（build_text_argv / dispatch / default_runner），
 #   让「先 JSON 后人话」的旧 CLI 回执变成 notifier 要求的「stdout 只有一条严格 JSON」。
 # ORIGIN: none（新文件，工程委托）
-# CUMULATIVE-DELTA: r467–r469：text 默认不变；显式 card 复用 build_card_argv；可选确认未发后一次完整 text 回退；格式路径回执。
+# CUMULATIVE-DELTA: r496：唯一stdout回执统一ASCII转义，解析值不变且不依赖本地编码；r467–r469：text 默认不变；显式 card 复用 build_card_argv；可选确认未发后一次完整 text 回退；格式路径回执。
 #   无审批按钮、未知不补发、不真发；所有格式沿用同一runner计数与严格回执保护。
 #   首版：完整 text 首发与严格回执。
 """question-notifier ↔ 后端发送模块之间的最窄 text 回执桥。
@@ -247,11 +248,11 @@ class _ReceiptOutput:
 
 
 def _emit(real_stdout, payload: dict, exit_code: int) -> int:
-    """唯一写 stdout 的地方。写失败时退回 ASCII 转义（notifier 解析口径不变）。"""
+    """唯一写 stdout 的地方。始终用 ASCII 转义 JSON，解析值不变且不依赖流编码。"""
     if isinstance(real_stdout, _ReceiptOutput):
         payload = {**payload, **real_stdout.metadata}
         real_stdout = real_stdout.stream
-    line = _dumps(payload)
+    line = _dumps(payload, ascii_only=True)
     try:
         real_stdout.write(line)
         real_stdout.flush()

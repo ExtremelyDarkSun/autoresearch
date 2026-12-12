@@ -1,5 +1,6 @@
 // GENERATED-BY: DSH agent 子会话（工程委托，2026-12-10 02:05 +08:00）
-// LAST-EDIT: 2026-12-12（r452）：按原始 Buffer 字节计数并限额收集，close 后严格 UTF-8 解码；
+// LAST-EDIT: 2026-12-12 r496：完整回执中的显式截断保留到失败结果，非零退出不丢标记。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r452）：按原始 Buffer 字节计数并限额收集，close 后严格 UTF-8 解码；
 //   多字节跨块不损坏 message_id，无效 UTF-8 不替换字符后认成功。
 // PREVIOUS-LAST-EDIT: 2026-12-12（r345 H13）：sendQuestionNotice 新增可选 onReceipt：首个 Promise 结果不变；
 //   已 settle 后的 close/error 以显式回调回报迟到回执（seq/receivedAt 由本地闭包产生，不信发送进程自报），
@@ -12,7 +13,7 @@
 // REFERENCE: C:/Program Files/agent/kaggle_competition/install/dsh-goal-observer/releases/a30011fd5abe7278c7de81316ec7688a7ee07dc53da35bdbb0fb3420203c043b/continuable-observer.mjs
 //   :140–254（真实回执解析与 close 结算）、:1905–1974（完整原文不截断/发送前重核/必须 message_id）。
 //   仅复用口径；⛔ 未复制 PYTHON_BIN / CHAT_ID / 私有固定路径 / env 授权开关，也不猜 profile/cwd/凭据。
-// CUMULATIVE-DELTA: 首版。冻结接口：
+// CUMULATIVE-DELTA: r496：严格外层布尔截断标记仅在明确true时附带payloadTruncated:true；exit0与非零都不认成功，畸形布尔字段拒绝；严格UTF8、64KiB与close结算不变。首版。冻结接口：
 //   createQuestionNotifier({command,cwd,timeoutMs=10000,maxTextChars=24000,spawn}) -> async sendQuestionNotice({text,signal,onReceipt})
 //   -> {ok,messageId,exitCode,reason,code?}（首个结果形状不变；onReceipt 只收 settle 后的迟到回执）。
 //   配置非法在创建时抛结构化错（QUESTION_NOTIFIER_CONFIG，spawn 前）；
@@ -49,6 +50,8 @@ function parseReceipt(stdoutRaw) {
     return { ok: false, messageId: '', reason: 'stdout 不是完整的 JSON（可能被截断或混入人话）' }
   }
   if (!isPlainObject(outer)) return { ok: false, messageId: '', reason: '外层 JSON 不是对象' }
+  if (outer.payloadTruncated === true) return { ok: false, messageId: '', payloadTruncated: true, reason: '发送器报告实际内容被截断；未发出的条件不算获批，交主 agent 修复通道。' }
+  if (Object.prototype.hasOwnProperty.call(outer, 'payloadTruncated') && outer.payloadTruncated !== false) return { ok: false, messageId: '', reason: '外层 payloadTruncated 必须是布尔值' }
   const returncode = Number.isSafeInteger(outer.returncode) ? outer.returncode : null
   if (outer.mode !== 'commit' || outer.sent !== true) return { ok: false, messageId: '', reason: "外层不是 mode='commit'/sent=true" }
   if (returncode !== 0) return { ok: false, messageId: '', reason: `外层 returncode=${returncode ?? 'n/a'} 不是 0` }
@@ -220,7 +223,12 @@ export function createQuestionNotifier({ command, cwd, timeoutMs = 10000, maxTex
           return
         }
         if (exitCode !== 0) {
-          finish({ ok: false, messageId: '', exitCode, reason: `发送进程 exit=${exitCode ?? 'n/a'} 不是 0`, code: 'QUESTION_EXIT_NONZERO' }, true)
+          let payloadTruncated = false
+          try {
+            const decoded = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(stdoutChunks))
+            payloadTruncated = parseReceipt(decoded).payloadTruncated === true
+          } catch { /* 非完整 UTF-8/JSON 不推断截断事实，保持原非零退出失败。 */ }
+          finish({ ok: false, messageId: '', exitCode, reason: `发送进程 exit=${exitCode ?? 'n/a'} 不是 0`, code: 'QUESTION_EXIT_NONZERO', ...(payloadTruncated ? { payloadTruncated: true } : {}) }, true)
           return
         }
         let stdoutText
@@ -232,7 +240,7 @@ export function createQuestionNotifier({ command, cwd, timeoutMs = 10000, maxTex
         }
         const receipt = parseReceipt(stdoutText)
         if (!receipt.ok) {
-          finish({ ok: false, messageId: '', exitCode, reason: receipt.reason, code: 'QUESTION_RECEIPT_INVALID' }, true)
+          finish({ ok: false, messageId: '', exitCode, reason: receipt.reason, code: 'QUESTION_RECEIPT_INVALID', ...(receipt.payloadTruncated === true ? { payloadTruncated: true } : {}) }, true)
           return
         }
         finish({ ok: true, messageId: receipt.messageId, exitCode, reason: '' }, true)
