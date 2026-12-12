@@ -166,3 +166,76 @@ test('实际 apply：迟到 close 严格成功经真实 callback 落 ask-receipt
     assert.equal(events.some(e=>e.data.type==='ask-timeout'),false)
   } finally {host.dispose(); __setObserverSpawn(null)}
 })
+// ── r404 H12：真实入口的不可解析选项分类（发送原文 / pending 实值 / 最终 notice） ──
+test('实际 apply：不可解析选项照原样发送，120 秒后 unparsed-conservative，source lossless 且真人消息原样',async()=>{
+  const host=createSimHost(), agent=host.createAgent(), spawns=[]
+  let now=SIM_NOW
+  const timers=[]
+  __setObserverClock(()=>now)
+  __setObserverTimers({setTimer:(fn,ms)=>{timers.push({fn,ms});return timers.length-1},clearTimer:()=>{}})
+  __setObserverSpawn((exe,argv,opts)=>{
+    spawns.push({exe,argv,opts}); const child=new EventEmitter()
+    child.stdout=new EventEmitter(); child.stderr=new EventEmitter(); child.unref=()=>{}
+    queueMicrotask(()=>{
+      child.stdout.emit('data',JSON.stringify({mode:'commit',sent:true,returncode:0,stdout:JSON.stringify({ok:true,data:{message_id:`om_${spawns.length}`}})}))
+      child.emit('close',0)
+    })
+    return child
+  })
+  try {
+    apply(host.ctx,{enabled:true,mode:'stateless',notification:{enabled:true,command:[process.execPath,'fake-sender']}})
+    host.installDriver()
+    const q='是否运行？最高费用100元', options=[null,'yes=运行，最高费用100元']
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'登记提问',ask:[{q,options}]})})
+    await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:2})],signal:new AbortController().signal})
+    for(let i=0;i<10;i++) await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(spawns.length,1)
+    // 发送原文 = q + 每项原样字符串化（null 发送成 "null"，不等于丢选项）；不归一化、不截断。
+    assert.equal(spawns[0].argv.at(-1),[q,'null','yes=运行，最高费用100元'].join('\n'))
+    assert.equal(timers.length,1); assert.equal(timers[0].ms,120000)
+    const created=agent.session.events.find(e=>e.data?.type==='ask-created')
+    assert.equal(created.data.unparsedOptions,1)
+    assert.deepEqual(created.data.options,options)
+    // 下一轮 pendingAsks 给模型实际数：unparsedOptions=1 且 options 原样，不伪造 allowed。
+    host.setGoal({roundsStarted:2})
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'先看 pendingAsks'})})
+    await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:3}),{id:'human-1',role:'user',source:{kind:'user'},content:[{type:'text',text:'继续'}]}],signal:new AbortController().signal})
+    const input=JSON.parse(host.llm.calls.at(-1).userText)
+    assert.equal(input.pendingAsks.length,1)
+    assert.equal(input.pendingAsks[0].unparsedOptions,1)
+    assert.deepEqual(input.pendingAsks[0].options,options)
+    assert.equal(input.pendingAsks[0].allowed,undefined)
+    // 120 秒后真实 lifecycle 结论：unparsed-conservative；source 是 lossless JSON。
+    now+=120000
+    await timers[0].fn()
+    const notices=agent.session.events.filter(e=>e.type==='user/message'&&e.data?.source?.kind==='goal-observer-ask-timeout')
+    assert.equal(notices.length,1)
+    const source=notices[0].data.source
+    assert.equal(source.verdict,'unparsed-conservative')
+    assert.equal(source.unparsedOptions,1)
+    assert.equal(source.allowed,false); assert.equal(source.continueWork,true); assert.equal(source.selectedOption,null)
+    assert.equal('round' in source,false)
+    assert.deepEqual(JSON.parse(JSON.stringify(source)),source)   // 不能含 undefined 键
+    assert.deepEqual(JSON.parse(JSON.stringify(notices[0].data)),notices[0].data)
+    const text=notices[0].data.content[0].text
+    assert.match(text,/没有任何选项获得批准/)
+    assert.match(text,/选项表达需修正/)
+    assert.match(text,/继续其它已授权工作/)
+    assert.match(text,/不补发原问题/)
+    // 结论照旧只消费一次；真人消息原样保留；主轮 enter，goal 不暂停/不 block。
+    const human={id:'human-2',role:'user',source:{kind:'user'},content:[{type:'text',text:'继续'}]}
+    const noticeMsg={role:'user',source,content:notices[0].data.content}
+    host.setGoal({roundsStarted:3})
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'消费一次'})})
+    const accepted=await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:4}),noticeMsg,human],signal:new AbortController().signal})
+    assert.equal(accepted.kind,'enter')
+    assert.ok(accepted.messages.includes(noticeMsg)); assert.ok(accepted.messages.includes(human))
+    host.setGoal({roundsStarted:4})
+    host.llm.push({text:JSON.stringify({action:'continue',instruction:'不应再消费'})})
+    const filtered=await host.dispatchPreStep({agent,messages:[host.goalRoundMessage({round:5}),noticeMsg,human],signal:new AbortController().signal})
+    assert.equal(filtered.messages.includes(noticeMsg),false)
+    assert.ok(filtered.messages.includes(human))
+    assert.equal(host.goal().phase,'active'); assert.equal(host.goal().activation,'armed')
+    assert.equal(host.goalCalls.pause.length,0); assert.equal(host.goalCalls.block.length,0)
+  } finally {host.dispose(); __setObserverSpawn(null); __setObserverTimers(null); __setObserverClock(null)}
+})

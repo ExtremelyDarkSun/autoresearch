@@ -1,5 +1,7 @@
 // GENERATED-BY: DSH agent, 2026-12-11
-// LAST-EDIT: 2026-12-12（r324 ask-contract）：补 submit/restart 分类、确认送达起算、送达失败/未知、
+// LAST-EDIT: 2026-12-12（r404 H12）：补 unparsed-conservative 分类（submit 优先、restart 只是元数据、
+//           同题去重不弱化、persist-failed 覆盖、普通 ask 旧形状）。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r324 ask-contract）：补 submit/restart 分类、确认送达起算、送达失败/未知、
 //           persist-failed 对外 view、ask-voided 与 consumeTimeout 的 source.goalEpoch 负例；原 120 秒/去重/去抖/可变引用测试保持。
 // PURPOSE: 提问回执、独立等待及失效保护的离线正反测试。
 // ORIGIN: H8-H17 与现有createQuestionNotifier返回契约。
@@ -420,4 +422,86 @@ test('首个结果 resolve 前的 success 可等待；不因 resolve 后 callbac
   assert.equal(rec.state,'waiting')
   assert.equal(rec.deadline,120000)
   assert.equal(deliveries.length,0)
+})
+// ── r404 H12：有效 q 的不可解析选项分类 ──────────────────────────────────────────────
+test('unparsed 选项确认送达超时后判 unparsed-conservative：数/分类贯通 record/view/事件/notice',async()=>{
+  const f=fixture()
+  const options=[null,'yes=运行，最高费用100元']
+  const rec=await f.manager.ask({...input,options,unparsedOptions:999})   // 自报 999 不作数
+  assert.equal(rec.unparsedOptions,1)
+  assert.deepEqual(rec.options,options)
+  assert.deepEqual(f.sends[0].options,options)             // 原始有序选项照发，不归一化、不丢 detail
+  assert.equal(f.events.find(e=>e.type==='ask-created').unparsedOptions,1)
+  assert.equal(f.manager.pending()[0].unparsedOptions,1)
+  f.setNow(120000); await f.timers[0].fn()
+  assert.equal(f.deliveries.length,1)
+  const notice=f.deliveries[0]
+  assert.equal(notice.verdict,'unparsed-conservative')
+  assert.deepEqual(notice.outcome,{allowed:false,continueWork:true,selectedOption:null})
+  assert.equal(notice.allowed,false); assert.equal(notice.continueWork,true); assert.equal(notice.selectedOption,null)
+  assert.equal(notice.unparsedOptions,1)
+  assert.equal(f.events.find(e=>e.type==='ask-timeout').verdict,'unparsed-conservative')
+  assert.equal(f.manager.consumeTimeout(notice),true)
+})
+test('直接 lifecycle 入口按实际 options 复算：漏传/0 仍分类，自报 999 不改变无异常项',async()=>{
+  for(const extra of [{},{unparsedOptions:0},{unparsedOptions:999}]){
+    const f=fixture()
+    await f.manager.ask({...input,options:[null,'no=否'],...extra})
+    f.setNow(120000); await f.timers[0].fn()
+    assert.equal(f.deliveries[0].verdict,'unparsed-conservative')
+    assert.equal(f.deliveries[0].unparsedOptions,1)          // 只按实际 raw options 计
+  }
+  const f=fixture()
+  const rec=await f.manager.ask({...input,options:['a=1','b=2'],unparsedOptions:999})
+  assert.equal('unparsedOptions' in rec,false)               // 全可读 ⇒ 不造异常
+  f.setNow(120000); await f.timers[0].fn()
+  assert.equal(f.deliveries[0].verdict,'delegated-progress')
+  assert.equal('unparsedOptions' in f.deliveries[0],false)
+})
+test('submit 优先于 unparsed：仍 submit-denied，allowed 恒 false',async()=>{
+  const f=fixture()
+  const rec=await f.manager.ask({...input,options:[null],submit:true,unparsedOptions:999})
+  assert.equal(rec.submit,true); assert.equal(rec.unparsedOptions,1)
+  f.setNow(120000); await f.timers[0].fn()
+  assert.equal(f.deliveries[0].verdict,'submit-denied')
+  assert.equal(f.deliveries[0].allowed,false)
+})
+test('restart/requiresHuman 元数据不新增授权或拒绝类别：漏传 unparsed 数仍按 unparsed-conservative',async()=>{
+  const f=fixture()
+  await f.manager.ask({...input,options:[null],restart:true,requiresHuman:true})
+  f.setNow(120000); await f.timers[0].fn()
+  assert.equal(f.deliveries[0].verdict,'unparsed-conservative')
+  assert.equal(f.deliveries[0].allowed,false)
+})
+test('同题重复登记保持同 askId/只发一次/不重置 120 秒窗口，分类不中途弱化',async()=>{
+  const f=fixture()
+  const ask={...input,options:[null,'no=否']}
+  const first=await f.manager.ask(ask)
+  f.setNow(30000)
+  const second=await f.manager.ask({...ask,unparsedOptions:0})   // 后到调用方声称 0 也不改写旧记录
+  assert.equal(first.askId,second.askId)
+  assert.equal(f.sends.length,1)
+  assert.equal(f.timers.length,1)                          // 没有新 timer，窗口不重置
+  assert.equal(f.manager.pending()[0].remainingMs,90000)   // 仍按首次确认送达的 120 秒
+  assert.equal(second.unparsedOptions,1)
+  f.setNow(120000); await f.timers[0].fn()
+  assert.equal(f.deliveries[0].verdict,'unparsed-conservative')
+})
+test('persist-failed 覆盖仍在：unparsed 记录写盘失败对外仍是 persist-failed',async()=>{
+  const m=createAskLifecycle({send:async()=>{},persist:async()=>{throw Error('disk')},deliver:async()=>{},isCurrent:()=>true})
+  const failed=await m.ask({...input,options:[null]})
+  assert.equal(failed.state,'persist-failed')
+  assert.equal(failed.verdict,'persist-failed')
+  assert.equal(failed.allowed,false)
+  assert.equal(failed.unparsedOptions,1)                   // 实际数仍保留，但分类被写盘失败覆盖
+})
+test('普通有效选项不引入 unparsedOptions 字段（旧 view/事件/notice 形状不变）',async()=>{
+  const f=fixture()
+  const rec=await f.manager.ask(input)
+  assert.equal('unparsedOptions' in rec,false)
+  assert.equal('unparsedOptions' in f.events.find(e=>e.type==='ask-created'),false)
+  f.setNow(120000); await f.timers[0].fn()
+  assert.equal(f.deliveries[0].verdict,'delegated-progress')
+  assert.equal('unparsedOptions' in f.deliveries[0],false)
+  assert.equal('unparsedOptions' in f.events.find(e=>e.type==='ask-timeout'),false)
 })

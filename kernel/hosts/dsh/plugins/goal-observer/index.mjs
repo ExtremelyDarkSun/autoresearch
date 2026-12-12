@@ -1,4 +1,8 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
+// LAST-EDIT: 2026-12-12（r404 H12）：lifecycle 自按实际 options 复算 unparsed 分类并贯通 record/view/
+//            事件/notice；askNotice 新增 unparsed-conservative 文本分支与 source.unparsedOptions（仅 >0）；
+//            ⛔ 不做 payloadTruncated / card / text fallback，⛔ 不改发送器协议、submit 优先与 allowed=false，
+//            普通 ask 旧 source/事件/投影形状不变。
 // LAST-EDIT: 2026-12-12（r381 lossless JSON）：H15 聚合作废提示的 source 只**省略值 === undefined 的可选键**
 //            （真实 `askNotice.source` 没有 `round`，缺戳/旧 source 也可能没有 goalId / revision）：真实 SDK
 //            `session.append('user/message')` 用 `snapshotJsonValue` 做 lossless 校验，任一 undefined 键会让
@@ -555,6 +559,9 @@ export function apply(ctx, raw) {
     if (verdict === 'submit-denied') {
       head = '提问等待已结束（平台线上提交类）。'
       reason = '该事项永不代答、永不自动提交；线上提交需你本人逐次批准；继续其它已授权工作。'
+    } else if (verdict === 'unparsed-conservative') {
+      head = '提问等待已结束（选项无法解析）。'
+      reason = '选项表达需修正，未批；继续其它已授权工作；这不等于可以改题自动重发，也不补发原问题。'
     } else if (verdict === 'delivery-failed') {
       head = '提问未能确认送达。'
       reason = `不自动补发；继续其它已授权工作；请主 agent 修通道${reasonSuffix}。`
@@ -578,6 +585,8 @@ export function apply(ctx, raw) {
       deliveryMessageId: record.messageId || '',
     }
     if (record.deliveryReason) source.deliveryReason = String(record.deliveryReason).slice(0, 300)
+    // H12：只有实际存在不可解析选项时才带条数（0 省略，普通 ask 的 source 旧形状不变）。
+    if (Number.isSafeInteger(record.unparsedOptions) && record.unparsedOptions > 0) source.unparsedOptions = record.unparsedOptions
     const text = `${head}没有任何选项获得批准；${reason}此条不是真人消息、不是新的授权，也不代表任何选项获批。`
     return { source, text }
   }

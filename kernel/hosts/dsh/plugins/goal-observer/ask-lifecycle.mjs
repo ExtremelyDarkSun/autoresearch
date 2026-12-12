@@ -1,5 +1,11 @@
 // GENERATED-BY: DSH agent, 2026-12-11
-// LAST-EDIT: 2026-12-12（r345 H13）：可注入 receipt transport 的最小复用实现 ——
+// LAST-EDIT: 2026-12-12（r404 H12）：lifecycle 入口对**已 clone 的实际 options** 自行复算 unparsed 条数
+//   （复用 observer-core 的同一纯 helper，依赖方向 core ← lifecycle 无环）；不信任调用方/模型传入的数字。
+//   >0 才写入 record（0 保持普通 ask 旧形状）；ask-created / ask-timeout 事件、view/pending 投影与最终
+//   notice 带同一实际数；verdict 在 submit 之后、delivery 之前判 `unparsed-conservative`；
+//   allowed=false / continueWork=true / selectedOption=null、persist-failed 覆盖、askId（goal/revision +
+//   q + 实际有序完整 options）、120 秒窗口与去重均不变。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r345 H13）：可注入 receipt transport 的最小复用实现 ——
 //   notifier 首个 Promise 不变，显式 onReceipt 只回报 settle 后的迟到 close/error；lifecycle 的 send 拿到
 //   第二个参数 onReceipt，同 ask/instance/epoch 精确路由，本地 now()/本地 seq 记账，deadline 只延不缩；
 //   首个严格成功按“拿到首个结果时”的 now() 起算（不因 ask-send 慢落盘推后），时间戳 0 用 Number.isFinite 判定；
@@ -14,6 +20,8 @@
 // ORIGIN: 导出源观察者等待语义、现有question-notifier返回契约。
 // CUMULATIVE-DELTA: r146公开记录、发送、落盘与投递均深拷贝；保持严格回执、120秒等待及失效重核。
 import { createHash, randomUUID } from 'node:crypto'
+// H12：分类只按实际 options 复算；observer-core 是纯函数且不反向依赖本文件，无循环。
+import { countUnparsedOptions } from './observer-core.mjs'
 const WINDOW_MS = 120000
 const DEDUP_MS = 600000
 const outcome = Object.freeze({allowed:false,continueWork:true,selectedOption:null})
@@ -42,8 +50,10 @@ const view = record => {
   return snapshot
 }
 function verdictOf(record) {
-  // 平台线上提交优先分类；restart / requiresHuman 只是元数据，不产生独立批准或独立拒绝类别。
+  // 平台线上提交优先；有效 q 的选项不可解析次之（保守分类先于送达分类）；restart / requiresHuman
+  // 仍只是元数据，不产生独立批准或独立拒绝类别。
   if (record.submit === true) return 'submit-denied'
+  if (Number.isSafeInteger(record.unparsedOptions) && record.unparsedOptions > 0) return 'unparsed-conservative'
   const delivery = deliveryOf(record.state)
   if (delivery === 'failed') return 'delivery-failed'
   if (delivery === 'unknown') return 'delivery-unknown'
@@ -170,7 +180,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
       }
       const versionAtDecision=record.deliveryVersion
       const verdict=verdictOf(record)
-      const wrote=await queueEvent(record,'ask-timeout',{outcome,verdict,delivery:deliveryOf(record.state),deadline:record.deadline,deliveryVersion:versionAtDecision})
+      const wrote=await queueEvent(record,'ask-timeout',{outcome,verdict,delivery:deliveryOf(record.state),deadline:record.deadline,deliveryVersion:versionAtDecision,...(record.unparsedOptions>0?{unparsedOptions:record.unparsedOptions}:{})})
       // ③ 写超时事件后、投递前复核：state/current/版本/期限。
       if(record.state!=='settling') return
       if(!current(record)) {
@@ -211,17 +221,21 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     const submit=input.submit===true, restart=input.restart===true
     const requiresHuman=input.requiresHuman===true || input.humanOnly===true
     const kind=typeof input.kind==='string' ? input.kind.slice(0,64) : ''
+    // H12：只按 clone 后的**实际 options** 复算；调用方传入的数字（含模型自报）一律不作分类依据，
+    // 0/全可读保持普通 ask 旧形状，不写字段。
+    const unparsedOptions=countUnparsedOptions(options)
     const askId=createHash('sha256').update(JSON.stringify([input.goalId,input.revision,q,options])).digest('hex')
     const old=records.get(askId)
     if(old && (old.terminalAt===undefined || now()-old.terminalAt<DEDUP_MS)) return view(old)
     const record={
       askId,goalId:input.goalId,revision:input.revision,q,options,submit,restart,requiresHuman,kind,
+      ...(unparsedOptions>0?{unparsedOptions}:{}),
       state:'sending',epoch,generation:++generationSeq,committed:false,firstResolved:false,delivery:[],deliveryVersion:0,receiptSeq:0,lastTransportSeq:0,
       persistChain:Promise.resolve(true),persistOk:true,settling:false,
     }
     records.set(askId,record)
     if(!current(record)) {terminal(record,'cancelled'); return view(record)}
-    if(!await queueEvent(record,'ask-created',{q,options,submit,restart,requiresHuman,kind})) {terminal(record,'persist-failed'); return view(record)}
+    if(!await queueEvent(record,'ask-created',{q,options,submit,restart,requiresHuman,kind,...(unparsedOptions>0?{unparsedOptions}:{})})) {terminal(record,'persist-failed'); return view(record)}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
     let receipt
     try {receipt=await send(clone({q,options,askId,submit,restart,requiresHuman}),value=>{try{recordReceipt(record,value)}catch{/* transport 回调异常不 crash 主链 */}})} catch {receipt=null}

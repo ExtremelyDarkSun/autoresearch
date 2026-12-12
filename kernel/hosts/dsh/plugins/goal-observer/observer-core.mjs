@@ -1,5 +1,8 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: 2026-12-12（r324 ask-contract）：DEFAULT_POLICY 在 stateless / continuable **共用**的默认 system 里
+// LAST-EDIT: 2026-12-12（r404 H12 无效选项分类）：有效 q 的原始 options 按导出源口径统计不可解析条数，
+//            只在 >0 时给该条 ask 记 `unparsedOptions`（0 不写，普通 ask 旧返回形状不变）；计数 helper 一并导出，
+//            入口复用同一口径，⛔ 不归一化 / 不丢任何原始选项 / 不因坏条目拒绝整轮，⛔ 不信模型自报计数。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r324 ask-contract）：DEFAULT_POLICY 在 stateless / continuable **共用**的默认 system 里
 //            显式暴露可选 ask[]（q、有序 options、submit 默认 false 仅平台线上提交 true、restart / requiresHuman 仅分类元数据），
 //            缺权限时登记到 ask 并继续其它已授权工作，不再只说「写进 evidence」；submit 才永不代答，不认旧 restart-denied；
 //            ask 的条数/字数只写在提示词里（不新增代码硬闸）；不问人时的普通工作与执行边界文字保持不变。
@@ -349,6 +352,28 @@ export function jsonCandidates(raw) {
 }
 
 /**
+ * 选项可靠标签（与导出源 `optionLabel` 同口径，只供分类计数）：
+ * 字符串取 trim；对象取 key/label/text/value/name/title 里非空字符串拼起来；
+ * null / 数组 / 数字等得不到可靠标签 ⇒ ''。⛔ 不归一化、不参与发送文本、不丢原始选项。
+ */
+function optionLabel(value) {
+  if (typeof value === 'string') return value.trim()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
+  const parts = [value.key, value.label, value.text, value.value, value.name, value.title]
+  return parts.filter(part => typeof part === 'string' && part.trim()).join(' ').trim()
+}
+
+/**
+ * 有效 q 的原始 options 中读不出可靠标签的条数（H12 unparsed 分类的唯一口径）。
+ * parser 记录与入口复算共用本函数，避免两处口径漂移；只数模型**实际**给出的 raw options，
+ * ⛔ 不读模型自报的 unparsed 计数。options 不是数组按 []（0）处理。
+ */
+export function countUnparsedOptions(options) {
+  const raw = Array.isArray(options) ? options : []
+  return raw.filter(value => !optionLabel(value)).length
+}
+
+/**
  * 解析观察者决定。
  * 候选逐个尝试：缺字段、action 非法、截断都不立刻放弃，取第一个合法对象。
  * 证据规则：continue 必须有非空 instruction；complete/pause 必须有非空 evidence（完成需证据）。
@@ -404,6 +429,10 @@ export function parseDecision(raw) {
           && typeof item.q === 'string' && item.q.trim())
         .map(item => {
           const question = { q: item.q.trim(), options: Array.isArray(item.options) ? item.options : [] }
+          // H12：有效 q 的原始 options 里读不出可靠标签的条数（0 不写，保持普通 ask 旧返回形状）。
+          // ⛔ 只用实际 raw options 计数，不读模型自报的 unparsed / allowed 字段。
+          const unparsedOptions = countUnparsedOptions(question.options)
+          if (unparsedOptions > 0) question.unparsedOptions = unparsedOptions
           for (const key of ['submit', 'restart', 'restartAuthorization', 'restart_authorization',
             'requiresHuman', 'humanOnly', 'human_only']) {
             if (typeof item[key] === 'boolean') question[key] = item[key]
