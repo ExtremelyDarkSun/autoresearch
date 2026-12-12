@@ -1,5 +1,6 @@
 // GENERATED-BY: DSH agent, 2026-12-11
-// LAST-EDIT: 2026-12-12（r404 H12）：lifecycle 入口对**已 clone 的实际 options** 自行复算 unparsed 条数
+// LAST-EDIT: 2026-12-12 r495：显式截断回执保留事实、原因与独立判词，迟到终态只审计。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r404 H12）：lifecycle 入口对**已 clone 的实际 options** 自行复算 unparsed 条数
 //   （复用 observer-core 的同一纯 helper，依赖方向 core ← lifecycle 无环）；不信任调用方/模型传入的数字。
 //   >0 才写入 record（0 保持普通 ask 旧形状）；ask-created / ask-timeout 事件、view/pending 投影与最终
 //   notice 带同一实际数；verdict 在 submit 之后、delivery 之前判 `unparsed-conservative`；
@@ -18,12 +19,19 @@
 //   ask-voided、确认送达起 120 秒窗口、入口 deadline 复核；三处复核/迟到重排当时未实现（H13 partial）。
 // PURPOSE: 注入式提问状态；严格回执后独立等待120秒，沉默不批准。
 // ORIGIN: 导出源观察者等待语义、现有question-notifier返回契约。
-// CUMULATIVE-DELTA: r146公开记录、发送、落盘与投递均深拷贝；保持严格回执、120秒等待及失效重核。
+// CUMULATIVE-DELTA: r495：严格布尔回执截断标记贯通record/pending/notice/原始事件；submit/unparsed优先，终态后只审计、不批准不补发。r146公开记录、发送、落盘与投递均深拷贝；保持严格回执、120秒等待及失效重核。
 import { createHash, randomUUID } from 'node:crypto'
 // H12：分类只按实际 options 复算；observer-core 是纯函数且不反向依赖本文件，无循环。
 import { countUnparsedOptions } from './observer-core.mjs'
 const WINDOW_MS = 120000
 const DEDUP_MS = 600000
+const TRUNCATED_REASON = '实际发出的文本或选项被截断，未发出的条件不算获批；交主 agent 修复通道。'
+function markTruncation(record, receipt) {
+  if (receipt?.payloadTruncated === true) {
+    record.payloadTruncated = true
+    record.deliveryReason = TRUNCATED_REASON
+  }
+}
 const outcome = Object.freeze({allowed:false,continueWork:true,selectedOption:null})
 // 只有这些返回码能被证明为「已知失败」：文本超限 / 发送前取消（0 spawn，未发出）与明确非零退出
 // （进程失败，但可能已发送 —— 文案不得暗示可以重发）。QUESTION_SPAWN_ERROR 同时覆盖 pre-spawn 抛错、
@@ -54,6 +62,7 @@ function verdictOf(record) {
   // 仍只是元数据，不产生独立批准或独立拒绝类别。
   if (record.submit === true) return 'submit-denied'
   if (Number.isSafeInteger(record.unparsedOptions) && record.unparsedOptions > 0) return 'unparsed-conservative'
+  if (record.payloadTruncated === true) return 'payload-truncated'
   const delivery = deliveryOf(record.state)
   if (delivery === 'failed') return 'delivery-failed'
   if (delivery === 'unknown') return 'delivery-unknown'
@@ -135,6 +144,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
       exitCode: Number.isSafeInteger(receipt?.exitCode)?receipt.exitCode:null,
       reason: typeof receipt?.reason==='string'?receipt.reason:'',
       code: typeof receipt?.code==='string'?receipt.code:'',
+      ...(receipt?.payloadTruncated===true?{payloadTruncated:true}:{}),
       receivedAt: now(),
       seq: (record.receiptSeq=(record.receiptSeq??0)+1),
     }
@@ -144,6 +154,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     // first strict success 或 resolve 前的 success 仍允许 pending 更新。
     const lateAfterFirstUnknown=record.firstResolved===true && record.firstOk===false && !Number.isFinite(record.deliveredConfirmedAt)
     const pending=PENDING_STATES.includes(record.state) && record.committed!==true && !lateAfterFirstUnknown
+    if(pending) markTruncation(record,receipt)
     if(ok && pending){
       record.messageId=item.messageId
       record.deliveredConfirmedAt=item.receivedAt
@@ -180,7 +191,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
       }
       const versionAtDecision=record.deliveryVersion
       const verdict=verdictOf(record)
-      const wrote=await queueEvent(record,'ask-timeout',{outcome,verdict,delivery:deliveryOf(record.state),deadline:record.deadline,deliveryVersion:versionAtDecision,...(record.unparsedOptions>0?{unparsedOptions:record.unparsedOptions}:{})})
+      const wrote=await queueEvent(record,'ask-timeout',{outcome,verdict,delivery:deliveryOf(record.state),deadline:record.deadline,deliveryVersion:versionAtDecision,...(record.unparsedOptions>0?{unparsedOptions:record.unparsedOptions}:{}),...(record.payloadTruncated===true?{payloadTruncated:true,reason:TRUNCATED_REASON}:{})})
       // ③ 写超时事件后、投递前复核：state/current/版本/期限。
       if(record.state!=='settling') return
       if(!current(record)) {
@@ -241,6 +252,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     try {receipt=await send(clone({q,options,askId,submit,restart,requiresHuman}),value=>{try{recordReceipt(record,value)}catch{/* transport 回调异常不 crash 主链 */}})} catch {receipt=null}
     if(!current(record) || record.state!=='sending') {terminal(record,'cancelled'); return view(record)}
     // 首个严格成功按“拿到首个结果时”的本地 now() 起算；ask-send 慢落盘不得把确认时刻推后。
+    markTruncation(record,receipt)
     const firstOk=strictOk(receipt)
     const firstConfirmedAt=firstOk ? now() : null
     if(firstOk) record.deliveredConfirmedAt=Number.isFinite(record.deliveredConfirmedAt)
@@ -254,7 +266,7 @@ export function createAskLifecycle({send,persist,deliver,isCurrent,now=Date.now,
     const confirmed=firstOk || Number.isFinite(record.deliveredConfirmedAt)
     if(!confirmed) {
       const failure=failureOf(receipt)
-      record.state=failure.state; record.deliveryReason=failure.reason; record.terminalAt=now()
+      record.state=failure.state; record.deliveryReason=record.payloadTruncated===true?TRUNCATED_REASON:failure.reason; record.terminalAt=now()
       // 送达失败/未确认：不重试、不补发；只投递一次带 verdict 的结论（仍 allowed=false，不是已确认送达）。
       if(current(record)) await notify(record)
       return view(record)

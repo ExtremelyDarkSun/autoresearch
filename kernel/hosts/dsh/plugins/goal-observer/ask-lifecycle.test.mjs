@@ -1,11 +1,12 @@
 // GENERATED-BY: DSH agent, 2026-12-11
-// LAST-EDIT: 2026-12-12（r404 H12）：补 unparsed-conservative 分类（submit 优先、restart 只是元数据、
+// LAST-EDIT: 2026-12-12 r495：新增6项截断组件正反测试，保留既有39项断言。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r404 H12）：补 unparsed-conservative 分类（submit 优先、restart 只是元数据、
 //           同题去重不弱化、persist-failed 覆盖、普通 ask 旧形状）。
 // PREVIOUS-LAST-EDIT: 2026-12-12（r324 ask-contract）：补 submit/restart 分类、确认送达起算、送达失败/未知、
 //           persist-failed 对外 view、ask-voided 与 consumeTimeout 的 source.goalEpoch 负例；原 120 秒/去重/去抖/可变引用测试保持。
 // PURPOSE: 提问回执、独立等待及失效保护的离线正反测试。
 // ORIGIN: H8-H17 与现有createQuestionNotifier返回契约。
-// CUMULATIVE-DELTA: 首版；只用假发送器与假时钟。
+// CUMULATIVE-DELTA: r495：新增6个截断正反用例，含120秒/不重发/submit与unparsed优先/旧形状/迟到只审计/persist-failed覆盖。首版只用假发送器与假时钟。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createAskLifecycle } from './ask-lifecycle.mjs'
@@ -504,4 +505,70 @@ test('普通有效选项不引入 unparsedOptions 字段（旧 view/事件/notic
   assert.equal(f.deliveries[0].verdict,'delegated-progress')
   assert.equal('unparsedOptions' in f.deliveries[0],false)
   assert.equal('unparsedOptions' in f.events.find(e=>e.type==='ask-timeout'),false)
+})
+
+test('回执明确截断：完整120秒后独立分类，保留标记与原因、不批准、不重发',async()=>{
+  const f=fixture({ok:true,exitCode:0,messageId:'om_1',payloadTruncated:true})
+  const first=await f.manager.ask(input)
+  assert.equal(first.payloadTruncated,true)
+  assert.equal(f.manager.pending()[0].payloadTruncated,true)
+  f.setNow(119999); await f.timers[0].fn(); assert.equal(f.deliveries.length,0)
+  f.setNow(120000); await f.timers.at(-1).fn()
+  const notice=f.deliveries[0]
+  assert.equal(notice.verdict,'payload-truncated'); assert.equal(notice.payloadTruncated,true)
+  assert.match(notice.deliveryReason,/截断.*主 agent/)
+  assert.deepEqual(notice.outcome,{allowed:false,continueWork:true,selectedOption:null})
+  assert.equal(f.events.find(e=>e.type==='ask-timeout').payloadTruncated,true)
+  await f.manager.ask(input); assert.equal(f.sends.length,1); assert.equal(f.deliveries.length,1)
+})
+test('截断但未确认送达：立即保守分类、不计时不补发；submit和不可解析选项仍优先',async()=>{
+  for(const [extra,expected] of [[{},'payload-truncated'],[{submit:true},'submit-denied'],[{options:[null]},'unparsed-conservative']]) {
+    const f=fixture({ok:false,exitCode:0,messageId:'',payloadTruncated:true})
+    await f.manager.ask({...input,...extra})
+    assert.equal(f.deliveries[0].verdict,expected)
+    assert.equal(f.deliveries[0].payloadTruncated,true)
+    assert.equal(f.deliveries[0].allowed,false)
+    assert.equal(f.timers.length,0); assert.equal(f.sends.length,1)
+  }
+})
+test('回执false或未带截断标记保持原行为，不信调用方自报截断',async()=>{
+  for(const receipt of [{ok:true,exitCode:0,messageId:'om_1'},{ok:true,exitCode:0,messageId:'om_1',payloadTruncated:false}]){
+    const f=fixture(receipt);await f.manager.ask({...input,payloadTruncated:true})
+    f.setNow(120000);await f.timers[0].fn()
+    assert.equal(f.deliveries[0].verdict,'delegated-progress')
+    assert.equal('payloadTruncated' in f.deliveries[0],false)
+    assert.equal('payloadTruncated' in f.events.find(e=>e.type==='ask-timeout'),false)
+  }
+})
+test('pending回执截断标记不可被后续false清除，保留原始审计与完整窗口',async()=>{
+  const f=receiptFixture();await f.m.ask(input)
+  f.setNow(500)
+  f.captured()({ok:true,exitCode:0,messageId:'om_2',seq:1,payloadTruncated:true})
+  f.captured()({ok:true,exitCode:0,messageId:'om_3',seq:2,payloadTruncated:false})
+  assert.equal(f.m.pending()[0].payloadTruncated,true)
+  assert.equal(f.m.pending()[0].deadline,120500)
+  f.release();f.setNow(120500);await f.timers.at(-1).fn()
+  assert.equal(f.deliveries[0].verdict,'payload-truncated')
+  assert.equal(f.events.find(e=>e.type==='ask-receipt').receipt.payloadTruncated,true)
+})
+test('终态后的截断回执只审计，不改变已投递结论或再发通知',async()=>{
+  const f=receiptFixture();await f.m.ask(input);f.release();f.setNow(120000);await f.timers.at(-1).fn()
+  f.captured()({ok:true,exitCode:0,messageId:'om_late',seq:1,payloadTruncated:true})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.deliveries.length,1);assert.equal(f.deliveries[0].verdict,'delegated-progress')
+  assert.equal('payloadTruncated' in await f.m.ask(input),false)
+  assert.equal(f.events.find(e=>e.type==='ask-receipt-late').receipt.payloadTruncated,true)
+})
+test('截断发送回执落盘失败：保留事实但persist-failed覆盖，不投递',async()=>{
+  let delivered=0
+  const m=createAskLifecycle({
+    send:async()=>({ok:true,exitCode:0,messageId:'om_1',payloadTruncated:true}),
+    persist:async event=>{if(event.type==='ask-send') throw Error('synthetic-disk')},
+    deliver:async()=>{delivered++},isCurrent:()=>true,
+  })
+  const result=await m.ask(input)
+  assert.equal(result.payloadTruncated,true)
+  assert.equal(result.verdict,'persist-failed')
+  assert.deepEqual(result.outcome,{allowed:false,continueWork:true,selectedOption:null})
+  assert.equal(delivered,0);assert.equal(m.pending().length,0)
 })
