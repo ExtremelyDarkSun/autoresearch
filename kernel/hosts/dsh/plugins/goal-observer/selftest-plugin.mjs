@@ -106,7 +106,7 @@ await check('正常 continue：追加一条独立来源指令，goal 与 goal �
   assert.equal(h.host.calls.terminal, 1, 'next 只应走到端点一次')
   assert.equal(h.host.llm.calls.length, 1)
   assert.equal(h.driver.blocks, 0)
-  assert.equal(h.host.provided.goalObserver.version, '0.3.8')
+  assert.equal(h.host.provided.goalObserver.version, '0.3.9')
 })
 
 await check('系统提示词接线：实际发给模型的 system 只留线上提交不能代答，已授权项不逐项问人', async () => {

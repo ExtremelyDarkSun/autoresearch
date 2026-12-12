@@ -1,5 +1,7 @@
 // GENERATED-BY: DSH agent 子会话（工程委托，2026-12-10 02:05 +08:00）
-// LAST-EDIT: 2026-12-12（r345 H13）：sendQuestionNotice 新增可选 onReceipt：首个 Promise 结果不变；
+// LAST-EDIT: 2026-12-12（r452）：按原始 Buffer 字节计数并限额收集，close 后严格 UTF-8 解码；
+//   多字节跨块不损坏 message_id，无效 UTF-8 不替换字符后认成功。
+// PREVIOUS-LAST-EDIT: 2026-12-12（r345 H13）：sendQuestionNotice 新增可选 onReceipt：首个 Promise 结果不变；
 //   已 settle 后的 close/error 以显式回调回报迟到回执（seq/receivedAt 由本地闭包产生，不信发送进程自报），
 //   0 spawn 不回调、不重发、不 kill、不二次 resolve。
 // PREVIOUS-LAST-EDIT: 2026-12-10 02:05 +08:00（接口修正：factory 直接返回 async sendQuestionNotice；exe 与固定前缀在创建时快照）
@@ -175,18 +177,19 @@ export function createQuestionNotifier({ command, cwd, timeoutMs = 10000, maxTex
       let stdoutBytes = 0
       let stderrBytes = 0
       let overflow = false
-      let stdoutText = ''
+      const stdoutChunks = []
       const capture = (which) => (chunk) => {
         if (overflow) return
-        const text = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk ?? '')
-        const bytes = Buffer.byteLength(text, 'utf8')
+        // 按实际字节计数；不能逐块 UTF-8 解码，多字节字符可能跨 data 事件。
+        const raw = Buffer.isBuffer(chunk) ? Buffer.from(chunk) : Buffer.from(String(chunk ?? ''), 'utf8')
+        const bytes = raw.length
         if (stdoutBytes + stderrBytes + bytes > OUTPUT_CAP_BYTES) {
           overflow = true
           return
         }
         if (which === 'stdout') {
           stdoutBytes += bytes
-          stdoutText += text
+          stdoutChunks.push(raw)
         } else {
           stderrBytes += bytes
         }
@@ -218,6 +221,13 @@ export function createQuestionNotifier({ command, cwd, timeoutMs = 10000, maxTex
         }
         if (exitCode !== 0) {
           finish({ ok: false, messageId: '', exitCode, reason: `发送进程 exit=${exitCode ?? 'n/a'} 不是 0`, code: 'QUESTION_EXIT_NONZERO' }, true)
+          return
+        }
+        let stdoutText
+        try {
+          stdoutText = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(stdoutChunks))
+        } catch {
+          finish({ ok: false, messageId: '', exitCode, reason: 'stdout 不是完整有效的 UTF-8', code: 'QUESTION_RECEIPT_INVALID' }, true)
           return
         }
         const receipt = parseReceipt(stdoutText)
