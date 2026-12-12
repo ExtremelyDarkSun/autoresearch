@@ -1,10 +1,13 @@
 # GENERATED-BY: DSH agent（工程委托，2026-12-12 +08:00）
-# LAST-EDIT: 2026-12-12 首版。
+# LAST-EDIT: 2026-12-12 r467：可选 --message-format card，默认 text 不变；卡片无审批按钮。
+# PREVIOUS-LAST-EDIT: 2026-12-12 首版。
 # PURPOSE: 部署侧最窄兼容桥：把便携 question-notifier 的「完整 text 作为最后 argv」调用面，
 #   接到部署显式配置的后端发送模块（build_text_argv / dispatch / default_runner），
 #   让「先 JSON 后人话」的旧 CLI 回执变成 notifier 要求的「stdout 只有一条严格 JSON」。
 # ORIGIN: none（新文件，工程委托）
-# CUMULATIVE-DELTA: 首版。只支持完整 text 首发；⛔ 无 card / fallback / GUI 回答 / 重试 / 网络实现。
+# CUMULATIVE-DELTA: r467–r469：text 默认不变；显式 card 复用 build_card_argv；可选确认未发后一次完整 text 回退；格式路径回执。
+#   无审批按钮、未知不补发、不真发；所有格式沿用同一runner计数与严格回执保护。
+#   首版：完整 text 首发与严格回执。
 """question-notifier ↔ 后端发送模块之间的最窄 text 回执桥。
 
 **为什么存在**
@@ -35,7 +38,13 @@ notifier 命令，即使真的发出去了也必然被判 `QUESTION_RECEIPT_INVA
     dispatch(argv, commit, runner=callable) -> dict
     default_runner(argv) -> dict
 
-`markdown` 与 `idempotency_key` 一律传 `None`（本桥只发完整 text，不加幂等键也不加回退格式）。
+`markdown` 与 `idempotency_key` 一律传 `None`。默认 text 不变；显式
+`--message-format card` 时仅把完整 text 放入无按钮通知卡片，并改为要求
+`build_card_argv(chat_id, card, idempotency_key)`，不要求 text 构造器。
+不调用后端 `build_card()` 审批模板，不生成审批编号或默认选项。默认不回退；
+显式 `--fallback-text-on-unsent` 只在 commit、卡片构造/dispatch 抛 `SystemExit` 前置拒绝、
+且本桥计数 runner 从未进入时尝试一次完整文本。未知回执/已进入 runner/意外异常不回退。
+外层回执的 `requested_format` / `last_format` / `text_fallback_attempted` 只记录路径，不代表送达或批准。
 本桥**不调用** `_cmd_*` / `_emit`，也**不从 stdout 里抓子串 JSON**——只解析后端返回值。
 
 **回执与退出码**（stdout 永远只有一条 JSON，不混人话；人读诊断一律不写 stdout）
@@ -69,7 +78,7 @@ notifier 命令，即使真的发出去了也必然被判 `QUESTION_RECEIPT_INVA
 * 错误诊断**不回显任意后端异常文本**（`str(exc)` 可能夹带会话标识/正文/凭据）：只用稳定 code、
   白名单化后的异常类型名与本桥固定话术。成功路径的内层 `stdout` 按契约逐字透传，不做递归清洗。
 
-**本桥不负责**：card、fallback、GUI 回答、重试、幂等键、网络实现、打包/部署。后端模块及其依赖
+**本桥不负责**：未知结果补发、GUI/卡片回答、无限重试、幂等键、网络实现、打包/部署。后端模块及其依赖
 是否就位由部署侧显式提供；本文件也不宣称「独立可用」或「已部署」。
 """
 
@@ -208,8 +217,18 @@ def _dumps(payload: dict, *, ascii_only: bool = False) -> str:
     return line + "\n"
 
 
+class _ReceiptOutput:
+    def __init__(self, stream, message_format):
+        self.stream = stream
+        self.metadata = {"requested_format": message_format, "last_format": message_format,
+                         "text_fallback_attempted": False}
+
+
 def _emit(real_stdout, payload: dict, exit_code: int) -> int:
     """唯一写 stdout 的地方。写失败时退回 ASCII 转义（notifier 解析口径不变）。"""
+    if isinstance(real_stdout, _ReceiptOutput):
+        payload = {**payload, **real_stdout.metadata}
+        real_stdout = real_stdout.stream
     line = _dumps(payload)
     try:
         real_stdout.write(line)
@@ -304,13 +323,14 @@ def _binds(func, positionals: tuple, keywords: dict) -> bool:
     return True
 
 
-def _interface_problem(module) -> tuple[str, str] | None:
-    """只依赖已声明的后端接口：三个可调用对象 + 本桥实际使用的调用形状。"""
-    for name in ("build_text_argv", "dispatch", "default_runner"):
+def _interface_problem(module, message_format="text") -> tuple[str, str] | None:
+    """只检查所选格式需要的构造器；旧 text 后端无需新增 card 接口。"""
+    builder = "build_card_argv" if message_format == "card" else "build_text_argv"
+    for name in (builder, "dispatch", "default_runner"):
         if not callable(getattr(module, name, None)):
             return "BACKEND_INTERFACE_MISSING", f"backend 缺少可调用接口 {name}"
     checks = (
-        ("build_text_argv", ("chat", None, "text", None), {}),
+        (builder, ("chat", {}, None) if message_format == "card" else ("chat", None, "text", None), {}),
         ("dispatch", ("argv", False), {"runner": lambda argv: None}),
         ("default_runner", ("argv",), {}),
     )
@@ -451,6 +471,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="目标会话 id（由部署侧显式提供；本文件不内置）")
     parser.add_argument("--commit", action="store_true",
                         help="真的发送；还需后端自己的 HIL_ALLOW_SEND=1")
+    parser.add_argument("--message-format", choices=("text", "card"), default="text",
+                        help="text 默认；card 仅通知卡片（无审批按钮，不自动回退）")
+    parser.add_argument("--fallback-text-on-unsent", action="store_true",
+                        help="仅 card：commit 时前置拒绝且 runner 从未进入，最多改发完整文本一次")
     parser.add_argument("text", nargs="?", default=None,
                         help="完整问题原文（不 strip、不截断；以 - 开头时调用方需加 --）")
     return parser
@@ -468,10 +492,13 @@ def main(argv=None) -> int:
         return _emit(real_stdout, _refused("ARGV_INVALID", "命令行参数无效（usage 见 stderr）"), EXIT_REFUSED)
 
     text = args.text
+    if args.fallback_text_on_unsent and args.message_format != "card":
+        return _emit(real_stdout, _refused("FALLBACK_REQUIRES_CARD", "文本回退开关只用于 card 格式"), EXIT_REFUSED)
     problem = _validate_config(args, text)
     if problem is not None:
         return _emit(real_stdout, _refused(*problem), EXIT_REFUSED)
 
+    real_stdout = _ReceiptOutput(real_stdout, args.message_format)
     try:
         with _quiet_io():
             backend = _load_backend(args.sender_script)
@@ -484,7 +511,9 @@ def main(argv=None) -> int:
                               f"结果未知（不回显异常文本）",
                               attempted=False, phase=PHASE_LOAD), EXIT_UNKNOWN)
 
-    interface = _interface_problem(backend)
+    interface = _interface_problem(backend, args.message_format)
+    if interface is None and args.fallback_text_on_unsent:
+        interface = _interface_problem(backend, "text")
     if interface is not None:
         return _emit(real_stdout, _refused(*interface), EXIT_REFUSED)
 
@@ -514,12 +543,35 @@ def main(argv=None) -> int:
 
     try:
         with _quiet_io():
-            runner_argv = backend.build_text_argv(args.chat_id, None, text, None)
+            if args.message_format == "card":
+                card = {
+                    "config": {"wide_screen_mode": True},
+                    "header": {"title": {"tag": "plain_text", "content": "观察者提问（通知不代表批准）"}},
+                    "elements": [{"tag": "div", "text": {"tag": "plain_text", "content": text}}],
+                }
+                runner_argv = backend.build_card_argv(args.chat_id, card, None)
+            else:
+                runner_argv = backend.build_text_argv(args.chat_id, None, text, None)
             result = backend.dispatch(runner_argv, bool(args.commit), runner=counting_runner)
     except KeyboardInterrupt:
         raise
     except BaseException as exc:             # noqa: BLE001
-        return _from_exception(real_stdout, exc, state)
+        # 只认本进程契约内的前置拒绝 + 精确计数；不认子进程退出码/缺 mid/模糊 sent=false。
+        fallback = (args.fallback_text_on_unsent and args.message_format == "card"
+                    and bool(args.commit) and isinstance(exc, SystemExit)
+                    and state["entries"] == 0 and state["real"] == 0)
+        if not fallback:
+            return _from_exception(real_stdout, exc, state)
+        real_stdout.metadata.update(last_format="text", text_fallback_attempted=True,
+                                    fallback_reason="CARD_PREFLIGHT_REFUSED")
+        try:
+            with _quiet_io():
+                runner_argv = backend.build_text_argv(args.chat_id, None, text, None)
+                result = backend.dispatch(runner_argv, True, runner=counting_runner)
+        except KeyboardInterrupt:
+            raise
+        except BaseException as fallback_exc:  # noqa: BLE001 - 只有一次，不循环/不递归。
+            return _from_exception(real_stdout, fallback_exc, state)
 
     return _from_result(real_stdout, result, state, args)
 

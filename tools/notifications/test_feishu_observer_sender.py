@@ -78,6 +78,12 @@ def build_text_argv(chat_id, markdown, text, idempotency_key):
     return ["fake-cli", "--chat-id", chat_id, "--text", text]
 
 
+if CFG.get("supports_card"):
+    def build_card_argv(chat_id, card, idempotency_key):
+        _rec("build-card", chat_id=chat_id, card=card, idempotency_key=idempotency_key)
+        return ["fake-cli", "--content", json.dumps(card, ensure_ascii=False)]
+
+
 def default_runner(argv):
     _rec("runner", argv=argv, flag=os.environ.get("HIL_ALLOW_SEND"))
     if CFG.get("runner_raises_sentinel"):
@@ -98,6 +104,10 @@ def default_runner(argv):
 
 def dispatch(argv, commit, runner=None):
     _rec("dispatch", commit=bool(commit), flag=os.environ.get("HIL_ALLOW_SEND"))
+    if CFG.get("card_refused") and "--content" in argv:
+        raise SystemExit("card-only preflight refused")
+    if CFG.get("card_crashed") and "--content" in argv:
+        raise RuntimeError("card-only unexpected crash")
     if runner is None:
         runner = default_runner
     if CFG.get("dispatch_raises_sentinel"):
@@ -227,6 +237,111 @@ class BridgeTests(unittest.TestCase):
     @staticmethod
     def payload(raw):
         return json.loads(raw)
+
+    def test_card_full_payload_no_approval_actions(self):
+        backend = self.make_backend(supports_card=True)
+        proc = self.run_cli(backend, "--message-format", "card", "--commit")
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertTrue(notifier_accepts(proc.stdout)[0])
+        builds = [r for r in self.records() if r["kind"] == "build-card"]
+        self.assertEqual(1, len(builds))
+        card = builds[0]["card"]
+        self.assertEqual(SAMPLE_TEXT, card["elements"][0]["text"]["content"])
+        self.assertEqual("plain_text", card["elements"][0]["text"]["tag"])
+        self.assertTrue(all(e["tag"] != "action" for e in card["elements"]))
+        self.assertEqual(1, self.kinds().count("runner"))
+        self.assertNotIn("build", self.kinds())
+
+    def test_card_missing_interface_is_refused_without_text_fallback(self):
+        backend = self.make_backend()
+        rc, raw = self.run_inproc(backend, "--message-format", "card", "--commit")
+        self.assertEqual(2, rc)
+        self.assertEqual("not-attempted", self.payload(raw)["state"])
+        self.assertNotIn("runner", self.kinds())
+        self.assertNotIn("build", self.kinds())
+
+    def test_card_dry_run_never_enters_runner(self):
+        backend = self.make_backend(supports_card=True)
+        rc, raw = self.run_inproc(backend, "--message-format", "card")
+        self.assertEqual(0, rc)
+        self.assertEqual("dry-run", self.payload(raw)["mode"])
+        self.assertNotIn("runner", self.kinds())
+        self.assertEqual(1, self.kinds().count("build-card"))
+
+    def test_card_runner_error_stays_unknown_and_never_falls_back(self):
+        backend = self.make_backend(supports_card=True, runner_raises_systemexit=True)
+        proc = self.run_cli(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
+        self.assertEqual(3, proc.returncode)
+        self.assertEqual("unknown", self.payload(proc.stdout)["state"])
+        self.assertTrue(self.payload(proc.stdout)["attempted"])
+        self.assertEqual(1, self.kinds().count("runner"))
+        self.assertNotIn("build", self.kinds())
+
+    def test_card_unsent_fallback_preserves_full_ordered_text_once(self):
+        backend = self.make_backend(supports_card=True, card_refused=True)
+        proc = self.run_cli(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
+        self.assertEqual(0, proc.returncode, proc.stderr)
+        self.assertTrue(notifier_accepts(proc.stdout)[0])
+        self.assertEqual(2, self.kinds().count("dispatch"))
+        self.assertEqual(1, self.kinds().count("build-card"))
+        self.assertEqual(1, self.kinds().count("build"))
+        self.assertEqual(1, self.kinds().count("runner"))
+        self.assertEqual(SAMPLE_TEXT, next(r for r in self.records() if r["kind"] == "build")["text"])
+
+    def test_card_refusal_without_optin_never_falls_back(self):
+        backend = self.make_backend(supports_card=True, card_refused=True)
+        rc, raw = self.run_inproc(backend, "--message-format", "card", "--commit")
+        self.assertEqual(2, rc)
+        self.assertNotIn("build", self.kinds())
+        self.assertNotIn("runner", self.kinds())
+
+    def test_card_fallback_cannot_loop_after_second_refusal(self):
+        backend = self.make_backend(supports_card=True, card_refused=True, raise_before_runner=True)
+        rc, raw = self.run_inproc(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
+        self.assertEqual(2, rc)
+        self.assertEqual(2, self.kinds().count("dispatch"))
+        self.assertEqual(1, self.kinds().count("build"))
+        self.assertNotIn("runner", self.kinds())
+
+    def test_card_missing_mid_cannot_trigger_text_even_with_optin(self):
+        backend = self.make_backend(supports_card=True, stdout='{"ok":true,"data":{}}')
+        proc = self.run_cli(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
+        self.assertNotEqual(0, proc.returncode)
+        self.assertEqual("unknown", self.payload(proc.stdout)["state"])
+        self.assertEqual(1, self.kinds().count("runner"))
+        self.assertNotIn("build", self.kinds())
+
+    def test_card_unexpected_exception_cannot_trigger_text(self):
+        backend = self.make_backend(supports_card=True, card_crashed=True)
+        rc, raw = self.run_inproc(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
+        self.assertNotEqual(0, rc)
+        self.assertNotIn("build", self.kinds())
+        self.assertNotIn("runner", self.kinds())
+
+    def test_card_dry_run_with_fallback_optin_still_never_sends(self):
+        backend = self.make_backend(supports_card=True, card_refused=True)
+        rc, raw = self.run_inproc(backend, "--message-format", "card", "--fallback-text-on-unsent")
+        self.assertNotEqual(0, rc)
+        self.assertFalse(self.payload(raw)["text_fallback_attempted"])
+        self.assertNotIn("build", self.kinds())
+        self.assertNotIn("runner", self.kinds())
+
+    def test_card_nonzero_result_with_optin_is_unknown_not_unsent(self):
+        backend = self.make_backend(supports_card=True, returncode=2)
+        proc = self.run_cli(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
+        self.assertNotEqual(0, proc.returncode)
+        payload = self.payload(proc.stdout)
+        self.assertEqual("unknown", payload["state"])
+        self.assertFalse(payload["text_fallback_attempted"])
+        self.assertEqual("card", payload["last_format"])
+        self.assertEqual(1, self.kinds().count("runner"))
+        self.assertNotIn("build", self.kinds())
+
+    def test_text_mode_rejects_fallback_before_backend_import(self):
+        backend = self.make_backend()
+        rc, raw = self.run_inproc(backend, "--fallback-text-on-unsent", "--commit")
+        self.assertEqual(2, rc)
+        self.assertEqual([], self.records())
 
     # ---- 正例：完整 text 首发 --------------------------------------------
 

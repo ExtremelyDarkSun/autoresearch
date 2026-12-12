@@ -5,9 +5,10 @@
 //   「notifier ↔ bridge ↔ fake backend」契约闭环，并捕获真实子进程 stdout/stderr/exit code/计数。
 //   ⛔ 不导入真实发送模块/真实 default_runner、不联网、不真发；文本不构成授权。
 // ORIGIN: none（新文件，验收委托）
-// CUMULATIVE-DELTA: 首版 5 条真实接线 case。跑法（仓库根，node 用已知 node 可执行文件）：
+// CUMULATIVE-DELTA: r469：8 条真实接线 case，新增通知卡片、一次文本回退和未知不补发；只用 fake backend。
+//   跑法（仓库根，node 用已知 node 可执行文件）：
 //   AR_TEST_PYTHON=<绝对 python> node --test tools/notifications/notifier-bridge.test.mjs
-//   未提供 AR_TEST_PYTHON 时 5 条全部 skip 并写明理由（不猜 PATH、不硬编码机器路径）。
+//   未提供 AR_TEST_PYTHON 时全部 skip 并写明理由（不猜 PATH、不硬编码机器路径）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn as nodeSpawn } from 'node:child_process'
@@ -62,6 +63,11 @@ def build_text_argv(chat_id, markdown, text, idempotency_key):
     return ["fake-cli", "--chat-id", chat_id, "--text", text]
 
 
+def build_card_argv(chat_id, card, idempotency_key):
+    _rec("build-card", chat_id=chat_id, card=card, idempotency_key=idempotency_key)
+    return ["fake-cli", "--content", json.dumps(card, ensure_ascii=False)]
+
+
 def default_runner(argv):
     _rec("runner", argv=argv)
     behavior = CONFIG.get("runner", "ok")
@@ -80,6 +86,8 @@ def default_runner(argv):
 
 def dispatch(argv, commit, runner=None):
     _rec("dispatch", commit=bool(commit))
+    if CONFIG.get("card_refused") and "--content" in argv:
+        raise SystemExit("card-only preflight refusal")
     if runner is None:
         runner = default_runner
     if not commit:
@@ -146,7 +154,7 @@ function writeCaseLog(name, payload) {
     JSON.stringify(payload, null, 2) + '\n', 'utf8')
 }
 
-async function runCase(name, { text, commit, flag, config }) {
+async function runCase(name, { text, commit, flag, config, card = false, fallback = false }) {
   const dir = caseDir(name)
   const { backendPath, logPath } = writeBackend(dir, config || {})
   const wrapper = makeSpawnWrapper(flag)
@@ -155,6 +163,8 @@ async function runCase(name, { text, commit, flag, config }) {
     '--sender-script', backendPath,
     '--chat-id', CHAT,
     ...(commit ? ['--commit'] : []),
+    ...(card ? ['--message-format', 'card'] : []),
+    ...(fallback ? ['--fallback-text-on-unsent'] : []),
     '--', // 固定结束 prefix：完整 text（可能以 - 开头）作为最后一个 argv
   ]
   const send = createQuestionNotifier({
@@ -274,6 +284,55 @@ test('⑤ runner 已进入后 SystemExit：notifier 失败、真实 unknown raw�
   assert.equal(outer.state, 'unknown')
   assert.equal(outer.error.code, 'RUNNER_ATTEMPTED_UNKNOWN')
   assert.equal(records.filter((item) => item.kind === 'runner').length, 1)
+})
+
+test('⑥ card：完整原文进入无审批按钮卡片，真实回执保留格式路径', { skip: SKIP }, async () => {
+  const { result, wrapper, records } = await runCase('case06-card-success', {
+    text: FULL_TEXT, commit: true, flag: '1', card: true,
+  })
+  assert.equal(result.ok, true)
+  assert.equal(wrapper.calls.length, 1)
+  const outer = oneLineJson(wrapper.raw.stdout)
+  assert.equal(outer.requested_format, 'card')
+  assert.equal(outer.last_format, 'card')
+  assert.equal(outer.text_fallback_attempted, false)
+  const card = records.find(r => r.kind === 'build-card').card
+  assert.equal(card.elements[0].text.content, FULL_TEXT)
+  assert.equal(card.elements.some(e => e.tag === 'action'), false)
+  assert.equal(records.filter(r => r.kind === 'runner').length, 1)
+})
+
+test('⑦ card 前置拒绝：同一进程只回退一次完整文本，回执可核对', { skip: SKIP }, async () => {
+  const { result, wrapper, records } = await runCase('case07-card-text-fallback', {
+    text: FULL_TEXT, commit: true, flag: '1', card: true, fallback: true, config: { card_refused: true },
+  })
+  assert.equal(result.ok, true)
+  assert.equal(wrapper.calls.length, 1)
+  const outer = oneLineJson(wrapper.raw.stdout)
+  assert.equal(outer.requested_format, 'card')
+  assert.equal(outer.last_format, 'text')
+  assert.equal(outer.text_fallback_attempted, true)
+  assert.equal(outer.fallback_reason, 'CARD_PREFLIGHT_REFUSED')
+  assert.equal(records.filter(r => r.kind === 'build-card').length, 1)
+  assert.equal(records.filter(r => r.kind === 'build').length, 1)
+  assert.equal(records.find(r => r.kind === 'build').text, FULL_TEXT)
+  assert.equal(records.filter(r => r.kind === 'dispatch').length, 2)
+  assert.equal(records.filter(r => r.kind === 'runner').length, 1)
+})
+
+test('⑧ card runner 后异常：即便启用回退仍 unknown、0 text、1 spawn', { skip: SKIP }, async () => {
+  const { result, wrapper, records } = await runCase('case08-card-unknown', {
+    text: FULL_TEXT, commit: true, flag: '1', card: true, fallback: true, config: { runner: 'raise-systemexit' },
+  })
+  assert.equal(result.ok, false)
+  assert.equal(wrapper.calls.length, 1)
+  const outer = oneLineJson(wrapper.raw.stdout)
+  assert.equal(outer.state, 'unknown')
+  assert.equal(outer.attempted, true)
+  assert.equal(outer.last_format, 'card')
+  assert.equal(outer.text_fallback_attempted, false)
+  assert.equal(records.filter(r => r.kind === 'runner').length, 1)
+  assert.equal(records.filter(r => r.kind === 'build').length, 0)
 })
 
 process.on('exit', () => {
