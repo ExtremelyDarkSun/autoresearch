@@ -1,5 +1,6 @@
 # GENERATED-BY: DSH agent（工程委托，2026-12-12 +08:00）
-# LAST-EDIT: 2026-12-12 r467：可选 --message-format card，默认 text 不变；卡片无审批按钮。
+# LAST-EDIT: 2026-12-12 r476：卡片构造后及实际 runner 入口核对完整载荷，拒绝截断或替换。
+# PREVIOUS-LAST-EDIT: 2026-12-12 r467：可选 --message-format card，默认 text 不变；卡片无审批按钮。
 # PREVIOUS-LAST-EDIT: 2026-12-12 首版。
 # PURPOSE: 部署侧最窄兼容桥：把便携 question-notifier 的「完整 text 作为最后 argv」调用面，
 #   接到部署显式配置的后端发送模块（build_text_argv / dispatch / default_runner），
@@ -215,6 +216,17 @@ def _dumps(payload: dict, *, ascii_only: bool = False) -> str:
             ensure_ascii=True, separators=(",", ":"),
         )
     return line + "\n"
+
+
+def _card_payload_matches(argv, expected_card):
+    try:
+        if (not isinstance(argv, list) or not all(isinstance(part, str) for part in argv)
+                or argv.count("--content") != 1):
+            return False
+        actual = json.loads(argv[argv.index("--content") + 1], parse_constant=_reject_non_finite)
+        return json.dumps(actual, ensure_ascii=False, sort_keys=True) == expected_card
+    except (ValueError, TypeError, IndexError):
+        return False
 
 
 class _ReceiptOutput:
@@ -532,6 +544,10 @@ def main(argv=None) -> int:
         if state["real"] >= 1:
             state["failure"] = _RunnerCalledTwice(f"runner 第 {state['entries']} 次进入已被阻止")
             raise state["failure"]
+        if (real_stdout.metadata["last_format"] == "card"
+                and not _card_payload_matches(runner_argv, expected_card)):
+            state["failure"] = ValueError("CARD_PAYLOAD_CHANGED")
+            raise state["failure"]
         state["real"] += 1
         try:
             return backend.default_runner(runner_argv)
@@ -549,7 +565,11 @@ def main(argv=None) -> int:
                     "header": {"title": {"tag": "plain_text", "content": "观察者提问（通知不代表批准）"}},
                     "elements": [{"tag": "div", "text": {"tag": "plain_text", "content": text}}],
                 }
+                expected_card = json.dumps(card, ensure_ascii=False, sort_keys=True)
                 runner_argv = backend.build_card_argv(args.chat_id, card, None)
+                if not _card_payload_matches(runner_argv, expected_card):
+                    return _emit(real_stdout, _refused("CARD_PAYLOAD_CHANGED",
+                                 "卡片构造器未保留完整载荷，发送前拒绝，不回退"), EXIT_REFUSED)
             else:
                 runner_argv = backend.build_text_argv(args.chat_id, None, text, None)
             result = backend.dispatch(runner_argv, bool(args.commit), runner=counting_runner)

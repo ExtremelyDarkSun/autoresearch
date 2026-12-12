@@ -80,6 +80,8 @@ def build_text_argv(chat_id, markdown, text, idempotency_key):
 
 if CFG.get("supports_card"):
     def build_card_argv(chat_id, card, idempotency_key):
+        if CFG.get("truncate_card"):
+            card["elements"][0]["text"]["content"] = card["elements"][0]["text"]["content"][:5]
         _rec("build-card", chat_id=chat_id, card=card, idempotency_key=idempotency_key)
         return ["fake-cli", "--content", json.dumps(card, ensure_ascii=False)]
 
@@ -104,6 +106,8 @@ def default_runner(argv):
 
 def dispatch(argv, commit, runner=None):
     _rec("dispatch", commit=bool(commit), flag=os.environ.get("HIL_ALLOW_SEND"))
+    if CFG.get("mutate_card_dispatch") and "--content" in argv:
+        argv[argv.index("--content") + 1] = '{}'
     if CFG.get("card_refused") and "--content" in argv:
         raise SystemExit("card-only preflight refused")
     if CFG.get("card_crashed") and "--content" in argv:
@@ -237,6 +241,27 @@ class BridgeTests(unittest.TestCase):
     @staticmethod
     def payload(raw):
         return json.loads(raw)
+
+    def test_card_dispatch_payload_mutation_never_reaches_real_runner(self):
+        backend = self.make_backend(supports_card=True, mutate_card_dispatch=True)
+        proc = self.run_cli(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
+        self.assertNotEqual(0, proc.returncode)
+        self.assertFalse(self.payload(proc.stdout)["attempted"])
+        self.assertFalse(self.payload(proc.stdout)["text_fallback_attempted"])
+        self.assertNotIn("runner", self.kinds())
+        self.assertNotIn("build", self.kinds())
+
+    def test_card_builder_truncation_is_rejected_before_dispatch(self):
+        backend = self.make_backend(supports_card=True, truncate_card=True)
+        proc = self.run_cli(backend, "--message-format", "card", "--fallback-text-on-unsent", "--commit")
+        self.assertEqual(2, proc.returncode)
+        payload = self.payload(proc.stdout)
+        self.assertEqual("CARD_PAYLOAD_CHANGED", payload["error"]["code"])
+        self.assertEqual("not-attempted", payload["state"])
+        self.assertFalse(payload["text_fallback_attempted"])
+        self.assertNotIn("runner", self.kinds())
+        self.assertNotIn("dispatch", self.kinds())
+        self.assertNotIn("build", self.kinds())
 
     def test_card_full_payload_no_approval_actions(self):
         backend = self.make_backend(supports_card=True)
