@@ -425,8 +425,23 @@ def _from_result(real_stdout, result, state, args) -> int:
     return _from_commit(real_stdout, result, state)
 
 
+class _QuietArgumentParser(argparse.ArgumentParser):
+    """argparse 默认 `error()` 会把未知参数原文（可能是正文/会话标识）回显到 stderr。
+
+    这里只打印**静态 usage**（仅参数名）与固定诊断，绝不回显 `message` 或任何输入值。
+    `--help` 不受影响：仍由 argparse 打印静态说明并以 0 退出。
+    """
+
+    def error(self, message):  # noqa: ARG002 - 刻意丢弃，防止未知参数原文泄露
+        self.print_usage(sys.stderr)
+        print("参数无效：本桥不回显原始输入值（可能是正文或会话标识）。"
+              "下一步：检查 --sender-script/--chat-id/--commit 与最后一个 text 位置参数。",
+              file=sys.stderr)
+        raise SystemExit(EXIT_REFUSED)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _QuietArgumentParser(
         description="question-notifier 与后端发送模块之间的最窄 text 回执桥（默认 dry-run）",
         epilog="完整问题原文是最后一个位置参数；本桥只向 stdout 写一条 JSON。",
     )

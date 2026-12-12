@@ -57,6 +57,9 @@ def _rec(kind, **fields):
         handle.write(json.dumps(dict(kind=kind, **fields), ensure_ascii=False) + "\\n")
 
 
+_rec("import")
+
+
 def _emit(result):
     raise AssertionError("桥不得调用 backend._emit")
 
@@ -264,7 +267,30 @@ class BridgeTests(unittest.TestCase):
         rc, raw = self.run_inproc(backend, "--commit")
         self.assertEqual(rc, 0, raw)
         # 假 backend 的 _emit/_cmd_text 一旦被调用就抛 AssertionError；能走到这里即可证明未调用。
-        self.assertEqual(self.kinds(), ["build", "dispatch", "runner"])
+        self.assertEqual(self.kinds(), ["import", "build", "dispatch", "runner"])
+
+    def test_cli_argparse_error_does_not_echo_input(self):
+        backend = self.make_backend()
+        proc = self.run_cli(backend, "--commit", "--evil-SECRET_SENTINEL_XYZ")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        lines = [line for line in proc.stdout.splitlines() if line.strip()]
+        self.assertEqual(len(lines), 1, "解析失败也必须只输出一条 JSON")
+        payload = self.payload(proc.stdout)
+        self.assertIs(payload["sent"], False)
+        self.assertEqual(payload["error"]["code"], "ARGV_INVALID")
+        self.assertNotIn("SECRET_SENTINEL_XYZ", proc.stderr, "argparse 不得回显未知参数原文")
+        self.assertNotIn(CHAT, proc.stderr, "argparse 不得回显 chat-id")
+        self.assertNotIn("完整问题", proc.stderr, "argparse 不得回显正文")
+        self.assertEqual(self.kinds(), [], "解析失败不得装载 backend（0 import / 0 runner）")
+
+    def test_help_prints_static_usage_and_exits_zero(self):
+        buf, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            rc = bridge.main(["--help"])
+        self.assertEqual(rc, 0)
+        self.assertIn("usage:", buf.getvalue())
+        self.assertIn("--sender-script", buf.getvalue())
+        self.assertNotIn("SECRET", buf.getvalue())
 
     # ---- dry-run ---------------------------------------------------------
 
