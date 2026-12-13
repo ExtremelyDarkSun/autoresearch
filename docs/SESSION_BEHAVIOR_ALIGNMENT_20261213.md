@@ -1,9 +1,10 @@
 <!--
 GENERATED-BY: framework behavior alignment
-LAST-EDIT: 2026-12-13
+LAST-EDIT: 2026-12-13 15:45 +08:00
 PURPOSE: 记录持续研究行为对齐的发布范围、验证方法和宿主边界。
 ORIGIN: 通用 core、固定复现分支及当前主分支。
-CUMULATIVE-DELTA: 2026-12-13 追加工作轮代码根分离、legacy 参数兼容与显式自检清单接线的离线验证边界；实际宿主尚未部署。
+CUMULATIVE-DELTA: 2026-12-13 追加独立工作区三插件封装、83 项 Node 与 9 项 Python 定点回归；实际宿主尚未部署。
+  此前追加工作轮代码根分离、legacy 参数兼容与显式自检清单接线的离线验证边界。
   首版。合并已有修复，补行为操作入口、报告部署配置和安全工作区升级器。
 -->
 # 持续研究行为对齐更新
@@ -116,7 +117,7 @@ python -X utf8 -B tools/upgrade_workspace.py --workspace "<工作区绝对路径
   空研究工作区配独立代码根、路径与链接逃逸拒绝、安装只读配置传播、严格 argparse legacy 参数解析、
   portable 真实 Python begin/status，以及实际 cwd、文件 stdio 和状态隔离。主会话已复试原只读路径校验命令成功；
   这不是实际研究 begin/finish 或真实会话压缩成功的证明。
-- [统一验证清单](<../kernel/autoresearch/validation.py>)显式纳入该专项；当前 Node 必需清单为 **30 项**，
+- [统一验证清单](<../kernel/autoresearch/validation.py>)首次纳入该专项后，该发布阶段 Node 必需清单为 **30 项**，
   工作轮 adapter 为 7 个文件。原 29/28 项说明保留为历史数量。
   [验证路由回归](<../tests/test_validation.py>)继续逐项核缺件、精确 argv/cwd/stdio、去重与无害真实进程路由，
   并定点要求新专项缺失时在任何子进程之前拒绝、失败码原样返回。
@@ -128,6 +129,25 @@ python -X utf8 -B tools/upgrade_workspace.py --workspace "<工作区绝对路径
 没有真实模型、训练、网络或部署证据。legacy 严格解析夹具只证明根参数与 begin/status 接线，
 主工程旧后端缺少现有 Host 要求的 `--compaction-policy` 的既有差异未在本次修改；不得据此宣称旧后端全协议兼容。
 专题绑定读取器的便携库适配，以及校验到 spawn 之间外部并发替换入口的 TOCTOU，仍不在本次验证范围。
+
+## 补充：独立工作区插件封装（2026-12-13，宿主尚未部署）
+
+新增 [workspace-host](<../kernel/hosts/dsh/plugins/workspace-host/index.mjs>)，复用现有方案作者、报告审阅和工作轮实现。
+它使用显式项目根、代码根、profile、数据库和 Python；子配置不能替换这些范围。
+工作轮放在 Cordis 的独立服务作用域中，父作用域原有 `workRound` 保持原对象。
+当前一个 profile 只允许一个附加工作区；重复或与已加载旧工作轮重叠时拒绝。
+专题绑定直接调用既有便携只读读取器，不复制 SQL、不建立或接管专题。
+
+[封装回归](<../kernel/hosts/dsh/plugins/workspace-host/plugin.test.mjs>)的 6 项检查在真实 Cordis、真实工具 SDK、临时会话服务夹具与临时 SQLite 上执行。
+三个工具各注册一次；逐会话诊断不跨项目；释放后新增工具全部移除，旧项目工具和服务保留。
+SQLite 只读查询不改变原库哈希，负责人交接立即生效。模型派发接口在夹具内被禁止。
+本轮与工作轮原七文件一起执行，共 **83 项 Node 检查通过，0 失败、跳过或取消**；
+验证路由与文档发现数 **9 项 Python 测试通过**。统一入口的必需 Node 清单现为 **31 项**，新增封装缺件同样提前拒绝。
+这些结果不更新前面的全量历史实跑表。
+
+封装初始化完成不代表真实会话的工具表或模型行为已验收。
+本轮未修改或加载共享 profile，未向真实研究专题写入，也未执行实际安装。
+部署仍须使用已有受控入口，并在实际会话核对三个工具、源码来源和旧项目范围。
 
 ## 仍需真实宿主验收
 

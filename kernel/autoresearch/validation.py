@@ -1,10 +1,11 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-13：显式纳入工作轮代码根分离测试，当前 Node 必需清单 30 项。
+# LAST-EDIT: 2026-12-13 15:45 +08:00：显式纳入工作区三插件并存回归，当前 Node 必需清单 31 项。
 # PREVIOUS-LAST-EDIT: 2026-12-12 r484：统一插件自检显式执行通知适配器 Python 测试。
 # PREVIOUS-LAST-EDIT: 2026-12-12 显式纳入通知桥接线测试并使用当前 Python 解释器。
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: none
-# CUMULATIVE-DELTA: 2026-12-13：Node 必需清单增至 30 项，新增 work-round/root-separation.test.mjs；
+# CUMULATIVE-DELTA: 2026-12-13：Node 必需清单增至 31 项，新增 workspace-host/plugin.test.mjs。
+#   此前清单增至 30 项，新增 work-round/root-separation.test.mjs；
 #   缺件仍在任何子进程前拒绝，当前 work-round 显式行为测试为 7 条。下述 29/28 为历史数量。
 #   r484：29 项 Node 必需清单之外，显式核对并执行 1 项 Python 通知测试文件；
 #   sys.executable + 精确文件模式，缺失在任何子进程前拒绝，失败码透传，仅 --plugins 接线。
@@ -73,10 +74,11 @@ QUESTION_HANDOFF_TESTS = (
     'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs',
 )
 
+WORKSPACE_HOST_TESTS = ('kernel/hosts/dsh/plugins/workspace-host/plugin.test.mjs',)
 NOTIFICATION_TESTS = ('tools/notifications/notifier-bridge.test.mjs',)
 
 REQUIRED_OFFLINE_TESTS = (OBSERVER_ADAPTER_TESTS + PORTABLE_OBSERVER_TESTS
-                          + QUESTION_HANDOFF_TESTS + NOTIFICATION_TESTS)
+                          + QUESTION_HANDOFF_TESTS + WORKSPACE_HOST_TESTS + NOTIFICATION_TESTS)
 
 
 def _path_key(path):
@@ -140,6 +142,7 @@ def run_tests(root, include_plugins=False):
         adapter_tool_keys = {_path_key(test) for test in adapter_tool_tests}
         plugin_tests = _unique([root / relative for relative in PORTABLE_OBSERVER_TESTS]
                                + [root / relative for relative in QUESTION_HANDOFF_TESTS]
+                               + [root / relative for relative in WORKSPACE_HOST_TESTS]
                                + _discovered_plugin_tests(root))
         commands.append([node, '--test', *(str(test) for test in adapter_tool_tests)])
         for test in plugin_tests:

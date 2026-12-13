@@ -1,9 +1,10 @@
 # GENERATED-BY: DSH agent
-# LAST-EDIT: 2026-12-13：工作轮代码根分离纳入统一入口，当前必需 Node 清单 30 项。
+# LAST-EDIT: 2026-12-13 15:45 +08:00：工作区封装纳入统一入口，当前必需 Node 清单 31 项。
 # PREVIOUS-LAST-EDIT: 2026-12-10
 # PURPOSE: Verify the unified selftest entry actually routes the offline behavior suites.
 # ORIGIN: kernel.autoresearch.validation.run_tests
-# CUMULATIVE-DELTA: 2026-12-13：显式加入 root-separation.test.mjs，当前必需 Node 清单 30 项；
+# CUMULATIVE-DELTA: 2026-12-13：显式加入 workspace-host/plugin.test.mjs，当前必需 Node 清单 31 项。
+#   此前显式加入 root-separation.test.mjs 时为 30 项；
 #   新增定点缺件零子进程与失败码透传断言，保留旧逐条缺件、真实路由及精确 argv/stdio 断言。
 #   下述 28 项为历史数量。r484：Python 通知适配测试显式接线、缺件拒绝、错误码透传；
 #   真实无害进程探针同时核对 Python 标记。默认不含插件仍只运行原两组。
@@ -82,8 +83,9 @@ QUESTION_HANDOFF_TESTS = (
     'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs',
 )
 
+WORKSPACE_HOST_TESTS = ('kernel/hosts/dsh/plugins/workspace-host/plugin.test.mjs',)
 NOTIFICATION_TESTS = ('tools/notifications/notifier-bridge.test.mjs',)
-REQUIRED_PLUGIN_TESTS = PORTABLE_OBSERVER_TESTS + QUESTION_HANDOFF_TESTS
+REQUIRED_PLUGIN_TESTS = PORTABLE_OBSERVER_TESTS + QUESTION_HANDOFF_TESTS + WORKSPACE_HOST_TESTS
 REQUIRED_TESTS = ADAPTER_TOOL_TESTS + REQUIRED_PLUGIN_TESTS + NOTIFICATION_TESTS
 
 
@@ -136,9 +138,9 @@ class ValidationTests(unittest.TestCase):
         code, commands = self.run_entry()
         self.assertEqual(code, 0)
 
-        # 当前含代码根分离专项，共 30 条；此前含通知跨进程测试时为 29 条。
-        self.assertEqual(len(REQUIRED_TESTS), 30)
-        self.assertEqual(len(REQUIRED_OFFLINE_TESTS), 30)
+        # 当前含工作区封装与代码根分离专项，共 31 条；此前为 30 条。
+        self.assertEqual(len(REQUIRED_TESTS), 31)
+        self.assertEqual(len(REQUIRED_OFFLINE_TESTS), 31)
         self.assertEqual(sorted(REQUIRED_OFFLINE_TESTS), sorted(REQUIRED_TESTS))
 
         node = self.node_commands(commands)
@@ -279,7 +281,7 @@ class ValidationTests(unittest.TestCase):
             execute.assert_not_called()
             self.assertIn('缺少必需离线行为测试', errors)
 
-        # 当前 30 条逐条缺失都必须在任何子进程之前返回 2，且错误里点名缺的那条。
+        # 当前 31 条逐条缺失都必须在任何子进程之前返回 2，且错误里点名缺的那条。
         for relative in REQUIRED_TESTS:
             with self.subTest('逐条缺失', path=relative):
                 with tempfile.TemporaryDirectory(prefix='validation-gap-') as gap:
