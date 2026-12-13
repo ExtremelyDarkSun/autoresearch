@@ -9,8 +9,55 @@
 //   ②项目范围改为配置里的**绝对路径**前缀列表（多项目，最长前缀优先；相对路径一律丢弃，作用域不随运行 cwd 漂移），
 //     不再写死单一 projectRoot；
 //   ③新增 resolveBindingService 支持「函数本身」与「带 bindTopics/bind/query/boundTopics 方法的对象」两种注入形状。
+// CUMULATIVE-DELTA-PREV: 首版。
+// CUMULATIVE-DELTA（r88-handoff，2026-12-10）。新增「提问请求来源」判据的纯函数：
+//   ④`USER_SOURCE_KIND = 'user'` 与 `sourceKindOf`：只做字段读取，**不解释**正文（⛔ 不看问题文字猜来源）；
+//   ⑤`hasUserSource(messages)` / `turnSourceOf(messages)`：从宿主 `agent/pre-step` 的进入批次里读
+//     `message.source.kind`，任一为 'user' 才算真人发起的轮次；一条 source 都没有 ⇒ `''`（未知，调用方 fail closed）；
+//   ⑥以上全部无副作用、不读磁盘、不含本机路径；未知/坏形状一律返回 `''`，⛔ 不猜成 user。
 
 import path from 'node:path'
+
+/** 宿主真实用户输入的唯一来源标记（dsh-message 的 MessageSourceMap：`'user': { kind: 'user' }`）。 */
+export const USER_SOURCE_KIND = 'user'
+
+/**
+ * 读取一个 source 对象的 kind：只认非空字符串，其它形状一律当作「没有来源信息」。
+ * @param {unknown} source 宿主消息或请求上的 source。
+ * @returns {string} kind 或空串。
+ */
+export function sourceKindOf(source) {
+  if (source === null || typeof source !== 'object') return ''
+  return typeof source.kind === 'string' && source.kind.trim() !== '' ? source.kind : ''
+}
+
+/**
+ * 进入批次里是否含真人消息：任一消息 source.kind='user' 即为真。
+ * ⛔ 不看正文、不看 role；`source` 缺失的消息不参与判定（不会把无来源消息当成真人）。
+ * @param {unknown} messages 宿主 agent/pre-step 的 messages。
+ * @returns {boolean} 是否含真人来源。
+ */
+export function hasUserSource(messages) {
+  if (!Array.isArray(messages)) return false
+  return messages.some(message => sourceKindOf(message?.source) === USER_SOURCE_KIND)
+}
+
+/**
+ * 进入批次的「本轮来源」：'user'（含真人消息）/ 'other'（有来源但没有真人）/ ''（无来源信息）。
+ * @param {unknown} messages 宿主 agent/pre-step 的 messages。
+ * @returns {'user'|'other'|''} 本轮来源判定。
+ */
+export function turnSourceOf(messages) {
+  if (!Array.isArray(messages)) return ''
+  let sawSource = false
+  for (const message of messages) {
+    const kind = sourceKindOf(message?.source)
+    if (kind === '') continue
+    sawSource = true
+    if (kind === USER_SOURCE_KIND) return 'user'
+  }
+  return sawSource ? 'other' : ''
+}
 
 /**
  * 从会话 header 取会话 ID：header.id 就是 Session id（宿主会话装配里两者强制相等）。

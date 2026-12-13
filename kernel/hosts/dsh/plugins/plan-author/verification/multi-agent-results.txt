@@ -1,0 +1,32 @@
+# 证据：plugins/plan-author 多 agent 架构验收（r95）原始输出（UTF-8，node --test spec reporter 直写，未编辑）
+# 命令（在本插件目录执行）：node --test multi-agent.test.mjs
+# 环境：Node 24 / Windows；无网络、不调模型、不碰真实 profile/session/topic 库。
+#   A1–A12 用 defineTool/SDK 替身 + 隔离假宿主；**A13 用本机真实 @deepseek-ai/cordis 与真实官方包只做加载**
+#   （不派工、不调模型；解析不到就明确 skip，不是通过）。
+# 结论：tests 13 / pass 13 / fail 0 / skipped 0
+# 它证明什么：走**真实生产入口**（apply + propose_experiment_plan.execute）+ 按原生 continuable 宿主契约建模的假宿主：
+#   宿主真的 startContinuable(provider=spawn) 建出独立子会话 → 第二轮只 sendMessage 到同一 childId → 换 workflow / 换父会话不串 →
+#   baseline/版本不对就拒且零宿主交互 → 子会话 restrict/guard/模型请求三处都无工具 → 故障不产出正文也不伪造可续接身份 →
+#   宿主缺原生续接能力时明报（不回退无状态调用）；A13 另证真实 Cordis 下 inject/工具/系统提示/effect 清理成立。
+# ⛔ 它不证明什么：真实 DSH agent-loop 与真实模型两轮、真实 startContinuable 的答复形状、并发多 API。见 README §6。
+✔ A13 真实 Cordis Context + 真实官方包加载：inject 声明够用、工具与系统提示真的挂上、dispose 可释放 (176.2434ms)
+✔ A1 首轮：宿主真的建出一个独立子会话（provider=spawn / 父会话谱系 / 无种子 / 只读 / 空工具表） (27.7726ms)
+✔ A2 同 workflow 第二轮只 sendMessage 到同一 childId（不再 start、不是无状态调用） (15.4749ms)
+✔ A3 换 workflow 不串：两套身份、各自 v1、事件互不追加 (14.5518ms)
+✔ A4 同一 workflow_id 在两个父会话里各自独立（跨父会话不串身份） (15.73ms)
+✔ A5 版本/基线不对一律拒，且对宿主零交互（不新建、不续接） (20.3881ms)
+✔ A6 子会话确实没有工具：restrict/guard/模型请求三处都空 (9.2422ms)
+✔ A7 宿主拒绝 start：不落伪造 childId、不产出正文，同一 workflow 仍可重建（不永久锁死） (10.3062ms)
+✔ A8 盘面有 childId 但宿主没有该会话：报错不假装续接，宿主也不凭空造 child (10.3474ms)
+✔ A9 宿主缺原生续接能力：明报，不挂工具、不写 loaded.json、不退回无状态调用 (12.57ms)
+✔ A10 反例：只存 childId / 换个父会话发消息都不能冒充原生续接（夹具按宿主契约拒绝） (7.2135ms)
+✔ A12 宿主无法证明子会话已无活运行时：保守拒绝重建，也不伪造成功（查不到 ≠ 已停） (9.3986ms)
+✔ A11 故障不伪造作者完整产物：stopReason=error / 空输出都不当交付 (21.6742ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 442.1028

@@ -316,7 +316,7 @@ def _parser():
     prepare.add_argument("--plan", required=True, help="工作区内相对路径，或 JSON 对象文件")
     prepare.add_argument("--owner-session", required=True)
     prepare.add_argument("--source", action="append", default=[], help="来源文件（工作区内相对路径，可重复）")
-    prepare.add_argument("--source-file", default=None, help="来源清单 JSON 数组（元素是路径或 {path, locator}）")
+    prepare.add_argument("--source-file", default=None, help="来源清单 JSON 数组：路径或 {path, locator, role?}；role 缺省 evidence，可选 narrative；执行输入、实现与复盘证据不豁免")
 
     for name, text in (("check", "只读起跑检查：不写盘、不起子进程"),
                        ("launch", "通过闸后真的启动本地子进程，并保留真实退出码"),

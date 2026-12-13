@@ -1,5 +1,8 @@
 # GENERATED-BY: agent implementation, 2026-11-24 +08:00
-# LAST-EDIT: 2026-11-24 +08:00
+# LAST-EDIT: 2026-12-11（r214）`_run_gate` 的 3 秒预算只留给故意挂起的回归文件；题目 phase 与
+#   正常回归都真实运行、预算给足（原先统一 3 秒会把题目 phase 自己判成 124、回归闸没进）；
+#   另补「题目 phase 必须 exit 0」「不挂的回归文件必须放行」两条断言。判据与产品语义未改。
+# PREVIOUS-LAST-EDIT: 2026-11-24 +08:00
 # PURPOSE: 钉住 `tools/unfix.py` 的判据 —— 这套判据在做实验时**连续错三次**，必须有用例守着。
 # ORIGIN: none（新文件）。
 # CUMULATIVE-DELTA: 首版。
@@ -440,12 +443,31 @@ class TestFalseGreens(unittest.TestCase):
         self._commit(repo, "add regression tests")
         return repo, task
 
+    #: 夹具里唯一的**故意挂起**回归文件；只有它的回归调用保留调用方的短预算。
+    HANG_REGRESSION = "tests/test_hang.py"
+
     def _run_gate(self, regression_tests):
         repo, task = self._gate_repo()
         out = self._tmp()
-        unfix.run_one(repo, self.PY, task, ["tests/test_mod.py"], out,
-                      True, None, 3, ("mod.py",), ("tests/",),
-                      regression_tests=regression_tests)
+        # 实测题目 phase 的 pytest 墙钟可超过 3 秒，那段预算会把题目 phase 自己判成 124、
+        # 回归闸根本没进（r197 的假失败：steps 里只有 pytest.exit=124，没有 regression）。
+        # 所以只有**故意挂起**的回归调用留 3 秒短预算，其余阶段（题目红/绿、正常回归文件）
+        # 都真实运行、预算给足；挂住的那一步仍被真 timeout 杀掉。
+        real_sh = unfix.sh
+
+        def phase_aware(argv, cwd=None, timeout=1800):
+            args = [str(a) for a in argv]
+            if "-m" in args and "pytest" in args and self.HANG_REGRESSION in args:
+                return real_sh(argv, cwd=cwd, timeout=timeout)   # 故意挂起的回归：短预算
+            return real_sh(argv, cwd=cwd, timeout=max(timeout, 120))  # 其余：真实运行给足
+
+        unfix.sh = phase_aware
+        try:
+            unfix.run_one(repo, self.PY, task, ["tests/test_mod.py"], out,
+                          True, None, 3, ("mod.py",), ("tests/",),
+                          regression_tests=regression_tests)
+        finally:
+            unfix.sh = real_sh
         return json.loads((out / f"{task}.json").read_text(encoding="utf-8"))
 
     # ---- T1: scan 冒烟（函数入口 + 真 CLI） ---------------------------
@@ -515,6 +537,16 @@ class TestFalseGreens(unittest.TestCase):
         res = self._run_gate(["tests/test_hang.py"])
         self.assertEqual(res["status"], "infra_error", res)
         self.assertEqual(res["steps"]["regression"]["exit"], unfix.TIMEOUT_EXIT, res)
+        # 结论必须落在**回归**那一步上：题目 phase 得先真跑成（exit 0）。
+        # r197 的假失败正是「题目 phase 被判 124、steps 里连 regression 都没有」——
+        # 这条断言把「回归闸判据坏了」与「预算用错了相位」分开。
+        self.assertEqual(res["steps"]["pytest"]["exit"], 0, res)
+
+        # 反向对照：换一个**不挂**的回归文件，闸必须放行。
+        # 没有这一条，「回归 phase 一律判 infra_error」这种把闸焊死的做法也会绿。
+        clean = self._run_gate(["tests/test_other.py"])
+        self.assertEqual(clean["status"], "passed", clean)
+        self.assertEqual(clean["steps"]["regression"]["exit"], 0, clean)
 
     def test_regression_gate_zero_tests_is_infra_error(self):
         """回归测试一条也没收集到（pytest exit 5）—— 没跑成不能算通过。"""

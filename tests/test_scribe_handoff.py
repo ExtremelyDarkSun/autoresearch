@@ -1,10 +1,12 @@
 # GENERATED-BY: scribe handoff regression tests
-# LAST-EDIT: 2026-11-13 首版：接料检查复用既有 blocker（缺负责人判断即 pending_owner + ack 拒收）、
+# LAST-EDIT: 2026-12-10 增加生成供料包的整页整合、冲突返核与证据保留断言。
+#   2026-11-13 首版：接料检查复用既有 blocker（缺负责人判断即 pending_owner + ack 拒收）、
 #   建议采纳必须有可追溯来源、供料包写入接料四条、CLI handoff 退出码
 # PURPOSE: 用合成临时工作区验证 scribe 交接行为：负责人判断缺项返核（不代选下一轮）、
 #   采纳建议必须留来源、供料包与 CLI 都能读到同一批判据；⛔ 不新增手工台账、不碰私有源。
 # ORIGIN: kernel/contracts/status_page.md §6 接料检查；上游 SCRIBE_STATUS_PROMPT 的接料检查与建议边界
-# CUMULATIVE-DELTA: 首版。全部合成材料：临时工作区、合成事件与来源；不连宿主、不发消息、不跑实验。
+# CUMULATIVE-DELTA: 2026-12-10 直接断言实际 FEED 包含整页一致性、矛盾返核和必要证据保留要求。
+#   首版。全部合成材料：临时工作区、合成事件与来源；不连宿主、不发消息、不跑实验。
 import hashlib
 import contextlib
 import io
@@ -112,6 +114,14 @@ class HandoffCheckTests(unittest.TestCase):
         feed = reporting.feed_path(self.root, TOPIC).read_text(encoding='utf-8')
         for token in ('接料检查', '不代选下一轮', '单列', 'leader_conclusion'):
             self.assertIn(token, feed)
+        for instruction in (
+            '将本轮增量整合进现状、实验、结论与下一步。',
+            '检查整页一致性。',
+            '旧结论与新证据冲突时，列出差异并交负责人核实。',
+            '不自行选择科学结论，不加强结论。',
+            '保留必要读数、条件、用户来源和归因链。',
+        ):
+            self.assertIn(instruction, feed)
 
     def test_handoff_cli_exit_codes(self):
         self.run_until_owner_judgment_missing()

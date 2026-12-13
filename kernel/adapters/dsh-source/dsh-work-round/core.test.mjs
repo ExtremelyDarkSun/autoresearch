@@ -293,14 +293,16 @@ test('Python argv 固定化：无 shell、无拼接、可选参数顺序稳定�
   assert.deepEqual(pythonArgv('begin', { exp: 'e1', sessionId: 's1', workline: 'w1', planPath: 'C:/p/plan.md', objective: 'o', criterions: ['c1', 'c2'] }),
     ['begin', '--exp', 'e1', '--session', 's1', '--workline', 'w1', '--plan', 'C:/p/plan.md', '--objective', 'o', '--criterion', 'c1', '--criterion', 'c2'])
   assert.deepEqual(pythonArgv('finish', { exp: 'e1', sessionId: 's1', roundId: 'r1', verdict: 'success', evidencePath: 'C:/e.json', summary: 'a; rm -rf /' }),
-    ['finish', '--exp', 'e1', '--session', 's1', '--round-id', 'r1', '--verdict', 'success', '--evidence', '@C:/e.json', '--summary', 'a; rm -rf /'])
+    ['finish', '--exp', 'e1', '--session', 's1', '--round-id', 'r1', '--verdict', 'success', '--evidence', '@C:/e.json', '--summary', 'a; rm -rf /', '--compaction-policy', 'required'])
   assert.deepEqual(pythonArgv('pause', { exp: 'e1', sessionId: 's1', roundId: 'r1', reason: '等审批', blocker: '外部' }),
     ['pause', '--exp', 'e1', '--session', 's1', '--round-id', 'r1', '--reason', '等审批', '--blocker', '外部'])
   assert.deepEqual(pythonArgv('resume', { exp: 'e1', sessionId: 's1', roundId: 'r1' }),
     ['resume', '--exp', 'e1', '--session', 's1', '--round-id', 'r1'])
-  assert.deepEqual(pythonArgv('status', { exp: 'e1' }), ['status', '--exp', 'e1'])
+  assert.deepEqual(pythonArgv('status', { exp: 'e1' }), ['status', '--exp', 'e1', '--compaction-policy', 'required'])
   assert.deepEqual(pythonArgv('ack-compaction', { exp: 'e1', sessionId: 's1', attestationPath: 'C:/a.json', scope: 'round', covers: ['r1'] }),
-    ['ack-compaction', '--exp', 'e1', '--session', 's1', '--attestation', 'C:/a.json', '--scope', 'round', '--covers', 'r1'])
+    ['ack-compaction', '--exp', 'e1', '--session', 's1', '--attestation', 'C:/a.json', '--scope', 'round', '--covers', 'r1', '--compaction-policy', 'required'])
+  // Host 默认声明 required：Host 自己签压缩确认，⛔ 不能靠 Python 默认 none 的巧合；可显式覆盖。
+  assert.deepEqual(pythonArgv('status', { exp: 'e1', compactionPolicy: 'none' }), ['status', '--exp', 'e1', '--compaction-policy', 'none'])
 })
 
 test('信封解析与 pending/ack 判定：空输出/非 JSON 不算成功（含 Python 实际嵌套字段）', () => {

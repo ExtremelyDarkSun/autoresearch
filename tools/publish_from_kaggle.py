@@ -1,3 +1,13 @@
+# GENERATED-BY: 本地 Kaggle 工作区配置文档发布器（首版，沿用既有实现）
+# LAST-EDIT: 2026-12-12（r321）修 JSON 发布坏件：`.json` 目标**不再**前置 HTML 来源头（改为源字节原样写入），
+#            并在任何写之前用标准库 `json.loads` 预检白名单里的每个 JSON（不合格 ⇒ 整批零写）；
+#            Markdown / 其它文本的来源头与 `MANIFEST.json` 的 source sha256/bytes 记录保持原样。
+# PURPOSE: 把白名单配置文档发布到本仓库并做凭证扫描；疑似凭证或坏 JSON ⇒ 整批拒绝，一个文件都不写。
+# ORIGIN: 既有 tools/publish_from_kaggle.py；⛔ 不含任何真实凭证或私有 root 正文。
+# LAST-EDIT: 2026-12-12 r490：输出名比较去掉尾部空格/句点，防 Windows 别名冲突；仅候选本地测试。
+# CUMULATIVE-DELTA: r489-r490：输出名在任何写之前建立一一对应（大小写/尾部空格句点/保留名）；写入复用预检名；默认白名单与历史快照未改。
+# PREVIOUS-CUMULATIVE-DELTA: 首版只有「无差别加 HTML 头 + 全扫完再写」。本版只改两处：JSON 不加头（字节保真）、
+#            JSON 有效性预检（在任何 mkdir/write 之前）；⛔ 不改默认白名单、⛔ 不拷私有材料、⛔ 不连平台。
 """把本地 Kaggle 工作区里的**配置文档**发布到本仓库，并在发布前做一次凭证扫描。
 
 ## 为什么要有这个工具
@@ -8,9 +18,12 @@
 所以发布动作必须是**可重复、会拒绝**的：
 
 1. 只复制白名单里列出的文件（不是整个目录）；
-2. 每个目标文件加一段来源头（写清来源路径、sha256、原修改时间）；
-3. **扫到疑似凭证就整体放弃**，一个文件都不写；
-4. 产出一份 `MANIFEST.json`，下次发布可以比对「源文件变没变」。
+2. **文本**文件加一段来源头（写清来源路径、sha256、原修改时间）；`.json` 目标**不加**任何前置内容，
+   按源字节原样写入（来源头会挡住 `json.loads`，让发布的 JSON 变成坏件）；
+3. 每个 JSON 在任何写之前先按**标准 JSON** 试解析（`NaN` / `Infinity` / `-Infinity` 属 Python 扩展，
+   一律拒）；坏 JSON ⇒ 与凭证命中一样整批放弃；
+4. **扫到疑似凭证就整体放弃**，一个文件都不写；
+5. 产出一份 `MANIFEST.json`，记 source sha256/bytes，下次发布可以比对「源文件变没变」。
 
 ## 用法
 
@@ -58,6 +71,39 @@ def find_secrets(text: str) -> list:
     return hits
 
 
+def is_json(rel) -> bool:
+    """目标是否 `.json`：这类文件**保持可解析数据**，⛔ 不加任何来源头。"""
+    return pathlib.PurePosixPath(str(rel).replace("\\", "/")).suffix.lower() == ".json"
+
+
+def _reject_json_constant(value):
+    """`json.loads` 默认接受 NaN / Infinity / -Infinity（Python 扩展），它们**不是标准 JSON**。
+
+    发布的 `.json` 必须是标准格式、对非 Python 读者也可解析 ⇒ 这里直接拒（⛔ 不回显正文）。
+    """
+    raise ValueError(f"non-standard constant: {value}")
+
+
+def json_problem(raw: bytes):
+    """JSON 预检：合格返回 `None`，否则返回说明（**⛔ 不回显正文**，只给解析器位置）。
+
+    口径：**标准 JSON**（`parse_constant` 拒绝 NaN / Infinity / -Infinity），不是「Python 能 loads」。
+    在任何 `mkdir` / `write` 之前调用，所以坏 JSON 和凭证命中一样是「整批零写」。
+    """
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return "不是 UTF-8 文本（无法按 JSON 解析）"
+    try:
+        json.loads(text, parse_constant=_reject_json_constant)
+    except json.JSONDecodeError as exc:
+        # 只回错误类型与行列：⛔ 不打印正文片段（可能是敏感字段或私有路径）
+        return f"JSON 解析失败：{exc.msg}（line {exc.lineno} column {exc.colno}）"
+    except ValueError:
+        return "不是标准 JSON（含 NaN / Infinity / -Infinity 这类非标准常量）"
+    return None
+
+
 def publish(src: pathlib.Path, dest: pathlib.Path, files=DEFAULT_FILES,
             dry_run: bool = False) -> dict:
     src = pathlib.Path(src)
@@ -69,7 +115,8 @@ def publish(src: pathlib.Path, dest: pathlib.Path, files=DEFAULT_FILES,
         p = src / rel
         if not p.is_file():
             raise SystemExit(f"白名单里的文件不存在：{p}")
-        text = p.read_text(encoding="utf-8", errors="replace")
+        raw = p.read_bytes()
+        text = raw.decode("utf-8", "replace")
         hits = find_secrets(text)
         if hits:
             raise SystemExit(
@@ -78,10 +125,35 @@ def publish(src: pathlib.Path, dest: pathlib.Path, files=DEFAULT_FILES,
         payload.append({
             "rel": rel,
             "text": text,
-            "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
-            "bytes": p.stat().st_size,
+            "raw": raw,
+            "json": is_json(rel),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "bytes": len(raw),
             "mtime": p.stat().st_mtime,
         })
+
+    # 第二遍预检（仍在任何写之前）：JSON 必须是可解析数据，否则整批放弃。
+    # 顺序在凭证扫描之后：真凭证先按 fail-closed 拒，且不回显正文。
+    for item in payload:
+        if not item["json"]:
+            continue
+        problem = json_problem(item["raw"])
+        if problem:
+            raise SystemExit(
+                f"拒绝发布：{item['rel']} {problem}\n"
+                f"（JSON 目标必须保持可解析数据；工具不会把文件内容打出来。"
+                f"请修好源文件，或把它从白名单里去掉）")
+
+    # 扁平化必须保持一一对应；大小写碰撞按可移植 Windows 目标保守拒绝。
+    # MANIFEST.json 是生成物，不能同时作为源文件的输出名。
+    names = {'manifest.json': 'MANIFEST.json（生成的清单）'}
+    for item in payload:
+        name = item['rel'].replace('\\', '/').replace('/', '__')
+        key = name.rstrip(' .').casefold()
+        if key in names:
+            raise SystemExit(f"拒绝发布：目标文件名冲突：{item['rel']} 与 {names[key]}")
+        names[key] = item['rel']
+        item['target_name'] = name
 
     manifest = {"source_root": str(src), "files": []}
     if dry_run:
@@ -93,13 +165,18 @@ def publish(src: pathlib.Path, dest: pathlib.Path, files=DEFAULT_FILES,
     dest.mkdir(parents=True, exist_ok=True)
     for item in payload:
         # 扁平化到 dest 下，但保留可读的名字
-        name = item["rel"].replace("\\", "/").replace("/", "__")
-        header = (
-            f"<!-- 来源：Kaggle 工作区 `{item['rel']}`\n"
-            f"     sha256={item['sha256'][:16]}…  {item['bytes']} 字节\n"
-            f"     由 tools/publish_from_kaggle.py 发布；凭证扫描已通过 -->\n\n"
-        )
-        (dest / name).write_text(header + item["text"], encoding="utf-8", newline="\n")
+        name = item['target_name']
+        if item["json"]:
+            # JSON：⛔ 不加来源头、⛔ 不改换行 —— 目标字节等于源字节，`json.loads` 必须成功。
+            (dest / name).write_bytes(item["raw"])
+        else:
+            header = (
+                f"<!-- 来源：Kaggle 工作区 `{item['rel']}`\n"
+                f"     sha256={item['sha256'][:16]}…  {item['bytes']} 字节\n"
+                f"     由 tools/publish_from_kaggle.py 发布；凭证扫描已通过 -->\n\n"
+            )
+            # 文本（含 Markdown）：来源头行为与首版一致（统一 LF，保持既有兼容）。
+            (dest / name).write_text(header + item["text"], encoding="utf-8", newline="\n")
         manifest["files"].append({"from": item["rel"], "to": name,
                                   "sha256": item["sha256"], "bytes": item["bytes"]})
 

@@ -91,13 +91,15 @@ python -X utf8 -B research.py selftest --plugins
 |---|---|
 | `doctor` | exit 0；JSON 里 `errors: []`；`evaluation.can_run: false`（**这是初始正常态**，不是故障） |
 | `demo` | exit 0；`.local/demo/` 下生成 `REPORT.md` / `REPORT.json` / `runtime.autoresearch/` |
-| `selftest` | exit 0；输出里出现 `Ran 272 tests ... OK` 和 `Ran 1604 tests ... OK`（当前发现数；历史实跑读数见[验收记录](<VERIFICATION.md>)） |
-| `selftest --plugins` | exit 0；按目录发现并逐个执行宿主插件测试（当前 8 个插件目录、21 个测试文件） |
+| `selftest` | exit 0。输出包括 `Ran 275 tests ... OK` 和 `Ran 2250 tests ... OK`。跳过项不算通过 |
+| `selftest --plugins` | exit 0。基础 Python、通知适配器 Python 组与 Node 测试都结束且无失败 |
 
-<!-- 当前测试发现数量（由 tests/test_doc_counts.py 严格对账；历史实跑数字不要写进这里） -->
-当前测试发现数量：runtime **272** · 仓库 **1604** · 合计 **1876**
+基础两组合计 **2525 个 Python 测试**。这些是当前版本的发现数，不代表本轮全量实跑通过。
 
-合计 **1876 个 Python 测试 + 8 个插件目录下的 21 个 Node 插件测试文件**。
+当前测试发现数量：runtime **275** · 仓库 **2250** · 合计 **2525**
+`--plugins` 另外运行通知适配器 Python 组，当前发现 50 项，单独计数。
+Node 测试数量以当前调度和实际输出为准。
+真实通过情况以本机执行结果和[验收记录](<VERIFICATION.md>)为准。
 
 > ⚠️ **只看关键字会误判**：`selftest` 的 stderr 里可能出现
 > `decisions_cli: error: argument --channel-config: not allowed with argument --channel`，

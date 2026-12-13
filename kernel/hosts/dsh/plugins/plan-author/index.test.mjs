@@ -525,7 +525,16 @@ test('状态默认落持久 profile 存储；旧 temp 迁移只补缺，相同 p
   // ③ 同名但 childId 不同：身份冲突，拒绝采信任何一份。
   await fs.writeFile(path.join(legacyDir, nameOf('demo-plan')), recordOf('demo-plan', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'temp 版', '2026-01-01T00:00:00.000Z'));
   await fs.writeFile(path.join(persistentDir, nameOf('demo-plan')), recordOf('demo-plan', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', '持久版', '2026-02-01T00:00:00.000Z'));
-  const h = await harness({ root, profileDir, stateDir: 'default' });
+  // 宿主的会话存储里必须**真有**这个 child 的持久会话（含父会话谱系），否则「续接」就只是
+  // 插件本地编号加一次消息投递（那是伪装）。这里按宿主持久存储给上第一轮的事件与创建者。
+  const childOfSame = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const persisted = new Map([[childOfSame, [
+    { type: 'user/message', data: { message: { content: [{ type: 'text', text: '第一轮' }] } } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '{"version":"v1"}' }] } } },
+    { type: 'turn/end', data: { reason: { kind: 'completed' } } },
+  ]]]);
+  const persistedOwners = new Map([[childOfSame, 'root-plan']]);
+  const h = await harness({ root, profileDir, stateDir: 'default', persisted, persistedOwners });
   const loaded = await h.loaded();
   assert.equal(loaded.statePersistent, true);
   assert.ok(loaded.stateDir.startsWith(profileDir), '状态默认落在持久 profile 存储');
@@ -537,12 +546,15 @@ test('状态默认落持久 profile 存储；旧 temp 迁移只补缺，相同 p
   assert.equal(h.host.starts.length, 0);
   const kept = JSON.parse(await fs.readFile(path.join(persistentDir, nameOf('demo-plan')), 'utf8'));
   assert.equal(kept.childId, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd');
-  // 同身份只内容新旧：照常可用，续接同一 childId。
+  // 同身份只内容新旧：照常可用，续接同一 childId（而且走的是原生 sendMessage，不是再 start）。
   const same = h.host.args();
   same.design.workflow_id = 'same-child';
   same.design.baseline_version = 'v1';
   const resumed = JSON.parse(await h.invoke(same));
-  assert.equal(resumed.conversation.sessionId, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+  assert.equal(resumed.conversation.sessionId, childOfSame);
+  assert.equal(resumed.conversation.fresh, false);
+  assert.equal(h.host.startSpecs.length, 0, '续接不得再 startContinuable');
+  assert.deepEqual(h.host.sendCalls.map(call => call.id), [childOfSame]);
 });
 
 test('系统提示投影：>50000 字符正文原样完整（{{name}} 不插值），换版后旧全文被替换', async () => {

@@ -22,7 +22,11 @@
 //         drainContinuableChildren / interrupt，provider 'spawn' 的 inheritsParentContext=false）。
 //         续接池：只认同目录 continuable.mjs（随本插件交付的固定副本，带 park/restore 与 durable 身份）。
 //         ⛔ 上游那两条「借别的插件目录」的候选在本仓库不存在，移植时已收窄，见 POOL_CANDIDATES 注释。
-// CUMULATIVE-DELTA: 本版把作者产出收窄为研究框架（用户 2026-11-28 裁定），接口与身份行为不变：
+// CUMULATIVE-DELTA: 2026-12-04（r95 多 agent 架构验收）：失败回传补一条宿主判据 —— 失败时按「宿主真的建出/冷恢复过
+//          子会话」（agent/created 记下的 childId，或池条目已挂上 child 对象）算出 identityMaterialized，并写进
+//          错误对象与 plan-failed 诊断；没物化就明说「本轮不留可续接 childId，同一 workflow_id 下次是新建而不是续接」。
+//          ⛔ 不改身份/版本/续接/单飞/权限语义，也不把宿主拒绝受理的那次说成已建立身份。
+//          上一版：本版把作者产出收窄为研究框架（用户 2026-11-28 裁定），接口与身份行为不变：
 //          工具说明/`deliverable` 默认/父会话提示/返回 `next` 都改成「研究框架 + 实现由主 agent 决定」；
 //          `loaded.json` 增 authorScope / implementationOwner / scopeBoundaryEveryTurn；
 //          ⛔ 不改持久 state 里的旧方案与旧作者历史，也不静默删既有工程信息（旧稿原样保留）。
@@ -886,6 +890,10 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 const capturedChildId = state.activeRun?.childId;
                 const entry = key === undefined ? undefined : pool.entries?.get?.(key) ?? pool.durable?.get?.(key);
                 const childId = capturedChildId ?? (entry?.child !== undefined ? entry.id : undefined);
+                // 身份到底有没有物化过，必须由宿主证据判，⛔ 不看自报：
+                // 宿主真的建出/冷恢复过子会话（agent/created 记下的 childId，或池里已挂上 child 对象）才算物化。
+                // 没物化就不存在「停止未确认」这回事，也不该让上层以为有一份可续接身份。
+                const identityMaterialized = capturedChildId !== undefined || entry?.child !== undefined;
                 const failingCode = typeof error?.code === 'string' ? error.code : 'PLAN_AUTHOR_FAILED';
                 const failure = { code: failingCode, reason: error?.reason ?? 'error', message: reasonOf(error), at: new Date().toISOString() };
                 // 只有「真正进了池」或「身份已物化」才写失败状态；限额/参数类拒绝不写 stub。
@@ -930,16 +938,24 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                   session: id, workflow: workflowId ?? null, child: error?.sessionId ?? null,
                   code: error?.code ?? null, reason: error?.reason ?? null, message: reasonOf(error),
                   dispose: error?.dispose ?? null, elapsedMs: Date.now() - startedAt,
+                  identityMaterialized,
                 });
                 // ⛔ 不自动重试、不换新身份。取消/超时可能带 DOMException（code/message 只读），
                 // 直接改属性会抛 TypeError 把取消盖掉 ⇒ 一律用新的普通 Error 包装，原文放进 cause，
                 // 并把机器码写进 message 前缀，保证宿主模型一定看得到。
+                // 身份从未物化时把话说清：宿主没建出/恢复任何子会话 ⇒ 本轮既不产生可续接身份，
+                // 也不存在「停止未确认」；盘面原有身份原样保留，⛔ 不改写成新的 childId、不声称成功。
+                // 物化过时照旧：同一 workflow_id 再次显式调用续接同一设计会话。
                 throw planError(failingCode,
-                  `[${failingCode}] ${reasonOf(error)}（未自动重试；同一 workflow_id 再次显式调用会续接同一设计会话；`
-                  + '若盘面身份恢复不了会直接报 PLAN_RESTORE_REQUIRED；取消/超时不会改写成成功。）',
+                  `[${failingCode}] ${reasonOf(error)}`
+                  + (identityMaterialized
+                    ? '（未自动重试；同一 workflow_id 再次显式调用会续接同一设计会话；若盘面身份恢复不了会直接报 PLAN_RESTORE_REQUIRED；取消/超时不会改写成成功。）'
+                    : '（本轮身份从未物化：宿主没有建出/恢复任何子会话 ⇒ 本轮不产生可续接身份，也不代表「停止未确认」；'
+                      + '盘面原有身份原样保留、不被这次失败改写。未自动重试；取消/超时不会改写成成功。）'),
                   {
                     cause: error,
                     workflowId,
+                    identityMaterialized,
                     ...(typeof error?.childId === 'string' ? { childId: error.childId } : {}),
                     ...(error?.sessionId === undefined ? {} : { sessionId: error.sessionId }),
                     ...(error?.stopReason === undefined ? {} : { stopReason: error.stopReason }),

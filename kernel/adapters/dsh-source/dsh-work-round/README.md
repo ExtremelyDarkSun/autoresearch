@@ -1,19 +1,29 @@
 # work-round（工作轮 Host 插件）
 
 <!-- GENERATED-BY: session-<UUID> 的工作轮 Host 插件子会话（DSH agent，2026-12-03） -->
-<!-- LAST-EDIT: 2026-12-03，主会话对齐root部署、真实摘要与验证边界。 -->
+<!-- LAST-EDIT: 2026-12-04，r95 压缩闭环子会话：迁移后依赖路径显式发现、入口改为枚举白名单、补真实跨语言闭环。 -->
 <!-- CUMULATIVE-DELTA: 轮末压缩限本项目有效专题绑定，root单实例安装与公开preset服务查找，补真实部署验证。首版：工具 action（begin/finish/status/pause/resume）、真实 session 身份、固定 Python argv、
      证据核验 + 与 Python `work_round.py` 逐字对齐的两把 HMAC 密钥、轮末增量压缩安全点、retained 前缀 after、
      ack 前强制 flush、guard 只拦 begin、真实 Cordis 加载探针与真实 Python 互通探针。 -->
 <!-- PURPOSE: 给「工作轮」提供可核对的开始/结束边界与轮末增量压缩闭环；Host 只核证据真实性与一致性，
      不代替主 agent 做自然语言验收，也不自称科学结论。 -->
 <!-- ORIGIN: 父 session-<UUID> 转达的用户要求与 Python/Host 接口；
-     宿主契约：packages/core/session/src/types.ts、packages/compaction/compaction/src/index.ts、
-     packages/core/tools/src/index.ts；Python 契约：AutoDL实验/tool/work_round.py。 -->
+     宿主契约（模块位置由 `deps.mjs` 发现，⛔ 不写死路径）：`@deepseek-ai/cordis`、`@deepseek-ai/dsh-tools`、
+     `@deepseek-ai/dsh-compaction-basic`、`@deepseek-ai/cordis-plugin-include`；Python 契约：本仓
+     `kernel/autoresearch/work_round.py`（唯一入口 `research.py work-round`）。 -->
 
 **轮末压缩范围**：仅本项目内、根会话且当前有效绑定专题时触发。每次安全点重新读取权威绑定，不缓存历史结果。未绑定、绑定失效、其它项目、子会话或查询失败时不调用摘要模型，也不伪造确认。未确认轮次仍保留待处理状态。DSH 原有临界、overflow 与手动整体压缩继续工作。
 
-**当前状态（2026-12-03）**：插件已部署到 desktop profile，当前真实会话已加载。
+**迁移后（2026-12-04）**：插件目录从 `install/dsh-work-round/` 迁到
+`kernel/adapters/dsh-source/dsh-work-round/`；Python 侧从独立脚本迁到可移植核心仓的
+`kernel/autoresearch/work_round.py`（唯一入口 `research.py work-round`）。迁移遗留的原开发机绝对路径
+（`<LOCAL_ROOT>/vendor/...`、`<LOCAL_ROOT>/packages/...`、`<LOCAL_ROOT>/.dsh/dsh-runtimes/...`）
+已全部收进 `deps.mjs` 的**显式发现**：先看本插件自己的环境变量，再看 profile / 项目根的 `node_modules`，
+最后才试可达包名；找不到就报出「试过哪些位置」，⛔ 不静默跳过、⛔ 不猜一个看起来像的路径。
+本机实测：Cordis / dsh-tools / compaction-basic（含 `runIncrementalCompaction`）/ include / js-yaml /
+bundled Python 都能被发现；真实跨语言闭环（真实 `research.py` + 真实状态机）通过。
+
+**当前状态（2026-12-03 的部署事实，迁移后未在新布局重跑真实会话）**：插件已部署到 desktop profile，当前真实会话已加载。
 新增绑定限制前，真实轮次完成了证据核验、自动增量摘要、会话持久化和 Python 压缩确认。
 确认恢复竞态已修复。当前会话复试没有重复待处理状态，且未绑定专题时不会触发轮末压缩。版本及证据见[验收记录](<acceptance.json>)。
 原有整体压缩引擎保持启用。临界、overflow 和手动路径有回归测试，未在真实会话刻意制造溢出。
@@ -21,24 +31,25 @@
 | 文件 | 作用 |
 | --- | --- |
 | `core.mjs` | 纯逻辑：参数防伪、固定 argv、会话事实表（真实 `tool/call` + 配对 `tool/result`）、证据核验、与 Python 对齐的 HMAC 签名、finish 边界定位、覆盖判定、工作线绑定、信封解析。 |
-| `runner.mjs` | 唯一子进程面：`spawn(python, [固定 work_round.py, ...固定 argv])`，**无 shell**，stdio 用**文件**（不是 pipe，避免受限沙箱 EPERM），可超时/取消。 |
+| `deps.mjs` | 唯一依赖发现面：Cordis / dsh-tools / compaction-basic / cordis-plugin-include / js-yaml / Python 解释器。显式环境变量 → profile / 项目根 `node_modules` → 可达包名；Python 还会查 DSH 运行时目录与 PATH。⛔ 不内嵌个人绝对路径、⛔ 不联网安装。 |
+| `runner.mjs` | 唯一子进程面：`spawn(python, [枚举过的固定入口, ...固定 argv])`，**无 shell**，stdio 用**文件**（不是 pipe，避免受限沙箱 EPERM），可超时/取消。入口白名单见 `ENTRY_SCRIPTS`。 |
 | `index.mjs` | 插件：项目根内根会话的 `work_round` 工具 + 一句短系统提示；安全点压缩、证词 ack、guard、`workRound` 只读服务、`loaded.json`。 |
 | `probe.mjs` | 最小公开探针：`--release=<冻结目录>` 用真实 Cordis 无模型加载；`--python` 跑真实 Python begin→pause→resume→finish(无证据必须被拒)。 |
 | `install.mjs` | `prepare()` 只读规划 / `apply()` 统一发布事务：冻结 release + **root 全局单实例**入口（首次安装与 `--upgrade` 共用；旧根/组内入口整块删除归档 + CAS + 候选 `!!js` 方言核验「父级 root 且全树一条」；不会追加第二条）。 |
-| `*.test.mjs` | 离线回归：core / runner / index / cordis-load / interop（真实 Python）/ install。 |
+| `*.test.mjs` | 离线回归：core / runner / index / cordis-load / interop（真实 `research.py` 全链闭环）/ install。 |
 
 ## 安装（不碰真实 profile，直到显式 apply）
 
 ```powershell
 # 只读预览（算 release 哈希、目标目录、config 片段；不写文件）
-node install\dsh-work-round\install.mjs
+node kernel\adapters\dsh-source\dsh-work-round\install.mjs
 # 真正写（DSH_PROFILE_DIR 指向目标 profile；apply 由主会话执行）
-node install\dsh-work-round\install.mjs --apply
+node kernel\adapters\dsh-source\dsh-work-round\install.mjs --apply
 # 已部署过旧 release：显式升级（只替换那一条已登记入口；旧字节归档 + CAS；不追加第二条）
-node install\dsh-work-round\install.mjs --apply --upgrade
+node kernel\adapters\dsh-source\dsh-work-round\install.mjs --apply --upgrade
 ```
 
-`prepare()` 不写 profile、不落 release；`apply()` 冻结 `core.mjs`/`runner.mjs`/`index.mjs` 到 `releases/<内容哈希>/`。
+`prepare()` 不写 profile、不落 release；`apply()` 冻结 `core.mjs`/`deps.mjs`/`runner.mjs`/`index.mjs` 到 `releases/<内容哈希>/`。
 插件必须作为 **root 全局单实例**安装。preset 的 `config.plugins` 会按 agent 实例化，不适合全局工具。
 插件用公开 `ctx.get('agentPresets').serviceFor(agent, 'compaction')` 获取该 agent 的原整体引擎。
 读取顺序为 preset 服务、agent context、插件 context。增量方法缺失时使用已构建的独立 helper。
@@ -56,7 +67,7 @@ node install\dsh-work-round\install.mjs --apply --upgrade
 **只读预览候选**（部署前自检用；不写 profile、不落 release）：
 
 ```powershell
-node -e "import('<WORKSPACE_ROOT>/install/dsh-work-round/install.mjs').then(async m => { const fs = await import('node:fs/promises'); const profileDir = process.env.DSH_PROFILE_DIR; const patchPath = profileDir + '/cordis.patch.yml'; const planned = await m.prepare({ profileDir, upgrade: true }); const text = await fs.readFile(patchPath, 'utf8'); const { next } = m.buildGroupCandidate({ planned, patchText: m.removeEntryBlock(text, planned.upgradeFrom), profileDir }); console.log(JSON.stringify(await m.verifyCandidatePlacement({ profileDir, patchText: next, id: planned.id }))) })"
+node -e "import('<WORKSPACE_ROOT>/kernel/adapters/dsh-source/dsh-work-round/install.mjs').then(async m => { const fs = await import('node:fs/promises'); const profileDir = process.env.DSH_PROFILE_DIR; const patchPath = profileDir + '/cordis.patch.yml'; const planned = await m.prepare({ profileDir, upgrade: true }); const text = await fs.readFile(patchPath, 'utf8'); const { next } = m.buildGroupCandidate({ planned, patchText: m.removeEntryBlock(text, planned.upgradeFrom), profileDir }); console.log(JSON.stringify(await m.verifyCandidatePlacement({ profileDir, patchText: next, id: planned.id }))) })"
 ```
 
 其余字节**逐字保留**（按 offset 切片，CRLF/多空行不归一化；同一 insert 下还有兄弟 entry 时保留 insert header）。
@@ -64,8 +75,9 @@ node -e "import('<WORKSPACE_ROOT>/install/dsh-work-round/install.mjs').then(asyn
 决定、**不含 release 哈希**：升级/HMR 沿用同一状态与同一 HMAC 键，已开的轮与 pending 原样恢复。
 部署后用探针取行为证据（见“探针”）。
 
-配置键：`projectRoot`（必填，绝对路径，只给这个项目根内的根会话挂工具）、`scriptPath`（缺省
-`<projectRoot>/AutoDL实验/tool/work_round.py`，只允许这个文件名与目录）、`pythonExe`、`stateDir`、`diagnosticsDir`、
+配置键：`projectRoot`（必填，绝对路径，只给这个项目根内的根会话挂工具）、`scriptPath`（缺省按
+`runner.mjs#defaultScriptPath` 在**枚举白名单**里取第一个存在的：`<projectRoot>/research.py`（内部转 `work-round`，可移植核心仓布局）
+→ `<projectRoot>/AutoDL实验/tool/work_round.py` → `<projectRoot>/kernel/autoresearch/work_round.py`；⛔ 白名单外的任何脚本一律拒）、`pythonExe`、`stateDir`、`diagnosticsDir`、
 `evidenceDir`（配对证据记录落点，缺省 `temp/work_round/evidence`）、`incrementalModule`（**已接线**的可选兜底模块：绝对路径或 `file:` URL，
 动态 `import` 后取导出的 `runIncrementalCompaction`，只在原引擎缺对应模式方法时使用。当前会话已实测该入口）、
 `attestKey`/`evidenceKey`（缺省持久文件 `attest.key`/`evidence.key`）、`compactionMaxAttempts`、
@@ -74,11 +86,16 @@ node -e "import('<WORKSPACE_ROOT>/install/dsh-work-round/install.mjs').then(asyn
 ## Python 契约（唯一状态源；argv 由 `core.mjs#pythonArgv` 固定生成）
 
 - `begin --exp --session --workline [--plan <绝对路径>] [--objective] [--criterion …]` → 必须返回 `ok:true` 与 `round_id`（`criteria` 给出冻结的验收项 id）。
-- `finish --exp --session --round-id --verdict success|ended_unmet|paused --evidence @<证据JSON文件> --summary <原文> [--reason] [--blocker]` → `request_id` 在 **`compaction.request_id`**（`compaction.pending` 必须为真）；没有就不算进入待压缩。
+- `finish --exp --session --round-id --verdict success|ended_unmet|paused --evidence @<证据JSON文件> --summary <原文> [--reason] [--blocker] --compaction-policy required` → `request_id` 在 **`compaction.request_id`**（`compaction.pending` 必须为真）；没有就不算进入待压缩。
 - `pause --exp --session --round-id --reason [--blocker]` → `paused:true`；**暂停不是结束**（不产生待压缩、仍占工作线、同 round 可 resume）。
 - `resume --exp --session --round-id` → `state:'open'`。
-- `status --exp [--workline] [--round-id]` → `pending_compaction`（对象或数组）。
-- `ack-compaction --exp --session --attestation <证词文件> --scope round --covers <round_id>` → 必须 `ok:true` 且 `acked` 含该轮、`hmac_verified:true`；`unsafe-fixture` 不算确认。
+- `status --exp [--workline] [--round-id] --compaction-policy required` → `pending_compaction`（对象或数组）+ `rounds[].compaction{required,pending,request_id,acked_at,ack_trust,ack_scope}`。
+- `ack-compaction --exp --session --attestation <证词文件> --scope round --covers <round_id> --compaction-policy required` → 必须 `ok:true` 且 `acked` 含该轮、`hmac_verified:true`；`unsafe-fixture` 不算确认。
+
+`--compaction-policy` 只有 `none`（默认，不要求压缩，行为与既有完全一致）与 `required` 两种；
+`required` 必须同时给两把**不同域**密钥（`--attest-key`/`--evidence-key`，缺省读 `WORK_ROUND_ATTEST_KEY`/
+`WORK_ROUND_EVIDENCE_KEY`）。Host 在 `finish`/`status`/`ack-compaction` 上**显式**传 `required`
+（`core.mjs#pythonArgv`），⛔ 不靠「Python 默认 none 也照样 pending」这种巧合。
 
 `--session` 永远来自 `exec.agent.session.id`；模型参数里的 `session/session_id/agent/call_id/host_attested…` 一律拒绝。
 
@@ -98,7 +115,14 @@ Host 规则：
 
 - 证据：`WORK_ROUND_EVIDENCE_KEY`（≥16 字符），key = UTF-8 字节；待签 = `host_attested` 去 `hmac` 后的 canonical JSON（键排序、无空白、`ensure_ascii=False`、UTF-8）。字段固定：`protocol="work-round-evidence/1"`, `attested_by="dsh-host-plugin/work-round"`, `call_id`, `exp`, `round_id`, `session`, `criterion`, `path`, `sha256`, `outcome`, `issued_at`，`hmac=HMAC-SHA256(key, body)`。
 - 压缩确认：`WORK_ROUND_ATTEST_KEY`（≥16 字符），同一 canonical 规则；字段：`protocol="work-round-compaction/1"`, `attested_by`, `session`, `scope`, `covers`, `round_id`, `summary_sha256`（=summary 文件字节 sha256）, `summary_path`（仓库内相对路径）, `nonce`（确定性、≥8 字符）, `issued_at`, `outcome`。`nonce` 由 round+scope+outcome+summary_sha 派生，重试/重启逐字节一致，Python 按 nonce+字节幂等重放。
-- `summary_path` 必须在仓库内且字节 sha 与 `summary_sha256` 一致（Host 在 finish 时写 `<evidenceDir>/<exp>/<round>/<round>.summary.txt`）。
+**Python 侧的真验签（2026-12-04 新增）**：`kernel/autoresearch/work_round.py` 的 `HostKeyVerifier`
+按**同一套** canonical JSON 规则重算 HMAC（`hmac.compare_digest`），并要求：
+两个域必须用**不同** secret、每个 secret ≥16 字符、`hmac` 必须是 64 位十六进制、
+压缩确认的 `summary_path` 必须是仓库内普通文件且**字节 sha256 与证词相等**。
+任何一条不满足 ⇒ `{"verified": False, "reason": …}`，轮次保持 pending。
+它只从显式参数 / 环境变量取密钥，⛔ 不读密钥文件、不派生、不签名、不部署。
+Host 侧仍用 `core.mjs#buildAttestation` / `signHostAttestedEntry` 签，两侧字段由
+`interop.test.mjs`（真实 `research.py` 全链）逐字节对账。
 
 **边界**：工具只核证据真实性/一致性；判据是否真的达成、实验有没有科学意义仍由主 agent/人判定；evidence 存在不等于 scientific success（finish 回执里有 `verificationBoundary` 原话）。
 
@@ -131,12 +155,12 @@ Host **保持 pending**，不 ack、不**强 retained**；等下一次真实整�
 
 ```powershell
 # 真实 Cordis 加载 + 真实 Python 互通（都在系统临时目录做，不碰研究专题、不启动 GUI）
-node install\dsh-work-round\probe.mjs --release=install\dsh-work-round
+node kernel\adapters\dsh-source\dsh-work-round\probe.mjs --release=kernel\adapters\dsh-source\dsh-work-round
 # 只做真实 Python 互通
-node install\dsh-work-round\probe.mjs --python
+node kernel\adapters\dsh-source\dsh-work-round\probe.mjs --python
 ```
 
-`--release` 用真实 `vendor/cordis` 加载冻结目录：验证工具注册（schema 为真实 `defineTool` 编译）、系统提示注入、
+`--release` 用**发现到的**真实 Cordis 加载冻结目录（`deps.mjs`；环境变量 `WORK_ROUND_CORDIS_MODULE` 可显式覆盖）：验证工具注册（schema 为真实 `defineTool` 编译）、系统提示注入、
 守卫挂上、`loaded.json` 落盘、compaction 能力如实报缺（`compactionCapability: missing-incremental`，`incremental.usable:false`，
 `originalOverallServiceUntouched:true`，`keyMaterialLogged:false`）。`--python` 在临时 root 跑真实
 `begin→pause→resume→finish(无证据 success 必须被拒)`。探针输出不含任何密钥材料。
@@ -154,24 +178,43 @@ node install\dsh-work-round\probe.mjs --python
 ## 测试
 
 ```powershell
-& "<LOCAL_ROOT>\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe" --test `
-  install/dsh-work-round/core.test.mjs install/dsh-work-round/runner.test.mjs `
-  install/dsh-work-round/index.test.mjs install/dsh-work-round/cordis-load.test.mjs `
-  install/dsh-work-round/interop.test.mjs install/dsh-work-round/install.test.mjs
+# node 用 PATH 上任意 v22+；python 由 deps.mjs 发现（或 WORK_ROUND_PYTHON 显式指定）
+node --test `
+  kernel/adapters/dsh-source/dsh-work-round/core.test.mjs `
+  kernel/adapters/dsh-source/dsh-work-round/runner.test.mjs `
+  kernel/adapters/dsh-source/dsh-work-round/index.test.mjs `
+  kernel/adapters/dsh-source/dsh-work-round/cordis-load.test.mjs `
+  kernel/adapters/dsh-source/dsh-work-round/interop.test.mjs `
+  kernel/adapters/dsh-source/dsh-work-round/install.test.mjs
 ```
 
-当前 **64 项全过**（bundled node；离线；不联网、不启动服务、不改真实 profile）。覆盖要点：参数防伪（证据可引用 `call_id`、
-`session/host_attested` 被拒）、真实配对证据/未配对/早于本轮/错误结果（met 拒、not_met 保留）、产物 sha 不一致、metric 降级、
+当前 **65 项全过**（0 fail / 0 skip；离线；不联网、不启动服务、不改真实 profile）。
+覆盖要点：参数防伪（证据可引用 `call_id`、`session/host_attested` 被拒）、真实配对证据/未配对/早于本轮/错误结果（met 拒、not_met 保留）、产物 sha 不一致、metric 降级、
 finish 门、finish 边界用真实结果 seq、覆盖负例（不含 end / 压到 finish 之后）、整体覆盖只认成功结束、skip/null 不 ack、
 typed 非收缩才 retained、双密钥签名与证词确定性、工作线换标签、begin 幂等重放、pause/resume、guard 只拦 begin、
 finish 并发负例、ack 前 flush 失败/未确认保持 pending、retained 边界 after 与清除、重载只认配对成功回执、
-真实 Cordis Context 加载、真实 Python 互通（Host 签名被 Python `host-hmac` 接受并 ack；无证据 success 被拒）、
+真实 Cordis Context 加载（真实 `@deepseek-ai/cordis`）、真实 built `compaction-basic`（`runIncrementalCompaction` +
+`BasicCompactionEngine` 在 `isolate(compaction)` 组内同 scope）、真实 `@deepseek-ai/dsh-tools` 的 `defineTool` 编译、
+**真实 `research.py work-round` 全链闭环**（begin → 配对证据 finish → required 进 pending → 同工作线 begin 被拒 →
+status 逐字段 → 真 HMAC ack → 下一轮 begin 放行；错域密钥与产物字节不符都被拒且保持 pending）、
 安装器 prepare/apply/重复安装拒绝。
+
+Python 侧同口径回归（`python -m unittest`）：
+
+```powershell
+python -X utf8 -B -m unittest discover -s tests -p "test_work_round.py"
+python -X utf8 -B -m unittest discover -s tests -p "test_r95_compaction.py"
+```
+
+本轮实测：`test_work_round.py` **50 项通过**，`test_r95_compaction.py` **16 项通过**（0 fail / 0 skip）。
 
 ## 验证边界
 
-- Python 独立回归 127 项通过。实际部署解释器的轮次专项 47 项通过。
+- Python 独立回归 127 项通过（2026-12-03 的旧数字；本轮专项见上：50 + 16）。实际部署解释器的轮次专项 47 项通过。
 - 压缩后端 303 项通过。Host 最终测试数与部署版本以[验收记录](<acceptance.json>)为准。
+- **本轮（2026-12-04）分层边界**：真实模块加载 + 真实 Python 状态机闭环已在本机通过；
+  ⛔ 但**没有**在真实 DSH 会话里重新走一遍轮末压缩，也**没有**调用真实摘要模型（不联网、不产生真实压缩）。
+  所以「真实会话已加载并生成过一次摘要」仍是 2026-12-03 的旧事实，不因本轮通过而复活。
 - 新增绑定限制前，真实会话生成一次增量摘要，并取得持久化后的签名确认。限制后的绑定正例使用隔离夹具验证。
 - 多轮旧摘要字节保留、retained 的 `after` 边界、取消和失败恢复有专项回归。真实会话未穷举这些分支。
 - 原整体引擎、自动开关、阈值和手动入口已实测保留。未刻意制造真实上下文溢出。

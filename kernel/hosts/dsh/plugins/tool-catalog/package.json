@@ -1,0 +1,26 @@
+{
+  "name": "@autoresearch/dsh-tool-catalog-command-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Portable Host command-classification guard for SHELL_TOOLS only. Default disabled: no hooks until enabled:true. Denies only provably direct high-risk (ssh/scp/paramiko, platform power_on, self-written launch flags), classifies local read-only commands without false 'high-risk' denials, and lets unknown commands through with a manual-judgment note. No tool registration, no ledger files, no model calls, no external notifications.",
+  "exports": {
+    ".": "./index.js",
+    "./core": "./classify-core.mjs"
+  },
+  "files": [
+    "index.js",
+    "classify-core.mjs",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20.3"
+  },
+  "license": "MIT"
+}

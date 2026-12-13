@@ -25,7 +25,6 @@ const OTHER = path.resolve('__fixture__', 'project-b')
 const quiet = { info() {}, warn() {}, error() {}, debug() {} }
 const bound = () => [{ id: 'topic-a' }]
 const unbound = () => []
-const failedQuery = () => { throw new Error('binding store locked') }
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const deferred = () => {
   const box = {}
@@ -113,6 +112,17 @@ const questions = [
   { id: 'q1', question: '选哪个方案？', header: '选择', options: [{ label: 'A（Recommended）', description: '快' }, { label: 'B', description: '稳' }] },
 ]
 
+/**
+ * 造一条**真人发起**的提问请求：宿主真实用户输入的 source.kind 是 'user'，桥只放行这种请求。
+ * 需要构造反例时显式覆盖 source（例如 { source: { kind: 'goal' } }）。
+ * @param {object} agent 主会话 agent。
+ * @param {object} [extra] 其它请求字段（wait / requestId 等）。
+ * @returns {object} user-questions/request payload。
+ */
+function askUser(agent, extra = {}) {
+  return { agent, questions, source: { kind: 'user' }, ...extra }
+}
+
 /** 宿主原生迟答结构：source 上是 user-question-reply；answer_to_pending_question 只在正文 JSON 里。 */
 const lateReplyEvent = (callId, answers) => ({
   type: 'user/message',
@@ -125,10 +135,9 @@ const lateReplyEvent = (callId, answers) => ({
   },
 })
 
-test('未绑定 / 读库失败 / 子会话 / 其它项目：完全 next()，不转交、不反馈、不改文本', async () => {
+test('未绑定 / 子会话 / 其它项目：完全 next()，不转交、不反馈、不改文本', async () => {
   for (const scenario of [
     { name: '未绑定', query: unbound, agentOptions: {} },
-    { name: '读库失败', query: failedQuery, agentOptions: {} },
     { name: '子会话', query: bound, agentOptions: { parentSession: 'parent-1' } },
     { name: '其它项目', query: bound, agentOptions: { cwd: OTHER } },
   ]) {
@@ -140,7 +149,7 @@ test('未绑定 / 读库失败 / 子会话 / 其它项目：完全 next()，不�
     const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: scenario.query })
     let nextCalls = 0
     const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
-    const result = await handler({ agent, questions }, () => { nextCalls++; return Promise.resolve(answer) })
+    const result = await handler(askUser(agent), () => { nextCalls++; return Promise.resolve(answer) })
     assert.equal(result, answer, `${scenario.name}：必须原样返回 next 的结果`)
     assert.equal(nextCalls, 1, `${scenario.name}：next 只能一次`)
     await tick()
@@ -150,7 +159,58 @@ test('未绑定 / 读库失败 / 子会话 / 其它项目：完全 next()，不�
   }
 })
 
-test('绑定函数未注入 / projects 为空：fail closed —— GUI 照常 next 一次、不转交、不反馈', async () => {
+test('读库失败 ≠ 未绑定：明确失败（不转交、GUI 原样、可见说明点 step、不自动派修）', async () => {
+  const { agent, followups, notices } = makeAgent()
+  let notifyCalls = 0
+  const submits = []
+  const { ctx } = makeCtx({
+    roots: [agent],
+    services: {
+      goalObserver: { questionHandoffApi: HANDOFF_API, notifyQuestion: () => { notifyCalls++; return Promise.resolve({ api: HANDOFF_API, ok: true }) } },
+      frameworkRepair: { submit: async args => { submits.push(args); return {} } },
+    },
+  })
+  const error = Object.assign(new Error('无法读取专题库：数据库不存在'), { code: 'database-missing', name: 'TopicBindingReadError' })
+  const handler = createQuestionBridgeHandler(ctx, {
+    projects: [ROOT],
+    bindings: () => { throw error },
+  })
+  let nextCalls = 0
+  const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
+  const result = await handler(askUser(agent), () => { nextCalls++; return Promise.resolve(answer) })
+  assert.equal(result, answer, 'GUI 答案必须原样返回')
+  assert.equal(nextCalls, 1, 'next 只一次')
+  await until(() => followups.length === 1, '读库失败要有可见说明')
+  await tick()
+  assert.equal(notifyCalls, 0, '读库失败不得转交')
+  assert.equal(notices.length, 0, 'followup 可用时不重复 append')
+  assert.equal(followups[0].source.kind, FAILURE_SOURCE)
+  assert.match(followups[0].content[0].text, /失败步骤：binding-read-failed/)
+  assert.match(followups[0].content[0].text, /code=database-missing/, '必须带结构化 code，而不是含糊的「未绑定」')
+  assert.match(followups[0].content[0].text, /没有自动派工/, '绑定侧失败不自动派修，文本要如实说明')
+  assert.equal(submits.length, 0, '读库失败属于部署/环境问题，不派 frameworkRepair')
+})
+
+test('读库失败与未绑定必须区分：同一会话先读失败再未绑定，只有前者产生说明', async () => {
+  const { agent, followups } = makeAgent()
+  let mode = 'fail'
+  const { ctx } = makeCtx({ roots: [agent] })
+  const handler = createQuestionBridgeHandler(ctx, {
+    projects: [ROOT],
+    bindings: () => {
+      if (mode === 'fail') throw Object.assign(new Error('库被锁'), { code: 'database-locked' })
+      return []
+    },
+  })
+  await handler(askUser(agent), () => Promise.resolve({ answers: [] }))
+  await until(() => followups.length === 1, '第一次读失败要有说明')
+  mode = 'empty'
+  await handler(askUser(agent), () => Promise.resolve({ answers: [] }))
+  await tick(); await tick()
+  assert.equal(followups.length, 1, '未绑定不得追加反馈（不能把缺库溶进「无绑定」里反复报）')
+})
+
+test('绑定函数未注入 / projects 为空：fail closed —— GUI 照常 next 一次、不转交', async () => {
   for (const scenario of [
     { name: '未注入绑定函数', options: { projects: [ROOT] } },
     { name: 'projects 为空', options: { projects: [], bindings: bound } },
@@ -164,13 +224,20 @@ test('绑定函数未注入 / projects 为空：fail closed —— GUI 照常 ne
     const handler = createQuestionBridgeHandler(ctx, scenario.options)
     let nextCalls = 0
     const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
-    const result = await handler({ agent, questions }, () => { nextCalls++; return Promise.resolve(answer) })
+    const result = await handler(askUser(agent), () => { nextCalls++; return Promise.resolve(answer) })
     assert.equal(result, answer, `${scenario.name}：答案原样返回`)
     assert.equal(nextCalls, 1, `${scenario.name}：next 只一次`)
     await tick()
     assert.equal(notifyCalls, 0, `${scenario.name}：不得转交`)
-    assert.equal(followups.length, 0, `${scenario.name}：不得反馈（fail closed 不是故障）`)
-    assert.equal(notices.length, 0, `${scenario.name}：不得写 notice`)
+    if (scenario.name === '未注入绑定函数') {
+      // 明确失败：注入的绑定服务不存在 ⇒ 可见说明（binding-service-missing），不是静默「无绑定」。
+      await until(() => followups.length === 1, `${scenario.name}：要明确失败`)
+      assert.match(followups[0].content[0].text, /失败步骤：binding-service-missing/)
+      assert.equal(notices.length, 0)
+    } else {
+      assert.equal(followups.length, 0, `${scenario.name}：fail closed 不是故障`)
+      assert.equal(notices.length, 0, `${scenario.name}：不得写 notice`)
+    }
   }
 })
 
@@ -184,7 +251,7 @@ test('子目录 cwd 属于已配置项目：照常转交（路径前缀判定，
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
-  await handler({ agent, questions }, () => Promise.resolve(answer))
+  await handler(askUser(agent), () => Promise.resolve(answer))
   await until(() => notifyCalls === 1, '子目录也要转交')
 })
 
@@ -203,7 +270,7 @@ test('项目范围只收绝对路径：相对配置（. / .. / ../x）不注册�
   assert.deepEqual(relativeOnly, [])
   const handler = createQuestionBridgeHandler(ctx, { projects: relativeOnly, bindings: () => { bindingCalls++; return bound() } })
   const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
-  const result = await handler({ agent, questions }, () => Promise.resolve(answer))
+  const result = await handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(result, answer)
   await tick()
   assert.equal(bindingCalls, 0, '没有绝对作用域就不得查绑定')
@@ -227,36 +294,40 @@ test('异步绑定：Promise 解析出绑定行后才转交一次，答案原样
     },
   })
   const answer = { answers: [{ id: 'q1', selected: ['B'] }] }
-  const result = await handler({ agent, questions }, () => Promise.resolve(answer))
+  const result = await handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(result, answer, '答案必须原样返回')
   await until(() => record.settled === 1, '异步绑定后 settle')
   assert.equal(notifyCalls, 1, '只转交一次')
   assert.deepEqual(record.values[0], answer)
 })
 
-test('异步绑定拒绝：按未绑定处理（完全 next、不转交、不反馈、不派修）', async () => {
+test('异步绑定拒绝：跟同步抛出一样按**读失败**明确失败（不转交、可见说明、不派修、GUI 原样）', async () => {
   const { agent, followups, notices } = makeAgent()
   let notifyCalls = 0
+  const submits = []
   const { ctx } = makeCtx({
     roots: [agent],
     services: {
       goalObserver: { questionHandoffApi: HANDOFF_API, notifyQuestion: () => { notifyCalls++; return Promise.resolve({ api: HANDOFF_API, ok: true }) } },
-      frameworkRepair: { submit: async () => { throw new Error('不该派修') } },
+      frameworkRepair: { submit: async args => { submits.push(args); return {} } },
     },
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: () => Promise.reject(new Error('binding down')) })
   const answer = { answers: [] }
-  const result = await handler({ agent, questions }, () => Promise.resolve(answer))
+  const result = await handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(result, answer)
-  await tick(); await tick()
+  await until(() => followups.length === 1, '拒绝也要有可见说明')
   assert.equal(notifyCalls, 0, '不得转交')
-  assert.equal(followups.length, 0, '不得反馈')
   assert.equal(notices.length, 0)
+  assert.match(followups[0].content[0].text, /失败步骤：binding-read-failed/)
+  assert.match(followups[0].content[0].text, /binding down/)
+  assert.equal(submits.length, 0, '不自动派修')
 })
 
-test('异步绑定超时：bindingTimeoutMs 内没返回 ⇒ 按未绑定处理，GUI 仍 next 一次、不转交、告警一次', async () => {
+test('异步绑定超时：bindingTimeoutMs 内没返回 ⇒ 明确失败（binding-read-timeout），GUI 仍 next 一次、不转交', async () => {
   const { agent } = makeAgent()
   const warns = []
+  const followups = []
   let notifyCalls = 0
   const { ctx } = makeCtx({
     roots: [agent],
@@ -268,13 +339,17 @@ test('异步绑定超时：bindingTimeoutMs 内没返回 ⇒ 按未绑定处理�
     bindings: () => new Promise(() => {}),
     logger: { debug() {}, info() {}, warn: text => warns.push(text), error() {} },
   })
+  // 反馈走 followup 以外的通道也能观测：这里直接给 agent.followup。
+  agent.followup = message => followups.push(message)
   const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
   let nextCalls = 0
-  const result = await handler({ agent, questions }, () => { nextCalls++; return Promise.resolve(answer) })
+  const result = await handler(askUser(agent), () => { nextCalls++; return Promise.resolve(answer) })
   assert.equal(result, answer, '超时也要原样返回 next 的答案')
   assert.equal(nextCalls, 1, 'next 只一次')
   assert.equal(notifyCalls, 0, '超时不得转交')
   assert.ok(warns.some(text => /绑定查询超过 50ms/.test(text)), `必须有超时告警，实际：${JSON.stringify(warns)}`)
+  await until(() => followups.length === 1, '超时要有可见说明')
+  assert.match(followups[0].content[0].text, /失败步骤：binding-read-timeout/)
 })
 
 test('服务缺失：GUI 立刻 next 一次并原样返回答案；主 agent 收到点名失败 + frameworkRepair.submit(wait:false)', async () => {
@@ -287,7 +362,7 @@ test('服务缺失：GUI 立刻 next 一次并原样返回答案；主 agent 收
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   let nextCalls = 0
   const answer = { answers: [{ id: 'q1', selected: ['B'] }] }
-  const result = await handler({ agent, questions }, () => { nextCalls++; return Promise.resolve(answer) })
+  const result = await handler(askUser(agent), () => { nextCalls++; return Promise.resolve(answer) })
   assert.equal(result, answer)
   assert.equal(nextCalls, 1)
   await until(() => followups.length === 1, '主 agent 收到失败反馈')
@@ -336,7 +411,7 @@ test('观察者 API 不符 / notify 同步抛错 / notify 异步拒绝：都桥�
     })
     const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
     const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
-    const result = await handler({ agent, questions }, () => Promise.resolve(answer))
+    const result = await handler(askUser(agent), () => Promise.resolve(answer))
     assert.equal(result, answer, `${scenario.name}：答案必须原样返回`)
     await until(() => followups.length === 1, `${scenario.name}：失败反馈`)
     assert.match(followups[0].content[0].text, new RegExp(`失败步骤：${scenario.step}`))
@@ -354,7 +429,7 @@ test('转交受理成功：不反馈、不派修；真人答复后 settle 一次
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const answer = { answers: [{ id: 'q1', selected: ['B'], custom: '就 B' }] }
-  const request = { agent, questions, wait: { callId: 'call-1' } }
+  const request = askUser(agent, { wait: { callId: 'call-1' } })
   const result = await handler(request, () => Promise.resolve(answer))
   assert.equal(result, answer)
   await until(() => record.settled === 1, 'settle 一次')
@@ -378,7 +453,7 @@ test('GUI 立刻 next：notify 尚未返回时 next 已经调用且只一次', a
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   let nextCalls = 0
-  const pending = handler({ agent, questions }, () => { nextCalls++; return Promise.resolve({ answers: [] }) })
+  const pending = handler(askUser(agent), () => { nextCalls++; return Promise.resolve({ answers: [] }) })
   assert.equal(nextCalls, 1, 'next 必须在 handler 返回前同步调用；GUI 不等模型')
   await pending
   gate.resolve({ api: HANDOFF_API, ok: false, error: { step: 'busy', silent: false } })
@@ -395,7 +470,7 @@ test('真人答复先于 receipt：receipt 到达后仍然 settle 同一个答�
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const answer = { answers: [{ id: 'q1', selected: ['A'] }] }
-  const result = await handler({ agent, questions }, () => Promise.resolve(answer))
+  const result = await handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(result, answer)
   assert.equal(record.settled, 0, 'receipt 未到前不能 settle')
   gate.resolve(receipt)
@@ -412,7 +487,7 @@ test('GUI 取消（ASK_CANCELLED）：receipt.cancel("cancelled")，桥原样上
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const error = Object.assign(new Error('the user cancelled ask_user_question'), { code: 'ASK_CANCELLED' })
-  await assert.rejects(handler({ agent, questions }, () => Promise.reject(error)), item => item === error, '必须原样上抛')
+  await assert.rejects(handler(askUser(agent), () => Promise.reject(error)), item => item === error, '必须原样上抛')
   await until(() => record.cancelled === 1, 'cancel 一次')
   assert.equal(record.settled, 0)
   assert.equal(record.values[0], 'cancelled')
@@ -430,7 +505,7 @@ test('receipt.ok=false（观察者内部失败）：observer 自己反馈，桥�
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const answer = { answers: [] }
-  const result = await handler({ agent, questions }, () => Promise.resolve(answer))
+  const result = await handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(result, answer)
   await tick(); await tick()
   assert.equal(followups.length, 0)
@@ -447,7 +522,7 @@ test('同一 callId 重复事件只转交一次、只 settle 一次；legacy 独
     services: { goalObserver: { questionHandoffApi: HANDOFF_API, notifyQuestion: () => { notifyCalls++; return Promise.resolve(receipt) } } },
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
-  const request = { agent, questions, wait: { callId: 'same-call' } }
+  const request = askUser(agent, { wait: { callId: 'same-call' } })
   const answer = { answers: [] }
   await handler(request, () => Promise.resolve(answer))
   await handler(request, () => Promise.resolve(answer))
@@ -456,8 +531,8 @@ test('同一 callId 重复事件只转交一次、只 settle 一次；legacy 独
   assert.equal(notifyCalls, 1, '同一 callId 只转交一次')
   assert.equal(record.settled, 1, '重复事件不得重复 settle')
 
-  const legacyA = { agent, questions }
-  const legacyB = { agent, questions }
+  const legacyA = askUser(agent)
+  const legacyB = askUser(agent)
   await handler(legacyA, () => Promise.resolve(answer))
   await handler(legacyB, () => Promise.resolve(answer))
   await until(() => notifyCalls === 3, 'legacy 两次独立重问各转交一次')
@@ -473,7 +548,7 @@ test('followup 不可用时退化为会话可见 notice；goal 暂停时不 foll
     const { ctx } = makeCtx({ roots: [agent] })
     const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
     const answer = { answers: [] }
-    await handler({ agent, questions }, () => Promise.resolve(answer))
+    await handler(askUser(agent), () => Promise.resolve(answer))
     await until(() => notices.length >= 1, 'append notice')
     // 服务缺失 ⇒ 后台派工也不可用，第二短消息如实说明；不能因为等它才发第一条。
     await until(() => notices.length >= 2, 'repair 不可用的第二条短消息')
@@ -496,7 +571,7 @@ test('followup 不可用时退化为会话可见 notice；goal 暂停时不 foll
       },
     })
     const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
-    await handler({ agent, questions }, () => Promise.resolve({ answers: [] }))
+    await handler(askUser(agent), () => Promise.resolve({ answers: [] }))
     await until(() => notices.length === 1, '暂停时写 notice')
     assert.equal(followups.length, 0, '不得唤醒暂停的 goal')
     assert.equal(submits.length, 1, '派修不受 goal 暂停影响')
@@ -512,7 +587,7 @@ test('timed 超时（ASK_TIMED_OUT）不是取消：保留 receipt，等迟到�
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const timeout = Object.assign(new Error('ask_user_question timed out before the user answered'), { code: 'ASK_TIMED_OUT' })
-  await assert.rejects(handler({ agent, questions, wait: { callId: 'c-timeout', timed: true } }, () => Promise.reject(timeout)))
+  await assert.rejects(handler(askUser(agent, { wait: { callId: 'c-timeout', timed: true } }), () => Promise.reject(timeout)))
   await until(() => listeners.some(item => item.event === 'session/event'), '订阅迟到答复')
   assert.equal(record.cancelled, 0, 'timed 倒计时 abort 不得当成用户取消')
   assert.equal(record.settled, 0, '超时不是真人答复')
@@ -543,7 +618,7 @@ test('timed 返回 pending 结果：不 settle 不取消，迟到的 answer_to_p
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const pending = { pending: true, callId: 'c-pending', message: 'still answerable' }
-  const result = await handler({ agent, questions, wait: { callId: 'c-pending', timed: true } }, () => Promise.resolve(pending))
+  const result = await handler(askUser(agent, { wait: { callId: 'c-pending', timed: true } }), () => Promise.resolve(pending))
   assert.equal(result, pending, 'pending 必须原样返回给工具')
   await until(() => listeners.some(item => item.event === 'session/event'), '订阅迟到答复')
   assert.equal(record.settled, 0)
@@ -568,7 +643,7 @@ test('真实 ASK_ABORTED / ASK_CANCELLED 才 cancel；其它下游错误也 canc
     })
     const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
     const error = Object.assign(new Error(scenario.code), { code: scenario.code })
-    await assert.rejects(handler({ agent, questions, wait: { callId: `c-${scenario.code}` } }, () => Promise.reject(error)), item => item === error)
+    await assert.rejects(handler(askUser(agent, { wait: { callId: `c-${scenario.code}` } }), () => Promise.reject(error)), item => item === error)
     await until(() => record.cancelled === 1, `${scenario.code} cancel`)
     assert.equal(record.values[0], scenario.reason)
     assert.equal(record.settled, 0)
@@ -584,7 +659,7 @@ test('修复服务挂住：主 agent 立即收到「正在提交」，不被 sub
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const answer = { answers: [] }
-  const result = await handler({ agent, questions }, () => Promise.resolve(answer))
+  const result = await handler(askUser(agent), () => Promise.resolve(answer))
   assert.equal(result, answer)
   await until(() => followups.length === 1, '先反馈再派工')
   assert.match(followups[0].content[0].text, /正在提交修复/)
@@ -600,7 +675,7 @@ test('修复提交失败：第二条短消息如实说明，不把「已提交�
     services: { frameworkRepair: { submit: async () => { throw new Error('repair service down') } } },
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
-  await handler({ agent, questions }, () => Promise.resolve({ answers: [] }))
+  await handler(askUser(agent), () => Promise.resolve({ answers: [] }))
   await until(() => followups.length === 2, '失败补一条短消息')
   assert.match(followups[0].content[0].text, /正在提交修复/)
   assert.match(followups[1].content[0].text, /修复提交失败/)
@@ -616,7 +691,7 @@ test('next() 同步抛错：取消已启动的转交后原样上抛，不留悬�
   })
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const boom = new Error('sync-next-throw')
-  await assert.rejects(handler({ agent, questions, wait: { callId: 'c-sync' } }, () => { throw boom }), item => item === boom)
+  await assert.rejects(handler(askUser(agent, { wait: { callId: 'c-sync' } }), () => { throw boom }), item => item === boom)
   await until(() => record.cancelled === 1, '同步抛错也要 cancel')
   assert.equal(record.values[0], 'downstream-failed')
   assert.equal(record.settled, 0)
@@ -643,8 +718,8 @@ test('跨会话隔离：两个会话都叫 call-1，各自转交、各自 settle
   const handler = createQuestionBridgeHandler(ctx, { projects: [ROOT], bindings: bound })
   const answerA = { answers: [{ id: 'q1', selected: ['A'] }] }
   const answerB = { answers: [{ id: 'q1', selected: ['B'] }] }
-  await handler({ agent: a.agent, questions, wait: { callId: 'call-1' } }, () => Promise.resolve(answerA))
-  await handler({ agent: b.agent, questions, wait: { callId: 'call-1' } }, () => Promise.resolve(answerB))
+  await handler(askUser(a.agent, { wait: { callId: 'call-1' } }), () => Promise.resolve(answerA))
+  await handler(askUser(b.agent, { wait: { callId: 'call-1' } }), () => Promise.resolve(answerB))
   await until(() => receiptA.record.settled === 1 && receiptB.record.settled === 1, '两个会话各自 settle')
   assert.equal(notifyCalls, 2, '不同会话同 callId 不得合并')
   assert.deepEqual(receiptA.record.values[0], answerA)
@@ -685,7 +760,7 @@ test('配置归一化：enabled 必须显式 true；projects 只收绝对路径�
   assert.deepEqual(normalizeConfig({ enabled: true, projects: ['.', '..', '../x', 'sub/dir'] }).projects, [], '⛔ 相对路径一律丢弃')
   assert.deepEqual(normalizeConfig({ enabled: true, projects: [ROOT, '.', OTHER, '../y'] }).projects, [ROOT, OTHER], '混合时只留绝对路径')
   assert.equal(config.observerService, 'goalObserver')
-  assert.equal(config.bindingService, 'questionHandoffBindings')
+  assert.equal(config.bindingService, 'topicBinding')
   assert.equal(config.repairService, 'frameworkRepair')
   assert.equal(config.bindingTimeoutMs, 2000)
   assert.equal(normalizeConfig({ bindingTimeoutMs: 1 }).bindingTimeoutMs, 2000, '越界回落默认')

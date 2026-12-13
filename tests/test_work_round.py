@@ -769,6 +769,77 @@ class TestReadOnlyAndGate(Base):
                         result["problems"])
 
 
+class TestPlanWorklineAndUnmappableExp(Base):
+    """r323：工作线来源（计划对象）与「计划号不可映射为轮次 exp」的边界。
+
+    判据：
+    1. `plan_workline()` 只从计划对象取：嵌套优先、顶层兼容；**未声明**照旧；
+       **显式写了坏值**（空 / null / 坏类型 / 非 `wl-…` / `work_round` 不是对象）⇒ 给问题，
+       ⛔ 不静默降级成「没声明」；
+    2. `launch_problems()` 遇到不可映射的计划号**只跳过「本 exp 自己的 open 轮」这一层**：
+       本会话待压缩 / 未结束轮、已声明工作线的冲突照旧拒绝，且不追加「实验非法」类理由。
+    """
+
+    def test_plan_workline_shapes(self):
+        cases = (
+            ("nested", {"work_round": {"workline": "wl-main"}}, "wl-main", None),
+            ("top_level", {"workline": "wl-legacy"}, "wl-legacy", None),
+            ("nested_wins", {"work_round": {"workline": "wl-main"},
+                             "workline": "wl-legacy"}, "wl-main", None),
+            ("absent", {}, None, None),
+            ("empty_work_round", {"work_round": {}}, None, None),
+            ("bad_pattern", {"work_round": {"workline": "main line!"}}, None, "不当作"),
+            ("bad_type", {"work_round": {"workline": 123}}, None, "不当作"),
+            ("empty_string", {"workline": ""}, None, "不当作"),
+            ("null_value", {"work_round": {"workline": None}}, None, "不当作"),
+            ("not_object", {"work_round": "wl-main"}, None, "不是对象"),
+        )
+        for label, plan, expected, needle in cases:
+            with self.subTest(shape=label):
+                value, problem = wr.plan_workline(plan)
+                self.assertEqual(value, expected)
+                if needle is None:
+                    self.assertIsNone(problem)
+                else:
+                    self.assertIsNotNone(problem)
+                    self.assertIn(needle, problem)
+        for plan in (None, ["wl-main"], "wl-main"):
+            with self.subTest(plan=type(plan).__name__):
+                value, problem = wr.plan_workline(plan)
+                self.assertIsNone(value)
+                self.assertIsNotNone(problem)   # 不可判 ⇒ ⛔ 不当作没声明
+
+    def test_unmappable_exp_keeps_session_level_checks(self):
+        self.begin()   # exp-1 在会话 session-a 里仍 open
+        problems = self.rounds.launch_problems(exp="第3轮实验", session=SESSION)
+        joined = "；".join(problems)
+        self.assertIn("不能在这个 exp 上起跑", joined)
+        self.assertIn("计划号不满足轮次 exp 形状", joined)
+        self.assertNotIn("实验号不合法", "；".join(
+            item for item in problems if "不能在这个 exp 上起跑" not in item))
+        # 对照：合法形状但本 exp 没有轮次 ⇒ 同一会话判据照旧（不是「不可映射」专属）
+        valid = self.rounds.launch_problems(exp="exp-2", session=SESSION)
+        self.assertTrue(any("不能在这个 exp 上起跑" in item for item in valid), valid)
+        self.assertFalse(any("计划号不满足轮次 exp 形状" in item for item in valid), valid)
+
+    def test_unmappable_exp_with_workline_blocks_on_any_open_round_of_line(self):
+        started = self.begin(session=OTHER)
+        problems = self.rounds.launch_problems(exp="第3轮实验", session=SESSION,
+                                               workline=LINE)
+        joined = "；".join(problems)
+        self.assertIn("工作线 %s 在别的实验里仍未结束" % LINE, joined)
+        self.assertIn(started["round_id"], joined)
+
+    def test_plan_file_workline_bad_value_is_reported_not_ignored(self):
+        self.begin()   # 先让 wr_* 表存在（launch_problems 在无表时按 legacy 返回空）
+        state_dir = self.ws / ".autoresearch" / "exp-9"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / "plan.json").write_text(
+            json.dumps({"workline": "not-a-line"}, ensure_ascii=False), encoding="utf-8")
+        problems = self.rounds.launch_problems(exp="exp-9", session=SESSION)
+        self.assertTrue(any("不当作" in item for item in problems), problems)
+
+
 # ---------------------------------------------------------------------------
 # CLI：退出码与库调用一致
 # ---------------------------------------------------------------------------

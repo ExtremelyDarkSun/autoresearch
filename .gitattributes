@@ -7,3 +7,5 @@
 *.js text eol=lf
 *.ps1 text eol=lf
 *.png binary
+# 历史 JSON 例外：保留 MANIFEST 源字节（CRLF），不参与全局 *.json eol=lf 规范化
+docs/from-kaggle/Kaggle平台__实验__loop_2026-11-23_local_swe_probe__agent_attempts__bench-3tasks-summary.json -text

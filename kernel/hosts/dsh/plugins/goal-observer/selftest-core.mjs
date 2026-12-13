@@ -54,6 +54,39 @@ check('默认值：前缀/超时/预算/上下文', () => {
   assert.equal(config.policy, '')
 })
 
+check('mode 默认 continuable；只有显式 stateless 才切换；legacy/未知值装载期拒绝', () => {
+  assert.equal(normalizeSettings({ enabled: true }).mode, 'continuable')
+  assert.equal(normalizeSettings({ enabled: true }).modeRequested, '')
+  assert.equal(normalizeSettings({ enabled: true, mode: 'stateless' }).mode, 'stateless')
+  assert.equal(normalizeSettings({ enabled: true, mode: 'stateless' }).modeRequested, 'stateless')
+  assert.equal(normalizeSettings({ enabled: true, mode: ' Continuable ' }).mode, 'continuable')
+  assert.throws(() => normalizeSettings({ enabled: true, mode: 'legacy' }), /mode 只支持 continuable、stateless/)
+  assert.throws(() => normalizeSettings({ enabled: true, mode: 'auto' }), /mode 只支持 continuable、stateless/)
+  assert.throws(() => normalizeSettings({ enabled: true, mode: true }), /mode 只支持 continuable、stateless/)
+})
+
+check('续接配置：identityPath/profileDir 只保留显式非空字符串；预算越界回落', () => {
+  const config = normalizeSettings({
+    enabled: true,
+    identityPath: ' /tmp/identity.json ',
+    profileDir: '/tmp/profile',
+    maxTurns: 12,
+    maxHistoryChars: 500000,
+  })
+  assert.equal(config.identityPath, '/tmp/identity.json')
+  assert.equal(config.profileDir, '/tmp/profile')
+  assert.equal(config.maxTurns, 12)
+  assert.equal(config.maxHistoryChars, 500000)
+  const defaults = normalizeSettings({ enabled: true })
+  assert.equal(defaults.identityPath, '')
+  assert.equal(defaults.profileDir, '')
+  assert.equal(defaults.maxTurns, 48)
+  assert.equal(defaults.maxHistoryChars, 3600000)
+  const clamped = normalizeSettings({ enabled: true, maxTurns: 0, maxHistoryChars: 1 })
+  assert.equal(clamped.maxTurns, 48)
+  assert.equal(clamped.maxHistoryChars, 3600000)
+})
+
 check('数值越界回落默认，合法值保留', () => {
   const clamped = normalizeSettings({ enabled: true, timeoutMs: 1, maxTokens: 999999, contextChars: 10 })
   assert.equal(clamped.timeoutMs, 60000)

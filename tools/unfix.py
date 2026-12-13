@@ -1,5 +1,5 @@
 # GENERATED-BY: agent implementation, 2026-11-24 +08:00
-# LAST-EDIT: 2026-11-24 +08:00
+# LAST-EDIT: 2026-12-13。预算比较改为 >=，零预算不再依赖两次时钟读数不同。
 # PURPOSE: 从仓库自己的 git 历史里反解出「带真值的可判定任务」，并跑正负控。
 # ORIGIN: none（新文件）。来自一次实验：比赛判分清单在平台侧拿不到，但快照带完整历史，
 #         「同一次提交既改源码又改测试」的提交可以反解成 fail-to-pass。
@@ -416,9 +416,9 @@ def scan(repo: pathlib.Path, py: pathlib.Path, limit: int, out_dir: pathlib.Path
         # 预算闸：到点就停手，已经验完的照样写出去。
         # 实测：8 道题扫了 553 秒，其中 3 道各卡满 180 秒超时 —— **两个慢题就能把整轮拖死**，
         # 而被杀掉的进程什么都不留（bench 那边已经吃过这个教训）。
-        if budget_seconds is not None and (time.monotonic() - t_start) > budget_seconds:
+        if budget_seconds is not None and (time.monotonic() - t_start) >= budget_seconds:
             stopped = True
-            print(f"  预算用尽（>{budget_seconds:g}s）：还剩 {len(keep[:limit]) - i + 1} 道没验，"
+            print(f"  预算用尽（>={budget_seconds:g}s）：还剩 {len(keep[:limit]) - i + 1} 道没验，"
                   f"已验的照常写出", file=sys.stderr)
             break
         rec = dict(cand)

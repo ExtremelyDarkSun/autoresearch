@@ -1,4 +1,15 @@
 # GENERATED-BY: research execution main chain migration, 2026-11-09
+# LAST-EDIT: 2026-12-11（r323）第 9 步把**手中已解析的 plan_obj** 交给 `_work_round_gate`，
+#            由 `work_round.plan_workline()` 显式取工作线再传 `launch_problems(workline=…)`：
+#            ⛔ 不再退回 `.autoresearch/<plan_id>/plan.json` 那条主链从不写的隐式路径猜「没声明」；
+#            显式坏工作线记问题并拒（不静默降级）；计划号不是 exp 形状时只跳过「本 exp 自己的
+#            open 轮」这一层，会话级待压缩 / 未结束轮照旧（边界记 exp_mapped / note）。
+#            仍只增加检查，不替代专题接手、授权、源码身份与计划动作审计，不发执行资格。
+# LAST-EDIT: 2026-12-11（r281）起跑闸第 9 步接入通用轮次只读接缝 `work_round.launch_problems`：
+#            同一串行工作线的未结束轮次 / 待压缩确认在起跑前真正拒绝；本轮次约束只增加检查，
+#            不替代专题接手、授权、源码身份与计划动作审计，也不发任何执行资格。
+# LAST-EDIT: 2026-12-11（r168）原话自查绑定改为按 (prepared_id, seq) 定位并保留完整绑定逐项对账；
+#            未核明文案改为「尚未核明是否影响…旧准备暂不可复用」；不修 d5129d6 历史、不动文档。
 # LAST-EDIT: 2026-11-13，R395 起跑/预检记录（`launch_record()` · 只在闸全过时产生 · 预检不冒充已启动）；
 #            门槛可分辨性由 `governance.validate_plan()` 统一判（R394），本层不另写一套
 # PURPOSE: 一次研究执行的主链 —— 事前四锚点与冻结、来源哈希过期、统一起跑闸（审计 / 意图 / 监控 / 实际 argv）、
@@ -8,6 +19,11 @@
 #         与 AutoDL实验/tool/exp_launch.py（先检查后起跑、传递真实退出码）；⛔ 不含专题号、机器、读数、渠道、预算值。
 #         记录机制对应上游请求 R395（起跑前置 + 启动记录）；判据门槛对应 R394（在 governance 侧实现）。
 # CUMULATIVE-DELTA: 2026-11-09 增加复盘v2下一步信息与真实判据来源；旧复盘兼容但缺项明确 unknown。
+#   2026-12-11（r323）：第 9 步的工作线改由**调用方 plan_obj** 显式提供（`work_round.plan_workline`），
+#   显式坏工作线 fail-closed；计划号不可映射为 exp 时不再让整段轮次闸静默 no-op。
+#   2026-12-11（r281）：`_gate` 新增第 9 步「通用轮次」（`checks["work_round"]`），委托
+#   `work_round.launch_problems()`；没有 `wr_*` 表或 `work_round` 模块的旧工作区照旧（不误伤），
+#   轮次账不可判则拒绝启动。⛔ 不改 validate_plan / prepare / 授权 / 预算任何判据。
 #   2026-11-13：新增 `launch_record()` 与 `check()` 的 `preflight_record` / `start()` 的 `launch_record`：
 #   记录绑定冻结计划 sha256（与文件 sha256）、实际 argv、UTC 时间与本次 gates；构造时拒收任何
 #   `ok=False` 的检查 ⇒ 不为「没全过」的轮次产生记录。`kind="preflight"` 带 `run_id` 直接拒
@@ -30,7 +46,9 @@
              → 来源清单 / 专题主文档 / 专题目标 / 该会话用户原话 / 旧复盘来源 逐个哈希 → append 记录
     check    只读起跑闸：计划与已冻结版本一致 → 准备记录未过期 → 实际 argv 命中事前声明 →
              前轮无未复盘（J5）→ 未重跑同一轮（J6）→ 审计 audit_state →
-             监控（**唯一意图权威**：`Monitoring.check_start`，可注入；未接线即拒）→ 执行准入。
+             监控（**唯一意图权威**：`Monitoring.check_start`，可注入；未接线即拒）→ 执行准入 →
+             通用轮次（`work_round.launch_problems` 的只读接缝：同一工作线未结束 / 待压缩即拒；
+             工作线取**计划对象**里显式声明的那条，不靠隐式路径猜）。
              ⛔ 不写盘、⛔ 不起子进程。**全过时**返回 `preflight_record`（`kind="preflight"`、
              `launched=false`、绑定计划 sha256 / 实际 argv / UTC 时间 / 本次 gates）；不过则 `None`。
     launch   同一套闸；全过才在 **sqlite 事务里原子占用**唯一活跃 run，并在事务内**只读复核**
@@ -175,6 +193,9 @@ if str(_REPO_ROOT) not in sys.path:  # 让 `python kernel/autoresearch/workflow_
 from kernel.autoresearch.governance import (  # noqa: E402  (先补 sys.path 再导入)
     Governance,
     GovernanceError,
+    USER_UPDATE_WORDING_ONLY_VERSION,
+    plan_substantive_fingerprint,
+    same_identity,
     validate_plan,
 )
 from kernel.autoresearch.review_continuation import project as project_continuation, validate as validate_continuation
@@ -264,6 +285,14 @@ _DDL = (
 )
 
 _APPEND_ONLY_TABLES = ("wf_preparations", "wf_runs", "wf_finishes", "wf_reviews", "wf_events")
+
+#: 规范化原话自查绑定的**完整**字段集（与 `governance._user_update_wording_only` 的返回值一致）。
+#: 事件 item 与修正行 detail 里的条目必须**逐项相等**；只比 seq+hash 会把同一句原话
+#: 换成另一个 prepare / 会话也放过。
+_USER_UPDATE_BINDING_FIELDS = frozenset({
+    "prepared_id", "plan_id", "report_id", "owner_session", "source_session",
+    "seq", "quote_sha256", "quote_chars", "why",
+})
 
 #: 监控状态枚举（`Monitoring.check_start` 的协议字段；gate 只认这些）。
 #: `disabled` = 监控**默认关闭**（缺开关文件）：不要求登记、不要求声明意图、不拦起跑。
@@ -902,10 +931,23 @@ class Workflow:
             if not isinstance(payload, list):
                 raise WorkflowError("来源清单文件必须是 JSON 数组（元素是路径或 {path, locator}）", code=2)
             refs.extend(payload)
+        for ref in refs:
+            if isinstance(ref, dict) and ref.get("role", "evidence") not in ("evidence", "narrative"):
+                raise WorkflowError("来源 role 只能是 evidence 或 narrative", code=2)
         return refs
 
+    def _source_roles(self, refs):
+        """只对显式附加来源分配用途；角色不改变输入、实现和复盘证据身份。"""
+        roles = {}
+        for ref in refs:
+            path = self._file_ref(ref, "sources")["path"]
+            role = ref.get("role", "evidence") if isinstance(ref, dict) else "evidence"
+            if roles.get(path) != "evidence":
+                roles[path] = role
+        return roles
+
     def _source_manifest(self, plan, implementation, extra_refs, topic_doc, topic=None):
-        """把本轮依据的文件摊成 {相对路径: sha256}。J2 的过期判据就是它 + 专题目标/原话。
+        """保留本轮来源的原始字节身份；J2 按来源角色核过期，不冻结专题叙述。
 
         ⚠️ `<topics>/<topic>/provision.json`（真实独立代码/环境落点）也进清单：
         改落点或重建环境会让旧 prepare 过期，⛔ 不能拿旧事前的哈希去新环境起跑。
@@ -963,8 +1005,30 @@ class Workflow:
             return [f"{label}内容变了：{rel}（J2 按哈希判过期，不看 mtime）"]
         return []
 
+    def _prepared_plan_matches(self, conn, prep, current_plan=None):
+        """原始准备身份仍须逐字可核；后续每个版本只准纯叙述差异。"""
+        rows = self._all(conn, "gov_plans",
+                         "SELECT version,plan_json FROM gov_plans WHERE plan_id=? AND version>=?"
+                         " ORDER BY version", (prep["plan_id"], prep["plan_version"]))
+        if not rows or int(rows[0]["version"]) != int(prep["plan_version"]):
+            return False
+        if [int(row["version"]) for row in rows] != list(
+                range(int(prep["plan_version"]), int(rows[-1]["version"]) + 1)):
+            return False
+        try:
+            original = json.loads(rows[0]["plan_json"])
+            if _sha_text(canonical_json(original)) != prep["plan_sha256"]:
+                return False
+            identity = plan_substantive_fingerprint(original)
+            if any(plan_substantive_fingerprint(json.loads(row["plan_json"])) != identity
+                   for row in rows):
+                return False
+            return current_plan is None or plan_substantive_fingerprint(current_plan) == identity
+        except (TypeError, ValueError, KeyError):
+            return False
+
     def _expiry_problems(self, prep, conn, *, prefer_topics=True):
-        """准备记录是否过期。**只按哈希判**：touch / 改 mtime 不失效；内容一变就失效。"""
+        """准备记录是否过期：运行输入仍核字节，专题叙述不充当比较条件。"""
         try:
             snapshot = json.loads(prep["snapshot_json"])
         except (TypeError, json.JSONDecodeError):
@@ -979,24 +1043,270 @@ class Workflow:
         if latest is None:
             problems.append("计划的已冻结版本已不在治理库 ⇒ 事前材料过期，重新 prepare")
         else:
-            current = _sha_text(canonical_json(json.loads(latest["plan_json"])))
-            if int(latest["version"]) != int(plan_snapshot.get("version", -1)) \
-                    or current != plan_snapshot.get("plan_sha256"):
-                problems.append("计划在 prepare 之后被改动或重新冻结（J2）⇒ 事前材料过期，重新 prepare")
+            if int(prep["plan_version"]) != int(plan_snapshot.get("version", -1)) \
+                    or prep["plan_sha256"] != plan_snapshot.get("plan_sha256") \
+                    or not self._prepared_plan_matches(conn, prep):
+                problems.append("计划在 prepare 之后发生实质变化或原始冻结身份不可核（J2）⇒ 事前材料过期，重新 prepare")
+        topic_snapshot = snapshot.get("topic") or {}
+        doc = topic_snapshot.get("doc") or {}
+        # 主文档的隐式来源身份是叙述；若作者还把它声明为运行输入/实现，
+        # 或旧复盘拿它作证据，仍必须核原始字节，不能凭扩展名豁免。
+        roles = snapshot.get("source_roles") or {}
+        if not isinstance(roles, dict):
+            return ["准备记录的 source_roles 损坏 ⇒ 重新 prepare"]
+        byte_bound = set((snapshot.get("review_sources") or {}).keys())
+        byte_bound.update(path for path, role in roles.items() if role != "narrative")
+        byte_bound.add(self._rel(self.layout.topic_dir(str(prep["topic"])) / "provision.json"))
+        byte_bound.update(ref["path"] for ref in
+                          ((snapshot.get("implementation") or {}).get("files") or []))
+        if latest is not None:
+            for ref in json.loads(latest["plan_json"]).get("input_files") or []:
+                try:
+                    byte_bound.add(self._file_ref(ref, "input_files")["path"])
+                except WorkflowError as exc:
+                    problems.append(str(exc))
         for rel, expected in sorted((snapshot.get("sources") or {}).items()):
+            if (rel == doc.get("path") or roles.get(rel) == "narrative") and rel not in byte_bound:
+                try:
+                    if not self._resolve(rel, "叙述来源").is_file():
+                        problems.append(f"叙述来源已不存在：{rel}")
+                except WorkflowError as exc:
+                    problems.append(str(exc))
+                continue
             problems.extend(self._file_hash_problems(rel, expected, "来源"))
         for rel, expected in sorted((snapshot.get("review_sources") or {}).items()):
             problems.extend(self._file_hash_problems(rel, expected, "旧复盘来源"))
-        topic_snapshot = snapshot.get("topic") or {}
         row = self._topic_row(conn, prep["topic"], prefer_topics=prefer_topics)
         if row is None:
             problems.append(f"专题 {prep['topic']} 已不在专题库 ⇒ 事前材料过期")
         elif (row.get("objective") or "") != (topic_snapshot.get("objective") or ""):
-            problems.append("专题目标在 prepare 之后变了（J2）⇒ 事前材料过期")
-        doc = topic_snapshot.get("doc") or {}
-        problems.extend(self._file_hash_problems(doc.get("path"), doc.get("sha256"), "专题主文档"))
-        if self._user_updates(conn, prep["owner_session"]) != (snapshot.get("user_updates") or {}):
-            problems.append("该会话的用户原话在 prepare 之后变了（新增或改写，J2）⇒ 事前材料过期")
+            problems.append("专题目标在 prepare 之后变了（J2 授权边界）⇒ 事前材料过期")
+        if row is not None and "completion_criteria" in topic_snapshot \
+                and row.get("completion_criteria") != topic_snapshot["completion_criteria"]:
+            problems.append("专题完成条件在 prepare 之后变了（J2 比较条件）⇒ 事前材料过期")
+        try:
+            current_doc = self._topic_doc(prep["topic"])
+            if current_doc["path"] != doc.get("path"):
+                problems.append("专题主文档路径在 prepare 之后变了（J2）")
+        except WorkflowError as exc:
+            problems.append(str(exc))
+        problems.extend(self._user_update_problems(conn, prep, snapshot))
+        return problems
+
+    def _user_update_declarations(self, conn, prepared_id, owner_session, plan_id):
+        """读**新版校验后**写进 `governance_audit_corrected` 事件的原话自查绑定。
+
+        ⛔ 只认版本标记 + 规范化字段，且要能对回**真实的修正行**：
+
+        * `corrections_row_id` 指向的 `gov_audit_corrections` 行必须存在：`report_id`、`actor`
+          与事件块 / 本轮负责人一致，`detail_json` 的 sha256 与事件里记的一致；
+        * 报告身份另从 `gov_audit_reports.plan_id` + `gov_audits.owner` 现查并匹配
+          （⛔ 不拿事件块里自称的 `plan_id` 当证据，防别的 plan / prepare 的事件借旧修正行过关）；
+        * 事件里的每条 item 必须**逐项对回该修正行规范化内容**（字段集、准备 ID、会话、
+          seq、原文 hash 全对上），且 `plan_id` / `report_id` / `source_session` 与报告一致；
+        * 缺任何一字段的**旧事件保守忽略**（`continue`），⛔ 不抛异常 —— 旧库照旧走严格比对。
+
+        返回 `{seq: quote_sha256}`；同一 seq 多次声明只认**最早**那条（后来的不能覆盖原文）。
+        """
+        if not self._table_exists(conn, "events"):
+            return {}
+        if not self._table_exists(conn, "gov_audit_corrections"):
+            return {}
+        if not (self._table_exists(conn, "gov_audit_reports")
+                and self._table_exists(conn, "gov_audits")):
+            return {}
+        out = {}
+        rows = self._all(conn, "events",
+                         "SELECT id,actor,payload_json FROM events WHERE kind=?"
+                         " ORDER BY id", ("governance_audit_corrected",))
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"])
+            except (TypeError, ValueError):
+                continue
+            block = payload.get("user_update_wording_only") if isinstance(payload, dict) else None
+            if not isinstance(block, dict):
+                continue
+            if block.get("version") != USER_UPDATE_WORDING_ONLY_VERSION:
+                continue
+            if block.get("plan_id") != plan_id:
+                continue
+            if payload.get("report_id") != block.get("report_id"):
+                continue
+            if not same_identity(row.get("actor"), owner_session):
+                continue
+            report_id = block.get("report_id")
+            row_id = block.get("corrections_row_id")
+            detail_sha = block.get("detail_sha256")
+            if not isinstance(report_id, str) or not report_id.strip():
+                continue
+            if not isinstance(row_id, int) or isinstance(row_id, bool):
+                continue
+            if not isinstance(detail_sha, str) or len(detail_sha) != 64:
+                continue
+            stored = self._one(
+                conn, "SELECT report_id,detail_json,actor FROM gov_audit_corrections WHERE id=?",
+                (row_id,))
+            if stored is None or stored.get("report_id") != report_id:
+                continue
+            if not same_identity(stored.get("actor"), owner_session):
+                continue
+            try:
+                if _sha_text(stored["detail_json"]) != detail_sha:
+                    continue
+            except (KeyError, TypeError):
+                continue
+            # 报告身份从表里现查：plan 与 owner 都不信事件块自述。
+            audit = self._one(
+                conn, "SELECT r.plan_id AS plan_id, a.owner AS owner FROM gov_audit_reports r"
+                      " JOIN gov_audits a ON a.prepared_id=r.prepared_id WHERE r.report_id=?",
+                (report_id,))
+            if audit is None or audit.get("plan_id") != plan_id:
+                continue
+            if not same_identity(audit.get("owner"), owner_session):
+                continue
+            declared_items = self._stored_user_update_bindings(stored["detail_json"])
+            items = block.get("items")
+            if not declared_items or not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                if set(item) != _USER_UPDATE_BINDING_FIELDS:
+                    continue
+                if item.get("prepared_id") != prepared_id:
+                    continue
+                if item.get("plan_id") != plan_id:
+                    continue
+                if item.get("report_id") != report_id:
+                    continue
+                if not same_identity(item.get("owner_session"), owner_session):
+                    continue
+                if not same_identity(item.get("source_session"), owner_session):
+                    continue
+                seq = item.get("seq")
+                sha = item.get("quote_sha256")
+                if type(seq) is not int or seq <= 0:
+                    continue
+                if not isinstance(sha, str) or len(sha) != 64:
+                    continue
+                stored_binding = declared_items.get((prepared_id, seq))
+                if stored_binding is None:
+                    continue
+                # 逐项相等：同 seq / 同 hash 但被伪换成别的 prepare / 会话，一律不认。
+                exact = ("prepared_id", "plan_id", "report_id", "seq",
+                         "quote_sha256", "quote_chars", "why")
+                if {key: item.get(key) for key in exact} \
+                        != {key: stored_binding.get(key) for key in exact}:
+                    continue
+                if not (same_identity(item.get("owner_session"),
+                                      stored_binding.get("owner_session"))
+                        and same_identity(item.get("source_session"),
+                                          stored_binding.get("source_session"))):
+                    continue
+                out.setdefault(seq, sha)
+        return out
+
+    @staticmethod
+    def _stored_user_update_bindings(detail_json):
+        """从修正行 `detail_json` 取**规范化**原话绑定：`{(prepared_id, seq): 完整条目}`。
+
+        ⛔ 只认字段集恰好等于 `_USER_UPDATE_BINDING_FIELDS` 的条目：旧版 raw 行可能带着
+        调用方任意附加字段 / 缺字段，凭它放行等于给未知字段开后门。解析失败 ⇒ 空映射。
+
+        ⚠️ 定位键必须是 `(prepared_id, seq)`，⛔ 不是 `seq`：`correct_audit` 允许同一批里
+        对旧 prep A 与当前 prep B 登记同一条原话自查（去重键就是 `(prepared_id, seq)`），
+        只按 seq 记会造成「先写的 A 顶掉 B、当前准备被误拒」。返回值保留完整字段，供调用方
+        与事件 item 做**逐项相等**（⛔ 不是只比 seq + hash）。
+        """
+        try:
+            entries = json.loads(detail_json)
+        except (TypeError, ValueError):
+            return {}
+        if not isinstance(entries, list):
+            return {}
+        out = {}
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            bindings = entry.get("user_update_wording_only")
+            if not isinstance(bindings, list):
+                continue
+            for binding in bindings:
+                if not isinstance(binding, dict):
+                    continue
+                if set(binding) != _USER_UPDATE_BINDING_FIELDS:
+                    continue
+                prepared_id = binding.get("prepared_id")
+                seq = binding.get("seq")
+                if not isinstance(prepared_id, str) or not prepared_id.strip():
+                    continue
+                if type(seq) is not int or seq <= 0:
+                    continue
+                out.setdefault((prepared_id, seq), dict(binding))
+        return out
+
+    def _user_update_problems(self, conn, prep, snapshot):
+        """J2 用户原话：未核明的默认拒，只有负责人自查覆盖的新原话才免除这一条。
+
+        ⛔ 不按关键词猜语义；「未知」既不等于违规、也不等于确定实变 —— 它只是**还没核明**。
+
+        三条分开办，⛔ 都不放宽：
+
+        1. prepare 快照里的原话：逐条核 sha256。`gov_user_updates` 是 append-only（只能
+           INSERT），改写或消失只可能是直接改库 ⇒ 篡改，**硬拒**；
+        2. prepare **之后新增**的原话：逐条要有负责人语义自查声明（`correct_audit` 的
+           `user_update_wording_only`，只认事件里的规范化绑定 + 版本标记 + 修正行对账）。
+           没有声明 ⇒ **尚未核明是否影响**授权边界 / 运行身份 / 比较条件，旧准备暂不可复用
+           （默认拒，⛔ 不默认忽略新消息，也⛔ 不宣称它已经改了）；
+        3. 声明过又被改写 ⇒ 硬拒（声明绑定的是那句逐字原文）。
+
+        ⛔ 不直接读 `gov_audit_corrections.detail_json` 里的附加字段当凭据：历史行可能
+        原样保存过调用方输入（任意键）；只接受与事件、报告、修正行三方对得上的规范化条目。
+        """
+        frozen = snapshot.get("user_updates")
+        if not isinstance(frozen, dict):
+            return ["准备记录的用户原话快照损坏（不是 {seq: 引文哈希}）⇒ 重新 prepare"]
+        current = self._user_updates(conn, prep["owner_session"])
+        problems = []
+        rewritten = sorted(key for key, value in frozen.items()
+                           if current.get(key) != value)
+        if rewritten:
+            problems.append(
+                "prepare 时登记的用户原话被改写或删除（seq " + ",".join(rewritten[:8])
+                + ("…" if len(rewritten) > 8 else "")
+                + "）：原话身份不可核（J2 授权边界）⇒ 事前材料过期")
+        declared = self._user_update_declarations(
+            conn, prep["prepared_id"], prep["owner_session"], prep["plan_id"])
+        undeclared, declared_but_changed = [], []
+        for key in current:
+            if key in frozen:
+                continue
+            try:
+                seq = int(key)
+            except (TypeError, ValueError):
+                undeclared.append(str(key))
+                continue
+            sha = declared.get(seq)
+            if sha is None:
+                undeclared.append(str(key))
+            elif sha != current[key]:
+                declared_but_changed.append(str(seq))
+        if declared_but_changed:
+            problems.append(
+                "自查声明之后用户原话又被改写（seq " + ",".join(declared_but_changed[:8])
+                + "）：声明只覆盖那一句逐字原文 ⇒ 事前材料过期")
+        if undeclared:
+            problems.append(
+                "prepare 之后新增的用户原话未经负责人自查（seq "
+                + ",".join(sorted(undeclared, key=lambda item: int(item)
+                                   if item.isdigit() else 0)[:8])
+                + ("…" if len(undeclared) > 8 else "")
+                + "）：尚未核明是否影响授权边界 / 运行身份 / 比较条件 ⇒ 旧准备暂不可复用"
+                "（事前材料过期）。"
+                "如确不影响这三样，由该会话负责人在 governance audit-correct 里逐条登记 "
+                "user_update_wording_only（绑定 workflow_prepared_id / source_session / seq / "
+                "逐字 quote / why）；否则把新要求落到计划与专题后重新 prepare")
         return problems
 
     # -- 前轮与重试（J5 / J6） ------------------------------------------------
@@ -1228,8 +1538,10 @@ class Workflow:
                 problems.append("计划还没有冻结过：先 prepare（会冻结并记录哈希）")
             else:
                 checks["plan"] = {"version": latest["version"], "key_fingerprint": latest["key_fingerprint"]}
-                if canonical_json(latest["plan"]) != canonical_json(plan_obj):
-                    problems.append("计划与已冻结版本不一致（内容或关键字段改了）：先 prepare 重新冻结")
+                if plan_substantive_fingerprint(latest["plan"]) != plan_substantive_fingerprint(plan_obj):
+                    problems.append("计划与已冻结版本不一致（授权、运行身份或比较条件改了）：先 prepare 重新冻结")
+                elif canonical_json(latest["plan"]) != canonical_json(plan_obj):
+                    checks["plan"]["narration_only_change"] = True
 
             # ---- 3b. 执行落点（真实独立代码 / 环境；不接受假远端）----
             target = None
@@ -1294,7 +1606,16 @@ class Workflow:
             if not monitor["ok"]:
                 problems.extend("监控：" + item for item in monitor["problems"])
 
-            # ---- 9. 执行准入（预算 / 规模 / 决策；可注入；未接线默认拒）----
+            # ---- 9. 通用轮次（`wr_*`）：同一工作线的未结束 / 待压缩状态（只读接缝）----
+            # ⛔ 只增加检查：轮次约束不替代专题接手、授权、源码身份与计划动作审计。
+            # 工作线**由计划对象显式给出**（闸手里已经有 plan_obj）；⛔ 不再退回
+            # `.autoresearch/<plan>/plan.json` 那条主链从不写的隐式路径去猜。
+            work_round = self._work_round_gate(owner_session, plan_id, plan=plan_obj)
+            checks["work_round"] = work_round
+            if not work_round["ok"]:
+                problems.extend("通用轮次：" + item for item in work_round["problems"])
+
+            # ---- 10. 执行准入（预算 / 规模 / 决策；可注入；未接线默认拒）----
             budget = plan_obj.get("budget") if isinstance(plan_obj.get("budget"), dict) else {}
             timeout_seconds = budget.get("max_seconds") if _is_number(budget.get("max_seconds")) else None
             case_sets = plan_obj.get("case_sets") if isinstance(plan_obj.get("case_sets"), dict) else {}
@@ -1346,6 +1667,84 @@ class Workflow:
                 "argv_variants": argv_variants, "implementation": implementation,
                 "hypothesis": hypothesis, "actual_argv": actual,
                 "timeout_seconds": None, "target": None}
+
+    def _work_round_gate(self, owner_session, plan_id, *, plan=None):
+        """通用轮次（`wr_*`）的**只读**接缝：把 `work_round.launch_problems()` 接到起跑闸上。
+
+        依据：`kernel/contracts/research_core.md` §2「开始时检查同一工作线的未结束状态」与
+        框架预期 §15.9.2-4「受控执行入口核对轮次归属及状态」。⛔ 轮次约束**只增加检查**：
+        它不替代专题接手、授权、源码身份与计划动作审计，也不发任何执行资格 / 判词。
+
+        工作线**从调用方已解析的 `plan` 取**（`work_round.plan_workline()`，嵌套
+        `work_round.workline` 优先、顶层 `workline` 兼容）。⛔ 不用
+        `.autoresearch/<plan_id>/plan.json` 那条**主链从不写**的隐式路径去猜「没声明」：
+        计划对象就在 `_gate` 手里（`_load_plan` 已解析），拿它判才是接线。
+        `plan is not None` 时固定传 `allow_implicit_workline=False`：**实际计划没声明工作线
+        就是没声明**，一份过期的隐式文件不能覆盖它、也不能凭空注入别的工作线造成错误拦截；
+        只有 `plan is None`（直接调用本层的旧用法）才保留那条隐式文件兜底。
+
+        口径全部**委托** `work_round.launch_problems()`（本层⛔ 不另判一套）：
+          ① 本会话有「已结束但压缩未确认」的轮次 ⇒ 拒（先让宿主写可信压缩回执）；
+          ② 计划声明的工作线在别的 exp 仍未结束 ⇒ 拒（同一串行工作线不能并行起跑）；
+          ③ 本 exp 的 open 轮不属于当前会话、或本 exp 只有 paused 轮 ⇒ 拒（换正确会话 / 先 resume）；
+          ④ 本会话在别的 exp 还有 open / paused 轮 ⇒ 拒（先 finish 那一轮）。
+        没有本 exp 的轮次、当前会话也没有别的未结束轮、计划也没声明工作线 ⇒ 空
+        （研究轮照旧，⛔ 不误伤旧工作区 / 旧计划）。
+
+        计划号不是轮次 exp 形状时（生产允许自由文本计划号）：**只跳过 ③**（本 exp 自己的
+        open 轮无从判），① / ② / ④ 照旧；⛔ 不追加拒绝理由（不把「不可映射」当「实验非法」）。
+        这个边界写进 `checks.work_round.exp_mapped=False` 与 `note`，⛔ 不静默。
+        显式写了**坏工作线**（空 / null / 坏类型 / 非 `wl-…`）⇒ 由 `plan_workline()` 返回问题，
+        本层记成问题并拒绝（⛔ 不降级成「没声明」）。
+
+        fail-open / fail-closed（⛔ 不把「不可判」当成「一轮都没有」）：
+          * 库不存在、或这套账还没启用（没有 `wr_*` 表）⇒ 空（legacy 行为不变；这是
+            `WorkRounds(readonly=True)` **实际读过库**后才敢下的结论，⛔ 不靠「没 import 到模块」猜）；
+          * `work_round` 模块不可导入（裁剪 / 打包遗漏）⇒ **拒绝启动**（ok=False、applied=False、
+            `unavailable=True`）：真实轮次账可能就在库里，只是这次安装缺模块，⛔ 不伪称 legacy；
+          * 状态读失败 / 完整性错误 ⇒ 记问题并拒绝启动。
+        """
+        gate = {"authority": "work_round.launch_problems", "ok": True, "applied": False,
+                "unavailable": False, "problems": [], "note": None,
+                "workline": None, "exp_mapped": True}
+        try:
+            from .work_round import WorkRounds, is_round_exp, plan_workline
+        except (ImportError, ModuleNotFoundError) as exc:
+            gate.update(ok=False, applied=False, unavailable=True,
+                        problems=[f"通用轮次判据不可用（work_round 模块导入失败："
+                                  f"{type(exc).__name__}: {exc}）：⛔ 不当作「没有未结束轮次」；"
+                                  "把该模块补回安装后重试（本轮不启动）"])
+            return gate
+        workline, workline_problem = None, None
+        exp_mapped = is_round_exp(plan_id)
+        gate["workline_source"] = "plan" if plan is not None else "implicit"
+        if plan is not None:
+            try:
+                workline, workline_problem = plan_workline(plan)
+            except Exception as exc:  # noqa: BLE001 - 计划形状不可判不等于没有工作线
+                workline, workline_problem = None, (
+                    f"工作线不可判（{type(exc).__name__}: {exc}）：⛔ 不当作「没声明工作线」")
+        try:
+            rounds = WorkRounds(self.root, db=self.db, readonly=True)
+            problems = [str(item) for item in rounds.launch_problems(
+                exp=plan_id, session=owner_session, workline=workline,
+                # 有真实计划 ⇒ 禁掉隐式文件兜底：实际计划没声明工作线就是没声明，
+                # ⛔ 不让一份过期 `.autoresearch/<plan>/plan.json` 覆盖它或注入错误拦截。
+                allow_implicit_workline=plan is None)]
+        except Exception as exc:  # noqa: BLE001 - 轮次账坏掉不等于核过
+            gate.update(ok=False, applied=True,
+                        problems=[f"通用轮次状态不可判（{type(exc).__name__}: {exc}）："
+                                  "不可判即不放行"])
+            return gate
+        if workline_problem:
+            problems.insert(0, workline_problem)
+        gate.update(applied=True, ok=not problems, problems=problems,
+                    workline=workline, exp_mapped=exp_mapped)
+        if not exp_mapped:
+            gate["note"] = ("计划号不能映射为轮次 exp：只跳过「本 exp 自己的 open 轮」这一层；"
+                            "会话级待压缩 / 未结束轮与工作线级判据照旧执行"
+                            "（⛔ 不把不可映射当成「没有轮次」）")
+        return gate
 
     def _authorization_gate(self, plan, owner_session, plan_id, record):
         """执行准入：生产预算 / 规模 / 决策的接缝。默认 fail-closed。
@@ -1475,7 +1874,7 @@ class Workflow:
             return {"ok": False, "wired": True, "kind": kind, "error": detail}
 
     def _lifecycle_before_problem(self, preparation, conn=None):
-        """启动前必须有一份与这份 preparation 绑定、且与当前主文档字节一致的 before 快照。"""
+        """核原 before 快照与准备记录的绑定；不要求当前叙述逐字不变。"""
         topic = preparation.get("topic")
         plan_id = preparation.get("plan_id")
         if not _filled(topic) or not _filled(plan_id):
@@ -1505,9 +1904,19 @@ class Workflow:
             problems.append("before 收据的 source_fingerprint 与准备记录不一致")
         if receipt.get("sha256") != snapshot_sha:
             problems.append("before 快照字节与收据里的 sha256 不一致")
-        doc = self._topic_doc(topic)
-        if receipt.get("sha256") != doc["sha256"]:
-            problems.append("before 快照与当前专题主文档字节不一致（主文档在 prepare 后变过）")
+        try:
+            prepared_doc = json.loads(preparation["snapshot_json"])["topic"]["doc"]
+        except (KeyError, TypeError, ValueError):
+            problems.append("准备记录缺专题主文档快照身份")
+        else:
+            if snapshot_sha != prepared_doc.get("sha256"):
+                problems.append("before 快照与 prepare 时的专题主文档字节不一致")
+            try:
+                doc = self._topic_doc(topic)
+                if doc["path"] != prepared_doc.get("path"):
+                    problems.append("专题主文档路径与准备记录不一致")
+            except WorkflowError as exc:
+                problems.append(str(exc))
         if conn is not None and self._table_exists(conn, "wf_events"):
             incomplete = self._one(
                 conn, "SELECT 1 AS x FROM wf_events WHERE kind='lifecycle_incomplete'"
@@ -1566,10 +1975,12 @@ class Workflow:
                          "key_fingerprint": latest["key_fingerprint"],
                          "plan_sha256": plan_sha256},
                 "topic": {"id": topic, "objective": topic_row.get("objective") or "",
+                          "completion_criteria": topic_row.get("completion_criteria"),
                           "status": topic_row.get("status"), "doc": topic_doc},
                 "user_updates": self._user_updates(conn, owner_session),
                 "review_sources": self._review_sources(conn, topic),
                 "sources": manifest,
+                "source_roles": self._source_roles(extra_refs),
                 "implementation": normalized_impl,
                 "argv": [list(group) for group in argv_variants],
             }
@@ -1686,8 +2097,7 @@ class Workflow:
                               " ORDER BY version DESC LIMIT 1", (plan_id,))
         plan_sha256 = _sha_text(canonical_json(json.loads(latest["plan_json"]))) if latest else None
         version_ok = (latest is not None
-                      and int(latest["version"]) == int(preparation["plan_version"])
-                      and plan_sha256 == preparation["plan_sha256"])
+                      and self._prepared_plan_matches(conn, preparation, plan_obj))
         checks["plan_version_recheck"] = {
             "ok": version_ok,
             "version": (None if latest is None else int(latest["version"])),

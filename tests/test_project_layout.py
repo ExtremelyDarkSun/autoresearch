@@ -1,8 +1,18 @@
 # GENERATED-BY: project layout module tests, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-09 +08:00
+# LAST-EDIT: 2026-12-12 +08:00（新增 `MarkdownCodeSampleTests`：围栏/行内代码样例不算链接，
+#            同时锁住围栏外同字面、围栏旁与 `temp/` 下真实断链、路由/必读清单、遮罩不挪坐标）
 # PURPOSE: 用临时合成仓库验证模板安装的不覆盖、正文复制、回执、链接重写、空状态与只读校验。
 # ORIGIN: 用户要求（有意义临时夹具；不依赖真实 project 模板即可运行）
-# CUMULATIVE-DELTA: 2026-11-09 templates副本与框架链接一并安装；跨框架引用与命名模式按实际边界断言。
+# CUMULATIVE-DELTA: 2026-12-12 新增 8 个用例，针对 `temp/` 抓取笔记里 C++ lambda
+#   `auto worker = [&](int) {` 被当链接的假断链：围栏内/行内代码内的样例不报；围栏外同一
+#   字面仍是链接；围栏旁、`temp/` 下的真断链、路由 required 与必读 entries 路径照样 fail；
+#   `mask_markdown_code` 长度/换行/偏移与原文一致，按 match 偏移算行号不会错位。
+#   既有用例未改、未弱化，也未改集合范围与错误上限。
+#   2026-12-10 从源仓 `autoresearch/tests/test_project_layout.py` 逐字迁入 4 个
+#   path_base 回归（安装副本声明 framework 且源清单字节不动 / 校验按声明基准且坏值报错 /
+#   workspace 基准按工作区根解析 / 旧清单缺 path_base 按 workspace 兼容），并补
+#   `from kernel.autoresearch import project_layout` 导入；既有 24 个用例未改、未弱化。
+#   2026-11-09 templates副本与框架链接一并安装；跨框架引用与命名模式按实际边界断言。
 import hashlib
 import json
 import os
@@ -10,6 +20,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from kernel.autoresearch import project_layout
 from kernel.autoresearch.project_layout import initialize_layout, validate_layout
 from kernel.autoresearch.runtime.store import Store
 from kernel.autoresearch.runtime.topics import Topics
@@ -258,6 +269,61 @@ class ProjectLayoutTests(unittest.TestCase):
         for entry in reading['entries']:
             self.assertTrue((self.dest / 'AutoDL实验/框架' / entry['path']).is_file())
 
+    def test_installed_reading_manifest_declares_framework_base(self):
+        """安装副本必须显式声明 path_base='framework'，且源清单字节不动（⛔ 不猜基准）。"""
+        source = self.root / 'kernel/contracts/reading_required.json'
+        before = source.read_bytes()
+        self.install()
+        installed = json.loads((self.dest / 'AutoDL实验/框架/contracts/reading_required.json')
+                               .read_text(encoding='utf-8'))
+        self.assertEqual('framework', installed.get('path_base'))
+        self.assertEqual(source.read_bytes(), before)
+        self.assertNotIn('path_base', json.loads(before.decode('utf-8')))
+        # 改写后的路径相对框架目录，按 path_base 解析才对得上
+        self.assertEqual(['contracts/CONTRACT.md', 'instructions/main_session.md'],
+                         [entry['path'] for entry in installed['entries']])
+
+    def test_validate_uses_declared_path_base(self):
+        self.install()
+        result = validate_layout(self.dest)
+        self.assertTrue(result['ok'], result['errors'])
+        # 把安装副本的基准改错 ⇒ 校验必须报错（不静默按另一个基准过）
+        path = self.dest / 'AutoDL实验/框架/contracts/reading_required.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['path_base'] = 'repo'
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        broken = validate_layout(self.dest)
+        self.assertFalse(broken['ok'])
+        self.assertTrue(any('path_base' in error for error in broken['errors']), broken['errors'])
+
+    def test_workspace_base_manifest_validates_against_workspace_root(self):
+        root = Path(self.tmp.name) / 'workspace-base-root'
+        (root / 'kernel/contracts').mkdir(parents=True)
+        (root / 'kernel/contracts/CONTRACT.md').write_text('# 契约\n', encoding='utf-8')
+        (root / 'kernel/contracts/reading_required.json').write_text(json.dumps(
+            {'schema': 1, 'path_base': 'workspace',
+             'entries': [{'id': 'R1', 'role': 'researcher', 'phase': 'open',
+                          'path': 'kernel/contracts/CONTRACT.md',
+                          'scope': 'full_document'}]}, ensure_ascii=False), encoding='utf-8')
+        result = project_layout._validate_reading_plans(root)
+        self.assertEqual([], result['errors'])
+        self.assertEqual(1, result['manifests'])
+        self.assertEqual(1, result['paths_checked'])
+        # 同一份清单若按 framework 基准解释就会指错 ⇒ 证明基准不是猜的
+        (root / 'kernel/contracts/CONTRACT.md').unlink()
+        self.assertFalse(project_layout._validate_reading_plans(root)['errors'] == [])
+
+    def test_legacy_manifest_without_path_base_defaults_to_workspace(self):
+        root = Path(self.tmp.name) / 'legacy-root'
+        (root / 'kernel/contracts').mkdir(parents=True)
+        (root / 'kernel/contracts/CONTRACT.md').write_text('# 契约\n', encoding='utf-8')
+        (root / 'kernel/contracts/reading_required.json').write_text(json.dumps(
+            {'schema': 1, 'entries': [{'id': 'R1', 'role': 'researcher', 'phase': 'open',
+                                       'path': 'kernel/contracts/CONTRACT.md',
+                                       'scope': 'full_document'}]}, ensure_ascii=False),
+            encoding='utf-8')
+        self.assertEqual([], project_layout._validate_reading_plans(root)['errors'])
+
     # ---- 只读校验 -------------------------------------------------------
 
     def test_validate_reports_ok_and_counts_measured_paths(self):
@@ -420,6 +486,120 @@ class ProjectLayoutTests(unittest.TestCase):
         result = validate_layout(self.dest)
         self.assertFalse(result['ok'])
         self.assertTrue(any('符号链接' in error for error in result['errors']))
+
+
+class MarkdownCodeSampleTests(unittest.TestCase):
+    """围栏代码块 / 行内代码里的样例不算链接；集合范围与其它校验一条不松。
+
+    对照真实缺陷：工作区 ``temp/`` 下一份抓取笔记里 C++ lambda ``auto worker = [&](int) {``
+    被行内链接正则当成 ``[&](int)``，报出两条假断链。这里锁住的边界是：
+    * 围栏内与行内代码内的样例不报；
+    * 同一字面在围栏外仍是链接（不做按字符串的豁免）；
+    * 围栏旁边的真实断链、``temp/`` 下的真实断链、路由/必读清单路径照样 fail。
+    """
+
+    CPP_SAMPLE = ('```cpp\n'
+                  'auto worker = [&](int) {\n'
+                  '    return 0;\n'
+                  '};\n'
+                  '```\n')
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix='layout-code-')
+        self.addCleanup(self.tmp.cleanup)
+        self.root = build_framework(self.tmp.name)
+        self.dest = Path(self.tmp.name) / 'workspace'
+        initialize_layout(self.root, self.dest, self.root / 'profiles/agent-harness')
+        self.scratch = self.dest / 'temp'
+
+    def write_scratch(self, name, text):
+        path = self.scratch / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8', newline='\n')
+        return path
+
+    def test_fenced_cpp_lambda_is_not_a_link(self):
+        before = validate_layout(self.dest)
+        self.assertTrue(before['ok'], before['errors'])
+        self.write_scratch('nb-notes.md', '# 抓取笔记\n\n' + self.CPP_SAMPLE)
+        result = validate_layout(self.dest)
+        # 文件确实被枚举（全树仍扫 temp），只是里面的代码样例不算链接
+        self.assertEqual(result['documents'], before['documents'] + 1)
+        self.assertTrue(result['ok'], result['errors'])
+
+    def test_inline_code_sample_is_not_a_link(self):
+        self.write_scratch('inline.md', '样例：`[示意](missing.md)` 只是代码。\n')
+        result = validate_layout(self.dest)
+        self.assertTrue(result['ok'], result['errors'])
+
+    def test_lambda_literal_outside_fence_is_still_a_link(self):
+        self.write_scratch('outside.md', '围栏外同一字面：[&](int) 仍是链接。\n')
+        result = validate_layout(self.dest)
+        self.assertFalse(result['ok'])
+        self.assertTrue(any('int' in error for error in result['errors']), result['errors'])
+
+    def test_real_broken_link_next_to_fence_is_still_reported(self):
+        self.write_scratch('mixed.md',
+                           self.CPP_SAMPLE + '\n[真断链](<missing-real.md>)\n')
+        result = validate_layout(self.dest)
+        self.assertFalse(result['ok'])
+        self.assertTrue(any('missing-real.md' in error for error in result['errors']),
+                        result['errors'])
+        self.assertFalse(any('链接打不开 int' in error for error in result['errors']),
+                         result['errors'])
+
+    def test_real_broken_link_inside_temp_is_still_reported(self):
+        self.write_scratch('plain.md', '[真断链](<missing-temp.md>)\n')
+        result = validate_layout(self.dest)
+        self.assertFalse(result['ok'])
+        self.assertTrue(any('missing-temp.md' in error for error in result['errors']),
+                        result['errors'])
+
+    def test_route_required_path_is_still_enforced_with_fenced_sample(self):
+        self.write_scratch('nb.md', self.CPP_SAMPLE)
+        path = self.dest / 'AutoDL实验/框架/context_routes.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['routes'][0]['required'] = ['GONE.md']
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        result = validate_layout(self.dest)
+        self.assertFalse(result['ok'])
+        self.assertTrue(any('GONE.md' in error for error in result['errors']), result['errors'])
+
+    def test_reading_plan_path_is_still_enforced_with_fenced_sample(self):
+        self.write_scratch('nb.md', self.CPP_SAMPLE)
+        path = self.dest / 'AutoDL实验/框架/contracts/reading_required.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['entries'][0]['path'] = 'GONE-READING.md'
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        result = validate_layout(self.dest)
+        self.assertFalse(result['ok'])
+        self.assertTrue(any('GONE-READING.md' in error for error in result['errors']),
+                        result['errors'])
+
+    def test_external_framework_reference_is_still_tracked(self):
+        self.write_scratch('nb.md', self.CPP_SAMPLE)
+        result = validate_layout(self.dest)
+        self.assertTrue(result['ok'], result['errors'])
+        self.assertTrue(result['external_links'])
+        self.assertTrue(all(item['framework'].endswith('framework')
+                            for item in result['external_links']))
+        self.assertEqual(result['routes_manifests'], 1)
+        self.assertEqual(result['reading_manifests'], 1)
+
+    def test_mask_preserves_length_and_line_offsets(self):
+        """遮罩不许挪动坐标：按 masked 的 match 偏移算出的行号必须与原文一致。"""
+        text = ('# 笔记\n\n' + self.CPP_SAMPLE + '\n[真断链](<missing-real.md>)\n'
+                '\n行内：`[示意](x.md)` 后面还有 [真](<nope.md>)\n')
+        masked = project_layout.mask_markdown_code(text)
+        self.assertEqual(len(masked), len(text))
+        self.assertEqual(masked.count('\n'), text.count('\n'))
+        starts = [match.start() for match in project_layout._LINK.finditer(masked)]
+        self.assertTrue(starts)
+        self.assertEqual([masked.count('\n', 0, index) for index in starts],
+                         [text.count('\n', 0, index) for index in starts])
+        targets = [match.group('target') for match in project_layout._LINK.finditer(masked)]
+        self.assertNotIn('int', targets)
+        self.assertEqual(targets, ['<missing-real.md>', '<nope.md>'])
 
 
 if __name__ == '__main__':

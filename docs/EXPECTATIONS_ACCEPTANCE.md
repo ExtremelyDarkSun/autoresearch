@@ -1,26 +1,28 @@
 <!--
 GENERATED-BY: full expectations migration audit
-LAST-EDIT: 2026-11-13（当前框架同步）
+LAST-EDIT: 2026-12-11（晚段：总览改为指向[验收记录](<VERIFICATION.md>)「当前结论」唯一正文；A1/A3 收窄为版本层与未验边界；H8/H12/H13/H15 按实际已接/未接修正，状态不动）；2026-12-11（早段：J2 行口径订正：按授权/实际运行身份/比较条件判过期并指向计划契约 §11；I3 行删除「最多 3 轮」旧口径：八节与第 3 节「假设→判据→设置→结果」可校验，历史轮数与页长不设上限、同轮重复只提示、历史留在本页；状态仍「部分」，不扩大科学结论；另在总览与 A1/A3 区分「便携包独立 CLI 加载已验（加载级）」与「r278 真实 SDK 固定 provider 三自动轮已验（组件装配，非真实模型）」；真实宿主 SDK 多轮/适配器/共享 GUI 仍未验；07:58 失败历史与 08:23 修复后通过记入总览）
+PREVIOUS-LAST-EDIT: 2026-12-10（r109：H8/H9 改为现行、补 H10–H20；A3/H2 已按源现行裁定同步）
 PURPOSE: 保留全部预期编号并作为迁移功能验收依据。
 ORIGIN: upstream FRAMEWORK_EXPECTATIONS_2026-10-10.md, current working content
-CUMULATIVE-DELTA: 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 监控默认关闭、三项重点审计、判据source可选及文档骨架生成；109编号顺序保留。2026-11-09 依据当前源码与实测复核逐项状态：workflow/reporting/monitoring/decisions/progress/progress_host/issues/admission/workspace/lifecycle/host_evidence/channels/backends
+CUMULATIVE-DELTA: 2026-12-11：J2 改为按授权/实际运行身份/比较条件判过期（叙述来源与同实质版本可复用、证据/实现字节仍核、准备后新增原话经负责人自查），并链接计划契约 §11；I3 删除「最多 3 轮」硬上限表述，改为历史轮数与页长不设上限、同轮重复只提示、历史留在本页；只改这两行与文件头，其它行状态不动，仍不宣称真实 Host 实现或飞书送达。另按 2026-12-11 实测，在总览与 A1/A3 区分「便携包本地独立 CLI 加载已验（加载级）」「便携包本地真实 SDK 固定 provider 三自动轮已验（组件装配，非真实模型）」与「真实宿主 SDK 多轮/共享 GUI/dsh-source 适配器真实运行仍未验」。晚段再改：总览与 A1/A3 只保留指向与未验边界，H8/H12/H13/H15 按已接 / 未接写清，不复制计数；早段 08:23 / 2425 标为历史。
+PREVIOUS-CUMULATIVE-DELTA: 2026-12-10（r109 补）：按源 §10 / §10.1 / §10.2 把 H8/H9 改为现行要求并补 H10–H20；2026-11-30 真人裁定：只有平台线上提交永不代答，沉默本身不给任何许可。旧 109 编号子序列与顺序不变，当前表共 120 行；本 lane 只做文档契约验收，⛔ 不宣称真实 Host 实现或真实飞书送达。 2026-12-10 按源现行裁定同步 A3/H2 行为条目（按专题续接独立无工具子会话、同一 observerSession；旧直调口径已取代）；109 编号与顺序不变，不改全局测试总数。 2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 监控默认关闭、三项重点审计、判据source可选及文档骨架生成；109编号顺序保留。2026-11-09 依据当前源码与实测复核逐项状态：workflow/reporting/monitoring/decisions/progress/progress_host/issues/admission/workspace/lifecycle/host_evidence/channels/backends
 已有可调用入口（含 CLI 与专项测试）；把「旧双账统一 / 事务内复核 / 审批绑执行规范 / goal 持久事件」从在途改为已接；
 新增「部分验收」与「待验」两种说法；不恢复旧终点闸；不把合成语义核或单次探针写成完整真实云实验。
 -->
 # 按行为预期检查迁移完整性
 
-**2026-12-03 更新范围**：本页 109 项是历史迁移索引，不能表示较晚新增能力已全部实现。六类工作、通用轮次、设计与工程分工、原操作修复复试、事件式报告和双模式压缩的现状，以[本次更新说明](<CORE_UPDATE_20261203.md>)为准。下方“通用功能缺口已补齐”只指原批次范围。
+**2026-12-03 更新范围**：本页旧 109 项是历史迁移索引（现行表另含按源 §10 补齐的 H10–H20），不能表示较晚新增能力已全部实现。六类工作、通用轮次、设计与工程分工、原操作修复复试、事件式报告和双模式压缩的现状，以[本次更新说明](<CORE_UPDATE_20261203.md>)为准。下方“通用功能缺口已补齐”只指原批次范围。
 
-**结论：本次逐项复核发现的通用功能缺口已补齐，真实部署与语义验收仍未完成。** 现在仓库里有**可调用的主入口与主链**：工作区初始化、专题真实隔离、共享预算、研究执行主链（含真实 cwd/venv 与自动生命周期投影）、人读页供料与验收、意图与过程监控、审批与入向、通道配置与收件、受管远端执行（协议 v2）、进度采集与受管推进器、宿主侧只读联动、问题台账、普通提问台账、统一检查清单、DSH 宿主证据核验。验收证据分四类记录：
+**结论：当前验收结论以[验收记录](<VERIFICATION.md>)顶部「当前结论」为唯一正文，本页不复制。** 总体仍是「机制与合成 / 组件级已验，真实模型与真实部署未端到端」：真实模型、dsh-source 适配器真实运行、共享 GUI 部署、真飞书与真实 Host 仍未验；也不提升 A1/A3。本页保留 2026-12-11 早段历史：07:58 full 曾自然失败（rc 1、failures=2/errors=2、仅 2 个 Python RUN），08:23 fresh full 当时通过；具体读数、归因与 0.3.4 / 0.3.5 / 0.3.6 / plan-author 33 的分层见[验收记录](<VERIFICATION.md>)，此处不重复。现在仓库里有**可调用的主入口与主链**：工作区初始化、专题真实隔离、共享预算、研究执行主链（含真实 cwd/venv 与自动生命周期投影）、人读页供料与验收、意图与过程监控、审批与入向、通道配置与收件、受管远端执行（协议 v2）、进度采集与受管推进器、宿主侧只读联动、问题台账、普通提问台账、统一检查清单、DSH 宿主证据核验。验收证据分四类记录：
 
 1. **通用补项已本地验收**：复盘交接、普通提问、实验关联、16项统一检查及本地/远端下一轮预检已落地；progress CLI 固定读真实 Inbox 超期源。这里的通过不代表真实部署完成；
 2. **真实部署未验**：真实 SSH/POSIX 停止与机器空闲、远端代码/题单上传步骤、真实通道租户送达与收件、真实云机与平台提交——仓库不提供私有凭据与机器；
 3. **只有一次或合成证据的部分验收**：V1–V3 语义核（3 个合成案例、新 spawn 独立会话，V1 修订后通过）、冷启动集成 6 项、真实 DSH 独立审计与 scribe 单次探针；
 4. **语义纪律**：结论对不对、页面是否易读、审查是否有质量，机械检查证明不了。
 
-操作命令见[怎么跑](<RUNNING.md>)；拆分落点见[迁移说明](<migration.md>)。验收依据是[中性化完整预期](<../kernel/contracts/framework_expectations.md>)，本文逐项保留 109 个编号与其顺序。
+操作命令见[怎么跑](<RUNNING.md>)；拆分落点见[迁移说明](<migration.md>)。验收依据是[中性化完整预期](<../kernel/contracts/framework_expectations.md>)，本文逐项保留旧 109 个编号与其顺序（子序列；现行表另含 H10–H20）。
 
-2026-11-09源基线 SHA256：`07ee2c49ddd9568ef5dcee4e0d24ced924e47a1697699363e6ba611d3a11e9a7`。当前源版本见[中性指纹](<framework-sync-sources.json>)。编号覆盖不代表功能覆盖；本轮重审覆盖 109 个编号，未漏号、未重号。
+2026-11-09源基线 SHA256：`07ee2c49ddd9568ef5dcee4e0d24ced924e47a1697699363e6ba611d3a11e9a7`。当前源版本见[中性指纹](<framework-sync-sources.json>)。编号覆盖不代表功能覆盖；2026-11-09 那轮重审覆盖当时保留的 109 个编号，未漏号、未重号；2026-12-10 起现行表另含按源 §10 补齐的 H10–H20。
 
 L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭不恢复监控义务。本次增量验证与源文档版本见[同步记录](<FRAMEWORK_SYNC.md>)。
 
@@ -68,9 +70,9 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 
 | 编号 | 状态 | 实际能力与缺口 |
 |---|---|---|
-| A1 | 部分 | 原生goal与观察者源码已迁入，模拟自动轮可continue/complete；真实宿主加载与三轮模型推进未验。 |
+| A1 | 部分 | 原生goal与观察者源码已迁入，模拟自动轮可continue/complete；各版本（0.3.2–0.3.5）独立 CLI 加载与组件级固定 provider 证据见[验收记录](<VERIFICATION.md>)当前节；真实 Host / 模型 / dsh-source 适配器真实运行未验。 |
 | A2 | 本地实现 | 前缀严格匹配，普通goal不介入；模拟宿主证明默认关闭与启用差异。前缀不是加载证明。 |
-| A3 | 本地实现 | 观察者在pre-step直接调用模型，无常驻子会话；推进器watch不设固定寿命，唤醒一次退出。 |
+| A3 | 本地实现 | 观察者按专题续接独立无工具子会话（同一 `observerSession`），模型工具表为空、执行 guard 拒绝工具；既有续接池与插件源码已迁入。各版本（0.3.3 23 / 0.3.4 25；0.3.5 未跑 SDK）组件级固定 provider 证据见[验收记录](<VERIFICATION.md>)当前节；真实 SDK 自动轮、共享 GUI、dsh-source 适配器真实运行未验；不把 active entry 当作 A3 完整完成。 |
 | A4 | 部分 | 插件核当前goal id/revision/round与active；停止、取消和卸载有合成负例。持久日志不能证明进程内armed；真实部署另验。 |
 | A5 | 部分 | 契约要求真人resume，不重建目标绕额度；插件不调用resume、不改额度。宿主状态机与额度现场验收未做。 |
 | A6 | 部分 | complete要求非空证据并调用宿主CAS，宿主拒绝时不写已完成。推进器保留needs_rearm。科学证据是否足够仍需判断。 |
@@ -120,17 +122,28 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 | G5 | 历史记录 | 不补造历史页；新审批页由 `decisions prepare` 生成。 |
 | G6 | 历史记录 | 真实历史消息不公开迁入，新入向按 D 组验收。 |
 | H1 | 部分 | 观察者goal主推、推进器同时补足已进入源码和配置；合成自动轮及事件通知测试通过。真实连续推进未验。 |
-| H2 | 本地实现 | 模型从后续自动轮介入，防重复next；外部变化先通知，即使goal全覆盖也不吞事件。通知不启动实验，静默重复推进仍受coverage约束。 |
+| H2 | 本地实现 | 观察者从后续自动轮介入，按专题续接同一身份；暂停/解除 armed 只挂起、身份落盘冷续接；换主会话按宿主 `parentSession` 归属边界处理（旧 child 已回收才另建且预算累计）。防重复 next、不吞事件；真实跨主会话交接未验。 |
 | H3 | 部分 | 目标变更使在途观察作废；声明式远端采集仍保留原输出与指纹。真实SSH和远端产物未验。 |
 | H4 | 部分 | 插件核活跃目标与轮次，goal重放仍仅是持久状态。activation/armed需进程内证据，不把通知当恢复授权。 |
 | H5 | 部分 | complete先被宿主接受再落完成消息，缺证据不完成；进度采集器配置化。科学完成条件由agent和人判断。 |
 | H6 | 本地实现 | 观察者非法响应重问，异常或pause按原自动轮继续，不调用pause/block；用户停止优先。进度采集失败独立通知并留原错。 |
 | H7 | 本地实现 | 观察与诊断保留独立source，不改用户原话。推进器outcome三出口与needs_rearm保留。 |
-| H8 | 历史机制 | 保留编号；通用推进器idle_streak退避及上限仍在，不作为观察者goal必做条件。 |
-| H9 | 历史机制 | 保留编号；通用推进器仍识别配置的直令轮，不据旧阶段误报规划义务。 |
+| H8 | 部分 | 沉默只放权推进、不批任何申请：`allowed=false` / `continueWork=true` / `selectedOption=null`，不选第一项 / hold / yes；只有平台线上提交永不代答（2026-11-30 真人裁定），沉默本身不给任何许可；旧重启特例已去掉。ask 分类的实现与剩余缺口统一见 H12，不在本行重复。本仓库只按读码与离线夹具记录，真实飞书通道未验。 |
+| H9 | 部分 | 每条 ask 独立身份与计时：稳定 `askId`（goal/revision + 归一化问题文本 + 实际发出的有序选项）与独立 timer / 回执 / 终态；新 ask 不覆盖旧 ask；同题不重发、不重置窗口；跨普通 goal 轮仍回传一次。真实 goal 轮未验。 |
+| H10 | 部分 | 只有 `source.kind=user` 算人；系统来源 / 子会话 / compact / 机器事件既不取消计时也不当批准；真人消息只记 `handled`，不推断该 ask 已批。 |
+| H11 | 部分 | 送达只认真实结构（pipe 排空 + 外层 `mode=commit` / `sent=true` / `returncode=0` + 内层 `ok=true` + `data.message_id`），不认文本或同形字样；确认送达不是批准，仍 `allowed=false`。 |
+| H12 | 部分 | 已接：确认判定取首个 receipt（strict first receipt）、120 秒窗口、`delivery-unknown` 不批准且不自动补发、仍 `allowed=false`；**有效 q 的原始 options 不可解析时按实际 options 复算记 `unparsedOptions`（只 >0 才写，不信自报），超时结论判 `unparsed-conservative`（submit 优先，不重发）**。未接：便携 lifecycle 的独立 `payloadTruncated` 结算分支与传输后截断自动识别。发送适配器已拒绝后端明确报告 `payloadTruncated=true` 的成功回执，保留标记并返回 unknown、不补发；非布尔标记按畸形回执拒绝。发送适配器新增显式 `--message-format card` 通知卡片，无审批按钮。显式 `--fallback-text-on-unsent` 仅在 commit、契约内前置 `SystemExit` 拒绝、计数 runner 从未进入时回退一次完整 text。已进入 runner、缺 mid、非零结果或意外异常不触发回退。回执记录请求格式、最后尝试格式及回退路径，不代表批准。`3bfd7ef` 已同步 main。卡片构造后及真实 runner 入口核对载荷，拒绝截断、替换和重复 JSON 字段。main Python 49 tests + 8 subtests 通过，报告 `temp/r482-main-python.xml`。main Node→Python 9/9、零跳过，包含唯一 text 回退报告截断后失败且不再补发，报告 `temp/r482-main-bridge.xml`。默认 text 未变，卡片未启用或部署，真实送达未验。本行仍判部分，不能用新适配器成绩覆盖旧整库。 |
+| H13 | 部分 | 已接：入口处 deadline 复核（120 秒从确认送达起算）；**本地 await 后与 commit 前 state / current / deadline / version 复核（stablePersist、queueEvent、最终 current 共 3 处；fake host）**；注入式 receipt transport（迟到 close/error 经 `onReceipt` 由 lifecycle 精确路由 / 本地记账 / 审计，只延不缩、deferred / audit；首 unknown 后只 audit）。未验：真实 Host 加载与队列消费时序、真实窗口中的迟到回执重排 / update / audit 落盘。 |
+| H14 | 部分 | 事件落盘失败降级 `persist-failed`，仍 `allowed=false`，不停本轮已授权工作。 |
+| H15 | 部分 | 已接（fake host 离线 + 真实 local SDK 装配 11/11，fixed scripted provider + fake sender）：暂停 / 解除 / 换 revision / 换 goal / 父会话失效 / 卸载 / 重载 ⇒ 旧结论（含放权推进）作废，留 `ask-voided`；消息层旧超时结论逐条 `ask-voided` 审计事件 + 一条聚合提示（source 非真人 / 非批准），同步 commit 窗口消除 consume→交付 await 竞态（verified probe：该条旧超时提示提交后，若 goal 变化或真人介入，下一次检查会移除**该条旧超时提示**；真人消息照常保留、不被拦截）；strict JSON source 省略 `undefined` 键后，voided / human block 可在真实父 provider request 到达（index9 / index10）；`instanceId` + `goalEpoch` 资格戳保留。未验：真实 Host / 真飞书 / 真实审计落盘验证；1.4 s 退出前磁盘 JSONL 未 flush，不称重启恢复。 |
+| H16 | 部分 | 账从原始工具取：读 `events.jsonl` 原始事件与 `feishu_send.py` 回执，不用报告或转述次数当证据。 |
+| H17 | 部分 | 放权不外溢：不通过审计、不改 owner / 来源判定、不放开其它高风险入口（现行只有受控 `launch_preflight` / `tool_exec` 已审动作 / 安全停机，不新增门槛）、不新增预算 / 真机 / 重启 / 线上提交授权；**M12 沉默通道尚未实现**，沉默不当批准。 |
+| H18 | 部分 | 停止未确认跨实例保留：`stopUnconfirmed` / `busy` 保护，只有同 key 同 childId 的真实 `confirmed` 能清；读盘失败 / 损坏 / 消失只暂跳该 key，主 agent 继续，childId 与预算不重建。 |
+| H19 | 部分 | 换主会话后宿主只认 child 的 `parentSession`；旧实例仍活且拿不到精确活实例 ⇒ `HANDOVER_HOLD`、0 次新 start、0 次硬发、不新建、不造假墓碑（不是停止未确认）、不循环维修、不发飞书、不重置次数，主 agent 按既有授权继续；旧实例消失后下一轮自动另建，预算不重置。 |
+| H20 | 部分 | 观察者不会自己挂上来：同一真人回合 `get_goal` →（缺则 `create_goal`）→ `get_goal` → 紧接 `claim` / `recover`；绑定入口不建 goal、不 resume；`disarmed` 不自动 resume。 |
 | I1 | 部分 | 页面正文按 `body_sha256` 与来源清单、验收回执绑定：`RECEIPT.json` 同带 `sources` / `source_fingerprint` / `body_sha256`，心跳与 mtime 不替代。真实 scribe 页只做过一次字节回演探针，完整链路未验。 |
 | I2 | 本地实现 | 完整供料和旧页保留；新增scribe交接接料检查，缺负责人判断或下一步则退回；建议未经采纳不能写成决定。 |
-| I3 | 部分 | 八节 + 第 3 节「假设 → 判据 → 设置 → 结果」与最多 3 轮可校验；「计划与启动状态」的关联仍靠事件记录。 |
+| I3 | 部分 | 八节 + 第 3 节「假设 → 判据 → 设置 → 结果」可校验；历史轮数与页长不设上限，同轮重复只提示，历史留在本页；「计划与启动状态」的关联仍靠事件记录。 |
 | I4 | 本地实现 | `round-check` 要求整轮终态、负责人判断与当前页回执；单臂结果不能冒充整轮。 |
 | I5 | 本地实现 | `diagnose` / `status` / `check` 只读：不改页面、锁、日志、DB；`decisions` 的 `status` / `overdue` / `authorize-check` 走 `DecisionService.readonly`，构造时不建表、不建目录、不装通道台账；缺库或旧 schema 判「不可判」，不冒充通过；证据不足写「待核」。 |
 | I6 | 本地实现 | `diagnose` 按 checkpoint 龄期与实际存活判定，过期 checkpoint 不能冒充实时运行。 |
@@ -139,7 +152,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 | I9 | 本地实现 | 八节内容与四段来源由 `validate_status_page` 校验；页面是否真的易读仍靠写页者与人。 |
 | I10 | 本地实现 | 旧流程字段不再是新页必填，旧页按 `legacy` 只读兼容。 |
 | J1 | 本地实现 | `workflow prepare`核假设、判据、实现五项+files和显式argv；source可选，新模板默认exploratory并含停止条件；确认性保留阈值+理由。探索性无source正例已走准备主链。 |
-| J2 | 本地实现 | 来源按 sha256 判过期（专题目标 / 主文档 / 用户原话 / 旧复盘来源）；只 `touch` 不改内容不失效。 |
+| J2 | 本地实现 | 按授权、实际运行身份与比较条件判过期；叙述来源与同实质版本可复用，证据/实现字节仍核；准备后新增用户原话可经负责人逐条自查复用，详见[计划契约 §11](<../kernel/contracts/plan.md>)。 |
 | J3 | 本地实现 | `check` 与 `launch` 都用实际 argv 与事前声明逐项比对；不符时零子进程。 |
 | J4 | 本地实现 | 本地与远端复用门槛/对照检查，按精确比值判；显式null不可绕过，探索计划不强加数字阈值。全过才产出预检记录（launched=false），真实启动记录绑定`wf_runs`的计划哈希、实际argv、UTC及run_id；仍需有证据的`wf_reviews`，不恢复旧终点闸。见[起跑回归](<../tests/test_launch_record.py>)。 |
 | J5 | 本地实现 | 同专题前轮已结束但未复盘 ⇒ 拒开新轮；被否定假设重试必须在计划里写新条件与来源。 |
@@ -205,7 +218,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 以下保留2026-11-09基础迁移证据；2026-11-13当前完整回归、新克隆与观察者新增证据以[最新验收](<VERIFICATION.md>)为准。
 
 - 【实测】`python -X utf8 -B tools/check_repository.py`：UTF-8、语法、已知私人值签名与文档链接检查**无错误**。它不证明不存在未列入规则的私人信息。
-- 【自查】验收表 109 个编号、顺序与预期表一致，无漏号/重号。
+- 【自查】验收表旧 109 个编号子序列、顺序与预期表一致，无漏号/重号（2026-12-10 起另含 H10–H20）。
 - 【历史】`python -X utf8 -B research.py selftest --plugins` 曾全绿；本批新增专项见下，未把新旧测试合成最终总数。具体计数以[验收记录](<VERIFICATION.md>)为准。
 - 【本批专项】E5 的 review v2（schema2：criterion/evidence/cost_scope/next_owner/needs_approval；公开 review 默认 require2、`--legacy-record` 保 unknown）、workflow、lifecycle、冷启动（已升 `require_version2`）专项通过；Questions 39 项（本地 FeishuChannel 认证 + 公开 `questions answer --channel-config` 子进程，无出网）、Issues 34 项（旧无 exp 兼容、exp 查重、append link）通过；assurance 39 项、progress advancement 30 项（含真实远端 helper + assurance 组合与 CLI 静态快照拒绝）、原 progress 32、remote helper 17 + 原 remote 47、D2 回复绑定 5 + decisions 47 + progress_host 34 通过。各模块计数不是最终聚合，总数以[验收记录](<VERIFICATION.md>)为准。
 - 【实测】冷启动 6 项：同一空工作区经公开 `init`、真实 Git/venv、真实 Monitoring、`Accounts`/`Admission`、`DSHHost` 解析合成日志的独立审计、真实子进程、**review v2**、自动快照/报告投影与 scribe 字节回演 `ack verified`；第二轮在同一 `series-small` 另预留 3 并真实运行，账户 `reserved_units=6`、`spent_units=0`，两笔 unknown 成本都保持 `reserved`，第三轮因未复盘被拒。夹具是合成的，不当作生产授权。
@@ -217,7 +230,7 @@ L2–L14、V1–V3按用户显式启用监控后的条件解释。默认关闭�
 
 ## 基础迁移范围
 
-本轮迁移把研究执行主链、执行准入与共享预算、意图与过程监控、人读页供料与验收、通道配置与收件、受管远端执行（含协议 v2 与事务内 TOCTOU 复核）、生命周期投影、宿主证据核验、问题台账、普通提问台账和统一检查清单接成可调用入口，并保留 109 个编号的逐项验收。
+本轮迁移把研究执行主链、执行准入与共享预算、意图与过程监控、人读页供料与验收、通道配置与收件、受管远端执行（含协议 v2 与事务内 TOCTOU 复核）、生命周期投影、宿主证据核验、问题台账、普通提问台账和统一检查清单接成可调用入口，并保留旧 109 个编号子序列的逐项验收（另含 H10–H20）。
 
 **本次逐项复核发现的通用实现缺口已补齐并通过整库回归**：统一检查、复盘交接、普通提问、D2 继续推进检查、本地/远端预检和显式阶段排序都有实际入口。E2/E5/E7/D2/A1/§0.6 已有实际入口与专项测试，但真实部署、真实宿主唤醒/激活、真实租户与部分验收仍按上表记待验，不因本轮测试通过改判为完整迁移。
 

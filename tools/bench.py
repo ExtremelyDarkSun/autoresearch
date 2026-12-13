@@ -1,4 +1,6 @@
 # GENERATED-BY: agent implementation, 2026-11-23 +08:00
+# LAST-EDIT: 2026-12-13。预算达到边界立即停止，包括零预算和同一时钟刻度。
+# CUMULATIVE-DELTA: 保留部分汇总。比较由 > 修正为 >=，既有零预算回归覆盖。
 # PURPOSE: 把「题集 → 负控 → 正控 → 评补丁」串成一条命令，让**任何一台机器**都能跑出一份可读的读数。
 # ORIGIN: none（新文件）。
 """一轮完整的小型评测：从仓库历史造题，验证量具，再评补丁。
@@ -185,13 +187,13 @@ def run_bench(repo: pathlib.Path, py: pathlib.Path, limit: int, out_dir: pathlib
         tests = row["test_files"]
         # 预算闸：到点就停，并且**写出一份部分汇总**。
         # 硬跑到底的代价不是慢，是**一旦被杀就什么都没有**（实测被 14 分钟上限掐掉，零产出）。
-        if budget_seconds is not None and (time.monotonic() - t_start) > budget_seconds:
+        if budget_seconds is not None and (time.monotonic() - t_start) >= budget_seconds:
             stopped = True
             for rest in usable[i - 1:]:
                 tasks.append({"commit": rest["commit"], "subject": rest.get("subject"),
                               "tests": rest.get("test_files", []), "usable": True,
                               "skipped": "budget", "patch_status": None})
-            print(f"  预算用尽（>{budget_seconds:g}s）：剩 {len(usable) - i + 1} 道没跑，照常写部分汇总",
+            print(f"  预算用尽（>={budget_seconds:g}s）：剩 {len(usable) - i + 1} 道没跑，照常写部分汇总",
                   file=sys.stderr)
             break
         # 单题异常不许炸整轮：一道题里的 SystemExit / 异常只该让它自己记 infra_error。

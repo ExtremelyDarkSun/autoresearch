@@ -267,6 +267,16 @@ DOC_TIERS = ("hot", "cold")
 INDEPENDENCE_DECLARED = "declared"
 INDEPENDENCE_VERIFIED = "verified"
 
+#: `correct_audit` 里「准备后新增用户原话」负责人自查块的**版本标记**（唯一可认版本）。
+#: ⚠️ 只有本层**新校验后**写进 `governance_audit_corrected` 事件的规范化绑定才可认；
+#: `gov_audit_corrections.detail_json` 的历史行可能原样保存过调用方输入（含任意附加字段），
+#: ⛔ 读取方不得凭那里的键放行。
+USER_UPDATE_WORDING_ONLY_VERSION = "user-update-wording-only/v1"
+#: 该块每条的**严格**字段集：多一键或少一键都拒（未知字段不得成为隐形凭据）。
+USER_UPDATE_WORDING_ONLY_FIELDS = (
+    "workflow_prepared_id", "source_session", "seq", "quote", "why",
+)
+
 #: 用户在真实消息里必须原样发的那条命令的 action 名（宿主逐键核相等）。
 POLICY_COMMAND = "plan_audit_policy"
 WAIVE_COMMAND = "plan_audit_waive"
@@ -303,6 +313,11 @@ def _same_identity(left, right) -> bool:
     if not (_text(left) and _text(right)):
         return False
     return _bare_session(left) == _bare_session(right)
+
+
+#: 公开别名：跨模块核对「是不是同一个会话」时用它（口径与 `_same_identity` 完全相同：
+#: 只做 `session-` 前缀规范化，⛔ 不把 `main` / `local-cli` 这类角色串当真实会话）。
+same_identity = _same_identity
 
 
 class GovernanceError(ValueError):
@@ -2499,6 +2514,11 @@ class Governance:
         * ⛔ 不再有 `minor_fix_paths` / `paths` 授权表；机器读项 / 题单 / 执行参数 /
           实现文件字节 / 装置身份 / 研究问题变了 ⇒ 拒，重新 prepare + 复审；
         * 工具只核字段位置与前后原文，⛔ 判不了语义：`what` / `self_check` 是负责人的自查背书。
+        * 可选 `user_update_wording_only: [{workflow_prepared_id, source_session, seq, quote, why}]`：
+          逐条声明「准备之后新增的这条用户原话不改变授权边界 / 运行身份 / 比较条件」。
+          只核**结构**（身份 / 准备绑定 / 逐字原文 / 只许 prepare 之后新增），⛔ 判不了语义；
+          结论只写进 `governance_audit_corrected` 事件里的**规范化绑定 + 版本标记**，
+          ⛔ 不把这条声明塞进 `gov_audit_corrections.detail_json` 让别人凭旧 raw 字段放行。
         """
         from .audit_support import auto_minor, changes, leaves, minor_path, wording_capable
         self._require_text(actor, "actor")
@@ -2529,7 +2549,10 @@ class Governance:
             changed = changes(old_plan, new_plan)
             issues = {x["id"]: x for x in report.get("issues", [])}
             claims: dict[str, dict] = {}
-            for item in corrections:
+            wf_bindings: list[dict] = []
+            wf_seen: set[tuple[str, int]] = set()
+            wf_by_index: dict[int, list[dict]] = {}
+            for index, item in enumerate(corrections):
                 if not isinstance(item, dict):
                     raise GovernanceError(
                         "每条小修必须是对象 {issue_id?, what, self_check, sources?, wording_only?}")
@@ -2563,6 +2586,23 @@ class Governance:
                         raise GovernanceError("wording_only.why 必须非空（为什么只是措辞）")
                     claims[path] = dict(path=path, before=before_text, after=after_text,
                                         why=raw["why"])
+                raw_updates = item.get("user_update_wording_only")
+                if raw_updates is None:
+                    raw_updates = []          # 键省略 / 显式 null = 没有声明
+                if not isinstance(raw_updates, list):
+                    # ⛔ 不吃 `or []`：显式 false / 0 / '' / {} 是「给错了」，不是「没给」。
+                    raise GovernanceError(
+                        "user_update_wording_only 若给必须是数组（可为 []）；实际 "
+                        + type(raw_updates).__name__)
+                updates = []
+                for raw in raw_updates:
+                    binding = self._user_update_wording_only(
+                        conn, raw, actor=actor, audited=prepared, report_id=report_id,
+                        seen=wf_seen)
+                    wf_bindings.append(binding)
+                    updates.append(binding)
+                if updates:
+                    wf_by_index[index] = updates
             # 准备时绑定过实现字节 / 执行侧投影的：磁盘或执行参数一变就不许记小修
             #（真实实现变更要 `record_engineering_fix` 或重新复审）。⛔ 只有已逐字段核过前后
             # 原文的 `wording_only` 说明文字可以放行。
@@ -2580,7 +2620,7 @@ class Governance:
                     + ("…" if len(rejected) > 6 else "")
                     + "。要么改回去，要么重新 prepare + 复审")
             items, seen = [], set()
-            for item in corrections:
+            for index, item in enumerate(corrections):
                 issue_id = item.get("issue_id")
                 if issue_id is not None:
                     issue = issues.get(issue_id)
@@ -2601,19 +2641,152 @@ class Governance:
                 for source in sources:
                     if not isinstance(source, dict) or not _text(source.get("path")):
                         raise GovernanceError("correction.sources 每条必须是 {path, locator?}")
-                items.append(dict(
+                entry = dict(
                     issue_id=issue_id, what=item["what"], self_check=item["self_check"],
                     sources=sources,
-                    wording_only=[claims[x["path"]] for x in (item.get("wording_only") or [])]))
-            conn.execute("INSERT INTO gov_audit_corrections(report_id,old_fingerprint,new_fingerprint,detail_json,actor,created_at) VALUES(?,?,?,?,?,?)",
-                         (report_id, row["key_fingerprint"], after["key_fingerprint"], canonical_json(corrections), actor, self._now()))
-            self._emit(conn, "governance_audit_corrected", actor,
-                       {"report_id": report_id, "changed_paths": changed,
-                        "wording_only": sorted(claims)})
+                    wording_only=[claims[x["path"]] for x in (item.get("wording_only") or [])])
+                if wf_by_index.get(index):
+                    entry["user_update_wording_only"] = wf_by_index[index]
+                items.append(entry)
+            # ⚠️ 落盘的是**已校验的规范化条目**（`items`），⛔ 不再原样保存调用方输入：
+            #    历史行里可能带着任意附加字段，读取方不得凭它们放行。
+            detail = canonical_json(items)
+            cursor = conn.execute(
+                "INSERT INTO gov_audit_corrections(report_id,old_fingerprint,new_fingerprint,"
+                "detail_json,actor,created_at) VALUES(?,?,?,?,?,?)",
+                (report_id, row["key_fingerprint"], after["key_fingerprint"], detail,
+                 actor, self._now()))
+            event_payload = {"report_id": report_id, "changed_paths": changed,
+                             "wording_only": sorted(claims)}
+            if wf_bindings:
+                # 版本标记与规范化绑定由本层现算，⛔ 不接受调用方覆盖；带上修正行 ID 与
+                # 该行 detail 的 sha256，让「事件 ↔ 修正行 ↔ 准备 ↔ 原话」四者可对账。
+                event_payload["user_update_wording_only"] = {
+                    "version": USER_UPDATE_WORDING_ONLY_VERSION,
+                    "report_id": report_id,
+                    "plan_id": prepared["plan_id"],
+                    "corrections_row_id": cursor.lastrowid,
+                    "detail_sha256": hashlib.sha256(detail.encode("utf-8")).hexdigest(),
+                    "items": [dict(binding) for binding in wf_bindings],
+                }
+            self._emit(conn, "governance_audit_corrected", actor, event_payload)
         return {"report_id": report_id, "key_fingerprint": after["key_fingerprint"],
                 "reaudit_required": False, "changed_paths": changed,
                 "auto_minor": sorted(path for path in changed if auto_minor(path)),
-                "wording_only": sorted(claims)}
+                "wording_only": sorted(claims),
+                "user_update_wording_only": [
+                    {"workflow_prepared_id": item["prepared_id"], "seq": item["seq"]}
+                    for item in wf_bindings]}
+
+    def _user_update_wording_only(self, conn, raw, *, actor, audited, report_id, seen):
+        """核一条「准备后新增用户原话」的负责人自查声明（`correct_audit` 的可选块）。
+
+        只核**结构**，⛔ 判不了语义：
+
+        * 逐字段严格 = `USER_UPDATE_WORDING_ONLY_FIELDS`，多一键或少一键都拒
+          （否则未知字段会成为隐形凭据）；
+        * `workflow_prepared_id` 必须指向**真实**的 `wf_preparations` 行，且 `plan_id` 与这份
+          审计报告一致（跨计划不许借用别人的准备）；
+        * `source_session` 与那条 wf 准备的 `owner_session` 同一（只做 `session-` 前缀规范化），
+          `actor` 同时等于 wf 负责人与 `gov_audits.owner` —— ⛔ 不把 `main` 这类角色串当真实会话；
+        * `seq` 必须是该会话**已登记**的真实原话（`gov_user_updates`），`quote` 与登记原文
+          **逐字相同**；
+        * 只准 `prepare` **之后新增**的原话：快照里已有的 seq 一律拒（原话身份不能被事后
+          改写 / 补签），且 `seq` 必须大于快照里的原话高水位（⛔ 不许预先声明不存在 /
+          还没到的 seq）。这样「这条准备之后才出现」是机制判定，不靠人说。
+
+        ⚠️ 这是负责人的**语义自查背书**：机器只证明「这条原话 · 这个身份 · 这个准备」，
+        ⛔ 不能证明「把撤权 / 改比较条件谎报成纯措辞」会被识别出来。
+        """
+        if not isinstance(raw, dict):
+            raise GovernanceError("user_update_wording_only 的每条须为对象")
+        extra = sorted(set(raw) - set(USER_UPDATE_WORDING_ONLY_FIELDS))
+        if extra:
+            raise GovernanceError(
+                "user_update_wording_only 含不允许的字段：" + ",".join(extra))
+        missing = [name for name in USER_UPDATE_WORDING_ONLY_FIELDS if name not in raw]
+        if missing:
+            raise GovernanceError(
+                "user_update_wording_only 缺字段：" + ",".join(missing))
+        prepared_id = raw["workflow_prepared_id"]
+        source_session = raw["source_session"]
+        seq = raw["seq"]
+        quote = raw["quote"]
+        why = raw["why"]
+        self._require_text(prepared_id, "user_update_wording_only.workflow_prepared_id")
+        self._require_text(source_session, "user_update_wording_only.source_session")
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq <= 0:
+            raise GovernanceError("user_update_wording_only.seq 必须是正整数（不是 bool）")
+        if not isinstance(quote, str) or not quote.strip():
+            raise GovernanceError("user_update_wording_only.quote 必须是被登记原话的逐字原文")
+        self._require_text(why, "user_update_wording_only.why")
+        if (prepared_id, seq) in seen:
+            raise GovernanceError(
+                f"同一批重复声明同一条原话：{prepared_id} seq={seq}")
+        seen.add((prepared_id, seq))
+        if not self._table_exists(conn, "wf_preparations"):
+            raise GovernanceError(
+                "这条库没有 wf_preparations：原话自查必须绑定真实的 prepare 记录")
+        wf_prep = self._row(
+            conn, "SELECT * FROM wf_preparations WHERE prepared_id=?", (prepared_id,))
+        if wf_prep is None:
+            raise GovernanceError(
+                f"user_update_wording_only.workflow_prepared_id 指向的准备不存在：{prepared_id}")
+        if wf_prep["plan_id"] != audited["plan_id"]:
+            raise GovernanceError(
+                f"准备 {prepared_id} 属于计划 {wf_prep['plan_id']!r}，与这份报告的计划 "
+                f"{audited['plan_id']!r} 不一致：不许跨计划绑定")
+        owner_session = wf_prep["owner_session"]
+        if not _same_identity(source_session, owner_session):
+            raise GovernanceError(
+                f"user_update_wording_only.source_session {source_session!r} 与准备记录的负责人 "
+                f"{owner_session!r} 不是同一个会话")
+        if not _same_identity(actor, owner_session):
+            raise GovernanceError(
+                "原话自查必须由该准备的负责人会话登记：actor 与 wf 负责人不一致"
+                "（⛔ 不用 'main' / 'local-cli' 这类角色串冒充真实会话）")
+        if not _same_identity(actor, audited["owner"]):
+            raise GovernanceError("原话自查的 actor 也必须是这次审计登记的负责人")
+        try:
+            snapshot = json.loads(wf_prep["snapshot_json"])
+        except (TypeError, ValueError):
+            raise GovernanceError("准备记录损坏（snapshot 读不出）⇒ 不能核原话自查") from None
+        frozen = snapshot.get("user_updates") if isinstance(snapshot, dict) else None
+        if not isinstance(frozen, dict):
+            raise GovernanceError("准备记录缺用户原话快照 ⇒ 不能核原话自查")
+        if str(seq) in frozen:
+            raise GovernanceError(
+                f"seq={seq} 在 prepare 快照里已存在：快照内的原话身份不能被事后改写 / 补签，"
+                "要改只能重新 prepare")
+        high = 0
+        for key in frozen:
+            try:
+                high = max(high, int(key))
+            except (TypeError, ValueError):
+                raise GovernanceError("准备记录的用户原话快照键不是 seq ⇒ 不可判") from None
+        if seq <= high:
+            raise GovernanceError(
+                f"只允许声明 prepare 之后新增的用户原话：seq={seq} 不大于快照原话高水位 {high}")
+        update = self._row(
+            conn, "SELECT quote FROM gov_user_updates WHERE source_session=? AND seq=?",
+            (owner_session, seq))
+        if update is None:
+            raise GovernanceError(
+                f"seq={seq} 不是 {owner_session!r} 已登记的用户原话：⛔ 不许预先声明未来或不存在的 seq")
+        if quote != update["quote"]:
+            raise GovernanceError(
+                f"user_update_wording_only.quote 与 seq={seq} 的登记原文不逐字相同")
+        return {
+            "prepared_id": prepared_id,
+            "plan_id": wf_prep["plan_id"],
+            "report_id": report_id,
+            "owner_session": owner_session,
+            "source_session": source_session,
+            "seq": seq,
+            "quote_sha256": hashlib.sha256(quote.encode("utf-8")).hexdigest(),
+            "quote_chars": len(quote),
+            "why": why,
+        }
 
     def record_audit_file(self, prepared_id: str, path: str, declaration: dict, *,
                           actor: str, evidence=None) -> dict:

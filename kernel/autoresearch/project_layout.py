@@ -1,8 +1,24 @@
 # GENERATED-BY: project layout installation, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-13 +08:00
+# LAST-EDIT: 2026-12-12 +08:00（链接提取屏蔽围栏/行内代码：新增 `mask_markdown_code()`，
+#            ⛔ 未改 `_documents` / `_named_documents` 集合口径、未改 `MAX_LINK_ERRORS`）
 # PURPOSE: 从仓库内 project 模板确定性地安装项目目录、重写 Markdown 链接、返回回执并只读校验结果。
 # ORIGIN: 用户要求（模板安装、@FRAMEWORK@ 替换、manifest 回执、只读 validate_layout）
-# CUMULATIVE-DELTA: 2026-11-13 安装时将project跨专题必读资料改写为工作区内相对路径，仅映射安装清单已有文件。 2026-11-09 新分层工作区写入固定中文布局标记，旧无标记工作区保持旧路径；安装templates文档骨架并纳入来源回执；机器可读清单契约是模板的 context_routes.json。
+# CUMULATIVE-DELTA: 2026-12-12 链接提取先遮掉围栏代码块与行内代码：代码样例里的
+#   `[&](int)`（C++ lambda）一类不再当成 Markdown 链接（与 tools/check_repository.py 的
+#   `markdown_link_text` 同一判据，运行时侧独立实现、不 import 工具脚本）；遮罩保持原长度
+#   与换行位置，按 match 偏移算行号不错位。围栏外同样的字面仍按链接校验，全树与 `temp/`
+#   范围、错误上限、契约正文均未改。
+#   2026-12-12 新增 `DISCOVERY_HISTORY_DIR_NAMES` 与 `discover_named_documents()`：
+#   给「必读清单发现」用的当前文档面（排除相对 root 的 `temp/` `archive/` `历史/`，依据
+#   `project/temp/README.md`、`project/DOC_DESIGN.md` §6、实验记录 README §2、根 `AGENTS.md`）；
+#   仍委托 `_named_documents()`，所以安装复制 / Markdown 链接校验 / `_validate_reading_plans`
+#   这些「全集」口径一字未变。⛔ 未部署、未动真实工作区。
+#   2026-12-10 从源仓 `autoresearch/kernel/autoresearch/project_layout.py` 逐字合并
+#   path_base 支持（READING_PATH_BASES / READING_INSTALLED_PATH_BASE；安装副本显式写
+#   `path_base='framework'`；`_validate_reading_plans()` 按清单声明选 workspace/framework 基准，
+#   缺字段按 workspace 兼容；坏值结构化报错）。代码正文与源仓逐字相同，仅本头注释记录迁移来源；
+#   改前副本：`temp/backup-before-path-base-merge-20261209/project_layout.py.bak`。
+#   2026-11-13 安装时将project跨专题必读资料改写为工作区内相对路径，仅映射安装清单已有文件。 2026-11-09 新分层工作区写入固定中文布局标记，旧无标记工作区保持旧路径；安装templates文档骨架并纳入来源回执；机器可读清单契约是模板的 context_routes.json。
 """项目目录模板的确定性安装与只读校验。
 
 四条边界（改本模块前先读）：
@@ -55,6 +71,12 @@ FRAMEWORK_PLACEHOLDER = '@FRAMEWORK@'
 CONTEXT_ROUTES_NAME = 'context_routes.json'
 #: 阅读登记清单：``entries[].path`` 原为 ``kernel/...``，安装后改写为框架目录内的实际相对路径。
 READING_PLAN_NAME = 'reading_required.json'
+#: 必读清单的路径基准（清单顶层显式字段，读的人不必猜）：
+#: ``workspace`` = 相对工作区根（源清单）；``framework`` = 相对安装后的框架目录
+#: （安装器在改写 path 后写入，基准 = ``manifest.parent.parent``）。
+READING_PATH_BASES = ('workspace', 'framework')
+#: 安装器给安装副本写入的基准。
+READING_INSTALLED_PATH_BASE = 'framework'
 #: 模板没有自带 .gitignore 时使用的默认内容（与 ``init`` 一致）。
 DEFAULT_GITIGNORE = '.autoresearch/\nprivate/\ndata/\nresults/\n.env\n'
 #: 不复制：版本库、缓存与运行时状态目录。
@@ -435,7 +457,12 @@ def _route_value(value, item, dest, planned):
 
 
 def _rewrite_reading_plan(text, item, dest, planned):
-    """把内核及 project 模板必读来源改写为相对安装后框架目录的路径。"""
+    """把内核及 project 模板必读来源改写为相对安装后框架目录的路径，并写上 ``path_base``。
+
+    安装副本的 ``entries[].path`` 一律相对**框架目录**（``<dest>/<framework>``），所以清单顶层
+    显式写 ``path_base='framework'``；⛔ 不靠 layout-manifest 的 ``framework_root``（那是源仓库根）、
+    也⛔ 不靠 cwd 或中文目录名反推。
+    """
     data = _load_json(text)
     if data is None:
         return text, 0
@@ -454,14 +481,22 @@ def _rewrite_reading_plan(text, item, dest, planned):
                 names = item['context']['layout']
                 parts[0] = {FRAMEWORK_TOP: names['framework'], PLATFORM_TOP: names['platform']}.get(parts[0], parts[0])
                 target = '/'.join(parts)
-                if target in planned:
+                # 专题占位路径（`{topic}`）在安装时**没有**对应的字面文件，但同样要按
+                # 安装后的框架基准改写；否则副本里的 `project/...` 前缀在框架目录下解析错。
+                if target in planned or r'{topic}' in value:
                     framework = (dest / item['target']).parent.parent
                     mapped = _relative_link(dest / target, framework)
         if mapped is not None and mapped != value:
             entry['path'] = mapped
             count += 1
-    if not count:
+    base_added = False
+    if data.get('path_base') != READING_INSTALLED_PATH_BASE:
+        data['path_base'] = READING_INSTALLED_PATH_BASE
+        base_added = True
+    if not count and not base_added:
         return text, 0
+    # ``count`` 只统计被改写的**路径条数**（回执里的 json_paths_rewritten 语义不变）；
+    # path_base 是基准声明，不计入路径计数。
     return json.dumps(data, ensure_ascii=False, indent=2) + '\n', count
 
 
@@ -702,7 +737,8 @@ def validate_layout(root):
 
     规则（精确边界）：
 
-    * 只看 ``*.md`` 里的行内链接；``#锚点``、带 scheme 的目标与协议相对链接跳过。
+    * 只看 ``*.md`` 里的行内链接；围栏代码块与行内代码里的样例不算链接（Markdown 语义）；
+      ``#锚点``、带 scheme 的目标与协议相对链接跳过。
     * 相对链接解析后落在 ``root`` 内：必须存在，否则报错。
     * 相对链接词法上在 ``root`` 内、解析后越界：符号链接逃逸，报错。
     * 相对链接解析后越出 ``root``：目标必须存在且位于某个含 ``kernel`` 目录的祖先仓库内
@@ -871,16 +907,32 @@ def _validate_context_routes(root, require_local=False):
 
 
 def _validate_reading_plans(root):
-    """校验阅读登记：``entries[].path`` 相对所在框架目录必须存在。"""
+    """校验阅读登记：``entries[].path`` 按清单声明的 ``path_base`` 解析后必须存在。
+
+    基准规则（⛔ 不猜 cwd、⛔ 不读 layout-manifest 的 ``framework_root``）：
+    ``path_base='workspace'`` ⇒ 相对工作区根；``path_base='framework'`` ⇒ 相对清单文件自己的
+    框架目录（``document.parent.parent``），允许 ``../`` 但真实路径必须仍在工作区内。
+    缺 ``path_base`` 的旧清单按 ``workspace`` 兼容（源清单行为），安装器新写的副本总是显式声明。
+
+    专题占位路径（``{topic}``）：安装/新建时**还没有**任何专题实例，字面文件必然不存在；这里
+    只校验占位符**前面的目录前缀**真实存在且在工作区内（"专题落点已就位"），⛔ 不把
+    "还没有专题" 判成断链，也⛔ 不因此跳过前缀检查。实际文件是否存在由接手准入按当前
+    **具体专题 id** 解析后判定（``topic_admission`` 的 ``{topic}`` 替换）。
+    """
     errors, manifests, checked = [], 0, 0
     for document in _named_documents(root, READING_PLAN_NAME):
         manifests += 1
         label = document.relative_to(root).as_posix()
-        framework = document.parent.parent
         data = _load_json(document.read_text(encoding='utf-8', errors='replace'))
         if not isinstance(data, dict):
             errors.append(label + '：不是合法 JSON 对象')
             continue
+        base_kind = data.get('path_base', 'workspace')
+        if base_kind not in READING_PATH_BASES:
+            errors.append(label + '：path_base 必须是 ' + '/'.join(READING_PATH_BASES)
+                          + '，实际 ' + repr(base_kind))
+            continue
+        base = document.parent.parent if base_kind == 'framework' else root
         entries = data.get('entries')
         if not isinstance(entries, list):
             errors.append(label + '：entries 必须是数组')
@@ -889,9 +941,30 @@ def _validate_reading_plans(root):
             if not isinstance(entry, dict):
                 errors.append(label + '：entries[' + str(index) + '] 必须是对象')
                 continue
-            checked += _manifest_path(root, framework, entry.get('path'),
-                                      label + ' entries[' + str(entry.get('id') or index) + '].path', errors)
+            value = entry.get('path')
+            entry_label = label + ' entries[' + str(entry.get('id') or index) + '].path'
+            if isinstance(value, str) and r'{topic}' in value:
+                checked += _topic_placeholder_prefix(root, base, value, entry_label, errors)
+                continue
+            checked += _manifest_path(root, base, value, entry_label, errors)
     return {'errors': errors, 'manifests': manifests, 'paths_checked': checked}
+
+
+def _topic_placeholder_prefix(root, base, value, label, errors):
+    """校验 ``{topic}`` 路径的**前缀目录**：必须真实存在且仍在工作区内，返回 1/0（计数）。"""
+    prefix = value.split(r'{topic}', 1)[0]
+    try:
+        candidate = (Path(base) / prefix).resolve() if prefix else Path(base).resolve()
+    except (OSError, ValueError):
+        errors.append(label + '：专题占位路径前缀无法解析 ' + value)
+        return 0
+    if not candidate.is_relative_to(Path(root).resolve()):
+        errors.append(label + '：专题占位路径前缀越出工作区 ' + value)
+        return 0
+    if not candidate.is_dir():
+        errors.append(label + '：专题占位路径前缀目录不存在 ' + value + '（解析到 ' + str(candidate) + '）')
+        return 0
+    return 1
 
 
 def _manifest_path(root, base, value, label, errors, require_local=False):
@@ -941,9 +1014,102 @@ def _named_documents(root, name):
     return [path for path in _documents(root) if path.name == name]
 
 
+#: **清单发现专用**：不在「当前文档面」的目录名（比较前 casefold；Windows 大小写不敏感）。
+#: ⛔ 只用于 `discover_named_documents()`，不改 `_documents` / `_named_documents` 的通用口径
+#: （安装复制、Markdown 链接校验、`_validate_reading_plans` 仍用全集，免得把历史件从校验里
+#: 顺手放掉）。规则依据见 `discover_named_documents()` 的 docstring。
+DISCOVERY_HISTORY_DIR_NAMES = frozenset({'temp', 'archive', '历史'})
+
+
+def discover_named_documents(root, name):
+    """清单发现专用：在显式 root 的**当前文档面**里找同名清单（0 / 1 / 多份交给调用方判）。
+
+    为什么把 ``temp`` / ``archive`` / ``历史`` 排除在「当前契约」之外（依据现行项目规则，
+    ⛔ 不是本轮新定的判据，也⛔ 不是「挑一份」）：
+
+    1. ``project/temp/README.md`` §1–§2：``temp/`` 只放「只用一次 / 随时可以删」的临时件，
+       ⛔ 不放要长期保留的东西，并明写「本目录内容随时可能被清空」 ⇒ 其中的同名副本
+       **不可能是现行契约**。
+    2. ``project/DOC_DESIGN.md`` §6：``archive/`` 是「被谁替代，就放在谁的旁边」的**历史
+       归档**；同文件 §4 的判红也只判专题直接层、``archive/`` 历史件不追溯。
+    3. ``project/AutoDL实验/实验记录/README.md`` §2：``历史/`` 是「写完不再改」的历史层，
+       仍在维护的规则 / 台账留本层。
+    4. 根 ``AGENTS.md``：不把历史归档当现行规则；``kernel/contracts/reading_policy.md``：
+       归档 / 冷件 / 历史快照只在追溯时按编号查证 ⇒ 不在「现行必读」面。
+
+    因此这里排除的是**相对显式 root 的目录名**：⛔ 不看 root 自身或祖先目录名
+    （root 本来就可能位于系统 ``Temp`` 下），⛔ 不忽略规则未点名的其它目录
+    （未知目录里的第二份活跃清单照样让调用方判歧义），⛔ 不按 mtime 挑、
+    ⛔ 不为凑唯一去删改真实历史证据。
+
+    通用枚举仍是 ``_named_documents``（本函数委托它，再按相对路径段过滤），所以
+    「清单发现」与「链接校验 / 安装复制」两套口径各自独立。
+    """
+    root_path = Path(root)
+    current = []
+    for path in _named_documents(root_path, name):
+        try:
+            parts = path.relative_to(root_path).parts[:-1]
+        except ValueError:  # 不在 root 内（正常不会发生）：不静默收下
+            continue
+        if any(part.casefold() in DISCOVERY_HISTORY_DIR_NAMES for part in parts):
+            continue
+        current.append(path)
+    return current
+
+
+#: 围栏代码块的开启标记：行首（允许缩进）连续 3 个以上反引号或波浪号。
+_FENCE_OPEN = re.compile(r'(`{3,}|~{3,})')
+#: 行内代码：同一行内成对的等长反引号串（`` `样例` ``）。
+_INLINE_CODE = re.compile(r'(`+)([^\n]*?)\1')
+
+
+def _blank(chunk):
+    """把一段文本的非换行字符换成空格：长度与换行位置都不变。"""
+    return re.sub(r'[^\n]', ' ', chunk)
+
+
+def mask_markdown_code(text):
+    """把围栏代码块与行内代码遮成空白，避免代码样例被当成 Markdown 链接。
+
+    只遮「链接提取」用的那份文本，⛔ 不改原文件、⛔ 不改集合范围（仍全树、仍扫
+    ``temp/`` / ``archive/``）、⛔ 不改错误上限：
+
+    * 围栏：行首（允许缩进）3 个以上反引号或波浪号开启，遇到同字符且不短于开启串的
+      行关闭；围栏内（含两条围栏行）整行遮成空白。
+    * 行内：同一行内成对反引号包住的片段遮成空白。
+
+    **遮罩保持原长度、保留所有换行**（非换行字符逐字换成空格），所以按 ``match`` 偏移
+    用 ``masked.count('\\n', 0, match.start())`` 算出的行号与原文一致 —— 不把
+    ``tools/check_repository.py::markdown_link_text`` 那种「围栏内只留 newline」的做法
+    照搬，免得将来按偏移定位时行号映射错位。判据（哪些算围栏 / 行内）与该公开检查器一致，
+    但运行时侧独立实现，**不动态 import 工具脚本**。
+    """
+    pieces = []
+    fence = None
+    for line in text.splitlines(keepends=True):
+        stripped = line.lstrip(' \t')
+        if fence is None:
+            opening = _FENCE_OPEN.match(stripped)
+            if opening:
+                fence = opening.group(1)
+                pieces.append(_blank(line))
+                continue
+            pieces.append(_INLINE_CODE.sub(lambda match: _blank(match.group(0)), line))
+        else:
+            if stripped.startswith(fence):
+                fence = None
+            pieces.append(_blank(line))
+    return ''.join(pieces)
+
+
 def _link_targets(text):
-    """按出现顺序给出 Markdown 行内链接的原始目标文本。"""
-    return [match.group('target') for match in _LINK.finditer(text)]
+    """按出现顺序给出 Markdown 行内链接的原始目标文本。
+
+    围栏代码块与行内代码里的样例不是链接，先由 ``mask_markdown_code`` 遮掉再提取；
+    围栏外同样的字面（例如 ``[&](int)``）仍按链接校验，不做按字符串的豁免。
+    """
+    return [match.group('target') for match in _LINK.finditer(mask_markdown_code(text))]
 
 
 def _skip_target(target):

@@ -4,7 +4,7 @@
 //   会话事件事实表（真实 tool/call + 配对 tool/result）、证据核验（主机可核的才算 met）、
 //   finish 边界定位（真实 callId → tool/result 的 seq）、压缩覆盖/整体覆盖判定、轮末证词（HMAC）与
 //   Python 输出信封解析。没有任何 ctx / spawn / 定时器，便于离线单测。
-// PURPOSE: 给 install/dsh-work-round/index.mjs 提供唯一状态源（Python work_round.py）之上的 Host 侧机械核验，
+// PURPOSE: 给本目录 index.mjs 提供唯一状态源（Python work_round.py）之上的 Host 侧机械核验，
 //          保证「布尔/文件存在」不被当成成功、「模型自写 host_attested」不被接受、
 //          轮末压缩只在真实 finish 结果边界上 ack，且非收缩短段有明确 retained 结果而不是假 ack。
 // ORIGIN: 父 session-<UUID> 转达的用户要求与 Python/Host 接口口径
@@ -32,6 +32,9 @@ export const OUTCOMES = Object.freeze(['met', 'not_met', 'inconclusive'])
 export const ACK_SCOPES = Object.freeze(['round', 'overall'])
 /** 轮末证词协议名。 */
 export const ATTEST_PROTOCOL = 'work-round-compaction/1'
+
+/** Host 调 Python 时声明的压缩策略（Host 自己签压缩确认 ⇒ 必须 required；Python 默认仍是 none）。 */
+export const HOST_COMPACTION_POLICY = 'required'
 /** 证据签名协议名（与压缩证词**分域**，避免一份签名被挪到别的用途）。 */
 export const EVIDENCE_PROTOCOL = 'work-round-evidence/1'
 /** 证据签名用途域。 */
@@ -287,6 +290,10 @@ const arg = value => {
  */
 export function pythonArgv(command, params) {
   const argv = [command]
+  // Host 自己就是压缩确认的签出方：会读/签压缩确认的子命令显式声明 required，
+  // ⛔ 不靠「Python 默认 none 也照样 pending」这种巧合（Python 默认仍是 none，见 §15.9.4 分层）。
+  const policy = params.compactionPolicy ?? HOST_COMPACTION_POLICY
+  const withPolicy = () => { if (policy !== undefined) argv.push('--compaction-policy', arg(policy)) }
   if (command === 'begin') {
     argv.push('--exp', arg(params.exp), '--session', arg(params.sessionId), '--workline', arg(params.workline))
     if (params.planPath !== undefined) argv.push('--plan', arg(params.planPath))
@@ -301,6 +308,7 @@ export function pythonArgv(command, params) {
     // Python CLI 的暂停理由参数是 `--reason`（不是 --pause-reason）。
     if (params.pauseReason !== undefined) argv.push('--reason', arg(params.pauseReason))
     if (params.blocker !== undefined) argv.push('--blocker', arg(params.blocker))
+    withPolicy()
     return argv
   }
   if (command === 'resume') {
@@ -317,12 +325,14 @@ export function pythonArgv(command, params) {
     argv.push('--exp', arg(params.exp))
     if (params.workline !== undefined) argv.push('--workline', arg(params.workline))
     if (params.roundId !== undefined) argv.push('--round-id', arg(params.roundId))
+    withPolicy()
     return argv
   }
   if (command === 'ack-compaction') {
     argv.push('--exp', arg(params.exp), '--session', arg(params.sessionId), '--attestation', arg(params.attestationPath))
     argv.push('--scope', arg(params.scope))
     for (const roundId of params.covers ?? []) argv.push('--covers', arg(roundId))
+    withPolicy()
     return argv
   }
   throw fail('WORK_ROUND_ARGV', `未知 Python 子命令：${String(command)}。`)

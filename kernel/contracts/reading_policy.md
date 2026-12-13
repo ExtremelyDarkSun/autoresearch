@@ -90,7 +90,11 @@ CUMULATIVE-DELTA: 2026-11-09 同步研究判据、三态审计、小修、完整
 ## 7 机读清单
 
 `kernel/contracts/reading_required.json` 是「谁在什么阶段必读哪份完整文档」的唯一机读住所。
-每条含 `id` / `role` / `phase` / `path` / `scope=full_document` / `why`。旧anchor只作兼容标记，不缩短读取范围。
+每条含 `id` / `role` / `phase` / `path` / `scope` / `why`；`scope=full_document` 是默认（整份读）。
+**唯一显式例外**：专题现状页（R11）用 `scope=tail_lines` + `tail_lines: N`（最近 N 行），
+沿用源 T1 的最新真人收窄授权；⛔ 这不是通用节选许可，`anchor` 也不缩短读取范围。旧anchor只作兼容标记。
+open 阶段另有实验规则 R12（`project/AutoDL实验/实验记录/EXPERIMENT_RULES.md`）：接手 / 设计判读前
+整份读，⛔ 不用别处摘要或节选代替；它与 R8/R9/R10/R11 一样是**现行 open 义务**，缺它按未读完拒。
 
 ⚠️ 改必读项**只改这个文件**，并跑一次校验：
 `python -m unittest discover -s tests -p 'test_governance.py'`（其中一条会查条目形状）。

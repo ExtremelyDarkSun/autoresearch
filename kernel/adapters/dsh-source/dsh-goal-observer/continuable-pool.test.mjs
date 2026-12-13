@@ -915,3 +915,146 @@ test('§15.10 正例：同一主会话换 agent 实例仍收养（parentSessionI
   assert.equal(h.started.length, 1, '同一主会话换实例不需要新建 child');
   assert.equal(second.sessionId, first.sessionId);
 });
+// ── 2026-12-07（§15.10 真激活前）：beforeTurn 抛错/取消时，strict 不许 retire 旧 child ──
+// 现实路径：wrapper 在 pool.run 之前已成功 persist 一次；pool.run 的 beforeTurn 里第二次 persist 可能临时写/rename 失败。
+// 旧代码随后仍 retire 旧 child —— 等于「真激活前失败」也换人。要求：只有 allowReplacement:false、已有在案条目、
+// 尚未真正调用 startContinuable/sendMessage（deliveryAttempted=false）、池未关闭、条目未 retired 时，本轮不 retire；
+// 明确 dispose:'kept'、reason=pre-delivery-failed；默认 allowReplacement:true 的既有收尾一字不变。
+const assertPreDeliveryKept = error => Boolean(error && error.dispose === 'kept' && error.reason === 'pre-delivery-failed' && error.code === 'PRE_DELIVERY_FAILED');
+
+test('§15.10 真激活前：beforeTurn 抛错（模拟第二次写盘失败）⇒ strict 不 retire、0 新 start/send/stop、条目与预算保留', async () => {
+  const h = makeHarness();
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000, adoptOnParentChange: true });
+  const first = await pool.run({ parent: parentA, key: 'k', prompt: 'x', timeoutMs: 1000 });
+  const entry = pool.entries.get('k');
+  assert.equal(entry.turns, 1);
+  await assert.rejects(
+    () => pool.run({ parent: parentA, key: 'k', prompt: 'y', timeoutMs: 1000, allowReplacement: false, requireExistingSessionId: first.sessionId,
+      beforeTurn: () => { throw Object.assign(new Error('模拟 beforeTurn 第二次写盘失败'), { code: 'EISDIR' }); } }),
+    error => assertPreDeliveryKept(error),
+  );
+  assert.equal(h.started.length, 1, '真激活前失败却新 start 了 child');
+  assert.equal(h.sent.length, 0, '真激活前失败却发了 sendMessage');
+  assert.equal(h.interrupted.length, 0, '真激活前失败却 interrupt 了旧 child');
+  assert.equal(h.drained.length, 0, '真激活前失败却 drain 了旧 child');
+  assert.equal(pool.entries.get('k')?.id, first.sessionId, '旧条目被丢了');
+  assert.equal(pool.entries.get('k')?.turns, 1, '预算被改');
+  assert.equal(pool.entries.get('k')?.busy, false);
+  assert.equal(pool.durable.size, 0);
+  assert.equal(pool.pendingStops.size, 0);
+});
+
+test('§15.10 真激活前：beforeTurn 期间取消（尚未 delivery）⇒ strict 不 retire、0 新 start/send/stop', async () => {
+  const h = makeHarness();
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000, adoptOnParentChange: true });
+  const first = await pool.run({ parent: parentA, key: 'k', prompt: 'x', timeoutMs: 1000 });
+  const controller = new AbortController();
+  await assert.rejects(
+    () => pool.run({ parent: parentA, key: 'k', prompt: 'y', timeoutMs: 1000, signal: controller.signal, allowReplacement: false, requireExistingSessionId: first.sessionId,
+      beforeTurn: () => { controller.abort(new Error('用户取消')); } }),
+    error => assertPreDeliveryKept(error),
+  );
+  assert.equal(h.started.length, 1);
+  assert.equal(h.sent.length, 0);
+  assert.equal(h.interrupted.length, 0);
+  assert.equal(h.drained.length, 0);
+  assert.equal(pool.entries.get('k')?.id, first.sessionId);
+  assert.equal(pool.entries.get('k')?.turns, 1);
+});
+
+test('§15.10 真激活前：默认路径（allowReplacement:true）beforeTurn 抛错仍按既有收尾 retire（未改默认）', async () => {
+  const h = makeHarness();
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000, adoptOnParentChange: true });
+  await pool.run({ parent: parentA, key: 'k', prompt: 'x', timeoutMs: 1000 });
+  await assert.rejects(
+    () => pool.run({ parent: parentA, key: 'k', prompt: 'y', timeoutMs: 1000,
+      beforeTurn: () => { throw new Error('模拟 beforeTurn 失败'); } }),
+    error => error.dispose !== 'kept',
+  );
+  assert.equal(h.interrupted.length, 1, '默认路径的既有收尾被 strict guard 改掉了');
+  assert.equal(h.drained.length, 1);
+  assert.equal(h.sent.length, 0);
+  assert.equal(pool.entries.size, 0);
+});
+// ── 2026-12-07（§15.10 持久 hold）：已尝试 send 后不明失败 ──
+test('§15.10 持久 hold：strict 成功预留 1 轮且不双计；已发送失败保留 hold、普通 run 被挡；显式 repair(absent) 同 childId 解除', async () => {
+  const h = makeHarness();
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000, adoptOnParentChange: true });
+  const first = await pool.run({ parent: parentA, key: 'k', prompt: 'x', timeoutMs: 1000 });
+  assert.equal(pool.entries.get('k').turns, 1);
+  const second = await pool.run({ parent: parentA, key: 'k', prompt: 'y', timeoutMs: 1000, allowReplacement: false, requireExistingSessionId: first.sessionId });
+  assert.equal(second.sessionId, first.sessionId);
+  assert.equal(second.turn, 2, '严格成功没有沿用预留轮');
+  assert.equal(pool.entries.get('k').turns, 2);
+  assert.equal(pool.entries.get('k').held, undefined);
+  // 已发送失败：本轮 foldConsumedWork 报 error（send 已经发生）。
+  h.sdk.agent.foldConsumedWork = () => ({ end: { data: { reason: { kind: 'error' } } } });
+  await assert.rejects(
+    () => pool.run({ parent: parentA, key: 'k', prompt: 'z', timeoutMs: 1000, allowReplacement: false, requireExistingSessionId: first.sessionId }),
+    error => error.code === 'DELIVERY_UNKNOWN' && error.dispose === 'kept',
+  );
+  const held = pool.entries.get('k');
+  assert.equal(held?.held, true, '已发送失败没有留 hold');
+  assert.equal(held?.turns, 3, '已发送失败没有预留轮');
+  assert.equal(h.interrupted.length, 0, '已发送失败却 interrupt');
+  assert.equal(h.drained.length, 0, '已发送失败却 drain');
+  assert.equal(h.started.length, 1);
+  const sentAfterFail = h.sent.length;
+  await assert.rejects(() => pool.run({ parent: parentA, key: 'k', prompt: 'w', timeoutMs: 1000 }), error => error.code === 'DELIVERY_UNKNOWN');
+  assert.equal(h.sent.length, sentAfterFail, 'hold 期间普通 run 仍发了 send');
+  assert.equal((await pool.recover('k', { parent: parentA })).status, 'hold', '自动 recover 触碰了 hold');
+  h.dropChild(first.sessionId);
+  const repair = await pool.recover('k', { parent: parentA, deliveryUnknown: true });
+  assert.equal(repair.status, 'recovered');
+  assert.equal(repair.childId, first.sessionId);
+  h.sdk.agent.foldConsumedWork = () => ({ end: { data: { reason: { kind: 'completed' } } } });
+  const resumed = await pool.run({ parent: parentA, key: 'k', prompt: 'v', timeoutMs: 1000 });
+  assert.equal(resumed.sessionId, first.sessionId);
+  assert.equal(resumed.turn, 4, 'repair 后预算被回退或多计');
+  assert.equal(h.started.length, 1);
+});
+
+test('§15.10 持久 hold：send 同步抛按未知已启动保留 hold，不 retire', async () => {
+  const h = makeHarness();
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000, adoptOnParentChange: true });
+  const first = await pool.run({ parent: parentA, key: 'k', prompt: 'x', timeoutMs: 1000 });
+  const original = h.ctx.subagents.sendMessage;
+  h.ctx.subagents.sendMessage = () => { throw new Error('sync reject'); };
+  try {
+    await assert.rejects(
+      () => pool.run({ parent: parentA, key: 'k', prompt: 'y', timeoutMs: 1000, allowReplacement: false, requireExistingSessionId: first.sessionId }),
+      error => error.code === 'DELIVERY_UNKNOWN' && error.dispose === 'kept',
+    );
+  } finally {
+    h.ctx.subagents.sendMessage = original;
+  }
+  assert.equal(pool.entries.get('k')?.held, true);
+  assert.equal(pool.entries.get('k')?.turns, 2);
+  assert.equal(h.interrupted.length + h.drained.length, 0);
+});
+// ── 2026-12-07（§15.10 历史预算）：已尝试的 prompt 必须计入 historyChars，不能停在旧值 ──
+test('§15.10 历史预算：已发送失败后 historyChars 不得停在旧值；repair(absent) 后重复大 prompt 必须预算拒绝、0 新增 send', async () => {
+  const h = makeHarness();
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000, adoptOnParentChange: true });
+  const first = await pool.run({ parent: parentA, key: 'k', prompt: 'x', timeoutMs: 1000 });
+  const oldChars = pool.entries.get('k').historyChars;
+  const big = 'y'.repeat(600);
+  h.sdk.agent.foldConsumedWork = () => ({ end: { data: { reason: { kind: 'error' } } } });
+  await assert.rejects(
+    () => pool.run({ parent: parentA, key: 'k', prompt: big, timeoutMs: 1000, allowReplacement: false, requireExistingSessionId: first.sessionId }),
+    error => error.code === 'DELIVERY_UNKNOWN',
+  );
+  assert.equal(pool.entries.get('k')?.historyChars, oldChars + big.length, '已尝试的 prompt 没有计入历史预算（不回退不等于实际尝试也计入）');
+  h.dropChild(first.sessionId);
+  const repair = await pool.recover('k', { parent: parentA, deliveryUnknown: true });
+  assert.equal(repair.status, 'recovered');
+  const repaired = pool.entries.get('k') ?? pool.durable.get('k');
+  assert.equal(repaired?.historyChars, oldChars + big.length, 'repair 把历史预算减了');
+  h.sdk.agent.foldConsumedWork = () => ({ end: { data: { reason: { kind: 'completed' } } } });
+  const sentBefore = h.sent.length;
+  await assert.rejects(
+    () => pool.run({ parent: parentA, key: 'k', prompt: big, timeoutMs: 1000, allowReplacement: false, requireExistingSessionId: first.sessionId }),
+    error => error.code === 'NO_REPLACEMENT',
+  );
+  assert.equal(h.sent.length, sentBefore, '预算到线仍发了 send');
+});

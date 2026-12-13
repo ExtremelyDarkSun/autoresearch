@@ -4,6 +4,8 @@
 # 结论：tests 73 / pass 72 / fail 0 / skipped 1（跳过的是可选对照：用本机真实 @deepseek-ai/dsh-tools 再跑一轮，默认不跑）
 # ⛔ 本文件只证明源码逻辑与生成器契约；不证明插件能在真实宿主加载（见 README §6）。
 # 说明：内容是逐字复制的控制台输出；夹具目录用的是系统临时目录，原始件（含具体临时路径）保留在仓库 temp/，不进源码树。
+# 时序（r95 补注）：本文件是 **2026-12-04 r95 改前**的基线读数；改后全量读数见 full-suite-after-r95.txt
+#   （85/84/1，多了 multi-agent.test.mjs 的 12 例；另外一条旧用例因夹具收紧而补齐了「宿主持久会话必须真的存在」的输入）。
 ✔ 缺 pluginPath 直接拒绝：本插件没有 npm 发布物，必须给本地源码路径 (48.6092ms)
 ✔ pluginPath 不是绝对路径也拒绝 (36.3006ms)
 ✔ 出厂默认 enabled:false，name 指向 pluginPath 下的 index.mjs，projectRoot 取 workspace (35.9158ms)

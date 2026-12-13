@@ -1,22 +1,36 @@
 {
   "name": "@autoresearch/dsh-goal-observer",
-  "version": "0.2.0",
+  "version": "0.3.10",
   "private": true,
   "type": "module",
-  "description": "Host 插件：为带 objectivePrefix 的原生 goal 生成每轮观察指令；只追加独立来源消息，失败继续，绝不暂停 goal，通知默认关闭。",
+  "description": "Host 插件：为带 objectivePrefix 的原生 goal 生成每轮观察指令；默认走按专题固定的无工具续接包装，显式 stateless 才直调；可选 rootSessionIds 精确限制根会话，observeOnly 只观察不改控制面，disarmOnDispose 支持共存实例卸载不 disarm；失败继续，绝不暂停 goal，通知默认关闭。",
   "main": "./index.mjs",
   "exports": {
     ".": "./index.mjs",
     "./core": "./observer-core.mjs",
+    "./continuation": "./observer-continuation.mjs",
     "./package.json": "./package.json"
   },
   "files": [
     "index.mjs",
     "observer-core.mjs",
+    "observer-continuation.mjs",
+    "continuable.mjs",
+    "observer-turn-queue.mjs",
+    "ask-lifecycle.mjs",
+    "question-handoff-protocol.mjs",
+    "question-notifier.mjs",
+    "question-handoff-provider.mjs",
+    "question-handoff-scope.mjs",
     "cordis.patch.yml",
     "README.md",
     "package.json.README.md"
   ],
+  "questionHandoffMirror": {
+    "source": "../question-handoff/handoff-scope.mjs",
+    "sourceSha256": "a048a6aca241ca4548e55f0fe7480a8f9018a4d465cd857fa7fbc06fd23da4f3",
+    "note": "question-handoff-scope.mjs 是上述唯一源的逐字生成副本；parity 测试按字节相等。"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

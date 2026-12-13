@@ -20,6 +20,10 @@
 //         packages/core/tools/src/index.ts（tools.guard / ToolRunContext.exec.agent）、
 //         packages/compaction/compaction/src/index.ts（CompactionEngine 原 API）。
 // ⛔ 不连远端、不改专题、不改 profile（写入只经 install.mjs 的显式 apply，由主会话执行）、不伪造状态。
+// CUMULATIVE-DELTA(r102, 2026-12-10): 范围门的专题绑定模块不再写死 `<projectRoot>/install/dsh-status-review/binding.mjs`
+//   （可移植核心仓布局里没有那层 ⇒ 默认路径恒失效、只能靠测试显式注入）。改成 `resolveTopicBindingModule`：
+//   显式 config.topicBindingModule > 显式环境变量 > 显式结构根候选（项目 install 布局 → 插件同级 ../dsh-status-review），
+//   真实 import 核验 exported boundTopics；⛔ 不按 cwd、⛔ 不猜祖先、显式写错不回退、缺件 fail-closed。
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -36,7 +40,7 @@ import {
   resolveWithin, sha256Bytes, sha256Text, signHostAttestedEntry, surfaceNodesOf, verifyEvidence,
   verifyIncrementalCoverage,
 } from './core.mjs'
-import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, resolvePythonExe, runFixedCommand } from './runner.mjs'
+import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, defaultScriptPath, resolvePythonExe, runFixedCommand } from './runner.mjs'
 
 export const name = 'work-round'
 /** 需要宿主服务：agents（根会话判定与注册表）、tools（根级守卫注册）。
@@ -300,6 +304,102 @@ export function buildHelperContext(scopes, names = HELPER_SERVICE_NAMES) {
   return facade
 }
 
+/** 显式指定专题绑定模块的环境变量名（本插件自己的名字，⛔ 不借用别人的私有变量）。 */
+export const TOPIC_BINDING_ENV = 'WORK_ROUND_TOPIC_BINDING_MODULE'
+/** 本插件目录（按模块位置算，⛔ 不用 cwd；冻结 release 里也成立）。 */
+const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
+/** 权威专题绑定适配器的仓库内相对位置（`<…>/dsh-source/dsh-status-review/binding.mjs`）。 */
+const BINDING_RELATIVE = ['dsh-status-review', 'binding.mjs']
+
+/**
+ * 专题绑定权威模块的默认候选路径：**只按显式结构根**枚举，⛔ 不读 `process.cwd()`、⛔ 不向上猜祖先。
+ * ① `project-install`：已部署的研究项目 `<projectRoot>/install/dsh-status-review/binding.mjs`
+ *    （`root` 参数就是项目根，适配器只读 `<root>/AutoDL实验/框架/state/topics.sqlite`，⛔ 不跨 scope 读库）；
+ * ② `plugin-sibling`：本插件同级源码布局 `<pluginDir>/../dsh-status-review/binding.mjs`
+ *    （插件在 `kernel/adapters/dsh-source/dsh-work-round/`，适配器在 `kernel/adapters/dsh-source/dsh-status-review/`）。
+ * ⚠️ 冻结 release（`<pluginDir>/releases/<hash>/`）**没有**同级适配器 ⇒ 由 install.mjs 把**已核验的绝对路径**
+ *    写进 profile 入口的 `topicBindingModule`（那才是它在默认位置解析的等价物），install.test.mjs 覆盖这条链。
+ * @param {{projectRoot?: string, pluginDir?: string}} spec - 输入。
+ * @returns {Array<{origin: 'project-install'|'plugin-sibling', path: string}>} 去重后的绝对路径候选（顺序即优先级）。
+ */
+export function topicBindingCandidates({ projectRoot, pluginDir = PLUGIN_DIR } = {}) {
+  const candidates = []
+  const push = (origin, specifier) => {
+    if (typeof specifier !== 'string' || specifier === '') return
+    const resolved = path.resolve(specifier)
+    if (candidates.some(item => item.path === resolved)) return
+    candidates.push({ origin, path: resolved })
+  }
+  if (typeof projectRoot === 'string' && projectRoot !== '') {
+    push('project-install', path.join(projectRoot, 'install', ...BINDING_RELATIVE))
+  }
+  push('plugin-sibling', path.join(pluginDir, '..', ...BINDING_RELATIVE))
+  return candidates
+}
+
+/**
+ * 解析并**真实 import 核验**专题绑定模块（导出 `boundTopics(root, sessionId)` 才算可用）。
+ * 顺序：显式 `config.topicBindingModule` > 显式环境变量 `WORK_ROUND_TOPIC_BINDING_MODULE` > 默认结构根候选。
+ * ⚠️ 显式来源是**排他的**：配置写错就明确失败，⛔ 不静默回退到默认布局（否则「配置写错」会被悄悄掩盖）。
+ * @param {object} spec - 输入。
+ * @param {string} [spec.projectRoot] - 项目根（已部署布局的锚点）。
+ * @param {string} [spec.pluginDir] - 插件目录（缺省本文件目录）。
+ * @param {string} [spec.topicBindingModule] - 显式模块（绝对路径或 file: URL）。
+ * @param {object} [spec.env] - 环境变量来源（缺省 process.env）。
+ * @returns {Promise<{available: boolean, source: string|null, origin: string, sha256: string|null, fn?: Function,
+ *   error: string|null, tried: Array<{origin: string, path: string, reason: string, file?: string}>}>} 解析结果。
+ */
+export async function resolveTopicBindingModule({ projectRoot, pluginDir = PLUGIN_DIR, topicBindingModule, env = process.env } = {}) {
+  const tried = []
+  const explicit = typeof topicBindingModule === 'string' && topicBindingModule !== '' ? topicBindingModule : undefined
+  const envValue = typeof env?.[TOPIC_BINDING_ENV] === 'string' && env[TOPIC_BINDING_ENV] !== '' ? env[TOPIC_BINDING_ENV] : undefined
+  const candidates = explicit !== undefined
+    ? [{ origin: 'config', specifier: explicit }]
+    : (envValue !== undefined
+      ? [{ origin: 'env', specifier: envValue }]
+      : topicBindingCandidates({ projectRoot, pluginDir }).map(item => ({ origin: item.origin, specifier: item.path })))
+  for (const { origin, specifier } of candidates) {
+    if (!(specifier.startsWith('file:') || path.isAbsolute(specifier))) {
+      tried.push({ origin, path: specifier, reason: '不是绝对路径或 file: URL（⛔ 不按 cwd 解析）' })
+      continue
+    }
+    const filePath = specifier.startsWith('file:') ? fileURLToPath(specifier) : specifier
+    const url = specifier.startsWith('file:') ? specifier : pathToFileURL(filePath).href
+    if (!fs.existsSync(filePath)) {
+      tried.push({ origin, path: filePath, reason: '文件不存在', file: filePath })
+      continue
+    }
+    try {
+      const module = await import(url)
+      const fn = typeof module?.boundTopics === 'function' ? module.boundTopics : undefined
+      if (fn === undefined) {
+        tried.push({
+          origin, path: filePath, file: filePath,
+          reason: `没有导出 boundTopics（导出：${Object.keys(module ?? {}).join('、') || '(无)'}）`,
+        })
+        continue
+      }
+      const sha256 = createHash('sha256').update(await fsp.readFile(filePath)).digest('hex')
+      return { available: true, source: filePath, origin, sha256, fn, error: null, tried }
+    } catch (error) {
+      tried.push({ origin, path: filePath, file: filePath, reason: reasonOf(error) })
+    }
+  }
+  const error = tried.length === 0
+    ? '没有任何专题绑定模块候选（projectRoot 与 pluginDir 都为空）：⛔ 不做轮末压缩。'
+    : `读不到专题绑定权威实现 boundTopics（已试：${tried.map(item => `${item.path} ← ${item.reason}`).join('；')}）：`
+      + '⛔ 不做轮末压缩、不调摘要模型；可用 config.topicBindingModule 或环境变量 '
+      + `${TOPIC_BINDING_ENV} 指定已核验的绝对路径（⛔ 不按 cwd 解析）。`
+  return { available: false, source: null, origin: 'none', sha256: null, fn: undefined, error, tried }
+}
+
+/** 把一次解析失败压成可直接进诊断/状态的一行（⛔ 不写任何凭据）。 */
+function bindingFailureText(topicBinding) {
+  if (topicBinding.available === true) return null
+  const tried = (topicBinding.tried ?? []).map(item => `${item.path} ← ${item.reason}`).join('；')
+  return `${topicBinding.error ?? '不可用'}${tried === '' ? '' : `（候选：${tried}）`}`
+}
+
 /**
  * 挂载工作轮插件。
  * @param {object} ctx - Cordis 上下文（需要 agents/tools；llm/tokenMeter/sessions/compaction 作为增量 helper 的可选依赖）。
@@ -320,6 +420,10 @@ export function buildHelperContext(scopes, names = HELPER_SERVICE_NAMES) {
  * @param {string} [config.incrementalModule] - 可选：增量压缩公开函数所在模块（绝对路径或 file: URL），
  *        仅在原 ctx.compaction 缺对应模式的方法时使用；导出名 `runIncrementalCompaction({ctx,agent,end,owner},signal?)`。
  * @param {string} [config.evidenceDir] - 配对证据记录文件落点（项目根内相对目录，缺省 temp/work_round/evidence）。
+ * @param {string} [config.topicBindingModule] - 范围门用的专题绑定模块（绝对路径或 file: URL，必须导出
+ *        `boundTopics(root, sessionId)`）。**缺省按显式结构根发现**：`<projectRoot>/install/dsh-status-review/binding.mjs`
+ *        → 插件同级 `<pluginDir>/../dsh-status-review/binding.mjs`；环境变量 `WORK_ROUND_TOPIC_BINDING_MODULE` 可覆盖；
+ *        显式给了就不回退（写错直接 fail-closed，⛔ 不按 cwd 解析）。
  * @param {object} [dependencies] - 测试注入：defineTool / runPython / statFile / attestKey / evidenceKey / compaction / now。
  * @returns {Promise<void>}
  */
@@ -337,7 +441,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   await fsp.mkdir(stateDir, { recursive: true })
   const spawnDir = path.join(stateDir, 'spawn')
   const nowMs = dependencies.now ?? (() => Date.now())
-  const scriptPath = config.scriptPath ?? path.join(projectRoot, 'AutoDL实验', 'tool', 'work_round.py')
+  const scriptPath = config.scriptPath ?? defaultScriptPath(projectRoot)
+    ?? path.join(projectRoot, 'AutoDL实验', 'tool', 'work_round.py')
   const pythonExe = resolvePythonExe(config.pythonExe)
   const timeoutMs = Number.isFinite(config.timeoutMs) && config.timeoutMs > 0 ? config.timeoutMs : DEFAULT_TIMEOUT_MS
   const toolTimeoutMs = Number.isFinite(config.toolTimeoutMs) && config.toolTimeoutMs > 0 ? config.toolTimeoutMs : 300000
@@ -452,51 +557,41 @@ export async function apply(ctx, config = {}, dependencies = {}) {
 
   /**
    * 轮末增量压缩的**范围门**依赖：当前会话有效专题绑定的权威只读查询。
-   * 复用仓库内既有实现 `install/dsh-status-review/binding.mjs` 的 `boundTopics(root, sessionId)`
+   * 复用仓库内既有实现 `dsh-status-review/binding.mjs` 的 `boundTopics(root, sessionId)`
    * （精确会话 ID、当前代际、open 任期、专题 active/paused），⛔ 不复制它的 SQL、不另立一套判据，
    * 也⛔ 不在这里 claim/recover/自动绑定专题（只读查询）。
-   * ⚠️ 冻结 release 目录里**不能**写静态相对 import（`../dsh-status-review/binding.mjs` 在释放目录下解析会错），
-   * 所以运行时按 `config.projectRoot` 解析绝对路径再动态 import；解析不到/导入失败就 fail-closed（不压缩）。
+   * 模块来源只走 `resolveTopicBindingModule`（显式配置 → 显式环境变量 → 显式结构根候选）；
+   * ⛔ 不写死 `install/dsh-status-review/binding.mjs`（可移植核心仓布局里没有那层），也⛔ 不按 cwd 解析；
+   * 解析不到/导入失败/没有 boundTopics 一律 fail-closed（不压缩），并把「试过哪里」如实报出来。
    */
-  const topicBinding = { configured: false, source: null, sha256: null, available: false, fn: undefined, error: undefined }
+  const topicBinding = { configured: false, source: null, origin: 'none', sha256: null, available: false, fn: undefined, error: undefined, tried: [] }
   {
     const injected = dependencies.boundTopics
     if (typeof injected === 'function') {
       topicBinding.configured = true
       topicBinding.source = 'injected:boundTopics'
+      topicBinding.origin = 'injected'
       topicBinding.fn = injected
       topicBinding.available = true
     } else {
-      const specifier = typeof config.topicBindingModule === 'string' && config.topicBindingModule !== ''
-        ? config.topicBindingModule
-        : path.join(projectRoot, 'install', 'dsh-status-review', 'binding.mjs')
       topicBinding.configured = true
-      try {
-        let url
-        if (specifier.startsWith('file:')) {
-          url = specifier
-          topicBinding.source = specifier
-        } else if (path.isAbsolute(specifier)) {
-          url = pathToFileURL(specifier).href
-          topicBinding.source = specifier
-        } else {
-          throw new Error(`topicBindingModule 只接受绝对路径或 file: URL（⛔ 不接受裸包名/相对路径）：${specifier}`)
-        }
-        const filePath = url.startsWith('file:') ? fileURLToPath(url) : undefined
-        if (filePath !== undefined && fs.existsSync(filePath)) {
-          try { topicBinding.sha256 = sha256Text(await fsp.readFile(filePath)) } catch { /* 哈希算不出不阻断，会记进 loaded.json */ }
-        }
-        const module = await import(url)
-        const fn = typeof module.boundTopics === 'function' ? module.boundTopics : undefined
-        if (fn === undefined) throw new Error(`模块没有导出 boundTopics（导出：${Object.keys(module).join('、') || '(无)'}）。`)
-        topicBinding.fn = fn
-        topicBinding.available = true
-      } catch (error) {
-        topicBinding.available = false
-        topicBinding.fn = undefined
-        topicBinding.error = reasonOf(error)
+      const resolved = await resolveTopicBindingModule({
+        projectRoot,
+        topicBindingModule: config.topicBindingModule,
+        // 显式传 process.env：注入面清晰，也便于测试不碰真实环境。
+        env: process.env,
+      })
+      topicBinding.source = resolved.source
+      topicBinding.origin = resolved.origin
+      topicBinding.sha256 = resolved.sha256
+      topicBinding.available = resolved.available === true
+      topicBinding.fn = resolved.fn
+      topicBinding.tried = resolved.tried ?? []
+      topicBinding.error = resolved.available === true ? undefined : bindingFailureText(resolved)
+      if (topicBinding.available !== true) {
         await diagnostic('topic-binding-unavailable', {
-          source: topicBinding.source, sha256: topicBinding.sha256, reason: topicBinding.error,
+          source: topicBinding.source, origin: topicBinding.origin, sha256: topicBinding.sha256,
+          reason: topicBinding.error, tried: topicBinding.tried.map(item => `${item.path} ← ${item.reason}`),
         })
       }
     }
@@ -517,7 +612,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       exp: pending?.exp ?? state.exp ?? null, workline: pending?.workline ?? state.workline ?? null,
       round: pending?.roundId ?? null,
       rootSession: agent?.session?.header !== undefined && agent?.session?.header !== null,
-      bindingSource: topicBinding.source, bindingAvailable: topicBinding.available === true, topics: [],
+      bindingSource: topicBinding.source, bindingOrigin: topicBinding.origin,
+      bindingAvailable: topicBinding.available === true, bindingSha256: topicBinding.sha256, topics: [],
     }
     if (scope.rootSession !== true || sessionId === '') {
       return { ok: false, code: 'WORK_ROUND_SCOPE_NOT_ROOT_SESSION', scope, reason: '拿不到根会话身份：⛔ 不做轮末压缩（不调摘要模型）。' }
@@ -1465,6 +1561,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         exp: scopeProbe.scope.exp, workline: scopeProbe.scope.workline, round: scopeProbe.scope.round,
         topics: scopeProbe.scope.topics, rootSession: scopeProbe.scope.rootSession,
         bindingAvailable: scopeProbe.scope.bindingAvailable, bindingSource: scopeProbe.scope.bindingSource,
+        bindingOrigin: scopeProbe.scope.bindingOrigin, bindingSha256: scopeProbe.scope.bindingSha256,
         lastRefusals: state.pending?.scopeRefusals ?? 0,
         rule: '仅对本项目根会话 + 当前有效专题绑定的轮做轮末增量压缩；⛔ 不自动绑定专题，⛔ 未绑定不调摘要模型。',
       },
@@ -2296,10 +2393,14 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       },
       evidence: { protocol: 'work-round-evidence/1', signed: true, domainSeparated: true },
       topicBinding: {
-        source: topicBinding.source, sha256: topicBinding.sha256, available: topicBinding.available === true,
+        source: topicBinding.source, origin: topicBinding.origin, sha256: topicBinding.sha256,
+        available: topicBinding.available === true,
         error: topicBinding.error ?? null,
-        note: '轮末增量压缩的范围门复用 install/dsh-status-review/binding.mjs 的 boundTopics(root, sessionId)；'
-          + '只在运行时按 projectRoot 解析绝对路径动态 import（冻结 release 目录不写静态相对 import），⛔ 不复制 SQL、不自动绑定专题。',
+        candidates: topicBinding.tried.map(item => ({ origin: item.origin, path: item.path, reason: item.reason })),
+        note: '轮末增量压缩的范围门复用 dsh-status-review/binding.mjs 的 boundTopics(root, sessionId)；'
+          + '模块默认按显式结构根发现：<projectRoot>/install/dsh-status-review/binding.mjs 或插件同级 ../dsh-status-review/binding.mjs，'
+          + '⛔ 不按 cwd、⛔ 不猜祖先；冻结 release（releases/<hash>/ 没有同级适配器）由 install.mjs 写入已核验的绝对路径 topicBindingModule；'
+          + '⛔ 不复制 SQL、不自动绑定专题，读不到就 fail-closed（不压缩）。',
       },
       ackedLedger: { file: ackedFile, entries: Object.keys(ackedMap).length, rule: 'ack 被 Python 接受 ⇒ 先落账本再清 pending；adopt/finish 见到账本一律不重建。' },
       policy: {

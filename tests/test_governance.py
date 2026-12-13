@@ -1060,6 +1060,9 @@ class TemplateTests(GovCase):
 
 
 class ReadingRequiredTests(unittest.TestCase):
+    #: 专题占位条目（`{topic}`）的锚点核对用**骨架模板**：安装/新建时还没有具体专题实例。
+    TOPIC_TEMPLATES = {'TOPIC.md': 'topic.template.md', 'STATUS.md': 'status_page.template.md'}
+
     def test_entries_shape_and_anchors_exist(self):
         path = ROOT / "kernel" / "contracts" / "reading_required.json"
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -1076,6 +1079,16 @@ class ReadingRequiredTests(unittest.TestCase):
                                 f"{entry.get('id')} 的 {key} 必须非空")
             self.assertIn(entry["role"], gov.ROLE_NAMES,
                           f"{entry['id']} 的 role 不在已知角色里")
+            if "{topic}" in entry["path"]:
+                # 专题占位条目：前缀目录必须真实存在；锚点在对应骨架模板里必须能找到。
+                self.assertEqual(1, entry["path"].count("{topic}"), entry["id"])
+                prefix = entry["path"].split("{topic}", 1)[0]
+                self.assertTrue((ROOT / prefix).is_dir(), f"{entry['id']} 的前缀目录不存在：{prefix}")
+                template = ROOT / "kernel" / "templates" / self.TOPIC_TEMPLATES[
+                    pathlib.Path(entry["path"]).name]
+                self.assertIn(entry["anchor"], template.read_text(encoding="utf-8"),
+                              f"{entry['id']} 的 anchor 在骨架模板里找不到")
+                continue
             target = ROOT / entry["path"]
             self.assertTrue(target.is_file(), f"{entry['id']} 指向的文件不存在：{entry['path']}")
             self.assertIn(entry["anchor"], target.read_text(encoding="utf-8"),
