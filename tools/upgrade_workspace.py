@@ -31,8 +31,15 @@ def inside(root, relative):
     if not relative or '\\' in relative or ':' in relative or rel.is_absolute() or '..' in rel.parts:
         raise ValueError('非法受管路径：' + relative)
     target = root / relative
-    if target.is_symlink() or not target.resolve().is_relative_to(root):
-        raise ValueError('受管路径越界或为符号链接：' + relative)
+    if not target.resolve().is_relative_to(root):
+        raise ValueError('受管路径越界：' + relative)
+    for part in (target, *target.parents):
+        if part == root:
+            break
+        if part.is_symlink() or getattr(part, 'is_junction', lambda: False)():
+            raise ValueError('受管路径含符号链接或目录联接：' + relative)
+    if target.is_file() and target.stat().st_nlink > 1:
+        raise ValueError('受管文件存在硬链接：' + relative)
     return target
 
 

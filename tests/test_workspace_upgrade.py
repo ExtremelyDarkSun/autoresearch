@@ -4,6 +4,7 @@
 # ORIGIN: tools/upgrade_workspace.py 的升级边界。
 # CUMULATIVE-DELTA: 首版。使用真实模板和隔离临时工作区。
 import hashlib
+import os
 import json
 from pathlib import Path
 import tempfile
@@ -11,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from kernel.autoresearch.project_layout import initialize_layout
-from tools.upgrade_workspace import ROOT, POINTER, upgrade
+from tools.upgrade_workspace import ROOT, POINTER, inside, upgrade
 
 
 class WorkspaceUpgradeTests(unittest.TestCase):
@@ -95,6 +96,22 @@ class WorkspaceUpgradeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             upgrade(self.root, apply=True)
         self.assertEqual(before, self.snapshot())
+
+    def test_managed_targets_reject_parent_links_and_hardlinks(self):
+        research = self.root / 'research'
+        research.mkdir()
+        evidence = research / 'STATUS.md'
+        evidence.write_bytes(b'Protected research\n')
+        contract_dir = self.root / 'AutoDL实验/框架/contracts'
+        parent_alias = contract_dir / 'alias'
+        parent_alias.symlink_to(research, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            inside(self.root, 'AutoDL实验/框架/contracts/alias/STATUS.md')
+        hard_alias = contract_dir / 'hard-alias.md'
+        os.link(evidence, hard_alias)
+        with self.assertRaises(ValueError):
+            inside(self.root, 'AutoDL实验/框架/contracts/hard-alias.md')
+        self.assertEqual(evidence.read_bytes(), b'Protected research\n')
 
     def test_no_implicit_profile_or_database_operations(self):
         self.stale_entry()
