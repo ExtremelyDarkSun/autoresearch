@@ -54,16 +54,22 @@ class WorkspaceUpgradeTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
 
     def test_append_entry_preserves_local_bytes_and_is_idempotent(self):
-        original = self.entry.read_bytes() + b'\nLocal policy\n'
-        self.entry.write_bytes(original)
-        result = upgrade(self.root, apply=True, install_entry=True)
-        self.assertTrue(result['applied'])
-        self.assertEqual(self.entry.read_bytes(), original + POINTER.encode('utf-8'))
-        before = self.snapshot()
-        again = upgrade(self.root, apply=True, install_entry=True)
-        # 已安装的受管入口与模板仍有差异，但不能重新覆盖原本地内容。
-        self.assertFalse(again['applied'])
-        self.assertEqual(before, self.snapshot())
+        base = self.root
+        for name, extra in [('managed', b''), ('locally-modified', b'\nLocal policy\n')]:
+            with self.subTest(entry=name):
+                self.root = base / name
+                initialize_layout(ROOT, self.root)
+                self.entry = self.root / 'AGENTS.md'
+                self.manifest = self.root / '.autoresearch/layout-manifest.json'
+                original = self.entry.read_bytes() + extra
+                self.entry.write_bytes(original)
+                result = upgrade(self.root, apply=True, install_entry=True)
+                self.assertTrue(result['applied'])
+                self.assertEqual(self.entry.read_bytes(), original + POINTER.encode('utf-8'))
+                before = self.snapshot()
+                again = upgrade(self.root, apply=True, install_entry=True)
+                self.assertFalse(again['applied'])
+                self.assertEqual(before, self.snapshot())
 
     def test_apply_has_verified_backup_and_preserves_research(self):
         self.stale_entry()

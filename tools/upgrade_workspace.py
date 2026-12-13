@@ -74,22 +74,19 @@ def upgrade(workspace, *, framework=ROOT, apply=False, install_entry=False):
         path = inside(root, rel)
         old = path.read_bytes() if path.is_file() else None
         data, source_sha, info = layout._render(item, root, plan['planned'])
+        preserve_entry = rel == ENTRY and old is not None and install_entry
+        if rel == ENTRY and old is not None and b'<!-- behavior-alignment-entry:v1 -->' in old:
+            unchanged.append(rel)
+            continue
+        if preserve_entry:
+            data = old + POINTER.encode('utf-8')
         if data == old:
             unchanged.append(rel)
             continue
         previous = existing.get(rel)
-        if rel == ENTRY and old is not None and b'<!-- behavior-alignment-entry:v1 -->' in old:
-            unchanged.append(rel)
+        if old is not None and (not previous or digest(old) != previous.get('sha256')) and not preserve_entry:
+            conflicts.append(rel)
             continue
-        if old is not None and (not previous or digest(old) != previous.get('sha256')):
-            if rel == ENTRY and install_entry:
-                if b'<!-- behavior-alignment-entry:v1 -->' in old:
-                    unchanged.append(rel)
-                    continue
-                data = old + POINTER.encode('utf-8')
-            else:
-                conflicts.append(rel)
-                continue
         record = dict(previous or {}, path=rel, origin=item['origin'], source=item['source_label'],
                       sha256=digest(data), bytes=len(data), source_sha256=source_sha,
                       rewritten=digest(data) != source_sha, links_rewritten=info['links'],
