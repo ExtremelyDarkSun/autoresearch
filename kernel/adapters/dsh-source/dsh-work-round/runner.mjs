@@ -54,6 +54,16 @@ export function entryPrefixOf(scriptPath) {
   return meta === undefined ? [] : [...meta.prefix]
 }
 
+/** 固定布局的工作区参数，不按文件内容/执行结果猜测，不失败后重试另一种参数。 */
+export function entryRootArgv({ projectRoot, frameworkRoot = projectRoot, scriptPath }) {
+  assertFixedScript({ projectRoot, frameworkRoot, scriptPath, exists: false })
+  const relative = path.relative(frameworkRoot, scriptPath)
+  const legacy = path.join('AutoDL实验', 'tool', 'work_round.py')
+  const isLegacy = process.platform === 'win32'
+    ? relative.toLowerCase() === legacy.toLowerCase() : relative === legacy
+  return [isLegacy ? '--root' : '--workspace', projectRoot]
+}
+
 /**
  * 在项目根下按固定顺序找可用的入口（只读判断存在性，不执行）。
  * @param {string} projectRoot - 项目根绝对路径。
@@ -65,7 +75,7 @@ export function defaultScriptPath(projectRoot) {
     const meta = ENTRY_SCRIPTS[name]
     for (const dirs of meta.dirs) {
       const candidate = path.join(projectRoot, ...dirs, name)
-      if (fs.existsSync(candidate)) return candidate
+      if (fs.existsSync(candidate)) return assertFixedScript({ frameworkRoot: projectRoot, scriptPath: candidate })
     }
   }
   return undefined
@@ -92,10 +102,13 @@ export function resolvePythonExe(explicit) {
 
 /**
  * 校验入口必须是**枚举过**的仓库内固定位置（⛔ 不允许任意脚本、不允许逃出枚举目录）。
- * @param {{projectRoot: string, scriptPath: string, exists?: boolean}} spec - 输入。
+ * @param {{projectRoot?: string, frameworkRoot?: string, scriptPath: string, exists?: boolean}} spec - frameworkRoot 缺省 projectRoot；只决定入口根，不改变执行 cwd。
  * @returns {string} 校验后的绝对路径。
  */
-export function assertFixedScript({ projectRoot, scriptPath, exists = true }) {
+export function assertFixedScript({ projectRoot, frameworkRoot = projectRoot, scriptPath, exists = true }) {
+  if (typeof frameworkRoot !== 'string' || !path.isAbsolute(frameworkRoot)) {
+    throw fail('WORK_ROUND_SCRIPT', 'frameworkRoot（缺省 projectRoot）必须是显式绝对路径；不按 cwd 或祖先猜代码根。')
+  }
   if (typeof scriptPath !== 'string' || !path.isAbsolute(scriptPath)) {
     throw fail('WORK_ROUND_SCRIPT', `入口脚本必须是绝对路径（收到 ${JSON.stringify(scriptPath)}）。`)
   }
@@ -105,13 +118,28 @@ export function assertFixedScript({ projectRoot, scriptPath, exists = true }) {
     throw fail('WORK_ROUND_SCRIPT', `本插件只允许跑固定入口 ${Object.keys(ENTRY_SCRIPTS).join(' / ')}（收到 ${name}）。`)
   }
   const actualDir = path.dirname(path.resolve(scriptPath))
-  const expectedDirs = meta.dirs.map(dirs => path.resolve(projectRoot, ...dirs))
-  const matched = expectedDirs.some(dir => dir.toLowerCase() === actualDir.toLowerCase())
+  const expectedDirs = meta.dirs.map(dirs => path.resolve(frameworkRoot, ...dirs))
+  const samePath = (a, b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+  const matched = expectedDirs.some(dir => samePath(dir, actualDir))
   if (!matched) {
     throw fail('WORK_ROUND_SCRIPT', `${name} 必须位于 ${expectedDirs.join(' 或 ')}（收到 ${actualDir}）。`)
   }
   if (exists && !fs.existsSync(scriptPath)) {
     throw fail('WORK_ROUND_PYTHON_MISSING', `找不到固定入口 ${scriptPath}：Python 侧接口还未就位，本轮不当作成功（也不会伪造状态）。`)
+  }
+  // 即使诊断调用 exists=false，现存入口也必须核真实路径，不能借链接逃逸。
+  if (exists || fs.existsSync(scriptPath)) {
+    try {
+      const rootReal = fs.realpathSync(frameworkRoot)
+      const scriptReal = fs.realpathSync(scriptPath)
+      const relative = path.relative(rootReal, scriptReal)
+      if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)
+        || !fs.statSync(scriptReal).isFile()) {
+        throw new Error('入口不是根内普通文件（可能为符号链接或目录联接逃逸）')
+      }
+    } catch (error) {
+      throw fail('WORK_ROUND_SCRIPT', `固定入口真实路径核验失败：${reasonOf(error)}`)
+    }
   }
   return scriptPath
 }
@@ -261,7 +289,7 @@ export async function runWorkRoundPython({
  * @returns {Promise<object>} 结果。
  */
 export async function runFixedCommand(spec) {
-  assertFixedScript({ projectRoot: spec.projectRoot, scriptPath: spec.scriptPath, exists: spec.requireScript !== false })
+  assertFixedScript({ projectRoot: spec.projectRoot, frameworkRoot: spec.frameworkRoot, scriptPath: spec.scriptPath, exists: spec.requireScript !== false })
   return runWorkRoundPython(spec)
 }
 

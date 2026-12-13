@@ -40,7 +40,7 @@ import {
   resolveWithin, sha256Bytes, sha256Text, signHostAttestedEntry, surfaceNodesOf, verifyEvidence,
   verifyIncrementalCoverage,
 } from './core.mjs'
-import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, defaultScriptPath, resolvePythonExe, runFixedCommand } from './runner.mjs'
+import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, defaultScriptPath, entryRootArgv, resolvePythonExe, runFixedCommand } from './runner.mjs'
 
 export const name = 'work-round'
 /** 需要宿主服务：agents（根会话判定与注册表）、tools（根级守卫注册）。
@@ -404,7 +404,8 @@ function bindingFailureText(topicBinding) {
  * 挂载工作轮插件。
  * @param {object} ctx - Cordis 上下文（需要 agents/tools；llm/tokenMeter/sessions/compaction 作为增量 helper 的可选依赖）。
  * @param {object} [config] - 配置。
- * @param {string} [config.projectRoot] - 项目根绝对路径（必填）。
+ * @param {string} [config.projectRoot] - 研究工作区绝对路径（必填；cwd、证据和状态边界）。
+ * @param {string} [config.frameworkRoot] - 显式代码入口根绝对路径（缺省 projectRoot；不按 cwd/祖先发现）。
  * @param {string} [config.profileDir] - profile 目录（缺省按来源链）。
  * @param {string} [config.stateDir] - Host 状态目录（缺省 <profile>/.plugin-manager/state/work-round/<项目哈希>）。
  * @param {string} [config.scriptPath] - 固定脚本路径（缺省 <项目根>/AutoDL实验/tool/work_round.py）。
@@ -441,8 +442,14 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   await fsp.mkdir(stateDir, { recursive: true })
   const spawnDir = path.join(stateDir, 'spawn')
   const nowMs = dependencies.now ?? (() => Date.now())
-  const scriptPath = config.scriptPath ?? defaultScriptPath(projectRoot)
-    ?? path.join(projectRoot, 'AutoDL实验', 'tool', 'work_round.py')
+  const frameworkRoot = config.frameworkRoot ?? projectRoot
+  if (typeof frameworkRoot !== 'string' || !path.isAbsolute(frameworkRoot)) {
+    throw new Error('work-round 的 config.frameworkRoot 必须是显式绝对路径；省略时沿用 projectRoot。')
+  }
+  const scriptPath = config.scriptPath ?? defaultScriptPath(frameworkRoot)
+    ?? path.join(frameworkRoot, 'AutoDL实验', 'tool', 'work_round.py')
+  // 缺入口仍在调用时明确报错；现存入口在挂载前也必须通过白名单与真实路径检查。
+  assertFixedScript({ projectRoot, frameworkRoot, scriptPath, exists: false })
   const pythonExe = resolvePythonExe(config.pythonExe)
   const timeoutMs = Number.isFinite(config.timeoutMs) && config.timeoutMs > 0 ? config.timeoutMs : DEFAULT_TIMEOUT_MS
   const toolTimeoutMs = Number.isFinite(config.toolTimeoutMs) && config.toolTimeoutMs > 0 ? config.toolTimeoutMs : 300000
@@ -487,7 +494,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   /** 调一次固定 Python 脚本（唯一子进程入口；argv 已固定、stdio 走文件）。 */
   async function callPython(argv, { extraEnv, signal } = {}) {
     const result = await runPython({
-      pythonExe, scriptPath, projectRoot, argv, timeoutMs, signal,
+      pythonExe, scriptPath, projectRoot, frameworkRoot,
+      argv: [...argv, ...entryRootArgv({ projectRoot, frameworkRoot, scriptPath })], timeoutMs, signal,
       extraEnv, spawnDir: path.join(spawnDir, 'runs'),
     })
     await diagnostic('python-call', {
@@ -2317,7 +2325,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       }
     },
     policy: () => ({
-      projectRoot, scriptPath, pythonExe, stateDir, scriptBasename: path.basename(scriptPath),
+      projectRoot, frameworkRoot, scriptPath, pythonExe, stateDir, scriptBasename: path.basename(scriptPath),
       maxAttempts, retryDelayMs, compactionTimeoutMs, preflightStatus,
       attestProtocol: ATTEST_PROTOCOL, attestedBy: ATTESTED_BY, attestKeyEnv: ATTEST_KEY_ENV,
       neverClaimPhysicalWriteControl: true,
@@ -2368,7 +2376,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   try {
     await writeAtomic(path.join(diagnosticsDir, 'loaded.json'), JSON.stringify({
       loadedAt: nowIso(), pid: process.pid, runtimeEntry: import.meta.url,
-      version: VERSION, tool: TOOL, projectRoot, stateDir, diagnosticsDir,
+      version: VERSION, tool: TOOL, projectRoot, frameworkRoot, stateDir, diagnosticsDir,
       scriptPath, scriptBasename: path.basename(scriptPath), pythonExe,
       // root 作用域可能没有 compaction（真实 preset 是 isolate 到 agent 作用域）：这里只报 root 事实。
       compaction: serializableProbe(compactionProbe),

@@ -75,13 +75,44 @@ node -e "import('<WORKSPACE_ROOT>/kernel/adapters/dsh-source/dsh-work-round/inst
 决定、**不含 release 哈希**：升级/HMR 沿用同一状态与同一 HMAC 键，已开的轮与 pending 原样恢复。
 部署后用探针取行为证据（见“探针”）。
 
-配置键：`projectRoot`（必填，绝对路径，只给这个项目根内的根会话挂工具）、`scriptPath`（缺省按
-`runner.mjs#defaultScriptPath` 在**枚举白名单**里取第一个存在的：`<projectRoot>/research.py`（内部转 `work-round`，可移植核心仓布局）
-→ `<projectRoot>/AutoDL实验/tool/work_round.py` → `<projectRoot>/kernel/autoresearch/work_round.py`；⛔ 白名单外的任何脚本一律拒）、`pythonExe`、`stateDir`、`diagnosticsDir`、
+配置键：`projectRoot`（必填，绝对路径，只给这个项目根内的根会话挂工具）、`frameworkRoot`（可选显式代码根，缺省 `projectRoot`）、`scriptPath`（缺省按
+`runner.mjs#defaultScriptPath` 在**枚举白名单**里取第一个存在的：`<frameworkRoot>/research.py`（内部转 `work-round`，可移植核心仓布局）
+→ `<frameworkRoot>/AutoDL实验/tool/work_round.py` → `<frameworkRoot>/kernel/autoresearch/work_round.py`；⛔ 白名单外的任何脚本一律拒）、`pythonExe`、`stateDir`、`diagnosticsDir`、
 `evidenceDir`（配对证据记录落点，缺省 `temp/work_round/evidence`）、`incrementalModule`（**已接线**的可选兜底模块：绝对路径或 `file:` URL，
 动态 `import` 后取导出的 `runIncrementalCompaction`，只在原引擎缺对应模式方法时使用。当前会话已实测该入口）、
 `attestKey`/`evidenceKey`（缺省持久文件 `attest.key`/`evidence.key`）、`compactionMaxAttempts`、
 `compactionRetryDelayMs`、`compactionTimeoutMs`、`timeoutMs`、`toolTimeoutMs`、`preflightStatus`。
+
+## 显式代码根与研究工作区分离
+
+`projectRoot` 始终是研究数据、证据、会话资格与 Python `cwd` 的边界。
+新增可选 `frameworkRoot`（绝对路径）**只决定代码入口根**；省略时等于 `projectRoot`，保持旧布局。
+入口仍只允许该代码根下现存的 `research.py`、`AutoDL实验/tool/work_round.py` 或
+`kernel/autoresearch/work_round.py`；词法位置、真实路径位于代码根内、普通文件三项都须通过。
+目录 junction/文件 symlink 逃逸一律拒绝；显式根写错不回退，也不从 cwd 或祖先猜代码根。
+
+Host 按**固定入口布局**追加数据根参数：`AutoDL实验/tool/work_round.py` 使用
+`--root <projectRoot>`；`research.py` 与 `kernel/autoresearch/work_round.py` 使用
+`--workspace <projectRoot>`。选择器不读取脚本内容、不按 cwd 猜协议，也不在失败后换参数重试。
+`research.py` 的固定 `work-round` 前缀、文件 stdio 和无 shell 调用不变；证据/状态不会随 `frameworkRoot` 转移。
+安装 API 的 `prepare({ projectRoot, frameworkRoot, ... })` 会核入口并将显式代码根写入候选配置；
+CLI 对应 `--project-root=<绝对工作区>` 与 `--framework-root=<绝对代码根>`。不要仅靠 `rootDir` 指定入口根。
+这不涉及部署；本次未安装或热加载真实插件，也未修改真实 profile、ws 或数据库。
+
+隔离回归（真实 Python 可由 `WORK_ROUND_PYTHON` 指定）：
+
+```powershell
+node --test kernel/adapters/dsh-source/dsh-work-round/root-separation.test.mjs
+```
+
+覆盖旧布局、空 ws + 独立代码根、固定路径负例、缺件、junction/symlink 逃逸、安装只读配置传播，
+以及真实 Python 经 index 的 begin/status 互通与 ws 状态隔离；legacy 夹具使用严格
+`argparse.parse_args`，验证 `--root` 正例与 `--workspace` 被拒（退出 2），portable 使用真实核心包。
+legacy 夹具只覆盖根参数与 begin/status 接线，不是对主工程旧后端全协议的验证；
+主工程旧版 CLI 还缺现有 Host 要求的 `--compaction-policy`，本次未执行或改动该后端，也未降低压缩策略。
+路径核验不是 OS 隔离；
+外部进程在校验与 spawn 之间并发替换代码仍属未覆盖边界。
+专题绑定读取器的便携库路径适配不在本次范围；此处不改变其发现或数据库逻辑。
 
 ## Python 契约（唯一状态源；argv 由 `core.mjs#pythonArgv` 固定生成）
 

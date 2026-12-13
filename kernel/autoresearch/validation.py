@@ -1,9 +1,12 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-12 r484：统一插件自检显式执行通知适配器 Python 测试。
+# LAST-EDIT: 2026-12-13：显式纳入工作轮代码根分离测试，当前 Node 必需清单 30 项。
+# PREVIOUS-LAST-EDIT: 2026-12-12 r484：统一插件自检显式执行通知适配器 Python 测试。
 # PREVIOUS-LAST-EDIT: 2026-12-12 显式纳入通知桥接线测试并使用当前 Python 解释器。
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: none
-# CUMULATIVE-DELTA: r484：29 项 Node 必需清单之外，显式核对并执行 1 项 Python 通知测试文件；
+# CUMULATIVE-DELTA: 2026-12-13：Node 必需清单增至 30 项，新增 work-round/root-separation.test.mjs；
+#   缺件仍在任何子进程前拒绝，当前 work-round 显式行为测试为 7 条。下述 29/28 为历史数量。
+#   r484：29 项 Node 必需清单之外，显式核对并执行 1 项 Python 通知测试文件；
 #   sys.executable + 精确文件模式，缺失在任何子进程前拒绝，失败码透传，仅 --plugins 接线。
 #   2026-12-12 新增显式通知桥测试，当时 Node 必需清单 29；
 #   include_plugins 使用 sys.executable 覆盖 AR_TEST_PYTHON，防继承环境导致全跳过。
@@ -32,7 +35,7 @@ OBSERVER_ADAPTER_TESTS = (
     'kernel/adapters/dsh-source/dsh-goal-observer/continuable-pool.test.mjs',
     'kernel/adapters/dsh-source/dsh-goal-observer/framework-input.test.mjs',
     'kernel/adapters/dsh-source/dsh-goal-observer/install-continuable.test.mjs',
-    # 跨语言 work-round adapter：轮末压缩 / 安装 / 轮询的六条行为测试。显式列出（不靠
+    # 跨语言 work-round adapter：原六条行为测试 + 代码根分离专项。显式列出（不靠
     # glob），删了或改名就在任何子进程前返回 2，不会静默失去覆盖。
     'kernel/adapters/dsh-source/dsh-work-round/core.test.mjs',
     'kernel/adapters/dsh-source/dsh-work-round/runner.test.mjs',
@@ -40,6 +43,8 @@ OBSERVER_ADAPTER_TESTS = (
     'kernel/adapters/dsh-source/dsh-work-round/install.test.mjs',
     'kernel/adapters/dsh-source/dsh-work-round/interop.test.mjs',
     'kernel/adapters/dsh-source/dsh-work-round/cordis-load.test.mjs',
+    # 当前七条：保留原六条，并显式纳入代码根/数据根分离与 legacy 参数兼容。
+    'kernel/adapters/dsh-source/dsh-work-round/root-separation.test.mjs',
     'kernel/hosts/dsh/tools/framework-materials.test.mjs',
     'kernel/hosts/dsh/tools/stage-portable-observer.test.mjs',
     'kernel/hosts/dsh/tools/topic-binding.test.mjs',

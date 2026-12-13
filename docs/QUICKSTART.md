@@ -91,12 +91,12 @@ python -X utf8 -B research.py selftest --plugins
 |---|---|
 | `doctor` | exit 0；JSON 里 `errors: []`；`evaluation.can_run: false`（**这是初始正常态**，不是故障） |
 | `demo` | exit 0；`.local/demo/` 下生成 `REPORT.md` / `REPORT.json` / `runtime.autoresearch/` |
-| `selftest` | exit 0。输出包括 `Ran 275 tests ... OK` 和 `Ran 2251 tests ... OK`。跳过项不算通过 |
+| `selftest` | exit 0。输出包括 `Ran 275 tests ... OK` 和 `Ran 2252 tests ... OK`。跳过项不算通过 |
 | `selftest --plugins` | exit 0。基础 Python、通知适配器 Python 组与 Node 测试都结束且无失败 |
 
-基础两组合计 **2526 个 Python 测试**。这些是当前版本的发现数，不代表本轮全量实跑通过。
+基础两组合计 **2527 个 Python 测试**。这些是当前版本的发现数，不代表本轮全量实跑通过。
 
-当前测试发现数量：runtime **275** · 仓库 **2251** · 合计 **2526**
+当前测试发现数量：runtime **275** · 仓库 **2252** · 合计 **2527**
 `--plugins` 另外运行通知适配器 Python 组，当前发现 50 项，单独计数。
 Node 测试数量以当前调度和实际输出为准。
 真实通过情况以本机执行结果和[验收记录](<VERIFICATION.md>)为准。

@@ -1,8 +1,11 @@
 # GENERATED-BY: DSH agent
-# LAST-EDIT: 2026-12-10
+# LAST-EDIT: 2026-12-13：工作轮代码根分离纳入统一入口，当前必需 Node 清单 30 项。
+# PREVIOUS-LAST-EDIT: 2026-12-10
 # PURPOSE: Verify the unified selftest entry actually routes the offline behavior suites.
 # ORIGIN: kernel.autoresearch.validation.run_tests
-# CUMULATIVE-DELTA: r484：Python 通知适配测试显式接线、缺件拒绝、错误码透传；
+# CUMULATIVE-DELTA: 2026-12-13：显式加入 root-separation.test.mjs，当前必需 Node 清单 30 项；
+#   新增定点缺件零子进程与失败码透传断言，保留旧逐条缺件、真实路由及精确 argv/stdio 断言。
+#   下述 28 项为历史数量。r484：Python 通知适配测试显式接线、缺件拒绝、错误码透传；
 #   真实无害进程探针同时核对 Python 标记。默认不含插件仍只运行原两组。
 #   Pin the portable-observer entry/pool/handoff suites, the r88 handoff
 #   wiring, the materials/binding/staging tools and the adapter suite as explicit required
@@ -46,6 +49,7 @@ WORK_ROUND_ADAPTER_TESTS = (
     'kernel/adapters/dsh-source/dsh-work-round/install.test.mjs',
     'kernel/adapters/dsh-source/dsh-work-round/interop.test.mjs',
     'kernel/adapters/dsh-source/dsh-work-round/cordis-load.test.mjs',
+    'kernel/adapters/dsh-source/dsh-work-round/root-separation.test.mjs',
 )
 
 HOST_TOOL_TESTS = (
@@ -132,9 +136,9 @@ class ValidationTests(unittest.TestCase):
         code, commands = self.run_entry()
         self.assertEqual(code, 0)
 
-        # 必需清单含通知跨进程测试，共 29 条，缺任何一条都拒绝。
-        self.assertEqual(len(REQUIRED_TESTS), 29)
-        self.assertEqual(len(REQUIRED_OFFLINE_TESTS), 29)
+        # 当前含代码根分离专项，共 30 条；此前含通知跨进程测试时为 29 条。
+        self.assertEqual(len(REQUIRED_TESTS), 30)
+        self.assertEqual(len(REQUIRED_OFFLINE_TESTS), 30)
         self.assertEqual(sorted(REQUIRED_OFFLINE_TESTS), sorted(REQUIRED_TESTS))
 
         node = self.node_commands(commands)
@@ -156,7 +160,7 @@ class ValidationTests(unittest.TestCase):
         self.assertIn(str(self.root / 'kernel/hosts/dsh/plugins/question-handoff/r88-handoff-wiring.test.mjs'),
                       [arg for argv in node for arg in argv])
 
-        # work-round 六条必须以真实路径进入命令图（不是摘要/自动发现顺带）。
+        # work-round 当前七条必须以真实路径进入命令图（不是摘要/自动发现顺带）。
         argv_args = [arg for argv in node for arg in argv]
         for relative in WORK_ROUND_ADAPTER_TESTS:
             self.assertIn(str(self.root / relative), argv_args)
@@ -217,6 +221,26 @@ class ValidationTests(unittest.TestCase):
         with self.subTest('临时无害 Node 测试真实小进程端到端'):
             self.assert_real_node_route()
 
+    def test_root_separation_is_required_and_failure_reaches_caller(self):
+        relative = 'kernel/adapters/dsh-source/dsh-work-round/root-separation.test.mjs'
+        target = self.root / relative
+        self.assertIn(relative, REQUIRED_OFFLINE_TESTS)
+        code, commands = self.run_entry()
+        self.assertEqual(code, 0)
+        called = self.called_paths(self.node_commands(commands))
+        self.assertEqual(called.count(target), 1)
+        code, commands = self.run_entry(fail=lambda argv: 41 if str(target) in argv else 0)
+        self.assertEqual(code, 41)
+        self.assertIn(str(target), commands[-1][0])
+        target.unlink()
+        with patch('kernel.autoresearch.validation.shutil.which', return_value='node'), \
+                patch('kernel.autoresearch.validation.subprocess.run') as execute, \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            code = run_tests(self.root, include_plugins=True)
+        self.assertEqual(code, 2)
+        execute.assert_not_called()
+        self.assertIn(str(target), errors.getvalue())
+
     def test_without_plugins_does_not_execute_adapters(self):
         code, commands = self.run_entry(include_plugins=False)
         self.assertEqual(code, 0)
@@ -255,7 +279,7 @@ class ValidationTests(unittest.TestCase):
             execute.assert_not_called()
             self.assertIn('缺少必需离线行为测试', errors)
 
-        # 28 条逐条缺失都必须在任何子进程之前返回 2，且错误里点名缺的那条。
+        # 当前 30 条逐条缺失都必须在任何子进程之前返回 2，且错误里点名缺的那条。
         for relative in REQUIRED_TESTS:
             with self.subTest('逐条缺失', path=relative):
                 with tempfile.TemporaryDirectory(prefix='validation-gap-') as gap:

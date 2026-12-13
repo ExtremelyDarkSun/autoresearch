@@ -3,7 +3,8 @@ GENERATED-BY: framework behavior alignment
 LAST-EDIT: 2026-12-13
 PURPOSE: 记录持续研究行为对齐的发布范围、验证方法和宿主边界。
 ORIGIN: 通用 core、固定复现分支及当前主分支。
-CUMULATIVE-DELTA: 首版。合并已有修复，补行为操作入口、报告部署配置和安全工作区升级器。
+CUMULATIVE-DELTA: 2026-12-13 追加工作轮代码根分离、legacy 参数兼容与显式自检清单接线的离线验证边界；实际宿主尚未部署。
+  首版。合并已有修复，补行为操作入口、报告部署配置和安全工作区升级器。
 -->
 # 持续研究行为对齐更新
 
@@ -98,6 +99,35 @@ python -X utf8 -B tools/upgrade_workspace.py --workspace "<工作区绝对路径
 现已修正为：只要显式要求保留，就保留现有入口全部字节并追加导航，无论它是否匹配旧清单。
 回归同时覆盖受管入口与本地改动入口，均要求原字节不变且后续升级幂等。
 受影响工作区须先从首次备份恢复旧入口，再用这一修正版应用导航；不能只改验收标准来放过替换结果。
+
+## 补充：工作轮代码根分离（2026-12-13，宿主尚未部署）
+
+本节记录源码修复和离线验证，不改写上面 `67624e1` 的全量实跑表；
+此前最终 19 项定点验证仍是对应版本的历史事实，不重计为本次测试，也不以本次结果覆盖。
+提交、发布与同步以 Git 记录为准。实际插件未安装或热加载，真实 ws、专题、数据库和共享 profile 未因本次补充而修改。
+
+- [工作轮适配器](<../kernel/adapters/dsh-source/dsh-work-round/README.md>)增加显式 `frameworkRoot`，
+  仅决定固定代码入口根；默认仍为 `projectRoot`。`projectRoot` 保持 Python cwd、研究数据、证据与会话资格边界。
+  入口只接受白名单中的现存固定路径，并检查真实路径逃逸；不按 cwd 或祖先猜代码根。
+- 固定 legacy 布局 `AutoDL实验/tool/work_round.py` 传 `--root <projectRoot>`；portable 的 `research.py`
+  与 `kernel/autoresearch/work_round.py` 传 `--workspace <projectRoot>`，不在失败后换参数重试。
+  `research.py` 的固定 `work-round` 前缀、无 shell 和文件 stdio 不变。
+- [分离根专项](<../kernel/adapters/dsh-source/dsh-work-round/root-separation.test.mjs>)在系统临时夹具中验证：
+  空研究工作区配独立代码根、路径与链接逃逸拒绝、安装只读配置传播、严格 argparse legacy 参数解析、
+  portable 真实 Python begin/status，以及实际 cwd、文件 stdio 和状态隔离。主会话已复试原只读路径校验命令成功；
+  这不是实际研究 begin/finish 或真实会话压缩成功的证明。
+- [统一验证清单](<../kernel/autoresearch/validation.py>)显式纳入该专项；当前 Node 必需清单为 **30 项**，
+  工作轮 adapter 为 7 个文件。原 29/28 项说明保留为历史数量。
+  [验证路由回归](<../tests/test_validation.py>)继续逐项核缺件、精确 argv/cwd/stdio、去重与无害真实进程路由，
+  并定点要求新专项缺失时在任何子进程之前拒绝、失败码原样返回。
+
+先前工作轮六个文件的 **73 项 Node 回归**及验证路由 Python 测试已通过。
+发布前主会话再将真实 Cordis 加载测试纳入，七个文件共 **77 项 Node 回归通过，0 失败、跳过或取消**；
+验证路由与文档发现数共 **9 项 Python 测试通过**。这不是重跑统一 `selftest --plugins` 全量入口；
+路由 Python 测试只在隔离夹具中确认该入口会执行新文件。
+没有真实模型、训练、网络或部署证据。legacy 严格解析夹具只证明根参数与 begin/status 接线，
+主工程旧后端缺少现有 Host 要求的 `--compaction-policy` 的既有差异未在本次修改；不得据此宣称旧后端全协议兼容。
+专题绑定读取器的便携库适配，以及校验到 spawn 之间外部并发替换入口的 TOCTOU，仍不在本次验证范围。
 
 ## 仍需真实宿主验收
 

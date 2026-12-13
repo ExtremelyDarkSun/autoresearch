@@ -20,6 +20,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { digest } from '../dsh-plan-author/install.mjs'
 import { PLUGIN_DIR, resolveHostModule } from './deps.mjs'
+import { assertFixedScript, defaultScriptPath } from './runner.mjs'
 
 const here = PLUGIN_DIR
 /** 权威专题绑定适配器（唯一导出 `boundTopics` 的实现）的仓库内相对位置。 */
@@ -142,7 +143,8 @@ export function allWorkRoundIds(text) {
  * @param {string} [spec.rootDir] - 仓库根（缺省本文件上两级）。
  * @param {string} spec.profileDir - profile 绝对路径。
  * @param {string} [spec.patchPath] - patch 路径（缺省 <profileDir>/cordis.patch.yml；用于检查重复入口）。
- * @param {string} [spec.projectRoot] - 项目根（缺省仓库根）。
+ * @param {string} [spec.projectRoot] - 研究工作区根（缺省仓库根）。
+ * @param {string} [spec.frameworkRoot] - 显式代码入口根绝对路径（缺省 projectRoot；不会从 rootDir/cwd/祖先推断）。
  * @param {string} [spec.incrementalModule] - 可选增量压缩模块路径（file: URL 或绝对路径）。
  * @param {string} [spec.topicBindingModule] - 可选：范围门用的专题绑定模块（绝对路径或 file: URL，须导出
  *        `boundTopics(root, sessionId)`）。缺省按显式结构根解析：`<projectRoot>/install/dsh-status-review/binding.mjs`
@@ -176,6 +178,14 @@ export async function prepare(spec = {}) {
     throw new Error(`profile 里有 ${others.length} 个 work-round 入口（${others.join('、')}）：upgrade 只接受恰好一条，请先人工收窄。`)
   }
   const projectRoot = spec.projectRoot ?? rootDir
+  if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) throw new Error('projectRoot 必须是绝对路径。')
+  const frameworkRoot = spec.frameworkRoot ?? projectRoot
+  if (typeof frameworkRoot !== 'string' || !path.isAbsolute(frameworkRoot)) throw new Error('frameworkRoot 必须是显式绝对路径。')
+  if (spec.frameworkRoot !== undefined || spec.scriptPath !== undefined) {
+    const scriptPath = spec.scriptPath ?? defaultScriptPath(frameworkRoot)
+      ?? path.join(frameworkRoot, 'research.py')
+    assertFixedScript({ projectRoot, frameworkRoot, scriptPath })
+  }
   // 范围门依赖：权威绑定模块必须在**安装时**就核验出来 —— 冻结 release 里没有同级 dsh-status-review，
   // 所以「默认位置」等于这里写出的精确路径；核验（存在 + 可 import + 有 boundTopics）不过就不发布。
   const topicBinding = await resolveTopicBindingModule({
@@ -183,6 +193,7 @@ export async function prepare(spec = {}) {
   })
   if (topicBinding.available !== true) throw new Error(topicBinding.error)
   const configLines = [`projectRoot: ${quote(projectRoot)}`]
+  if (spec.frameworkRoot !== undefined) configLines.push(`frameworkRoot: ${quote(frameworkRoot)}`)
   // 默认发现自己就能找到（项目 install 布局）时不写绝对路径：保持配置可移植。
   if (topicBinding.explicit === true) configLines.push(`topicBindingModule: ${quote(topicBinding.source)}`)
   if (typeof spec.scriptPath === 'string' && spec.scriptPath !== '') configLines.push(`scriptPath: ${quote(spec.scriptPath)}`)
@@ -586,7 +597,9 @@ async function main() {
   if (!profileDir || !path.isAbsolute(profileDir)) throw new Error('必须在目标 DSH 会话环境运行（DSH_PROFILE_DIR 必须是绝对路径）。')
   const incrementalModule = [...args].find(arg => arg.startsWith('--incremental-module='))?.slice('--incremental-module='.length)
   const topicBindingModule = [...args].find(arg => arg.startsWith('--topic-binding-module='))?.slice('--topic-binding-module='.length)
-  const result = await apply({ profileDir, incrementalModule, topicBindingModule, apply: args.has('--apply'), upgrade: args.has('--upgrade') })
+  const projectRoot = [...args].find(arg => arg.startsWith('--project-root='))?.slice('--project-root='.length)
+  const frameworkRoot = [...args].find(arg => arg.startsWith('--framework-root='))?.slice('--framework-root='.length)
+  const result = await apply({ profileDir, projectRoot, frameworkRoot, incrementalModule, topicBindingModule, apply: args.has('--apply'), upgrade: args.has('--upgrade') })
   console.log(JSON.stringify({ ...result, files: undefined }, null, 2))
 }
 
