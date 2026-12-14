@@ -1446,3 +1446,15 @@ test('默认绑定发现（真实模块 import + 临时目录）：项目 instal
   assert.equal(relative.available, false)
   assert.match(relative.error, /绝对路径/)
 })
+
+test('未绑定且本地无缓存：以 Python 阻塞记录为准，不确认、不抹除', async () => {
+  const h = await harness({ compaction: {}, boundTopics: async () => [], events: [], surfaceSeqs: [],
+    responses: command => command === 'status' ? pendingStatusResponse() : baseResponses(command) })
+  const status = JSON.parse(await h.tool().execute({ action:'status', exp:'e1' }, h.exec('status-only')))
+  assert.equal(status.hostRound.pending, null)
+  assert.equal(status.blocking_pending.length, 1)
+  assert.equal(status.compaction_scope.code, 'WORK_ROUND_NO_TOPIC_BINDING')
+  assert.equal(h.ackCalls().length, 0)
+  assert.doesNotMatch(status.notes.join(' '), /当前没有待压缩的轮/)
+  assert.match(status.notes.join(' '), /Python.*待压缩/)
+})

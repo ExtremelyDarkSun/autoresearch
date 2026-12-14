@@ -1585,6 +1585,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         blocking.length > 0 ? '仍有未完成轮末压缩：⛔ 不能开新轮。' : '当前没有阻塞性的未完成压缩。',
         scopeProbe.ok === true
           ? `轮末压缩范围门通过：本项目根会话 + 有效专题绑定（${scopeProbe.scope.topics.join('、')}）。`
+          : (state.pending === undefined && blocking.length > 0)
+            ? `Python 仍有 ${blocking.length} 条阻塞记录待压缩，宿主未恢复对应请求（${scopeProbe.code}）。保留原记录，不能开新轮；不要为此绑定专题。`
           : (state.pending === undefined
             ? `当前没有待压缩的轮；⛔ 后续轮末增量压缩不会触发（${scopeProbe.code}）：${scopeProbe.reason}`
               + '（范围门只影响新的轮末压缩，⛔ 不影响/不禁用原 DSH 整体压缩，也不会自动绑定专题）。'
