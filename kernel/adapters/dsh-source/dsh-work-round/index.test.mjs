@@ -1075,6 +1075,30 @@ test('重建 pending 的严格条件：Python status 缺 session / 缺 request /
   }
 })
 
+test('截短回执：只恢复同一调用的原始证明，压缩仍按替换后的编号判断', async () => {
+  const first = await finishedAndAckedScenario()
+  for (const mode of ['valid', 'wrong-step', 'wrong-range', 'error', 'conflict']) {
+    const events = structuredClone(first.events)
+    const original = events.find(e => e.seq === 7)
+    original.surfaceOp = 'append'
+    Object.assign(original.data, { turn: 1, step: 2 })
+    const replacement = structuredClone(original)
+    replacement.seq = 9
+    replacement.surfaceOp = { op: 'replace', startSeq: mode === 'wrong-range' ? 5 : 7, endSeq: 7 }
+    const text = original.data.message.content[0].text
+    replacement.data.message.content[0].text = mode === 'conflict' ? '{"ok":false}' : text.slice(0, 128) + '\n[truncated]'
+    if (mode === 'wrong-step') replacement.data.step++
+    if (mode === 'error') replacement.data.message.isError = true
+    events.push(replacement, { seq: 10, type: 'compaction/summary', data: { compactionId: 'overall', shadowedSeqs: [9] } }, { seq: 11, type: 'compaction/end', data: { compactionId: 'overall' } })
+    const rebuilt = await harness({ events, surfaceSeqs: [0, 10], stateDir: path.join(first.h.dir, mode),
+      responses: (cmd, spec) => cmd === 'status' ? pendingStatusResponse() : cmd === 'ack-compaction' ? { ok: true, acked: ['r1'], scope: 'overall', trust: 'hmac', hmac_verified: true } : baseResponses(cmd, spec) })
+    const status = JSON.parse(await rebuilt.tool().execute({ action: 'status', exp: 'e1' }, rebuilt.exec('call-status')))
+    assert.equal(status.host_recovery.adopted_from_history, mode === 'valid', mode)
+    await rebuilt.ctx.emit('agent/pre-step', { agent: rebuilt.agent, messages: [], turn: 2, step: 1, signal: new AbortController().signal })
+    assert.equal(rebuilt.ackCalls().length, mode === 'valid' ? 1 : 0, mode)
+  }
+})
+
 test('崩溃恢复：只有 Python status 说该轮仍待压缩才 adopt，然后照常压缩 + ack', async () => {
   const first = await finishedAndAckedScenario({ statusAfterAck: () => pendingStatusResponse() })
   // 不跑安全点：模拟「Python 已 finish，但 Host 进程没了」——内存里没有 pending，历史里有 finish 回执。

@@ -1396,7 +1396,25 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         if (action !== 'finish' && action !== 'pause') continue
         const result = facts.results.get(call.callId)
         if (result === undefined) continue
-        const receipt = finishReceiptFromResult({ data: { message: { content: [{ type: 'text', text: result.text }] } } })
+        let receipt = finishReceiptFromResult({ data: { message: { content: [{ type: 'text', text: result.text }] } } })
+        // 宿主可能截短已显示的工具结果。原文只用于恢复回执，覆盖判断仍使用最新结果。
+        if (receipt === undefined && action === 'finish' && !result.isError) {
+          const pair = facts.events.filter(e => e.type === 'tool/result' &&
+            (e.data?.message?.source?.callId ?? e.data?.message?.toolCallId) === call.callId)
+          if (pair.length !== 2) continue
+          const [original, shown] = pair
+          const op = shown.surfaceOp
+          if (original.surfaceOp !== 'append' || op?.op !== 'replace' || op.startSeq !== original.seq || op.endSeq !== original.seq ||
+              !(call.seq < original.seq && original.seq < shown.seq && shown.seq === result.seq) ||
+              !Number.isSafeInteger(original.data.turn) || !Number.isSafeInteger(original.data.step) ||
+              original.data.turn !== shown.data.turn || original.data.step !== shown.data.step ||
+              original.data.error !== undefined || original.data.message.isError === true) continue
+          const raw = original.data.message.content?.[0]?.text
+          if (typeof raw !== 'string' || result.text.length < 128 || !raw.startsWith(result.text.slice(0, 128))) continue
+          try { JSON.parse(result.text); continue } catch { /* 仅处理无法完整解析的显示副本 */ }
+          receipt = finishReceiptFromResult(original)
+          if (receipt?.round_id !== call.argumentsParsed.round_id) continue
+        }
         if (receipt === undefined || receipt.session_id !== sessionId) continue
         // ② 已确认的轮：⛔ 绝不重建（重建后再 ack 只会换来「covers 里的轮次不在待压缩状态」的无限失败）。
         const acked = ackedRecordOf(sessionId, receipt.round_id)
