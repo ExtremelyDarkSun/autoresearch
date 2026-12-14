@@ -216,6 +216,7 @@ async function makeHost(project, options = {}) {
       for (const event of events) push(child, event.type, event.data)
     }
     // scribe 真的走工具改页（按剧本也可能什么都不改），越过写面限制的调用会被 guard 在执行前拒。
+    await plan.afterReads?.()
     if (typeof plan.page === 'string') await runWriteTool(child, plan.pageTool ?? 'write', pageAbsolute, plan.page)
     for (const [rel, text] of Object.entries(plan.extraWrites ?? {})) await runWriteTool(child, 'write', path.join(project.root, rel), text)
     // ⚠️ 边界探针：直接落盘，**不**走工具层（模拟模型自己跑 Node/脚本写文件）。guard 拦不到这一层；
@@ -454,6 +455,25 @@ test('写面｜scribe 越界写同目录其它文件被拦在执行前（字节�
 })
 
 // ───────────────────────── 重复成功 ─────────────────────────
+test('审阅中交接或换代：旧审阅者不能再写原页面', async () => {
+  for (const [owner, pageTool] of [['session-other', 'write'], ['session-root-a', 'edit']]) {
+    const project = await makeProject()
+    const file = path.join(project.root, project.pagePath)
+    const before = await fs.readFile(file, 'utf8')
+    const host = await makeHost(project, {scripts: [{reads:[project.evidence], pageTool, page:before + '过期修改\n', afterReads() {
+      const db = new DatabaseSync(project.dbFile)
+      try {
+        db.prepare('UPDATE topics SET generation=3,leader_generation=3,leader_session_id=?').run(owner)
+        db.prepare('UPDATE topic_sessions SET generation=3,session_id=?').run(owner)
+      } finally { db.close() }
+    }}]})
+    await assert.rejects(() => host.submit(baseArgs(project)), /绑定|交接|换代/)
+    assert.equal(host.writes.length, 1)
+    assert.match(host.writes[0].denial, /原会话/)
+    assert.equal(await fs.readFile(file, 'utf8'), before)
+  }
+})
+
 test('去重｜相同已通过请求回同回执同快照、不派新 scribe；改了页则续同一 childId', async () => {
   const project = await makeProject()
   const before = await fs.readFile(path.join(project.root, project.pagePath), 'utf8')

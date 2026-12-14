@@ -218,6 +218,10 @@ function inspectWriteCall(exec, scope, cwd) {
 function scribeWriteGuard(exec, entry) {
   const scope = entry?.writeScope;
   const verdict = inspectWriteCall(exec, scope);
+  if (verdict.allow && SCRIBE_WRITE_TOOLS.includes(exec?.name) && scope?.bindingAlive?.() !== true) {
+    verdict.allow = false;
+    verdict.reason = '无法确认原会话仍负责本次审阅的专题和代次';
+  }
   if (verdict.allow) return;
   try { scope?.onDenied?.({ tool: String(exec?.name ?? ''), targets: verdict.targets.slice(0, 5), reason: verdict.reason }); }
   catch { /* 记录失败不改变拒绝 */ }
@@ -691,7 +695,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 // 派 scribe **之前**拿到本次绑定的唯一可写目标真实绝对路径：目录/页面是链接或解析不到就抛错，
                 // 本轮不派 scribe（不会「先跑起来再补挂约束」）。onDenied 把 guard 实际拒掉的写调用记进诊断。
                 const writeScope = !dispatched ? undefined : Object.assign({
-                  topic: args.topic, generation: binding.generation,
+                  topic: args.topic, generation: binding.generation, bindingAlive,
                   onDenied: info => { void safeDiagnostic('scribe-write-denied', { session: id, topic: args.topic, ...info }); },
                 }, await resolveWriteScope(root, args.topic));
                 const reviewer = !dispatched ? { sessionId:previous.reviewer.sessionId, stopReason:'completed', output:JSON.stringify({verdict:'pass',status_sha256:submission.status.sha256,sources_read:[],issues:[],suggestions:previous.review.suggestions??[]}), readObservations:[] } : await scribePool.run({ parent: agent, key, prompt:reviewPrompt(submission), signal:exec.signal,
