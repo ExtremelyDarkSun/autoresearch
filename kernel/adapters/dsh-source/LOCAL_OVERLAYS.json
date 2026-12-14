@@ -3,7 +3,7 @@
   "kind": "dsh-host-source-overlay",
   "purpose": "当前构建的派生清单；原 MANIFEST.json 是导出时的历史证据，不用本文件改写它，也不表示已部署。",
   "note": "base 字段只固定内容标识（内容 sha256 + snapshot kind），不是执行许可：未部署、未加载、未移植。",
-  "generated_at_utc": "2026-12-14T18:10:34Z",
+  "generated_at_utc": "2026-12-14T18:33:08Z",
   "base": {
     "manifest_path": "MANIFEST.json",
     "manifest_sha256": "d236bb0675fa096e5b84d37f7954b5bb71927424c59e970d1c01995ba681cf79",
@@ -96,7 +96,7 @@
       "原 MANIFEST 的 generated（含导出时 README sha）、conversions、summary、excluded 是导出历史记录，本清单不改写，也不要求那些字节仍与磁盘一致。"
     ]
   },
-  "entries_sha256": "1be346080847bac0a40e6c1fb41617d3c01f15f23de2175e2138b5e688be48ff",
+  "entries_sha256": "fe2ceb1f4c6d41d227d3966afa2f1bee38ff8751707d4f0356546aa144b922ba",
   "entries": [
     {
       "export_path": "dsh-communication/README.md",
@@ -256,26 +256,26 @@
     },
     {
       "export_path": "dsh-communication/question-bridge.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "e63d3fd4fd4ba5000521707e9cb22580cf6425fd0e9a83aeed5da2d40aebc318",
         "bytes": 27324
       },
       "current": {
-        "sha256": "e63d3fd4fd4ba5000521707e9cb22580cf6425fd0e9a83aeed5da2d40aebc318",
-        "bytes": 27324
+        "sha256": "2ffb3b5581bb4dc5aafcc4e57542fc1e5e01756f9b215935bea02948dc7baf12",
+        "bytes": 27476
       }
     },
     {
       "export_path": "dsh-communication/question-bridge.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "ea20fe3db724e5df5f02675788a70212a0334c94396246cc7dd6cda137494fa5",
         "bytes": 27090
       },
       "current": {
-        "sha256": "ea20fe3db724e5df5f02675788a70212a0334c94396246cc7dd6cda137494fa5",
-        "bytes": 27090
+        "sha256": "1a946dbc06f6ca0d64d2b8fd07b8625f6934ddc98c2c1cc0f3f6684e2daa5020",
+        "bytes": 28340
       }
     },
     {
@@ -1439,11 +1439,11 @@
   ],
   "summary": {
     "total": 112,
-    "unchanged": 77,
-    "modified": 33,
+    "unchanged": 75,
+    "modified": 35,
     "added": 2,
     "deleted": 0,
     "base_included": 110,
-    "changed_total": 35
+    "changed_total": 37
   }
 }

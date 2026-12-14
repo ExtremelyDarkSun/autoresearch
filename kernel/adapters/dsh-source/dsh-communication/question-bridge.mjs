@@ -172,7 +172,6 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
     for (const [key, entry] of attempted) {
       if (nowAt - entry.at > retentionMs) attempted.delete(key);
     }
-    if (attempted.size >= maxEntries) attempted.delete(attempted.keys().next().value);
     // 会话隔离：不同会话可能都有 call-1，key 必须带 sessionId，避免把 B 的答复 settle 到 A。
     const dedupeKey = `${decision.sessionId}\u0000${forwardingRequestId}`;
     const existing = attempted.get(dedupeKey);
@@ -185,6 +184,7 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
     } catch (error) {
       promise = Promise.reject(error);
     }
+    if (attempted.size >= maxEntries) attempted.delete(attempted.keys().next().value);
     attempted.set(dedupeKey, { promise, at: nowAt });
     return { kind: 'promise', promise, forwardingRequestId, duplicate: false };
   }
@@ -488,6 +488,8 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
     } catch (error) {
       handoff = { kind: 'unavailable', step: 'bridge-error', reason: error?.message ?? String(error), forwardingRequestId: '' };
     }
+    // 只有首次调用拥有观察者回执；重复弹窗的返回或异常只交给自己的调用方。
+    if (handoff.duplicate) return next();
     let answer;
     try {
       answer = next();

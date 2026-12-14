@@ -297,6 +297,30 @@ test('receipt.ok=false（观察者内部失败）：observer 自己反馈，桥�
   assert.equal(submits.length, 0);
 });
 
+for (const maxEntries of [1, 100]) test(`重复弹窗同步取消不能撤销首个问题（容量 ${maxEntries}）`, async () => {
+  const { agent } = makeAgent();
+  const { receipt, record } = makeReceipt();
+  let calls = 0;
+  const { ctx } = makeCtx({ roots: [agent], services: { goalObserver: {
+    questionHandoffApi: HANDOFF_API, notifyQuestion() { calls++; return receipt; },
+  } } });
+  const handler = createQuestionBridgeHandler(ctx, { projectRoot: ROOT, query: bound, maxEntries });
+  const request = { agent, questions, wait: { callId: 'pending-original' } };
+  const gui = Promise.withResolvers();
+  const original = handler(request, () => gui.promise);
+  const cancel = Object.assign(new Error('duplicate cancelled'), { code: 'ASK_CANCELLED' });
+  await assert.rejects(handler({ ...request }, () => { throw cancel; }), e => e === cancel);
+  await assert.rejects(handler({ ...request }, () => Promise.reject(cancel)), e => e === cancel);
+  await tick();
+  assert.equal(calls, 1);
+  assert.equal(record.cancelled, 0);
+  const answer = { answers: [{ id: 'test', value: 'original' }] };
+  gui.resolve(answer);
+  assert.equal(await original, answer);
+  await until(() => record.settled === 1);
+  assert.equal(record.values[0], answer);
+});
+
 test('同一 callId 重复事件只转交一次、只 settle 一次；legacy 独立重问用 WeakMap 区分', async () => {
   const { agent } = makeAgent();
   let notifyCalls = 0;
