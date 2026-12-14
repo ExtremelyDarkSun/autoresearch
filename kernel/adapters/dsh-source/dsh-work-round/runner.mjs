@@ -64,6 +64,16 @@ export function entryRootArgv({ projectRoot, frameworkRoot = projectRoot, script
   return [isLegacy ? '--root' : '--workspace', projectRoot]
 }
 
+/** 仅转换 Host 固定生成的尾部策略对。旧入口内置强制确认，不支持策略开关。 */
+export function hostEntryArgv(spec, argv) {
+  const root = entryRootArgv(spec)
+  if (!['status', 'finish', 'ack-compaction'].includes(argv[0])) return [...argv, ...root]
+  if (argv.at(-2) !== '--compaction-policy' || argv.at(-1) !== 'required') {
+    throw fail('WORK_ROUND_ARGV', 'Host 必须使用 required 压缩策略。')
+  }
+  return [...(root[0] === '--root' ? argv.slice(0, -2) : argv), ...root]
+}
+
 /**
  * 在项目根下按固定顺序找可用的入口（只读判断存在性，不执行）。
  * @param {string} projectRoot - 项目根绝对路径。

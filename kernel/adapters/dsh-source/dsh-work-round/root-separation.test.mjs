@@ -12,7 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { assertFixedScript, defaultScriptPath, entryRootArgv, runFixedCommand } from './runner.mjs'
+import { assertFixedScript, defaultScriptPath, entryRootArgv, hostEntryArgv, runFixedCommand } from './runner.mjs'
 import { apply as mount } from './index.mjs'
 import { prepare } from './install.mjs'
 import { pythonArgv } from './core.mjs'
@@ -94,6 +94,16 @@ test('固定布局根参数：legacy 用 --root；research.py 和 kernel 脚本�
   assert.deepEqual(entryRootArgv(legacy), ['--root', spec.projectRoot])
   const core = { ...spec, scriptPath: path.join(spec.frameworkRoot, 'kernel', 'autoresearch', 'work_round.py') }
   assert.deepEqual(entryRootArgv(core), ['--workspace', spec.projectRoot])
+  for (const cmd of ['status', 'finish', 'ack-compaction']) {
+    const body = [cmd, '--exp', 'exp-test', ...(cmd === 'finish' ? ['--summary', '--compaction-policy'] : [])]
+    const argv = [...body, '--compaction-policy', 'required']
+    assert.deepEqual(hostEntryArgv(legacy, argv), [...body, '--root', spec.projectRoot])
+    for (const portable of [spec, core]) assert.deepEqual(hostEntryArgv(portable, argv), [...argv, '--workspace', spec.projectRoot])
+    for (const entry of [legacy, spec, core]) {
+      assert.throws(() => hostEntryArgv(entry, [...body, '--compaction-policy', 'none']), { code: 'WORK_ROUND_ARGV' })
+      assert.throws(() => hostEntryArgv(entry, body), { code: 'WORK_ROUND_ARGV' })
+    }
+  }
   assert.throws(() => entryRootArgv({ ...spec, scriptPath: path.join(spec.frameworkRoot, 'other', 'work_round.py') }), { code: 'WORK_ROUND_SCRIPT' })
 })
 
@@ -114,7 +124,6 @@ s.add_argument('--root', required=True)
 s.add_argument('--exp', required=True)
 s.add_argument('--workline')
 s.add_argument('--round-id')
-s.add_argument('--compaction-policy', choices=['none', 'required'])
 a = p.parse_args()
 root = pathlib.Path(a.root)
 state = root / 'legacy-fixture-state.json'

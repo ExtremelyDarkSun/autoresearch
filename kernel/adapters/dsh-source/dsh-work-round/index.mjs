@@ -42,7 +42,7 @@ import {
   resolveWithin, sha256Bytes, sha256Text, signHostAttestedEntry, surfaceNodesOf, verifyEvidence,
   verifyIncrementalCoverage,
 } from './core.mjs'
-import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, defaultScriptPath, entryRootArgv, resolvePythonExe, runFixedCommand } from './runner.mjs'
+import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, defaultScriptPath, hostEntryArgv, resolvePythonExe, runFixedCommand } from './runner.mjs'
 
 export const name = 'work-round'
 /** 需要宿主服务：agents（根会话判定与注册表）、tools（根级守卫注册）。
@@ -497,7 +497,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   async function callPython(argv, { extraEnv, signal } = {}) {
     const result = await runPython({
       pythonExe, scriptPath, projectRoot, frameworkRoot,
-      argv: [...argv, ...entryRootArgv({ projectRoot, frameworkRoot, scriptPath })], timeoutMs, signal,
+      argv: hostEntryArgv({ projectRoot, frameworkRoot, scriptPath }, argv), timeoutMs, signal,
       extraEnv, spawnDir: path.join(spawnDir, 'runs'),
     })
     await diagnostic('python-call', {
