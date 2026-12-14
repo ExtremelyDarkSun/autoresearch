@@ -113,6 +113,15 @@ export const name = 'goal-observer'
 export const inject = ['agents', 'goals', 'llm']
 export const PLUGIN_VERSION = '0.3.10'
 
+// 只认本模块安装的实例；旧版、全局实例或不同模块副本不能据此声明范围互斥。
+const scopeRecord = Symbol('observer.scopeRecord')
+export function independentScope(service, ids, agent) {
+  const record = service?.[scopeRecord]
+  if (!record || !Array.isArray(record.ids) || ids.some(id => record.ids.includes(id))) return null
+  if (agent && rootScopeAllows(record.ids,agent)) return null
+  return record.identityPath || null
+}
+
 // 测试用注入点：替换 spawn 和时钟，避免任何真实发送、避免真等 5 分钟。
 // 生产路径永远是 node:child_process.spawn + Date.now。
 let spawnImpl = spawn
@@ -506,6 +515,7 @@ export function apply(ctx, raw, workspaceScope = undefined) {
         service.questionHandoffApi = '1'
         service.notifyQuestion = (agent, payload) => handoffProvider.notifyQuestion(agent, payload)
       }
+      Object.defineProperty(service,scopeRecord,{value:Object.freeze({ids:config.rootSessionIds,identityPath:config.identityPath})})
       ctx.provide?.('goalObserver', service)
     } catch (error) {
       // 非 passive 的第二全控实例：provide 冲突（尤其重复服务）必须 fail closed —— 不吞错、不继续

@@ -4,6 +4,7 @@
 // ORIGIN: kernel/adapters/dsh-source/dsh-work-round/index.mjs 与现有 plan-author/status-review 插件。
 // CUMULATIVE-DELTA: 显式根与便携绑定接线；按项目认领诊断服务；仅隔离 workRound；生命周期随封装释放。
 import fs from 'node:fs/promises'
+import { realpathSync, lstatSync } from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import * as workRound from '../../../../adapters/dsh-source/dsh-work-round/index.mjs'
@@ -104,7 +105,24 @@ export async function apply(ctx, config = {}) {
     }
     routed[key] = settings ? {...config[key], agentOptions:{...options,provider:settings.provider,model:settings.model}} : config[key]
   }
-  if (observer && ctx.get('goalObserver', false)) throw new Error('workspace-host: existing observer scope unknown')
+  // 父级服务可能在本插件之后热加载。只检查未隔离的父上下文，不把自己的服务当冲突。
+  const checkObserverOwner = agent => {
+    const parent = observer && ctx.get('goalObserver', false)
+    if (!parent) return
+    const other = observer.independentScope(parent,settings.rootSessionIds,agent)
+    const isolatedDir = file => {
+      if (!file || !path.isAbsolute(file)) return null
+      const dir = path.dirname(file)
+      if (fold(realpathSync.native(dir)) !== fold(dir)) return null
+      const stat = lstatSync(file,{throwIfNoEntry:false})
+      if (stat && (!stat.isFile() || stat.nlink !== 1 || stat.isSymbolicLink())) return null
+      return dir
+    }
+    const oldDir = isolatedDir(other)
+    const newDir = oldDir && isolatedDir(settings.identityPath)
+    if (!newDir || contains(projectRoot,oldDir) || contains(oldDir,newDir)) throw new Error('workspace-host: existing observer scope unknown or overlapping')
+  }
+  checkObserverOwner()
   const base = repair ? ctx.isolate('workRound').isolate('frameworkRepair') : ctx.isolate('workRound')
   const selfRepair = components.includes('self-repair') ? await import('../../../../adapters/dsh-source/dsh-self-repair/index.mjs') : null
   if (selfRepair && !observer) throw new Error('workspace-host: self-repair requires workspace observer')
@@ -135,6 +153,7 @@ export async function apply(ctx, config = {}) {
       if (observer && scoped.get('goalObserver',false)?.questionHandoffApi !== '1') throw new Error('workspace-host: observer not ready')
       if (selfRepair && scoped.get('selfRepair',false)?.mutationAvailable !== false) throw new Error('workspace-host: read-only self-repair not ready')
       if (catalog) await checkCatalog()
+      checkObserverOwner()
       return { components: [...components], projectRoot }
     },
     observerEligible: id => observerScope?.(Array.from(scoped.agents.roots()).find(agent=>agent.session?.id===id)) === true,
@@ -152,6 +171,7 @@ export async function apply(ctx, config = {}) {
       const {acceptParent} = repairScope(scoped,projectRoot)
       const scope = agent => {
         try {
+          checkObserverOwner(agent)
           const id = agent.session.id
           if (!settings.rootSessionIds.includes(id) || !acceptParent(agent) || scoped.agents.get(agent.id)!==agent) return false
           const selected = agent.session.requestHeader?.()?.config

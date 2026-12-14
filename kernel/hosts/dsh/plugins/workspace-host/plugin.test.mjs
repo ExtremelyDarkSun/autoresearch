@@ -139,6 +139,37 @@ test('八组件共存：保留父服务，子会话不获登记权限，卸载�
   const detach = ctx.on('agent/request',async (_payload,next)=>({...await next(),model:'switched'}))
   try { await assert.rejects(request(wsAgent,route),/session route mismatch/) } finally { detach() }
   assert.equal(await request(wsAgent,route),route)
+  const globalObserver = ctx.plugin({name:'legacy-late',apply(parent) {
+    parent.provide('goalObserver',{version:'0.2.10-question-handoff',questionHandoffApi:'1'})
+  }})
+  await globalObserver.await()
+  assert.equal(ctx.get('goalObserver').version,'0.2.10-question-handoff')
+  assert.equal(api.observerEligible('session-ws'),false,'late global observer must exclude ws observer')
+  await assert.rejects(api.ready(),/existing observer/)
+  assert.equal(await request(mainAgent,changed),changed)
+  await assert.rejects(request(wsAgent,changed),/session route mismatch/)
+  await globalObserver.dispose()
+  assert.equal(api.observerEligible('session-ws'),true)
+  await api.ready()
+  const nativeObserver = await import('../goal-observer/index.mjs')
+  const oldPath = path.join(h.main,'legacy-identity.json')
+  for (const [ids,identityPath,allowed] of [
+    [['session-main'],oldPath,true], [['session-ws'],oldPath,false],
+    [['session-main'],path.join(ws,'.autoresearch','observer-identity.json'),false],
+    [undefined,oldPath,false],
+  ]) {
+    const instance = ctx.plugin(nativeObserver,{enabled:true,mode:'continuable',disarmOnDispose:false,
+      ...(ids ? {rootSessionIds:ids}:{}),identityPath,...route})
+    try {
+      await instance.await()
+      assert.equal(ctx.get('goalObserver').version,nativeObserver.PLUGIN_VERSION)
+      assert.equal(api.observerEligible('session-ws'),allowed)
+      assert.equal(api.observerEligible('session-main'),false)
+      if (allowed) await api.ready()
+      else await assert.rejects(api.ready(),/existing observer/)
+    } finally { await instance.dispose() }
+    assert.equal(api.observerEligible('session-ws'),true)
+  }
   objective='[观察者] 专题：other。离线测试'
   assert.equal(api.observerEligible('session-ws'),false)
   assert.ok(keys.has('workspaceCommunicationUsage'))
