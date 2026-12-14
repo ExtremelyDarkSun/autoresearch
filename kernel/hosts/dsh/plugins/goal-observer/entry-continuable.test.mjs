@@ -153,6 +153,28 @@ test('版本/inject：0.3.x；inject 只要求 native 服务（sessions/subagent
   assert.deepEqual(inject, ['agents', 'goals', 'llm'])
 })
 
+test('独立加载：续接服务由同作用域公开查询提供，不要求宿主开放属性读取', async () => {
+  const fake = installFake()
+  const h = setup()
+  const ctx = h.host.ctx
+  const get = ctx.get?.bind(ctx)
+  const service = Object.freeze({ marker: Symbol('scoped') })
+  const queries = []
+  ctx.get = (name, required) => {
+    if (name !== 'subagents') return get?.(name, required)
+    queries.push(required)
+    return service
+  }
+  Object.defineProperty(ctx, 'subagents', { configurable: true, get() { throw Error('without inject') } })
+  const decision = await h.host.dispatchPreStep({agent:h.agent, messages:[h.host.goalRoundMessage({round:2})], signal:h.controller.signal})
+  assert.equal(decision.messages.at(-1).source.kind, 'goal-observer')
+  assert.deepEqual(queries, [false])
+  assert.equal(fake.calls.factory[0].ctx.subagents, service)
+  assert.equal(fake.calls.factory[0].ctx.agents, ctx.agents)
+  assert.throws(() => ctx.subagents, /without inject/)
+  assert.equal(h.host.llm.calls.length, 0)
+})
+
 test('默认 mode=continuable：pre-step 真调用包装 observe，0 次 ctx.llm.stream；来源带 mode 与真实 observerSession', async () => {
   const fake = installFake()
   const h = setup({ config: { provider: 'cfg-p', model: 'cfg-m', maxTokens: 2048, timeoutMs: 120000, objectivePrefix: '[OBS]' }, goal: { objective: '[OBS] 专题：demo-topic。目标：甲' } })

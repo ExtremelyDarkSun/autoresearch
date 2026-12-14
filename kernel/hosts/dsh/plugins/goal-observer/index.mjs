@@ -668,8 +668,11 @@ export function apply(ctx, raw, workspaceScope = undefined) {
       const resolved = resolvePersistentRoot(config)
       let created
       try {
+        // 独立插件不能直接访问未声明的可选服务；仅向续接工厂提供同作用域的服务。
+        const subagents = ctx.get?.('subagents', false)
+        const continuationContext = subagents ? Object.create(ctx, { subagents: { value: subagents } }) : ctx
         created = await continuationFactory({
-          ctx,
+          ctx: continuationContext,
           config,
           identityFile: resolved.identityPath,
           profileDir: resolved.profileDir,
