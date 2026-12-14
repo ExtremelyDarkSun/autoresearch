@@ -1074,6 +1074,61 @@ class TestStorageInspection(unittest.TestCase):
         self._check('ready')
         self.assertFalse(wr.upgrade_round_storage(self.ws)['created'])
 
+    def test_changed_after_preflight_preserves_new_rows(self):
+        import hashlib
+        from unittest.mock import patch
+        self._fixture()
+        with contextlib.closing(sqlite3.connect(self.db)) as c:
+            c.executescript("CREATE TABLE notes(value TEXT); INSERT INTO notes VALUES('old');")
+        before = self.db.read_bytes()
+        reference = wr._storage_reference
+        changed = []
+        def other_writer():
+            with contextlib.closing(sqlite3.connect(self.db)) as c:
+                c.execute("UPDATE notes SET value='new'")
+                c.commit()
+            changed.append(self.db.read_bytes())
+            return reference()
+        with patch.object(wr, '_storage_reference', other_writer), self.assertRaisesRegex(wr.IntegrityError, '冻结快照不一致'):
+            wr.upgrade_round_storage(self.ws, expected_database_sha256=hashlib.sha256(before).hexdigest())
+        self.assertEqual(len(changed[0]), len(before))
+        self.assertNotEqual(changed[0], before)
+        self.assertEqual(self.db.read_bytes(), changed[0])
+        self._check('missing')
+
+    def test_frozen_snapshot_holds_write_lock(self):
+        import hashlib
+        from unittest.mock import patch
+        self._fixture()
+        digest = hashlib.sha256(self.db.read_bytes()).hexdigest()
+        check = wr._check_storage_snapshot
+        blocked = []
+        def probe(path, expected, conn=None):
+            check(path, expected, conn)
+            if conn is not None:
+                with contextlib.closing(sqlite3.connect(self.db, timeout=0)) as other:
+                    with self.assertRaises(sqlite3.OperationalError) as raised:
+                        other.execute('BEGIN IMMEDIATE')
+                    blocked.append(raised.exception.sqlite_errorcode)
+        with patch.object(wr, '_check_storage_snapshot', probe):
+            self.assertTrue(wr.upgrade_round_storage(self.ws, expected_database_sha256=digest)['created'])
+        self.assertEqual(blocked, [sqlite3.SQLITE_BUSY])
+        self._check('ready')
+
+    def test_bad_snapshot_and_sidecar_never_create_tables(self):
+        import hashlib
+        self._fixture()
+        before = self.db.read_bytes()
+        for invalid in ('', 'z' * 64, False):
+            with self.assertRaises(wr.InputError):
+                wr.upgrade_round_storage(self.ws, expected_database_sha256=invalid)
+        side = Path(str(self.db) + '-journal')
+        side.write_bytes(b'fixture')
+        with self.assertRaises(wr.IntegrityError):
+            wr.upgrade_round_storage(self.ws, expected_database_sha256=hashlib.sha256(before).hexdigest())
+        self.assertEqual(side.read_bytes(), b'fixture')
+        self.assertEqual(self.db.read_bytes(), before)
+
     def test_partial_is_not_missing(self):
         self._fixture()
         with contextlib.closing(sqlite3.connect(self.db)) as conn:

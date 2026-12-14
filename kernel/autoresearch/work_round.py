@@ -567,15 +567,36 @@ def inspect_round_storage(workspace):
             'expected_objects': len(expected), 'existing_objects': len(existing)}
 
 
-def upgrade_round_storage(workspace):
-    """仅供显式维护调用。全部缺失才创建；不修补残缺的历史账。"""
+def _check_storage_snapshot(path, expected_sha256, conn=None):
+    if not isinstance(expected_sha256, str) or not re.fullmatch('[0-9a-f]{64}', expected_sha256):
+        raise InputError('需要冻结数据库的 SHA-256')
+    if any(Path(str(path) + suffix).exists() for suffix in ('-wal', '-shm', '-journal')):
+        raise IntegrityError('数据库存在日志或共享文件，未升级')
+    if conn is None:
+        return
+    # 读取持有写事务的同一连接，避免另开文件描述符后关闭导致 POSIX 文件锁释放。
+    if not conn.in_transaction or not hasattr(conn, 'serialize'):
+        raise IntegrityError('无法核对事务内数据库快照，未升级')
+    size = conn.execute('PRAGMA page_count').fetchone()[0] * conn.execute('PRAGMA page_size').fetchone()[0]
+    if size != path.stat().st_size or size > 64 * 1024 * 1024:
+        raise IntegrityError('数据库长度不一致或超出 64 MiB 快照限制，未升级')
+    if hashlib.sha256(conn.serialize()).hexdigest() != expected_sha256:
+        raise IntegrityError('数据库与冻结快照不一致，未升级')
+
+
+def upgrade_round_storage(workspace, *, expected_database_sha256=None):
+    """仅供显式维护调用。冻结请求在同一写事务内核对快照，再创建缺失结构。"""
     path = _round_storage_path(workspace)
+    if expected_database_sha256 is not None:
+        _check_storage_snapshot(path, expected_database_sha256)
     expected_topics, expected = _storage_reference()
     objects, topic_objects = _round_objects, _topic_objects
     conn = sqlite3.connect(path.as_uri() + '?mode=rw', uri=True, timeout=0)
     try:
         with conn:
             conn.execute('BEGIN IMMEDIATE')
+            if expected_database_sha256 is not None:
+                _check_storage_snapshot(path, expected_database_sha256, conn)
             if len(expected_topics) != 4 or topic_objects(conn) != expected_topics:
                 raise IntegrityError('未识别到工作区专题存储')
             existing = objects(conn)
