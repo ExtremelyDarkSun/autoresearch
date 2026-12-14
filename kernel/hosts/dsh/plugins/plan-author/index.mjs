@@ -263,6 +263,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   const mounting = new Set();
   /** 启动时读一次盘面状态索引：key = `<parentSessionId>::<workflowId>`。 */
   const stateIndex = new Map();
+  const savedSessions = new WeakMap();
   const corruptStates = new Set();
   try {
     for (const entry of await fs.readdir(stateDir)) {
@@ -816,6 +817,10 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 let stateFile;
                 try {
                   stateFile = await writeRecord(record);
+                  if (canRestore && run.session && typeof run.session === 'object') {
+                    savedSessions.set(run.session, record);
+                    releaseSaved(run.session);
+                  }
                 } catch (error) {
                   const payload = {
                     ok: false,
@@ -996,6 +1001,18 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     if (owner?.activeRun !== undefined && header?.origin === 'subagent') owner.activeRun.childId = agent.session.id;
     await mount(agent);
   });
+  function releaseSaved(session) {
+    const record = savedSessions.get(session);
+    if (!record || record.stopUnconfirmed || stateIndex.get(`${record.parentSessionId}::${record.workflowId}`) !== record) return;
+    try {
+      if (!pool.releaseCompleted?.(poolKey(record.parentSessionId, record.workflowId), record.childId, record.turns)) return;
+      savedSessions.delete(session);
+      void safeDiagnostic('completed-child-absent', { child: record.childId, turn: record.turns });
+    } catch (error) {
+      void safeDiagnostic('completed-child-probe-failed', { child: record.childId, reason: reasonOf(error) });
+    }
+  }
+  ctx.on('session/disposed', releaseSaved);
   ctx.on('agent/disposed', ({ agent }) => {
     const id = agent?.session?.id;
     const state = states.get(id);

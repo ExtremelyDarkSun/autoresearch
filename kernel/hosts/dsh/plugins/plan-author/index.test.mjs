@@ -471,6 +471,36 @@ test('限额拒绝不写盘面 stub：不会因为多出一条 known 记录而�
   await assert.rejects(h.invoke(other), error => error.code === 'PLAN_AUTHOR_WORKFLOW_LIMIT');
 });
 
+test('完整退出前只释放双注册表确认离线的精确轮次，未确认停止与缺证据均保留', async () => {
+  const {createContinuationPool} = await import('./continuable.mjs');
+  let agent, session, missing = false, throws = false;
+  const forbidden = () => assert.fail('只核实状态，不得派发或停止子会话');
+  const ctx = { subagents: {startContinuable:forbidden, sendMessage:forbidden, interrupt:forbidden, drainContinuableChildren:forbidden}, on: () => () => {}, agents: {get: () => agent},
+    get: name => name !== 'sessions' || missing ? undefined : { get() { if (throws) throw Error('fixture'); return session; } } };
+  const pool = await createContinuationPool(ctx,{sdk:{}});
+  const key = 'parent::workflow', childId = 'offline-author';
+  pool.restore(key,{childId,turns:2});
+  const entry = pool.durable.get(key);
+  const held = (id = childId, turn = 2) => {
+    assert.equal(pool.releaseCompleted(key,id,turn),false);
+    assert.equal(pool.durable.get(key),entry);
+  };
+  held('wrong-child'); held(childId,1);
+  agent = {}; held(); agent = undefined;
+  session = {}; held(); session = undefined;
+  missing = true; held(); missing = false;
+  throws = true; held(); throws = false;
+  entry.busy = true; held(); entry.busy = false;
+  entry.stopPromise = Promise.resolve(); held(); entry.stopPromise = undefined;
+  assert.equal(pool.releaseCompleted(key,childId,2),true);
+  assert.equal(pool.durable.has(key),false);
+  assert.equal(pool.restore(key,{childId,turns:2,stopUnconfirmed:true}).unconfirmed,true);
+  assert.equal(pool.releaseCompleted(key,childId,2),false);
+  assert.equal(pool.pendingStops.get(key).childId,childId);
+  missing = true;
+  assert.equal((await pool.dispose()).unconfirmed[0].childId,childId);
+});
+
 test('盘面停止未确认时准确报「不支持自动解除」，不假装能等好', async () => {
   const root = await fs.mkdtemp(path.join(testRoot, 'stuck-'));
   const stateDir = path.join(root, 'temp/plan_author/workflows');

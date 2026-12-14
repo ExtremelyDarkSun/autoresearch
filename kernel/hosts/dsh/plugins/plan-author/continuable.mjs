@@ -590,5 +590,14 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
     known.clear()
     return {confirmed,unconfirmed:[...pendingStops.entries()].map(([key,record])=>({key,...record})),settled:settled.map(result=>result.status==='fulfilled'?(result.value?.dispose??'ok'):'rejected')}
   }
-  return {run,reset,retain,disposeParent,dispose,isInternalMessage,entries,durable,park,restore,pendingStops,retryPendingStops,probe,recover};
+  // 作者已保存完整版本后，当场核验本轮是否已由宿主回收。下一次从持久记录恢复原身份。
+  function releaseCompleted(key,childId,turn){
+    const entry=entries.get(key)??durable.get(key)
+    if(closed||!entry||entry.id!==childId||entry.turns!==turn||!Number.isSafeInteger(turn)||turn<1||
+       entry.busy||entry.retired||entry.stopPromise||entry.neverStarted||pendingStops.has(key)||
+       known.get(childId)!==entry||probeResidency(childId).state!=='absent')return false
+    untrack(entry)
+    return true
+  }
+  return {run,reset,retain,disposeParent,dispose,isInternalMessage,entries,durable,park,restore,pendingStops,retryPendingStops,probe,recover,releaseCompleted};
 }
