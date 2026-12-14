@@ -142,7 +142,9 @@ export function applyWorkspaceReadOnly(ctx, { repoRoot, stateDir, identityPath, 
     inspect: agent => read({action:'inspect',targetId:'observer'},agent),
     status: agent => read({action:'status',targetId:'observer'},agent)}))
   const unregister = registerTool({name:'self_repair',description:'只读检查本工作区的观察者服务或修复日志。不能修改配置，不能据此判定已恢复。',
-    parameters:{action:{type:'string',required:true,enum:['inspect','status']},targetId:{type:'string',required:true,enum:['observer']}},
+    parameters:{type:'object',additionalProperties:false,required:['action','targetId'],properties:{
+      action:{type:'string',enum:['inspect','status']},targetId:{type:'string',enum:['observer']},
+    }},
     output:{schema:{type:'string'},render:(_args,value)=>[{type:'text',text:value}]},
     async execute(args,exec){return JSON.stringify(await read(args,exec?.agent))}})
   ctx.effect(()=>async()=>{live=false; await unregister()})

@@ -261,6 +261,15 @@ test('八组件共存：保留父服务，子会话不获登记权限，卸载�
   assert.equal(definitions.get('session-child').some(t=>t.name.startsWith('tool_catalog_')),false)
   assert.equal(definitions.get('session-outside').length,0)
   assert.equal(definitions.get('session-main').length,1)
+  for (const [name,tool] of tools) {
+    assert.equal(tool.parameters.type,'object',name)
+    assert.ok(Object.keys(tool.parameters.properties).length,name)
+  }
+  const schema=tools.get('self_repair').parameters
+  assert.deepEqual(schema.required,['action','targetId'])
+  assert.deepEqual(schema.properties.action.enum,['inspect','status'])
+  assert.deepEqual(schema.properties.targetId.enum,['observer'])
+  assert.equal(schema.additionalProperties,false)
   const inspect = async action => JSON.parse(await tools.get('self_repair').execute({action,targetId:'observer'},{agent:wsAgent}))
   const inspected = await inspect('inspect')
   assert.equal(inspected.verdict,'service-observed')
