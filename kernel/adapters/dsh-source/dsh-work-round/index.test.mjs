@@ -1,3 +1,5 @@
+// LAST-EDIT: 2026-12-14；区分历史覆盖与正式确认。
+// CUMULATIVE-DELTA: 2026-12-14；整体压缩后复核检查点、证据与当前状态，未绑定仍不确认。
 // GENERATED-BY: session-<UUID> 的工作轮 Host 插件子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。Host 接线离线回归（假 ctx + 假 agent + 假 Python 调用面，真实 dsh-tools 校验工具 schema）：
@@ -407,7 +409,7 @@ test('finish 与其它工具并发（call 在 finish 前、result 在 finish 后
     ...baseEvents(),
     callEvent(6, 'call-slow', 'pwsh', { command: 'still running' }), // 没有配对结果
   ]
-  const h = await harness({ compaction, responses: baseResponses, events, surfaceSeqs: [0, 1, 3, 5, 6] })
+  const h = await harness({ compaction, responses: cmd=>cmd==='status'?pendingStatusResponse():baseResponses(cmd), events, surfaceSeqs: [0, 1, 3, 5, 6] })
   const tool = h.tool()
   const receipt = await tool.execute(finishArgs, h.exec('call-finish'))
   events.push(callEvent(7, 'call-finish', 'work_round', finishArgs))
@@ -420,8 +422,10 @@ test('finish 与其它工具并发（call 在 finish 前、result 在 finish 后
   assert.notEqual(h.services.workRound.sessionView(SESSION).pending, null, '轮必须保持待压缩')
   // 之后发生一次**成功的整体压缩**真实覆盖了 finish 结果（seq 8）⇒ 下一次安全点可解除 pending
   events.push({ seq: 10, time: 10_000, type: 'compaction/summary', data: { compactionId: 'auto-1', shadowedSeqs: [1, 3, 5, 6, 8], shadowedRange: { start: 1, end: 8 } } })
-  events.push({ seq: 11, time: 11_000, type: 'compaction/end', data: { compactionId: 'auto-1' } })
-  h.setSurface([0, 10, 9])
+  for(const e of events)if([1,3,5,6,8].includes(e.seq))e.surfaceOp='append'
+  events.push({seq:11,type:'user/message',data:{source:{kind:'compact-checkpoint',compactionId:'auto-1'}},surfaceOp:{op:'replace',startSeq:1,endSeq:8}})
+  events.push({ seq: 12, time: 12_000, type: 'compaction/end', data: { compactionId: 'auto-1' } })
+  h.setSurface([0, 11, 9])
   await h.ctx.emit('agent/pre-step', { agent: h.agent, messages: [], turn: 3, step: 1, signal: new AbortController().signal })
   const ack = h.ackCalls()
   assert.equal(ack.length, 1, '被真实整体压缩覆盖后才允许 ack')
@@ -434,18 +438,20 @@ test('ack 前必须落盘：flush 抛错 / 返回 false 都保持 pending，flus
     constructor: { name: 'FakeBasicCompactionEngine' },
     compactIncremental: async () => {
       // 模拟真实引擎：summary/end 事件 + 替代 surface 都在返回前落进会话日志（内存），再由 flush 落盘。
-      surfaceRef.setSurface([0, 9, 8])
+      surfaceRef.setSurface([0, 11, 8])
       return { status: 'compacted', result: { compactionId: 'c1', startSeq: 10, summarySeq: 11, endSeq: 12, shadowedSeqs: [1, 3, 5, 7], shadowedRange: { start: 1, end: 7 }, shadowedTokenCount: 42 } }
     },
   }
   const events = baseEvents()
-  const h = await harness({ compaction, responses: baseResponses, events, surfaceSeqs: [0, 1, 3, 5] })
+  const h = await harness({ compaction, responses: cmd=>cmd==='status'?pendingStatusResponse():baseResponses(cmd), events, surfaceSeqs: [0, 1, 3, 5] })
   surfaceRef = {
     setSurface: next => {
       h.setSurface(next)
       // 真实引擎会追加 compaction/summary + compaction/end；没有这两个事件整体覆盖无法被证明。
       events.push({ seq: 10, time: 10_000, type: 'compaction/summary', data: { compactionId: 'c1', shadowedSeqs: [1, 3, 5, 7], shadowedRange: { start: 1, end: 7 } } })
-      events.push({ seq: 11, time: 11_000, type: 'compaction/end', data: { compactionId: 'c1' } })
+      for(const e of events)if([1,3,5,7,8].includes(e.seq))e.surfaceOp='append'
+      events.push({seq:11,type:'user/message',data:{source:{kind:'compact-checkpoint',compactionId:'c1'}},surfaceOp:{op:'replace',startSeq:1,endSeq:7}})
+      events.push({ seq: 12, time: 12_000, type: 'compaction/end', data: { compactionId: 'c1' } })
     },
   }
   const receipt = await h.tool().execute(finishArgs, h.exec('call-finish'))
@@ -1089,8 +1095,8 @@ test('截短回执：只恢复同一调用的原始证明，压缩仍按替换�
     replacement.data.message.content[0].text = mode === 'conflict' ? '{"ok":false}' : text.slice(0, 128) + '\n[truncated]'
     if (mode === 'wrong-step') replacement.data.step++
     if (mode === 'error') replacement.data.message.isError = true
-    events.push(replacement, { seq: 10, type: 'compaction/summary', data: { compactionId: 'overall', shadowedSeqs: [9] } }, { seq: 11, type: 'compaction/end', data: { compactionId: 'overall' } })
-    const rebuilt = await harness({ events, surfaceSeqs: [0, 10], stateDir: path.join(first.h.dir, mode),
+    events.push(replacement, { seq: 10, type: 'compaction/summary', data: { compactionId: 'overall', shadowedSeqs: [9] } }, {seq:11,type:'user/message',data:{source:{kind:'compact-checkpoint',compactionId:'overall'}},surfaceOp:{op:'replace',startSeq:9,endSeq:9}}, { seq: 12, type: 'compaction/end', data: { compactionId: 'overall' } })
+    const rebuilt = await harness({ events, surfaceSeqs: [0, 11], stateDir: path.join(first.h.dir, mode),
       responses: (cmd, spec) => cmd === 'status' ? pendingStatusResponse() : cmd === 'ack-compaction' ? { ok: true, acked: ['r1'], scope: 'overall', trust: 'hmac', hmac_verified: true } : baseResponses(cmd, spec) })
     const status = JSON.parse(await rebuilt.tool().execute({ action: 'status', exp: 'e1' }, rebuilt.exec('call-status')))
     assert.equal(status.host_recovery.adopted_from_history, mode === 'valid', mode)
@@ -1481,4 +1487,39 @@ test('未绑定且本地无缓存：以 Python 阻塞记录为准，不确认、
   assert.equal(h.ackCalls().length, 0)
   assert.doesNotMatch(status.notes.join(' '), /当前没有待压缩的轮/)
   assert.match(status.notes.join(' '), /Python.*待压缩/)
+})
+
+test('historical diagnostic only',async()=>{
+ const first=await finishedAndAckedScenario()
+ for(const mode of ['covered','missing-end','wrong-checkpoint','still-visible','db-error','failed-end']){
+   const events=structuredClone(first.events).filter(e=>e.seq<=7)
+   events.find(e=>e.seq===7).surfaceOp='append'
+   events.push({seq:10,type:'compaction/summary',data:{compactionId:'a',shadowedSeqs:[7]}},{seq:11,type:'user/message',data:{source:{kind:'compact-checkpoint',compactionId:mode==='wrong-checkpoint'?'b':'a'}},surfaceOp:{op:'replace',startSeq:7,endSeq:7}})
+   if(mode!=='missing-end')events.push({seq:12,type:'compaction/end',data:{compactionId:'a',...(mode==='failed-end'?{error:'failed'}:{})}})
+   let runs=0
+   const h=await harness({events,compaction:{compactIncremental:async()=>{runs++;throw Error('forbidden')}},boundTopics:async()=>{if(mode==='db-error')throw Error('offline');return []},surfaceSeqs:mode==='still-visible'?[0,7]:[0,11],stateDir:path.join(first.h.dir,mode),responses:(cmd,spec)=>cmd==='status'?pendingStatusResponse():baseResponses(cmd,spec)})
+   const status=JSON.parse(await h.tool().execute({action:'status',exp:'e1'},h.exec('call-status')))
+   assert.equal(status.hostRound.pending.round_id,'r1');assert.deepEqual(status.host_recovery.historical_coverage,mode==='db-error'?null:{covered:mode==='covered',acknowledged:false,diagnostic_only:true},mode)
+   await h.ctx.emit('agent/pre-step',{agent:h.agent,messages:[],turn:2,step:1,signal:new AbortController().signal})
+   assert.equal(runs,0);assert.equal(h.ackCalls().length,0);assert.ok(h.services.workRound.sessionView(SESSION).pending)
+ }
+})
+test('historical confirmation recheck',async()=>{
+ const first=await finishedAndAckedScenario()
+ for(const mode of ['covered','missing-end','wrong-checkpoint','still-visible','db-error','failed-end','bad-summary','bad-evidence','lost-binding','status-changed']){
+   const events=structuredClone(first.events).filter(e=>e.seq<=7)
+   events.find(e=>e.seq===7).surfaceOp='append'
+   events.push({seq:10,type:'compaction/summary',data:{compactionId:'a',shadowedSeqs:[7]}},{seq:11,type:'user/message',data:{source:{kind:'compact-checkpoint',compactionId:mode==='wrong-checkpoint'?'b':'a'}},surfaceOp:{op:'replace',startSeq:7,endSeq:7}})
+   if(mode!=='missing-end')events.push({seq:12,type:'compaction/end',data:{compactionId:'a',...(mode==='failed-end'?{error:'failed'}:{})}})
+   let runs=0, revoked=false
+   const h=await harness({events,compaction:{compactIncremental:async()=>{runs++;throw Error('forbidden')}},boundTopics:async()=>{if(mode==='db-error')throw Error('offline');return revoked&&mode==='lost-binding'?[]:[{id:'fixture'}]},surfaceSeqs:mode==='still-visible'?[0,7]:[0,11],stateDir:path.join(first.h.dir,mode),responses:(cmd,spec)=>cmd==='status'?pendingStatusResponse(revoked&&mode==='status-changed'?{requestId:'other'}:{}):cmd==='ack-compaction'?{ok:true,acked:['r1'],scope:'round',trust:'hmac',hmac_verified:true}:baseResponses(cmd,spec)})
+   const status=JSON.parse(await h.tool().execute({action:'status',exp:'e1'},h.exec('call-status')))
+   assert.equal(status.hostRound.pending.round_id,'r1');revoked=true
+   if(mode==='bad-evidence')await fs.appendFile(status.hostRound.pending.evidence_path,'changed')
+   if(mode==='bad-summary'){
+     const list=(await fs.readdir(h.projectRoot,{recursive:true})).filter(x=>x.endsWith('r1.summary.txt'));assert.equal(list.length,1);await fs.appendFile(path.join(h.projectRoot,list[0]),'changed')
+   }
+   await h.ctx.emit('agent/pre-step',{agent:h.agent,messages:[],turn:2,step:1,signal:new AbortController().signal})
+   assert.equal(h.ackCalls().length,mode==='covered'?1:0,mode);assert.equal(Boolean(h.services.workRound.sessionView(SESSION).pending),mode!=='covered',mode)
+ }
 })

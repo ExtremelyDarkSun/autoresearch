@@ -1,3 +1,5 @@
+// LAST-EDIT: 2026-12-14；区分历史覆盖与正式确认。
+// CUMULATIVE-DELTA: 2026-12-14；整体压缩后复核检查点、证据与当前状态，未绑定仍不确认。
 // GENERATED-BY: session-<UUID> 的工作轮 Host 插件子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。宿主接线（注册 / 安装口径照 install/dsh-plan-author 与 install/dsh-framework-repair）：
@@ -1573,6 +1575,17 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       // 「不在已确认账本 + Python status 说它仍待压缩」被重建（⛔ 空 pending 不算确认）。
       host_recovery: {
         adopted_from_history: adopted,
+        historical_coverage: (() => {
+          const pending = state.pending
+          if (!pending || !response || scopeProbe.code !== 'WORK_ROUND_NO_TOPIC_BINDING') return null
+          const agreement = reconcileRoundFromStatus(response, {sessionId, exp: pending.exp, roundId: pending.roundId, requestId: pending.requestId, requireRequestId: true})
+          if (agreement.verdict !== 'python-pending') return null
+          const events = sessionEventsOf(state.agent)
+          const facts = readFacts(events)
+          const edge = locateFinishBoundary({facts, finishCallId:pending.finishCallId, surfaceNodes:surfaceNodesOf(state.agent.session, events)})
+          const covered = edge.code === 'WORK_ROUND_BOUNDARY_ALREADY_SHADOWED' && edge.call.name === TOOL && edge.call.argumentsParsed?.action === 'finish' && edge.call.argumentsParsed.round_id === pending.roundId && !edge.result.isError && historicalCoverage(events,edge.call.seq,edge.result.seq)
+          return {covered, acknowledged:false, diagnostic_only:true}
+        })(),
         reconciliation,
         acked_ledger_entries: Object.keys(ackedMap).filter(key => key.startsWith(`${sessionId}\n`)).length,
         rule: 'adopt 需要 Python status 逐字段确认仍待压缩且不在已确认账本；清 pending 需要账本或 status 里的 acked_at + ack_trust=hmac。',
@@ -1715,6 +1728,18 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     }
     // Python 的 overall 范围要求 covers 列全所有 pending 轮；Host 只证明得了本轮，
     // 所以**统一按 round** 声明（只覆盖这一轮，也不冒充整体确认）。
+
+    if (scope === 'overall') {
+      const response = await callPython(pythonArgv('status', {exp: pending.exp, workline: pending.workline}))
+      const agreement = reconcileRoundFromStatus(response, {sessionId, exp:pending.exp, roundId:pending.roundId, requestId:pending.requestId, requireRequestId:true})
+      const current = await compactionScopeOf(state)
+      if (!current.ok || agreement.verdict !== 'python-pending' || state.pending !== pending) throw fail('WORK_ROUND_RECHECK_FAILED','pending or scope changed')
+      const [summary,evidence] = await Promise.all([fsp.readFile(path.join(projectRoot,pending.summaryPath),'utf8'),fsp.readFile(pending.evidencePath,'utf8')])
+      const events = sessionEventsOf(state.agent)
+      const facts = readFacts(events)
+      const edge = locateFinishBoundary({facts,finishCallId:pending.finishCallId,surfaceNodes:surfaceNodesOf(state.agent.session,events)})
+      if (summary !== pending.summary || sha256Text(evidence) !== pending.evidenceSha256 || edge.code !== 'WORK_ROUND_BOUNDARY_ALREADY_SHADOWED' || edge.call.name !== TOOL || edge.call.argumentsParsed?.action !== 'finish' || edge.call.argumentsParsed.round_id !== pending.roundId || edge.result.isError || !historicalCoverage(events,edge.call.seq,edge.result.seq)) throw fail('WORK_ROUND_COVERAGE_CHANGED','historical evidence mismatch')
+    }
     const effectiveScope = 'round'
     // 证词逐字节确定性：issued_at 用 pending 创建时刻、nonce 由内容派生 ⇒ 重试/重启后同一份证词（幂等）。
     const attestation = buildAttestation({
@@ -2530,4 +2555,37 @@ export function buildStandaloneToolDefinition(state, hooks = {}) {
     timeoutMs: 300000,
     execute: hooks.execute ?? noop,
   }
+}
+
+// GENERATED-BY: DSH 2026-12-14
+// LAST-EDIT: 2026-12-14；针对既有整体覆盖的独立只读判据。
+// PURPOSE: 仅辨认已提交的历史覆盖，不调用模型、签名或工作轮写接口。
+// ORIGIN: work-round core 的 locateFinishBoundary 和 detectOverallCoverage。
+// CUMULATIVE-DELTA: 强制摘要实际替换区间、唯一完成事件和严格次序。
+function historicalCoverage(events,callSeq,resultSeq){
+  const nodes=[];let prev=-1,hit,finished=false
+  for(const e of events){
+    if(!Number.isSafeInteger(e.seq)||e.seq<=prev)return false
+    prev=e.seq
+    if(e.type==='compaction/end'&&hit&&e.data?.compactionId===hit.id){
+      if(finished||e.data.error!==undefined||e.seq<=hit.seq)return false
+      finished=true
+    }
+    const op=e.surfaceOp
+    if(op===undefined)continue
+    if(op==='append'){nodes.push(e.seq);continue}
+    if(op?.op!=='replace')return false
+    const i=nodes.indexOf(op.startSeq),j=nodes.indexOf(op.endSeq)
+    if(i<0||j<i)return false
+    const removed=nodes.splice(i,j-i+1,e.seq)
+    if(!removed.includes(resultSeq))continue
+    const id=e.data?.source?.compactionId
+    const summary=events.find(x=>x.type==='compaction/summary'&&x.data?.compactionId===id)
+    if(hit||e.type!=='user/message'||e.data?.source?.kind!=='compact-checkpoint'||typeof id!=='string'||!id||!summary||summary.data.error!==undefined||!(callSeq<resultSeq&&resultSeq<summary.seq&&summary.seq<e.seq))return false
+    const shadow=summary.data.shadowedSeqs
+    if(!Array.isArray(shadow)||shadow.length!==removed.length||!removed.every((n,k)=>shadow[k]===n))return false
+    if(events.filter(x=>x.type==='compaction/summary'&&x.data?.compactionId===id).length!==1||events.filter(x=>x.type==='compaction/end'&&x.data?.compactionId===id).length!==1)return false
+    hit={id,seq:e.seq}
+  }
+  return Boolean(hit&&finished&&!nodes.includes(resultSeq))
 }
