@@ -49,7 +49,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, normalize, resolve, sep } from 'node:path'
 
-const PLUGIN_IDS = ['agent-instruction-filter', 'doc-gap', 'autodl-events', 'goal-observer', 'goal-observer-ui', 'plan-author', 'question-handoff', 'topic-binding', 'framework-repair', 'status-review']
+import { fileURLToPath } from 'node:url'
+const PLUGIN_IDS = ['workspace-host', 'agent-instruction-filter', 'doc-gap', 'autodl-events', 'goal-observer', 'goal-observer-ui', 'plan-author', 'question-handoff', 'topic-binding', 'framework-repair', 'status-review']
 const BUNDLED_NAMES = {
   'agent-instruction-filter': '@autoresearch/dsh-agent-instruction-filter',
   'doc-gap': '@autoresearch/dsh-doc-gap',
@@ -104,6 +105,12 @@ if (args.printSchema === true) {
 if (!args.deployment) usage(2)
 
 function schemaExample() {
+  if (args.only.length === 1 && args.only[0] === 'workspace-host') {
+    return { workspace:'<项目根绝对路径>', plugins:{ 'workspace-host':{
+      enabled:false, profileDir:'<宿主 SDK 解析根绝对路径>', pythonExecutable:'<Python 绝对路径>',
+      provider:'<provider>', model:'<model>', rootSessionIds:['<session-id>'],
+    } } }
+  }
   return {
     workspace: '<项目根绝对路径>',
     plugins: {
@@ -286,7 +293,28 @@ function yaml(value, indent) {
   return `${pad}${scalar(value)}`
 }
 
+function buildWorkspaceHost(config) {
+  const id = 'workspace-host'
+  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds']
+  if (Object.keys(plugins).length !== 1 || selected.length !== 1) problems.push(`${id}: single entry required`)
+  if (Object.keys(config).some(k => !allowed.includes(k)) || typeof config.enabled !== 'boolean') problems.push(`${id}: invalid options`)
+  for (const key of ['profileDir','pythonExecutable']) {
+    const p = config[key]
+    if (typeof p !== 'string' || !isAbsolute(p) || p.trim() !== p || /[\x00-\x1f]/.test(p)) problems.push(`${id}.${key}: absolute path required`)
+  }
+  const { provider, model, rootSessionIds } = config
+  if (![provider, model].every(v => typeof v === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(v))) problems.push(`${id}: explicit provider and model required`)
+  if (!Array.isArray(rootSessionIds) || !rootSessionIds.length || new Set(rootSessionIds).size !== rootSessionIds.length ||
+      !rootSessionIds.every(v => typeof v === 'string' && /^session-[a-zA-Z0-9_-]+$/.test(v))) problems.push(`${id}: invalid rootSessionIds`)
+  if (workspace !== deployment.workspace || /[\x00-\x1f]/.test(workspace)) problems.push(`${id}: invalid workspace`)
+  return { enabled:config.enabled, projectRoot:resolve(workspace), frameworkRoot:resolve(fileURLToPath(new URL('../../../../',import.meta.url))),
+    databasePath:resolve(workspace,'.autoresearch','runtime.sqlite3'), profileDir:config.profileDir, pythonExecutable:config.pythonExecutable,
+    components:['self-repair','goal-observer','tool-catalog','communication','framework-repair','plan-author','status-review','work-round'],
+    goalObserver:{provider,model,rootSessionIds}, frameworkRepair:{agentOptions:{provider,model}} }
+}
+
 function pluginName(id, config) {
+  if (id === 'workspace-host') return new URL('../plugins/workspace-host/index.mjs',import.meta.url).href
   if (typeof config.pluginPath === 'string' && config.pluginPath.trim()) {
     const base = config.pluginPath.trim().replace(/[\\/]+$/, '')
     if (id === 'autodl-events' && !base.endsWith('.js')) return `${base}/lib/index.js`
@@ -834,6 +862,7 @@ function buildStatusReview(config) {
 
 const builders = {
   'agent-instruction-filter': buildFilter,
+  'workspace-host': buildWorkspaceHost,
   'doc-gap': buildDocGap,
   'autodl-events': buildEvents,
   'goal-observer': buildObserver,
@@ -901,7 +930,7 @@ const body = blocks.map((block) => {
     `    - id: ${block.id}`,
     `      name: ${scalar(block.name)}`,
     // 只观察 UI 与只读绑定 provider 用 disabled 表达「装载但停用」；其它插件的启用语义走各自的 enabled。
-    ['goal-observer-ui', 'topic-binding'].includes(block.id) ? `      disabled: ${block.config.enabled !== true}` : null,
+    ['goal-observer-ui', 'topic-binding', 'workspace-host'].includes(block.id) ? `      disabled: ${block.config.enabled !== true}` : null,
     configYaml.length > 0 ? '      config:' : null,
     configYaml.length > 0 ? configYaml : null,
   ].filter(Boolean).join('\n')

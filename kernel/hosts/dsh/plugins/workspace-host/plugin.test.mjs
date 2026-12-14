@@ -19,6 +19,37 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const python = resolvePython({ explicit: process.env.AR_TEST_PYTHON ?? process.env.WORK_ROUND_PYTHON })
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 
+test('workspace-host 配置生成：独立条目、显式范围与模型、拒绝混装和路径覆盖', async t => {
+  const {dir, ws, profile} = await fixture(t)
+  const generator = path.join(repo,'kernel/hosts/dsh/tools/gen-profile-patch.mjs')
+  const run = (...args) => spawnSync(process.execPath,[generator,...args],{encoding:'utf8',cwd:dir})
+  const sample = JSON.parse(run('--print-schema','--only','workspace-host').stdout)
+  assert.deepEqual(Object.keys(sample.plugins),['workspace-host'])
+  assert.equal(sample.plugins['workspace-host'].enabled,false)
+  const config = {enabled:true,profileDir:profile,pythonExecutable:python,provider:'fixture',model:'offline',rootSessionIds:['session-ws']}
+  let serial = 0
+  async function generate(change, extra = {}, accepted = false) {
+    const input = path.join(dir,`input-${++serial}.json`), output = path.join(dir,`out-${serial}.yml`)
+    await fs.writeFile(input,JSON.stringify({workspace:ws,plugins:{'workspace-host':{...config,...change},...extra}}))
+    const r = run('--deployment',input,'--out',output)
+    if (!accepted) {
+      assert.equal(r.status,1,r.stderr)
+      await assert.rejects(fs.stat(output),{code:'ENOENT'})
+      return
+    }
+    assert.equal(r.status,0,r.stderr)
+    return fs.readFile(output,'utf8')
+  }
+  for (const change of [{rootSessionIds:[]},{rootSessionIds:['*']},{rootSessionIds:['session-x','session-x']},{model:null},{provider:''},{frameworkRoot:dir},{pluginPath:dir},{enabled:'false'}]) await generate(change)
+  await generate({}, {'goal-observer':{}})
+  assert.match(await generate({enabled:false},{},true),/disabled: true/)
+  const text = await generate({},{},true)
+  assert.match(text,/disabled: false/)
+  assert.equal(text.match(/- insert:/g)?.length,1)
+  assert.ok(text.includes(new URL('./index.mjs',import.meta.url).href))
+  for (const value of ['session-ws','fixture','offline','goal-observer','self-repair','plan-author','status-review','communication','tool-catalog','framework-repair','work-round']) assert.ok(text.includes(`'${value}'`),value)
+})
+
 async function fixture(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ws-host-test-'))
   const main = path.join(dir, 'main'), ws = path.join(dir, 'ws')
