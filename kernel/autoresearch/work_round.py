@@ -1457,14 +1457,20 @@ class WorkRounds:
             for entry in entries:
                 criterion = entry.get("criterion")
                 if not isinstance(criterion, str) or not criterion.strip():
-                    raise InputError("每条证据必须给 criterion（对应 begin 冻结的验收项 id）")
-                if criterion not in known:
+                    raise InputError("每条证据必须给 criterion。请填写冻结的验收项编号或完整原文。")
+                matches = [row["id"] for row in item["criteria"]
+                           if criterion in (row["id"], row["text"])]
+                if not matches:
                     raise RuleError(f"证据指向未知验收项 {criterion}"
                                     f"（本轮冻结的验收项是 {known}）")
+                if len(matches) != 1:
+                    raise RuleError(f"验收项有歧义：{criterion} 对应多个编号 {matches}。请改用唯一的编号或原文。")
+                # 先用请求原值核验宿主签名。只在核验结果中按冻结编号归组。
                 result = self._check_evidence(entry, item=item,
                                               allow_preexisting=allow_preexisting)
+                result["criterion"] = matches[0]
                 checked.append(result)
-                by_criterion.setdefault(criterion, []).append(result)
+                by_criterion.setdefault(matches[0], []).append(result)
             per_criterion = []
             for criterion in item["criteria"]:
                 rows = by_criterion.get(criterion["id"], [])

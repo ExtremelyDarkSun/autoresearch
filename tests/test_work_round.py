@@ -476,6 +476,32 @@ class TestFinish(Base):
         self.assertEqual([row["id"] for row in result["unaddressed"]], ["c2"])
         self.assertFalse(result["scientific_claim"])
 
+    def test_exact_criterion_text_keeps_evidence_and_replay(self):
+        first = self.begin()
+        entry = self.evidence(self.record(), criterion="验收项A", code=0)
+        args = dict(exp=EXP, round_id=first["round_id"], session=SESSION,
+                    verdict="success", evidence=[entry])
+        result = self.rounds.finish(**args)
+        self.assertEqual(entry["criterion"], "验收项A")
+        self.assertEqual(result["execution_anchors"][0]["criterion"], "c1")
+        self.assertEqual(result["criteria"][0]["evidence_count"], 1)
+        self.assertTrue(self.rounds.finish(**args)["replayed"])
+
+    def test_ambiguous_or_partial_criterion_refused(self):
+        first = self.begin(criteria=("验收项A", "c1"))
+        run_id = self.record()
+        for label, problem in [("c1", "歧义"), ("验收项", "未知验收项"), ("验收项A ", "未知验收项")]:
+            with self.subTest(label=label), self.assertRaisesRegex(wr.RuleError, problem):
+                self.rounds.finish(exp=EXP, round_id=first["round_id"], session=SESSION,
+                                   verdict="success", evidence=[self.evidence(run_id, criterion=label)])
+
+    def test_exact_text_does_not_validate_missing_execution(self):
+        first = self.begin()
+        with self.assertRaises(wr.WorkRoundError) as ctx:
+            self.rounds.finish(exp=EXP, round_id=first["round_id"], session=SESSION,
+                               verdict="success", evidence=[self.evidence("RUN-missing", criterion="验收项A")])
+        self.assertNotIn("未知验收项", str(ctx.exception))
+
     def test_unknown_criterion_rejected(self):
         first = self.begin()
         run_id = self.record()
