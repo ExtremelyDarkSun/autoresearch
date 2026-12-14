@@ -217,6 +217,33 @@ test('升级预览保留原解释器和增量模块，拒绝丢失、替换和�
   await assert.rejects(prepare(spec), /未保留原配置 enabled/)
 })
 
+test('沿用原项目版本目录：只在已核实旧版旁新增四模块，拒绝漂移或覆盖', async () => {
+  const ws = await makeWorkspace()
+  const base = path.join(ws.dir,'install/dsh-work-round/releases')
+  const names = MODULES.filter(n=>n!=='deps.mjs')
+  const version = digest(Buffer.from(names.join(''))), folder = path.join(base,version)
+  await fs.mkdir(folder,{recursive:true})
+  for(const n of names) await fs.writeFile(path.join(folder,n),n)
+  const slash = s=>s.replaceAll('\\','/')
+  const patch = ['- insert:',`    - id: work-round-${version.slice(0,12)}`,`      name: '${slash(folder)}/index.mjs'`,'      config:',`        projectRoot: '${slash(ws.dir)}'`,'        enabled: true',''].join('\n')
+  await fs.writeFile(ws.patchPath,patch)
+  const spec = {projectRoot:ws.dir,pluginDir:ws.pluginDir,profileDir:ws.profileDir,keepReleaseRoot:true,upgrade:true,outDir:path.join(ws.dir,'records')}
+  await assert.rejects(prepare({...spec,upgrade:false}),/显式 upgrade/)
+  await fs.writeFile(path.join(folder,'core.mjs'),'unexpected')
+  await assert.rejects(prepare(spec),/旧版本指纹/)
+  await fs.writeFile(path.join(folder,'core.mjs'),'core.mjs')
+  const preview = await prepare(spec)
+  assert.equal(path.dirname(preview.release),base)
+  assert.deepEqual(await fs.readdir(base),[version]);assert.equal(await fs.readFile(ws.patchPath,'utf8'),patch)
+  const result = await apply({...spec,apply:true})
+  assert.equal(result.upgraded,true)
+  for(const [n,b] of preview.files)assert.deepEqual(await fs.readFile(path.join(preview.release,n)),b)
+  for(const n of names)assert.equal(await fs.readFile(path.join(folder,n),'utf8'),n)
+  assert.ok((await fs.readFile(ws.patchPath,'utf8')).includes(slash(preview.entry)))
+  await fs.writeFile(ws.patchPath,patch)
+  await assert.rejects(prepare(spec),/目标版本目录已存在/)
+})
+
 test('显式 upgrade：旧 root 入口归档 + CAS，新入口仍在 root', async () => {
   const ws = await makeWorkspace()
   const oldId = 'work-round-aaaaaaaaaaaa'

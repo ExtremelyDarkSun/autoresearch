@@ -159,7 +159,11 @@ export async function prepare(spec = {}) {
   if (typeof spec.profileDir !== 'string' || !path.isAbsolute(spec.profileDir)) throw new Error('prepare 需要绝对路径 profileDir。')
   const moduleBytes = await Promise.all(MODULES.map(name => fs.readFile(path.join(pluginDir, name))))
   const releaseHash = digest(Buffer.concat(moduleBytes))
-  const release = path.join(pluginDir, 'releases', releaseHash)
+  // LAST-EDIT: 2026-12-14；显式沿用项目既有版本目录，不接受任意写入目标。
+  const keep = spec.keepReleaseRoot === true
+  if (keep && (spec.upgrade !== true || !path.isAbsolute(spec.projectRoot ?? ''))) throw new Error('沿用版本目录需要显式 upgrade 和绝对 projectRoot。')
+  const releaseRoot = keep ? path.resolve(spec.projectRoot, 'install/dsh-work-round/releases') : path.join(pluginDir, 'releases')
+  const release = path.join(releaseRoot, releaseHash)
   const entry = path.join(release, 'index.mjs')
   const id = `work-round-${releaseHash.slice(0, 12)}`
   const patchPath = spec.patchPath ?? path.join(spec.profileDir, 'cordis.patch.yml')
@@ -209,15 +213,20 @@ export async function prepare(spec = {}) {
     '# 不放进 preset 的任何组（组内是每 agent 实例化，会重复全局注册）；其余字节原样保留。',
     renderEntryBlock({ id, entry, profileDir: spec.profileDir, configLines }).replace(/\n$/, ''),
   ].join('\n')
+  if (keep) {
+    if (others.length !== 1 || await fs.realpath(releaseRoot) !== releaseRoot) throw new Error('需要唯一原入口和已有非重定向版本目录。')
+    const occupied = await fs.lstat(release).catch(error => { if (error.code !== 'ENOENT') throw error })
+    if (occupied) throw new Error('目标版本目录已存在，拒绝覆盖。')
+  }
   if (spec.upgrade === true && others.length === 1) {
-    const previous = { id: others[0], text: current }
+    const previous = { id: others[0], text: current, releaseRoot: keep ? releaseRoot : undefined }
     const { next } = buildGroupCandidate({ planned: { id, entry, configLines },
       patchText: removeEntryBlock(current, previous.id), profileDir: spec.profileDir })
     const check = await verifyGroupPlacement({ profileDir: spec.profileDir, patchText: next, id, previous })
     if (!check.ok) throw new Error(`upgrade 预览失败：${check.reason}`)
   }
   return {
-    id, release, entry, releaseHash,
+    id, release, entry, releaseHash, keepReleaseRoot: keep,
     upgradeFrom: spec.upgrade === true && others.length === 1 ? others[0] : undefined,
     requirement: 'root 全局放置（单实例）：旧的在 preset 组里的 work-round 入口也会被整块删除后改放到 root；'
       + '落点核验要求父级为 root 且全树恰好一条 work-round。',
@@ -483,6 +492,19 @@ async function verifyGroupPlacement({ profileDir, patchText, id, previous }) {
     if (oldRows.length !== 1 || oldRows[0].id !== previous.id || oldRows[0].disabled) {
       return { ok: false, reason: 'upgrade 需要唯一且未禁用的原工作轮入口。' }
     }
+    if (previous.releaseRoot) {
+      const original = path.resolve(oldRows[0].name ?? '')
+      const folder = path.dirname(original), version = path.basename(folder)
+      const fixed = path.resolve(oldRows[0].config?.projectRoot ?? '', 'install/dsh-work-round/releases')
+      if (!path.isAbsolute(oldRows[0].config?.projectRoot ?? '') || fixed !== previous.releaseRoot || path.dirname(folder) !== fixed
+          || !/^[a-f0-9]{64}$/.test(version) || previous.id !== `work-round-${version.slice(0,12)}`
+          || path.basename(original) !== 'index.mjs' || await fs.realpath(original) !== original) {
+        return { ok: false, reason: '旧入口不在原项目固定版本目录。' }
+      }
+      const names = existsSync(path.join(folder,'deps.mjs')) ? MODULES : MODULES.filter(n => n !== 'deps.mjs')
+      const bytes = await Promise.all(names.map(n => fs.readFile(path.join(folder,n))))
+      if (digest(Buffer.concat(bytes)) !== version) return { ok: false, reason: '旧版本指纹不匹配。' }
+    }
     const oldConfig = oldRows[0].config ?? {}
     const nextConfig = found.entry.config ?? {}
     for (const [key, value] of Object.entries(oldConfig)) {
@@ -549,7 +571,7 @@ async function publishGroupEntry({ planned, patchPath, profileDir, outDir, now, 
   if (typeof onBeforeWrite === 'function') await onBeforeWrite({ patchPath, before, next })
   // ① 先在**候选文本**上核验落点（!!js 只解析不求值）；不通过就一个字节都不发。
   const placement = await verifyGroupPlacement({ profileDir, patchText: next, id: planned.id,
-    previous: upgradeFrom ? { id: upgradeFrom, text } : undefined })
+    previous: upgradeFrom ? { id: upgradeFrom, text, releaseRoot: planned.keepReleaseRoot ? path.dirname(planned.release) : undefined } : undefined })
   if (!placement.ok) throw new Error(`落点核验失败（未发布，profile 未改）：${placement.reason}`)
   // ② CAS：发布前再读一次，字节必须仍是 beforeHash。
   const recheck = digest(await fs.readFile(patchPath))
@@ -599,7 +621,8 @@ export async function apply(spec = {}) {
   const summary = { ...planned, patchPath, profileDir, apply: spec.apply === true }
   if (spec.apply !== true) return { preview: true, ...summary }
   // ① 冻结 release：目录按内容哈希；已存在且字节一致 ⇒ 复用，字节不同 ⇒ 拒绝。
-  await fs.mkdir(planned.release, { recursive: true })
+  if (planned.keepReleaseRoot && await fs.realpath(path.dirname(planned.release)) !== path.dirname(planned.release)) throw new Error('版本目录已变化。')
+  await fs.mkdir(planned.release, { recursive: !planned.keepReleaseRoot })
   for (const [name, bytes] of planned.files) {
     const dest = path.join(planned.release, name)
     try {
@@ -633,7 +656,7 @@ async function main() {
   const frameworkRoot = [...args].find(arg => arg.startsWith('--framework-root='))?.slice('--framework-root='.length)
   const pythonExe = [...args].find(arg => arg.startsWith('--python-exe='))?.slice('--python-exe='.length)
   const scriptPath = [...args].find(arg => arg.startsWith('--script-path='))?.slice('--script-path='.length)
-  const result = await apply({ profileDir, projectRoot, frameworkRoot, incrementalModule, topicBindingModule, pythonExe, scriptPath, apply: args.has('--apply'), upgrade: args.has('--upgrade') })
+  const result = await apply({ profileDir, projectRoot, frameworkRoot, incrementalModule, topicBindingModule, pythonExe, scriptPath, keepReleaseRoot: args.has('--keep-release-root'), apply: args.has('--apply'), upgrade: args.has('--upgrade') })
   console.log(JSON.stringify({ ...result, files: undefined }, null, 2))
 }
 
