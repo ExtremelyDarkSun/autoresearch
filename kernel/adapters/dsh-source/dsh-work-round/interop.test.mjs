@@ -302,10 +302,20 @@ test('真实 Python 互通：没配证据密钥时 host_attested 不被当执行
 /** 让 spawnSync 也被用一次，证明 CLI 能在无本插件 runner 时独立跑（防止测试只测自己的封装）。 */
 test('真实 Python CLI 独立可跑（直接 spawnSync 真实 research.py，验证没有运行时依赖本插件）', async () => {
   const { root, scriptPath } = await makeProjectRoot('work-round-interop-direct-')
-  const result = spawnSync(pythonExe(), [scriptPath, 'work-round', 'status', '--workspace', root, '--exp', 'exp-direct1'], {
+  const call = (...args) => spawnSync(pythonExe(), [scriptPath, 'work-round', ...args, '--workspace', root, '--exp', 'exp-direct1'], {
     encoding: 'utf8', cwd: root, env: { ...process.env, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' },
   })
+  const missing = call('status')
+  assert.equal(missing.status, 2, missing.stderr || missing.stdout)
+  const unavailable = JSON.parse(missing.stdout)
+  assert.equal(unavailable.readable, false)
+  assert.equal(unavailable.can_begin_next, false)
+  assert.equal(fss.existsSync(path.join(root, '.autoresearch', 'runtime.sqlite3')), false)
+  const start = call('begin', '--session', 'session-direct', '--workline', 'wl-direct', '--objective', '独立查询', '--criterion', '可读取')
+  assert.equal(start.status, 0, start.stderr || start.stdout)
+  const result = call('status')
   assert.equal(result.status, 0, result.stderr || result.stdout)
   const parsed = JSON.parse(result.stdout)
   assert.equal(parsed.ok, true)
+  assert.equal(parsed.rounds[0].round_id, JSON.parse(start.stdout).round_id)
 })

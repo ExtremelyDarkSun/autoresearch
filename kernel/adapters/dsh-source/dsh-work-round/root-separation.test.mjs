@@ -233,7 +233,11 @@ test('隔离真实 Python + index：ws 无代码入口，cwd/--workspace/状态�
   // 独立读状态确认记录确在 ws，而非代码根（不是只看 Host 回执）。
   const readStatus = async root => (await runFixedCommand({ ...spec, pythonExe, spawnDir: path.join(spec.dir, 'probe'), argv: [...pythonArgv('status', { exp: 'exp-split', compactionPolicy: 'none' }), '--workspace', root] })).response
   assert.equal((await readStatus(spec.projectRoot)).rounds.length, 1)
-  assert.equal((await readStatus(spec.frameworkRoot)).rounds.length, 0)
+  const foreignDb = path.join(spec.frameworkRoot, '.autoresearch', 'runtime.sqlite3')
+  assert.equal(fss.existsSync(foreignDb), false)
+  await assert.rejects(readStatus(spec.frameworkRoot), error =>
+    error.code === 'WORK_ROUND_PYTHON_FAILED' && /"readable":\s*false/.test(error.message))
+  assert.equal(fss.existsSync(foreignDb), false)
   assert.equal(fss.existsSync(path.join(spec.projectRoot, 'research.py')), false)
   assert.equal(fss.existsSync(path.join(spec.projectRoot, 'work_round.py')), false)
   assert.equal(fss.existsSync(path.join(spec.frameworkRoot, 'temp')), false)
