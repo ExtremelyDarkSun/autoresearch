@@ -30,10 +30,10 @@ export const REPAIR_STATUS = Object.freeze({
 
 /** 状态机允许的目标：⛔ recovered 不能被任何「子会话回传」直接写入。 */
 const TRANSITIONS = Object.freeze({
-  dispatched: ['ready-for-parent-retry', 'blocked', 'retry-failed'],
+  dispatched: ['ready-for-parent-retry', 'blocked'],
   'ready-for-parent-retry': ['ready-for-parent-retry', 'retry-failed', 'recovered', 'blocked'],
   blocked: ['blocked', 'ready-for-parent-retry'],
-  'retry-failed': ['retry-failed', 'ready-for-parent-retry', 'recovered', 'blocked'],
+  'retry-failed': ['ready-for-parent-retry', 'blocked'],
   recovered: ['recovered'],
 })
 
@@ -609,7 +609,7 @@ export function findRetryEvidence(events, { operation, output }) {
     // 输出片段出现在真实结果里，不等于操作成功 —— 退出码可解析且非 0（含 Windows 0xC0000142/3221225794）
     // 一律不算 matched。⛔ 不能只靠主 agent 自报 outcome=succeeded。
     if (exitCode !== null && exitCode !== 0) {
-      return { ...empty, callId: call.callId, name: call.name, via: resolved.via, jobId: resolved.jobId, exitCode, reason: `复试命令的退出码是 ${String(exitCode)}（不是 0）：不算恢复` }
+      return { ...empty, pairedFailure: true, callSeq: call.seq, resultSeq: resolved.result.seq, callId: call.callId, name: call.name, via: resolved.via, jobId: resolved.jobId, exitCode, reason: `复试命令的退出码是 ${String(exitCode)}（不是 0）：不算恢复` }
     }
     return { matched: true, callId: call.callId, name: call.name, exitCode, via: resolved.via, jobId: resolved.jobId, jobCallId: resolved.jobCallId, callSeq: call.seq, resultSeq: resolved.result.seq, reason: '' }
   }
@@ -663,6 +663,7 @@ export function reduceRetry(record, input = {}, at = new Date().toISOString()) {
   }].slice(-20)
   const base = { ...record, retries, updatedAt: at }
   if (record.status === REPAIR_STATUS.RECOVERED) return { ...base, retryVerdict: 'already-recovered', reason: '该缺口已有复试成功记录。' }
+  if (record.status !== REPAIR_STATUS.READY) return { ...base, retryVerdict: 'wrong-state', reason: '须先由修复子会话重新通过测试与证据核验。' }
   if (outcome === 'succeeded') {
     if (!operationMatched) return { ...base, retryVerdict: 'insufficient-evidence', reason: '复试操作与存盘原操作不完全相等：不生成 recovered。' }
     if (!found.matched) return { ...base, retryVerdict: 'insufficient-evidence', reason: `没有对应的真实工具结果证据：${found.reason}` }
@@ -670,12 +671,10 @@ export function reduceRetry(record, input = {}, at = new Date().toISOString()) {
     if (found.exitCode !== null && found.exitCode !== undefined && found.exitCode !== 0) {
       return { ...base, retryVerdict: 'insufficient-evidence', reason: `复试命令退出码 ${String(found.exitCode)} 不是 0：不生成 recovered。` }
     }
-    if (record.status !== REPAIR_STATUS.READY && record.status !== REPAIR_STATUS.RETRY_FAILED) {
-      return { ...base, retryVerdict: 'wrong-state', reason: `当前状态 ${record.status} 不允许写 recovered（必须先有子会话 ready-for-parent-retry）。` }
-    }
     return { ...base, status: REPAIR_STATUS.RECOVERED, retryVerdict: 'recovered', recoveredAt: at, lastIssues: [], retryEvidence: { callId: found.callId, name: found.name, exitCode: found.exitCode }, reason: '主 agent 用原失败操作复试成功，且带真实工具结果证据。' }
   }
   const allowed = TRANSITIONS[record.status] ?? []
+  if (!operationMatched || (!found.matched && !found.pairedFailure)) return { ...base, retryVerdict: 'insufficient-evidence', reason: found.reason }
   if (!allowed.includes(REPAIR_STATUS.RETRY_FAILED)) throw fail(`非法状态推进：${record.status} → retry-failed`, 'FR_STATE')
   return { ...base, status: REPAIR_STATUS.RETRY_FAILED, retryVerdict: 'retry-failed', lastIssues: [`主 agent 复试失败：${output.slice(0, 400) || found.reason}`], reason: '复试失败：把新证据交回同一修复子会话继续修，不换人。' }
 }

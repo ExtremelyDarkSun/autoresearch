@@ -80,6 +80,19 @@ async function realDefineTool() {
   return defineToolCache;
 }
 
+test('首次加载：独立状态目录不应导致诊断目录缺失', async () => {
+  await fs.mkdir(testRoot, { recursive: true });
+  const root = await fs.mkdtemp(path.join(testRoot, 'separate-'));
+  const stateDir = path.join(root, 'state');
+  const h = await harness({ root, stateDir });
+  try {
+    assert.equal((await h.loaded()).tool, TOOL);
+    assert.equal(JSON.parse(await h.invoke(h.host.args())).plan_version, 'v1');
+    assert.ok((await h.events()).length > 0);
+    assert.equal((await h.record('demo-plan')).version, 'v1');
+  } finally { await h.dispose(); }
+});
+
 test('挂载：工具、系统提示、续接池来源与哈希都写进 loaded.json', async () => {
   const h = await harness();
   assert.ok(h.tool, '应挂上 propose_experiment_plan');
@@ -425,12 +438,12 @@ test('状态默认落持久 profile 存储；旧 temp 迁移只补缺，相同 p
     version: 'v1', revision: 1, plan_text: text, plan_sha256: sha256(text), history: [], updatedAt,
   }, null, 2);
   // ① 只在 temp 里的旧记录：应被复制到持久目录。
-  await fs.writeFile(path.join(legacyDir, nameOf('legacy-only')), recordOf('legacy-only', '<UUID>', '旧 temp 正文', '2026-01-01T00:00:00.000Z'));
+  await fs.writeFile(path.join(legacyDir, nameOf('legacy-only')), recordOf('legacy-only', 'synthetic-only-child', '旧 temp 正文', '2026-01-01T00:00:00.000Z'));
   // ② 同名同身份、只内容有新旧：不冲突，保留持久那份。
   await fs.writeFile(path.join(legacyDir, nameOf('same-child')), recordOf('same-child', '<UUID>', '旧版', '2026-01-01T00:00:00.000Z'));
   await fs.writeFile(path.join(persistentDir, nameOf('same-child')), recordOf('same-child', '<UUID>', '新版', '2026-02-01T00:00:00.000Z'));
   // ③ 同名但 childId 不同：身份冲突，拒绝采信任何一份。
-  await fs.writeFile(path.join(legacyDir, nameOf('demo-plan')), recordOf('demo-plan', '<UUID>', 'temp 版', '2026-01-01T00:00:00.000Z'));
+  await fs.writeFile(path.join(legacyDir, nameOf('demo-plan')), recordOf('demo-plan', 'synthetic-legacy-child', 'temp 版', '2026-01-01T00:00:00.000Z'));
   await fs.writeFile(path.join(persistentDir, nameOf('demo-plan')), recordOf('demo-plan', '<UUID>', '持久版', '2026-02-01T00:00:00.000Z'));
   const h = await harness({ root, profileDir, stateDir: 'default' });
   const loaded = await h.loaded();

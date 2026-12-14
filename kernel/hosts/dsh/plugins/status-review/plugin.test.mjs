@@ -496,6 +496,14 @@ test('去重｜相同失败输入返回原失败、不自动重试、不发布',
   assert.equal(again.reused, true)
   assert.equal(again.verdict, 'changes_requested')
   assert.equal(host.starts.length, 1, '相同失败输入不重派 scribe')
+  const next = await makeHost(project, { scripts: [{reads:[project.evidence]}] })
+  const cached = JSON.parse(await next.submit(baseArgs(project)))
+  assert.equal(cached.reused,true)
+  assert.deepEqual(cached.issues,again.issues)
+  assert.equal(next.starts.length,0)
+  await fs.appendFile(path.join(project.root,project.evidence),'\n补充证据\n')
+  assert.match(await next.submit(baseArgs(project)),/查看本轮已审报告/)
+  assert.equal(next.starts.length,1)
 })
 
 // ───────────────────────── 证据未读完 ─────────────────────────
@@ -513,6 +521,13 @@ test('负例｜scribe 没读完必读证据 ⇒ 不发布；相同输入再提�
     return error.code === 'REVIEW_FAILURE_CACHED'
   })
   assert.equal(host.starts.length, 1, '相同失败输入不重派 scribe、不自动重试')
+  const next = await makeHost(project,{scripts:[]})
+  await assert.rejects(next.submit(baseArgs(project)),{code:'REVIEW_FAILURE_CACHED'})
+  const second = 'additional-evidence.md'
+  await fs.writeFile(path.join(project.root,second),'补充证据\n')
+  await fs.rename(path.join(project.root,project.evidence),path.join(project.root,project.evidence+'.moved'))
+  await assert.rejects(next.submit({...baseArgs(project),evidence_paths:[second]}),/上次没读完的必读证据/)
+  assert.equal(next.starts.length,0)
 })
 
 // ───────────────────────── 无损 + 页长 ─────────────────────────

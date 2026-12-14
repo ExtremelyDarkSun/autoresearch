@@ -780,6 +780,12 @@ function buildFrameworkRepair(config) {
     if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs <= 0) problems.push('framework-repair.timeoutMs 必须是正整数')
     else out.timeoutMs = config.timeoutMs
   }
+  if (config.agentOptions !== undefined) {
+    const options = config.agentOptions
+    if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).some(key => !['provider', 'model'].includes(key)) ||
+        ![options.provider, options.model].every(value => typeof value === 'string' && value.trim() !== '')) problems.push('framework-repair.agentOptions 必须同时包含非空 provider 与 model')
+    else out.agentOptions = { provider: options.provider, model: options.model }
+  }
   if (config.repairSandboxMode !== undefined && config.repairSandboxMode !== 'workspace-write') problems.push('生成器只提供 workspace-write 修复模板；扩大文件权限需部署方另行核定')
   return out
 }

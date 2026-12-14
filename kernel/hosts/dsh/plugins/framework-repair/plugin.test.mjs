@@ -228,6 +228,10 @@ test('复试失败：把新证据交回同一 child（同一 key），不换人'
   const host = await makeHost()
   host.script.push({ reply: readyReply(), events: goodEvents() })
   const submitted = JSON.parse(await execute(host, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
+  const missing = JSON.parse(await execute(host, { action: 'retry_result', request_id: submitted.requestId, outcome: 'failed', operation: OPERATION, output: '仍然 Exit code: 2' }))
+  assert.equal(missing.verdict, 'insufficient-evidence')
+  assert.equal(host.runs.length, 1)
+  host.parent.session.events.push(call(10, 'retry-f', 'pwsh', { command: OPERATION }), result(11, 'retry-f', '仍然 Exit code: 2'))
   host.script.push({ reply: readyReply({ problem: '复试仍失败后的第二次修复' }), events: goodEvents() })
   const out = JSON.parse(await execute(host, { action: 'retry_result', request_id: submitted.requestId, outcome: 'failed', operation: OPERATION, output: '仍然 Exit code: 2' }))
   assert.equal(out.ok, true)
@@ -313,7 +317,7 @@ test('派工失败：记录 blocked + 明确未完成 + 保留 sessionId/dispose
 })
 test('重载恢复用盘面非空 route（不是 route:""），不因路由不等静默换 child', async () => {
   const route = '{"provider":"fake","model":"m"}'
-  const host1 = await makeHost({ route })
+  const host1 = await makeHost({ route, config: { agentOptions: JSON.parse(route) } })
   host1.script.push({ reply: readyReply(), events: goodEvents() })
   const first = JSON.parse(await execute(host1, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
   const file = path.join(host1.stateDir, `${first.requestId}.json`)
@@ -322,7 +326,12 @@ test('重载恢复用盘面非空 route（不是 route:""），不因路由不�
   // 模拟重载后要再派一轮（把状态改成 blocked 以便走 dispatch 路径）
   saved1.status = 'blocked'
   await fs.writeFile(file, JSON.stringify(saved1, null, 2))
-  const host2 = await makeHost({ stateDir: host1.stateDir, route })
+  await assert.rejects(makeHost({ config: { agentOptions: { model: 'm' } } }), /agentOptions/)
+  const other = await makeHost({ stateDir: host1.stateDir, config: { agentOptions: { provider: 'fake', model: 'other' } } })
+  const refused = JSON.parse(await execute(other, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
+  assert.equal(refused.code, 'FR_ROUTE_MISMATCH')
+  assert.equal(other.runs.length, 0)
+  const host2 = await makeHost({ stateDir: host1.stateDir, route, config: { agentOptions: JSON.parse(route) } })
   host2.script.push({ reply: readyReply(), events: goodEvents() })
   const second = JSON.parse(await execute(host2, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
   assert.equal(second.ok, true, JSON.stringify(second))

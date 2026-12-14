@@ -66,6 +66,35 @@ const mainAgent = (root, sessionId = 'session-main') => ({
   session: { id: sessionId, header: { id: sessionId, cwd: root } },
 });
 
+test('工作区绑定只读：不回退旧库，提示与用量同步，独立提问桥不重复挂载', async () => {
+  const f = await createFixture(), h = host();
+  try {
+    const agent = mainAgent(f.root);
+    h.roots.push(agent);
+    bindTopic(f.db, {id:'topic-a',sessionId:'session-main',generation:1});
+    const databasePath = path.join(f.root, '.autoresearch', 'runtime.sqlite3');
+    assert.throws(() => apply(h.ctx, {projectRoot:f.root,databasePath:f.filename}), /databasePath/);
+    const entry = apply(h.ctx,{projectRoot:f.root,databasePath,externalQuestionBridge:true});
+    assert.equal(entry.bridge,'external');
+    assert.equal(h.listeners.length,0);
+    const verify = active => {
+      assert.equal(h.sections[0].text({agent}), active ? COMMUNICATION_PROMPT : '');
+      assert.equal(h.projections[0].init(agent.session.header,0).bound,active);
+    };
+    verify(false);
+    await assert.rejects(fs.stat(databasePath),{code:'ENOENT'});
+    await fs.mkdir(path.dirname(databasePath), {recursive:true});
+    f.db.exec(`VACUUM INTO '${databasePath.replaceAll("'", "''")}'`);
+    const hash = await sha256File(databasePath);
+    verify(true);
+    assert.equal(await sha256File(databasePath),hash);
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(databasePath);
+    try { db.exec("UPDATE topic_sessions SET status='closed'"); } finally { db.close(); }
+    verify(false);
+  } finally { h.dispose(); await f.cleanup(); }
+});
+
 test('主会话当前绑定专题才注入；解绑立刻停止、重绑恢复，无需重启，且判定只读', async () => {
   const f = await createFixture();
   try {

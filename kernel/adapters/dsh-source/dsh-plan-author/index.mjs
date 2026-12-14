@@ -160,6 +160,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     ? path.resolve(config.stateDir)
     : persistentStateDir ?? path.join(diagnosticsDir, 'workflows');
   await fs.mkdir(stateDir, { recursive: true });
+  await fs.mkdir(diagnosticsDir, { recursive: true });
   const diagnostic = async (kind, data = {}) => {
     await fs.appendFile(path.join(diagnosticsDir, 'events.jsonl'),
       JSON.stringify({ at: new Date().toISOString(), kind, ...data }) + '\n');

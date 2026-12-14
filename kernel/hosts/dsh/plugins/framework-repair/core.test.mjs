@@ -363,8 +363,11 @@ test('recovered 只在 ready 之后 + 精确操作 + 真实结果证据时产生
   assert.equal(fromDispatched.status, REPAIR_STATUS.DISPATCHED)
   assert.equal(fromDispatched.retryVerdict, 'wrong-state')
   const failed = reduceRetry(readyRecord(), { outcome: 'failed', operation: goodRetry().operation, output: '还是失败' })
-  assert.equal(failed.status, REPAIR_STATUS.RETRY_FAILED)
-  assert.equal(failed.retryVerdict, 'retry-failed')
+  assert.equal(failed.status, REPAIR_STATUS.READY)
+  assert.equal(failed.retryVerdict, 'insufficient-evidence')
+  const interrupted = reduceRetry({ ...readyRecord(), status: REPAIR_STATUS.RETRY_FAILED }, { ...goodRetry(), events: retryEvents() })
+  assert.equal(interrupted.status, REPAIR_STATUS.RETRY_FAILED)
+  assert.equal(interrupted.retryVerdict, 'wrong-state')
 })
 test('子会话回传永远不能产生 recovered；非法推进直接拒', () => {
   const ready = reduceReply({ requestId: 'fr-aaaaaaaaaaaa', status: REPAIR_STATUS.DISPATCHED, replies: [], retries: [], attempt: 0 }, { status: REPAIR_STATUS.READY, issues: [], evidence: {} })

@@ -9,7 +9,16 @@ import path from 'node:path';
 const bare = id => typeof id === 'string' ? id.replace(/^session-/, '') : '';
 export function boundTopics(root, sessionId) {
   if (!bare(sessionId)) return [];
-  const filename = path.join(root, 'AutoDL实验/框架/state/topics.sqlite');
+  return readBindings(root, sessionId, path.join(root, 'AutoDL实验/框架/state/topics.sqlite'));
+}
+export function boundWorkspaceTopics(root, sessionId) {
+  if (!bare(sessionId)) return [];
+  const filename = path.join(root, '.autoresearch', 'runtime.sqlite3');
+  if (!existsSync(filename)) return [];
+  if (path.relative(path.join(realpathSync(root), '.autoresearch', 'runtime.sqlite3'), realpathSync(filename))) throw new Error('工作区专题库不能重定向。');
+  return readBindings(root, sessionId, filename);
+}
+function readBindings(root, sessionId, filename) {
   if (!existsSync(filename)) return [];
   const relative = path.relative(realpathSync(root), realpathSync(filename));
   if (relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw new Error('专题数据库位于项目外。');

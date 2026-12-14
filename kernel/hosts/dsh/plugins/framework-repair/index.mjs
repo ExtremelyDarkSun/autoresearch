@@ -181,6 +181,13 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   if (typeof config.projectRoot !== 'string' || !path.isAbsolute(config.projectRoot)) {
     throw new Error('framework-repair 需要绝对路径 config.projectRoot（只在这个项目根内挂工具）。')
   }
+  const options = config.agentOptions
+  if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options) ||
+      Object.keys(options).some(key => !['provider', 'model'].includes(key)) ||
+      ![options.provider, options.model].every(value => typeof value === 'string' && value.trim() !== ''))) {
+    throw new Error('framework-repair.agentOptions 必须同时指定 provider 和 model')
+  }
+  const agentOptions = Object.freeze(options === undefined ? {} : { provider: options.provider, model: options.model })
   const projectRoot = await fsp.realpath(config.projectRoot)
   const profileDir = resolveProfileDir(ctx, config.profileDir)
   const stateDir = typeof config.stateDir === 'string' && config.stateDir !== ''
@@ -352,7 +359,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         childId: record.childId,
         turns: Number.isSafeInteger(record.turns) ? record.turns : 0,
         historyChars: Number.isSafeInteger(record.historyChars) ? record.historyChars : 0,
-        // route 必须是**上次真实 run 用的路由**（池里 `route = JSON.stringify(agentOptions)`；本插件不传 agentOptions ⇒ '{}'）。
+        // route 必须是**上次真实 run 用的路由**（池里 `route = JSON.stringify(agentOptions)`；只有未配置的旧记录按 '{}' 处理）。
         // 传 '' 会与真实路由不等，run 时被判换代 ⇒ 静默换 child。
         route: typeof record.route === 'string' && record.route !== '' ? record.route : JSON.stringify({}),
       })
@@ -376,13 +383,16 @@ export async function apply(ctx, config = {}, dependencies = {}) {
    * @returns {Promise<object>} 更新后的记录。
    */
   async function dispatchRound(record, parent, retry) {
+    if (record.childId && (record.route || '{}') !== JSON.stringify(agentOptions)) {
+      throw frameworkError('FR_ROUTE_MISMATCH', '原修复会话的模型配置与当前不一致，未派工。')
+    }
     await ensureIdentity(record)
     record.dispatchStarted = { at: new Date().toISOString(), instanceId }
     await saveRecord(record)
     const key = `repair:${record.requestId}`
     let prompt = buildRepairPrompt(record, { retry, searchHints, policyText })
     const run = await pool.run({
-      parent, key, prompt, timeoutMs,
+      parent, key, prompt, timeoutMs, agentOptions,
       beforeTurn: ({ fresh }) => {
         prompt = buildRepairPrompt(record, { fresh, retry, attempt: record.attempt, searchHints, policyText })
         return prompt
@@ -393,7 +403,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     // 保存池里**真实身份字段**（尤其 route = JSON.stringify(agentOptions)），重载 restore 时按它恢复；
     // ⛔ 不写 route:''，那会让重载后的 run 判成换代并换 child。
     const identity = pool.entries?.get?.(key) ?? pool.durable?.get?.(key) ?? pool.probe?.(key)?.entry ?? {}
-    record.route = typeof identity.route === 'string' ? identity.route : JSON.stringify({})
+    record.route = typeof identity.route === 'string' ? identity.route : JSON.stringify(agentOptions)
     record.turns = Number.isSafeInteger(identity.turns) ? identity.turns : (record.turns ?? 0)
     record.historyChars = Number.isSafeInteger(identity.historyChars) ? identity.historyChars : (record.historyChars ?? 0)
     record.allow = [...(pool.entries?.get?.(key)?.allow ?? pool.durable?.get?.(key)?.allow ?? repairTools)]
@@ -544,14 +554,18 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       const session = agent.session
       const all = session?.ownEvents?.() ?? session?.snapshotEvents?.() ?? []
       // ⛔ 只认 ready 之后发生的工具结果：不让原操作的历史成功记录证明本轮恢复。
-      const events = eventsAfterSeq(all, record.parentSeqAtReady ?? 0)
+      if (!record.parentSessionId || record.parentSessionId !== session?.id) return { ok: false, code: 'FR_PARENT_MISMATCH', requestId }
+      const cursor = record.parentSeqAtReady
+      const events = Number.isSafeInteger(cursor) && cursor >= 0
+        ? eventsAfterSeq(all, cursor).filter(event => Number.isSafeInteger(event?.seq) && event.seq > cursor)
+        : []
       const next = reduceRetry(record, { outcome, operation, output, evidence, events })
       await saveRecord(next)
       await safeDiagnostic('retry-recorded', {
         requestId, verdict: next.retryVerdict, status: next.status,
         operationMatched: next.retries?.at(-1)?.operationMatched, toolResultMatched: next.retries?.at(-1)?.toolResultMatched,
       })
-      if (next.status === REPAIR_STATUS.RETRY_FAILED) {
+      if (next.retryVerdict === 'retry-failed') {
         // 复试失败：新证据交回**同一个** child 继续修（不换人）。
         try {
           const fixed = await withLock(requestId, () => dispatchRound(next, agent, { operation: next.retries?.at(-1)?.operation, output: next.retries?.at(-1)?.output }))

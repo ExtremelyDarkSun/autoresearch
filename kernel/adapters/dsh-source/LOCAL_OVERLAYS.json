@@ -3,7 +3,7 @@
   "kind": "dsh-host-source-overlay",
   "purpose": "当前构建的派生清单；原 MANIFEST.json 是导出时的历史证据，不用本文件改写它，也不表示已部署。",
   "note": "base 字段只固定内容标识（内容 sha256 + snapshot kind），不是执行许可：未部署、未加载、未移植。",
-  "generated_at_utc": "2026-12-14T16:18:31Z",
+  "generated_at_utc": "2026-12-14T17:36:12Z",
   "base": {
     "manifest_path": "MANIFEST.json",
     "manifest_sha256": "d236bb0675fa096e5b84d37f7954b5bb71927424c59e970d1c01995ba681cf79",
@@ -96,7 +96,7 @@
       "原 MANIFEST 的 generated（含导出时 README sha）、conversions、summary、excluded 是导出历史记录，本清单不改写，也不要求那些字节仍与磁盘一致。"
     ]
   },
-  "entries_sha256": "b59db1d4295f35499f9b10b8376442237cacfa8b5c8c13ce9b6145e1fc7abcf6",
+  "entries_sha256": "76b1077f608aaf48a77bb22f48728002d69b4a5e462f1e1e40ef8b8c7477ae00",
   "entries": [
     {
       "export_path": "dsh-communication/README.md",
@@ -196,26 +196,26 @@
     },
     {
       "export_path": "dsh-communication/host.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "bf7ef76df7f65a551c01b94f858ee98001d25c0fba0640e7338eb77999919dfa",
         "bytes": 11432
       },
       "current": {
-        "sha256": "bf7ef76df7f65a551c01b94f858ee98001d25c0fba0640e7338eb77999919dfa",
-        "bytes": 11432
+        "sha256": "af6cc19b368254cca3a6c9a6c0ec5c2d069733def6a0340c56e14d3dd14e0838",
+        "bytes": 12913
       }
     },
     {
       "export_path": "dsh-communication/index.js",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "14d5dbe8050efb9da97d227c4550e83cdf1e6773aefe19fc1e09a056aac8eb15",
         "bytes": 4144
       },
       "current": {
-        "sha256": "14d5dbe8050efb9da97d227c4550e83cdf1e6773aefe19fc1e09a056aac8eb15",
-        "bytes": 4144
+        "sha256": "2da53bcbe3731844420330bcae5f0ee01488f2e2c2dbef15aefbc85e922997f2",
+        "bytes": 4765
       }
     },
     {
@@ -568,26 +568,26 @@
     },
     {
       "export_path": "dsh-plan-author/index.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "993edb925857d2a1ecea491c67eed13e09fdf2e0f20c33c5d796b8d499d1ae4d",
         "bytes": 66341
       },
       "current": {
-        "sha256": "993edb925857d2a1ecea491c67eed13e09fdf2e0f20c33c5d796b8d499d1ae4d",
-        "bytes": 66341
+        "sha256": "f0a0e82aeae5b7e75cfbb2dc0903d4bc658b8d125111b9a817c581cac4d89250",
+        "bytes": 66396
       }
     },
     {
       "export_path": "dsh-plan-author/index.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "e448f2bfe84624ad97fb4b23cd6ef02d2fc1d33ef4990344e4ae667c1db53f79",
         "bytes": 28842
       },
       "current": {
-        "sha256": "e448f2bfe84624ad97fb4b23cd6ef02d2fc1d33ef4990344e4ae667c1db53f79",
-        "bytes": 28842
+        "sha256": "6ade6bb8a8dccc6bb095d1552f05499f4c20510ee06bba762b80878cdbd1cf4b",
+        "bytes": 29452
       }
     },
     {
@@ -724,14 +724,14 @@
     },
     {
       "export_path": "dsh-self-repair/core.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "76e3294a11001c234523d1ff7f1cd62fcc8066d18e2b4d0aee6f98b64d81989e",
         "bytes": 19593
       },
       "current": {
-        "sha256": "76e3294a11001c234523d1ff7f1cd62fcc8066d18e2b4d0aee6f98b64d81989e",
-        "bytes": 19593
+        "sha256": "b9ad5ba3836b85301f9bb3ae1217efce0356caa4c750edc3bbdde741c8f8babd",
+        "bytes": 19600
       }
     },
     {
@@ -796,14 +796,14 @@
     },
     {
       "export_path": "dsh-status-review/binding.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "d1c67c28e7b0f7eaa0a64bcdfb28ff5e7010b24435daa00de6602ed6f00e0425",
         "bytes": 1730
       },
       "current": {
-        "sha256": "d1c67c28e7b0f7eaa0a64bcdfb28ff5e7010b24435daa00de6602ed6f00e0425",
-        "bytes": 1730
+        "sha256": "a4d7d71fb2858249393621f8023c5fa7fb84dbecfa2b1fcd8596624f744b305c",
+        "bytes": 2228
       }
     },
     {
@@ -1439,11 +1439,11 @@
   ],
   "summary": {
     "total": 112,
-    "unchanged": 89,
-    "modified": 21,
+    "unchanged": 83,
+    "modified": 27,
     "added": 2,
     "deleted": 0,
     "base_included": 110,
-    "changed_total": 23
+    "changed_total": 29
   }
 }

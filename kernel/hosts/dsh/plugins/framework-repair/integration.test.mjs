@@ -149,6 +149,7 @@ async function makeHost(plans, options = {}) {
     subagents: {
       async startContinuable(spec) {
         starts.push({
+          routeOptions: spec.request.agentOptions,
           childId: spec.childId,
           prompt: spec.request?.prompt?.[0]?.text ?? '',
           allow: spec.request?.toolFilter?.allow ?? [],
@@ -174,7 +175,7 @@ async function makeHost(plans, options = {}) {
   }
   await apply(
     ctx,
-    { enabled: true, profileDir, projectRoot: root, stateDir: caseDir },
+    { enabled: true, profileDir, projectRoot: root, stateDir: caseDir, agentOptions: { provider: 'fixture', model: 'offline-only' } },
     {
       defineTool: definition => definition,
       sdk,
@@ -201,6 +202,7 @@ test('端到端：submit 走真实 startContinuable → 证据核验 ⇒ 只到 
   const child = host.children.get(out.childId)
   assert.ok(child, '子会话已物化')
   assert.ok(child.__allowed.includes('read') && child.__allowed.includes('pwsh'), 'child 有效 allow 要有读与执行工具')
+  assert.deepEqual(host.starts[0].routeOptions, { provider: 'fixture', model: 'offline-only' })
   assert.match(host.starts[0].prompt, /先搜现有实现/)
   const mode = child.session.events.filter(event => event.type === 'sandbox/mode').at(-1)?.data?.mode
   assert.equal(mode, 'workspace-write', '修复 child 用显式写模式（其它池的默认只读不变）')
@@ -236,6 +238,10 @@ test('端到端复试：失败回同一 child；主 agent 用原操作真跑成�
   const submitted = JSON.parse(await execute(host, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2', continue_at: OPERATION }))
   assert.equal(submitted.status, 'ready-for-parent-retry')
   // ① 主 agent 复试仍失败：新证据交回同一 child（sendMessage，不新建）
+  host.parent.session.events.push(
+    { seq: 1, type: 'tool/call', data: { turn: 1, step: 1, callId: 'retry-f', name: 'pwsh', arguments: JSON.stringify({ command: OPERATION }) } },
+    { seq: 2, type: 'tool/result', data: { turn: 1, step: 1, message: { source: { kind: 'tool', callId: 'retry-f' }, content: [{ type: 'text', text: '仍然 Exit code: 2' }] } } },
+  )
   const retried = JSON.parse(await execute(host, { action: 'retry_result', request_id: submitted.requestId, outcome: 'failed', operation: OPERATION, output: '仍然 Exit code: 2' }))
   assert.equal(retried.ok, true)
   assert.equal(host.starts.length, 1, '复试失败不新建 child')
@@ -244,8 +250,8 @@ test('端到端复试：失败回同一 child；主 agent 用原操作真跑成�
   assert.match(host.messages[0].text, /上一轮复试失败/)
   // ② 主 agent 用原操作真跑一次成功：父会话里出现配对的真实工具结果
   host.parent.session.events.push(
-    { seq: 1, type: 'tool/call', data: { turn: 1, step: 1, callId: 'retry-1', name: 'pwsh', arguments: JSON.stringify({ command: OPERATION }) } },
-    { seq: 2, type: 'tool/result', data: { turn: 1, step: 1, message: { source: { kind: 'tool', callId: 'retry-1' }, content: [{ type: 'text', text: '{"ok":true,"returncode":0,"output_path":"temp/demo/result.json"}' }] } } },
+    { seq: 3, type: 'tool/call', data: { turn: 2, step: 1, callId: 'retry-1', name: 'pwsh', arguments: JSON.stringify({ command: OPERATION }) } },
+    { seq: 4, type: 'tool/result', data: { turn: 2, step: 1, message: { source: { kind: 'tool', callId: 'retry-1' }, content: [{ type: 'text', text: '{"ok":true,"returncode":0,"output_path":"temp/demo/result.json"}' }] } } },
   )
   const recovered = JSON.parse(await execute(host, { action: 'retry_result', request_id: submitted.requestId, outcome: 'succeeded', operation: OPERATION, output: '"returncode":0' }))
   assert.equal(recovered.status, 'recovered', JSON.stringify(recovered.retries?.at(-1) ?? recovered))

@@ -327,6 +327,40 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   const store = config.storeRelative ?? 'AutoDL实验/框架/state/status_review';
   const diagnostics = path.join(root, 'temp/status_review_runtime');
   await fs.mkdir(diagnostics, { recursive: true });
+  // 失败记录不进已审快照目录。按根目录、负责人和任期隔离；损坏时拒绝重派，不产生发布授权。
+  async function failureSlot(owner, topic, generation) {
+    const scope = sha256(JSON.stringify([await fs.realpath(root), owner, topic, generation]));
+    let dir = await fs.realpath(root);
+    for (const part of ['AutoDL实验', '框架', 'state', 'status_review_failures']) {
+      dir = path.join(dir, part);
+      try { await fs.mkdir(dir); } catch (err) { if (err.code !== 'EEXIST') throw err; }
+      const stat = await fs.lstat(dir);
+      if (!stat.isDirectory() || stat.isSymbolicLink() || path.relative(dir, await fs.realpath(dir))) throw new Error('报告失败记录目录无效');
+    }
+    const file = path.join(dir, scope + '.json');
+    return {
+      async read() {
+        let raw;
+        try {
+          if (!(await fs.lstat(file)).isFile()) throw new Error('报告失败记录必须是普通文件');
+          raw = await fs.readFile(file, 'utf8');
+        } catch (err) { if (err.code === 'ENOENT') return; throw err; }
+        const { body, hash } = JSON.parse(raw);
+        const payload = body?.failure?.payload;
+        if (sha256(JSON.stringify(body)) !== hash || body.scope !== scope || body.version !== 1 ||
+            !Array.isArray(body.unread) || !body.unread.every(pair => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && /^[a-f0-9]{64}$/.test(pair[1])) ||
+            (body.failure !== null && !(payload?.kind === 'error' && typeof payload.message === 'string') &&
+              !(payload?.kind === 'verdict' && payload.result?.published === false && payload.result.verdict === 'changes_requested'))) throw new Error('报告失败记录不完整，不自动重派');
+        return body;
+      },
+      async save(failure, unread) {
+        const body = { version: 1, scope, failure, unread: [...unread] };
+        const tmp = file + '.' + randomUUID() + '.tmp';
+        await fs.writeFile(tmp, JSON.stringify({ body, hash: sha256(JSON.stringify(body)) }), { flag: 'wx', mode: 0o600 });
+        await fs.rename(tmp, file);
+      },
+    };
+  }
   const diagnostic = async (kind, data = {}) => {
     await fs.appendFile(path.join(diagnostics, 'events.jsonl'), JSON.stringify({ at: new Date().toISOString(), kind, ...data }) + '\n');
   };
@@ -588,7 +622,12 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 submission.ownerSession = id; submission.ownerGeneration = binding.generation;
                 // 上次没读完的必读证据保留读取义务：缩小 evidence_paths 不能把它静默清掉。
                 // 按原路径重读当前字节并并回证据集；文件不在就缺件拒（不提供「清义务」开关）。
-                unread = state.unreadEvidence.get(args.topic) ?? new Map();
+                const slot = await failureSlot(id, args.topic, binding.generation);
+                const prior = await slot.read();
+                unread = new Map(prior?.unread ?? []);
+                if (prior?.failure) state.failedInputs.set(args.topic, prior.failure);
+                else state.failedInputs.delete(args.topic);
+                state.unreadEvidence.set(args.topic, unread);
                 for (const [evidencePath, evidenceSha] of [...unread]) {
                   const already = submission.evidence.find(file => file.path === evidencePath && file.sha256 === evidenceSha);
                   if (already) continue;
@@ -725,6 +764,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                   for (const file of submission.evidence) if (verified.get(file.path) !== file.sha256) unread.set(file.path, file.sha256);
                   if (unread.size) state.unreadEvidence.set(args.topic, unread);
                   state.failed.set(args.topic,binding.generation);
+                  dispatched = false;
+                  await slot.save(state.failedInputs.get(args.topic), unread);
                   return JSON.stringify(result);
                 }
                 requireEvidenceReads(root, submission, reviewer.readObservations);
@@ -740,6 +781,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 state.approved.set(args.topic, { submission, record, key: approvedRequestKey(submission, binding.generation, id), text: buildPublishText(submission, record, reviewer, mode, edited) });
                 for (const file of submission.evidence) if (verified.get(file.path) === file.sha256) unread.delete(file.path);
                 if (unread.size) state.unreadEvidence.set(args.topic, unread); else state.unreadEvidence.delete(args.topic);
+                dispatched = false;
+                if (prior?.failure || prior?.unread?.length) await slot.save(null, unread);
                 exec.signal.throwIfAborted();
                 state.published.set(args.topic, submission.status.sha256);
                 state.publishedPath.set(args.topic, record.reportPath);
@@ -756,7 +799,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 state.failed.set(args.topic,binding.generation);
                 // 只缓存真正派过 scribe 的失败：相同输入返回原失败，不自动重试、不换人。
                 // 绑定释放、取消、上一代停止未确认这类在派审前就抛出的错误不缓存，也不阻止下一次显式提交。
-                if (dispatched && submission) {
+                if (dispatched && submission && !exec.signal.aborted) {
                   // scribe 可能已经改过页面才失败（edits 缺失、必读没读完、证据核验失败…）。
                   // 失败指纹必须按「磁盘上现在的页面」算，否则主agent原参数重提会被当成新输入、反复派审。
                   // ⛔ 这只用于去重：没有通过审阅的改后页不会进 state.approved、不会被当成已发布。
@@ -771,6 +814,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                     payload: { kind: 'error', message: reasonOf(error), code: error.code, field: error.field, problem: error.problem } });
                   for (const file of submission.evidence) if (verified?.get(file.path) !== file.sha256) unread.set(file.path, file.sha256);
                   if (unread.size) state.unreadEvidence.set(args.topic, unread);
+                  await (await failureSlot(id, args.topic, binding.generation)).save(state.failedInputs.get(args.topic), unread);
                   await safeDiagnostic('failure-cached', { session: id, topic: args.topic, reason: reasonOf(error), unreadEvidence: [...unread.keys()] });
                 }
                 // 普通失败不退休固定身份；pool负责中断并确认停止，显式重试仍续同一childId。
@@ -918,5 +962,5 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   // 公开宿主不一定给 roster：给了就在启动时补挂，没给就只靠后续 `agent/created`（⛔ 不伪造一个空 roster）。
   if (typeof ctx.agents?.list === 'function') for (const agent of ctx.agents.list()) await mount(agent);
   await fs.writeFile(path.join(diagnostics, 'loaded.json'), JSON.stringify({ loadedAt: new Date().toISOString(), pid: process.pid,
-    projectRoot: root, runtimeEntry:import.meta.url, tool: TOOL, portedFrom:'kernel/adapters/dsh-source/dsh-status-review/index.mjs', hostPort:'public-host-v1', statusReadSafetyBytes: STATUS_READ_SAFETY_BYTES, statusPageLimit: 'none', bindingPolicy:'current-owner-only',bindingBackend:config.databasePath === undefined ? 'legacy-node-sqlite' : 'explicit-python-readonly',operationBindingPolicy:'pre-execution-v1', reviewPolicy:'line-patch-v2',submissionPolicy:'event-driven-v1',dedupePolicy:'approved-receipt-reuse+failure-input-cache',dedupeScope:'topic+owner+generation+page+summary+rules+evidence',failureUnlockPolicy:'page-body-or-evidence-or-rules-or-tool-revision',failureCachePersistence:'memory-only',receiptRecoveryScan:'store-receipt-json',userFocusPolicy:'turn-stop-v1',focusConversationPolicy:'sticky-parent-topic-generation-no-tools',focusStickyIdentity:true,focusBudgetPolicy:'advisory',focusTimeoutMs:config.focusTimeoutMs ?? 120000,focusMaxChecksPerBatch:3,focusMaxRepairNudges:2,focusRoutingPolicy:'reply-only-no-report',scribeConversationPolicy:'sticky-parent-topic-generation',scribeStickyIdentity:true,scribeBootstrapOnce:true,scribeStopGraceMs:5000,scribeBudgetPolicy:'advisory',scribeMaxTurns:8,scribeMaxHistoryChars:180000, scribeWritePolicy:'status-page-trim',scribeWriteGuard:'pre-exec-path-exact-bound-status-v1',scribeWriteGuardInstall:'agent/created-before-first-step',scribeWriteAudit:'tool-call-target-check-v1',scribeIncrementPolicy:'summary-increment-merge',scribeSandboxMode:'workspace-write',scribeTools:[...SCRIBE_TOOLS],scribeEditsRequired:true,acceptancePolicy:'none',reviewToolRevision:REVIEW_TOOL_REVISION, mountedSessions: [...states.keys()] }, null, 2));
+    projectRoot: root, runtimeEntry:import.meta.url, tool: TOOL, portedFrom:'kernel/adapters/dsh-source/dsh-status-review/index.mjs', hostPort:'public-host-v1', statusReadSafetyBytes: STATUS_READ_SAFETY_BYTES, statusPageLimit: 'none', bindingPolicy:'current-owner-only',bindingBackend:config.databasePath === undefined ? 'legacy-node-sqlite' : 'explicit-python-readonly',operationBindingPolicy:'pre-execution-v1', reviewPolicy:'line-patch-v2',submissionPolicy:'event-driven-v1',dedupePolicy:'approved-receipt-reuse+failure-input-cache',dedupeScope:'topic+owner+generation+page+summary+rules+evidence',failureUnlockPolicy:'page-body-or-evidence-or-rules-or-tool-revision',failureCachePersistence:'owner-topic-generation-v1',receiptRecoveryScan:'store-receipt-json',userFocusPolicy:'turn-stop-v1',focusConversationPolicy:'sticky-parent-topic-generation-no-tools',focusStickyIdentity:true,focusBudgetPolicy:'advisory',focusTimeoutMs:config.focusTimeoutMs ?? 120000,focusMaxChecksPerBatch:3,focusMaxRepairNudges:2,focusRoutingPolicy:'reply-only-no-report',scribeConversationPolicy:'sticky-parent-topic-generation',scribeStickyIdentity:true,scribeBootstrapOnce:true,scribeStopGraceMs:5000,scribeBudgetPolicy:'advisory',scribeMaxTurns:8,scribeMaxHistoryChars:180000, scribeWritePolicy:'status-page-trim',scribeWriteGuard:'pre-exec-path-exact-bound-status-v1',scribeWriteGuardInstall:'agent/created-before-first-step',scribeWriteAudit:'tool-call-target-check-v1',scribeIncrementPolicy:'summary-increment-merge',scribeSandboxMode:'workspace-write',scribeTools:[...SCRIBE_TOOLS],scribeEditsRequired:true,acceptancePolicy:'none',reviewToolRevision:REVIEW_TOOL_REVISION, mountedSessions: [...states.keys()] }, null, 2));
 }

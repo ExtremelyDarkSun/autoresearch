@@ -29,17 +29,22 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
  * @param {string} root 项目根目录。
  * @returns {(agent: unknown) => boolean} 判定函数。
  */
-function mainSessionMatches(ctx, root) {
+import { boundWorkspaceTopics } from '../dsh-status-review/binding.mjs';
+function mainSessionMatches(ctx, root, query) {
   return agent => isRoot(ctx, agent)
     && inProject(agent?.session?.header?.cwd, root)
-    && isBound(root, sessionIdOf(agent));
+    && isBound(root, sessionIdOf(agent), query);
 }
 
 export function apply(ctx, config = {}) {
   if (config.enabled === false) return;
   const root = path.resolve(config.projectRoot ?? DEFAULT_ROOT);
-  const matches = mainSessionMatches(ctx, root);
+  if (config.databasePath !== undefined && (!path.isAbsolute(config.projectRoot ?? '') || !path.isAbsolute(config.databasePath) ||
+      path.relative(path.join(root, '.autoresearch', 'runtime.sqlite3'), config.databasePath))) throw new Error('communication: invalid workspace databasePath');
+  const query = config.databasePath === undefined ? undefined : boundWorkspaceTopics;
+  const matches = mainSessionMatches(ctx, root, query);
   const projection = registerUsageViewWithHandoff(ctx, {
+    isBound: (project, session) => isBound(project, session, query),
     projectRoot: root,
     prompt: COMMUNICATION_PROMPT,
     policyVersion: POLICY_VERSION,
@@ -53,7 +58,8 @@ export function apply(ctx, config = {}) {
   // 提问转交桥与提示词/用量互相独立：桥注册失败不影响沟通指令与开关。
   let bridge;
   try {
-    bridge = registerQuestionBridge(ctx, { projectRoot: root, pluginVersion: VERSION });
+    bridge = config.externalQuestionBridge === true ? { status: 'external' }
+      : registerQuestionBridge(ctx, { projectRoot: root, pluginVersion: VERSION, query });
   } catch (error) {
     ctx.logger?.warn?.(`communication 提问桥接线失败（不影响沟通指令）：${error?.message ?? String(error)}`);
     bridge = { status: 'failed' };

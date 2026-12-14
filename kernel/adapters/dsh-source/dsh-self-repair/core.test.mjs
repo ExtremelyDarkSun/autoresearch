@@ -28,7 +28,7 @@ import {
 import { defineAdapter, fixtureAdapter, observerAdapter, getAdapter } from './adapters.mjs'
 import { normalizeRequest, authorizeMutation } from './index.mjs'
 
-const REPO = '<WORKSPACE_ROOT>'
+const REPO = 'C:/Example Projects/synthetic-workspace'
 const SELF_ROOT = `${REPO}/install/dsh-self-repair`
 const OLD_HASH = 'a'.repeat(64)
 const NEW_HASH = 'b'.repeat(64)
@@ -42,8 +42,8 @@ const PATCH = [
   '    enabled: true',
   '- insert:',
   "    - id: 'self-repair-probe-111111111111'",
-  "      name: 'C:/Program",
-  `        Files/agent/<WORKSPACE_NAME>/install/dsh-self-repair-fixture/releases/${OLD_HASH}/target.mjs'`,
+  "      name: 'C:/Example",
+  `        Projects/synthetic-workspace/install/dsh-self-repair-fixture/releases/${OLD_HASH}/target.mjs'`,
   '      config:',
   '        enabled: true',
   '',
@@ -61,7 +61,7 @@ test('countEntryId 认三种引号形式，且不会把裸正则漏掉的引号 
 
 test('parseEntry 读出折行 name 与缩进；同一 id 出现两次必须拒', () => {
   const parsed = parseEntry(PATCH, 'self-repair-probe-111111111111')
-  assert.equal(parsed.name, `<WORKSPACE_ROOT>/install/dsh-self-repair-fixture/releases/${OLD_HASH}/target.mjs`)
+  assert.equal(parsed.name, `${REPO}/install/dsh-self-repair-fixture/releases/${OLD_HASH}/target.mjs`)
   assert.equal(parsed.folded, true)
   assert.equal(parsed.plain, false, '引号写的 id 要标成非裸值')
   const twice = `${PATCH}\n- id: 'self-repair-probe-111111111111'\n  name: 'x'\n`
@@ -69,7 +69,7 @@ test('parseEntry 读出折行 name 与缩进；同一 id 出现两次必须拒',
 })
 
 test('rewriteEntry：折行 name 走同目录哈希替换，无关字节逐字节保留（含注释与其它条目）', () => {
-  const newName = `<WORKSPACE_ROOT>/install/dsh-self-repair-fixture/releases/${NEW_HASH}/target.mjs`
+  const newName = `${REPO}/install/dsh-self-repair-fixture/releases/${NEW_HASH}/target.mjs`
   const rewritten = rewriteEntry({
     text: PATCH,
     oldId: 'self-repair-probe-111111111111',
@@ -88,7 +88,7 @@ test('rewriteEntry：折行 name 走同目录哈希替换，无关字节逐字�
     text: rewritten.after,
     oldId: 'self-repair-probe-aaaaaaaaaaaa',
     newId: 'self-repair-probe-111111111111',
-    newName: `<WORKSPACE_ROOT>/install/dsh-self-repair-fixture/releases/${OLD_HASH}/target.mjs`,
+    newName: `${REPO}/install/dsh-self-repair-fixture/releases/${OLD_HASH}/target.mjs`,
   })
   assert.equal(back.after, PATCH)
 })
@@ -280,7 +280,7 @@ test('conditionsOf / makeStages：条件指纹稳定、阶段只追加', () => {
 })
 
 test('isInside 大小写/分隔符无关，但不会把前缀相同的兄弟目录算进去', () => {
-  assert.equal(isInside('<LOCAL_ROOT>\\<WORKSPACE_NAME>\\install\\x', REPO), true)
+  assert.equal(isInside('c:\\EXAMPLE PROJECTS\\synthetic-workspace\\install\\x', REPO), true)
   assert.equal(isInside(`${REPO}2/install/x`, REPO), false)
 })
 
