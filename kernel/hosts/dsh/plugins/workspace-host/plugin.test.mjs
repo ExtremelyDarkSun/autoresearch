@@ -35,7 +35,7 @@ test('workspace-host 配置生成：独立条目、显式范围与模型、拒�
     if (!accepted) {
       assert.equal(r.status,1,r.stderr)
       await assert.rejects(fs.stat(output),{code:'ENOENT'})
-      return
+      return r.stderr
     }
     assert.equal(r.status,0,r.stderr)
     return fs.readFile(output,'utf8')
@@ -63,7 +63,7 @@ test('workspace-host 配置生成：独立条目、显式范围与模型、拒�
     "export {runIncrementalCompaction} from 'missing'",
   ]) {
     await fs.writeFile(entry,source)
-    await generate({})
+    assert.match(await generate({}),/cannot confirm exported function runIncrementalCompaction/)
   }
   await fs.writeFile(entry, `import {dependency} from 'missing'
     throw Error('generator must not import module')
@@ -71,7 +71,26 @@ test('workspace-host 配置生成：独立条目、显式范围与模型、拒�
     export {runIncrementalCompaction}`)
   await generate({incrementalModule:entry})
   await generate({workRound:{incrementalModule:entry}})
+  const db = path.join(ws,'.autoresearch','runtime.sqlite3')
+  assert.match(await generate({}),/工作轮存储检查未通过/)
+  await assert.rejects(fs.stat(db),{code:'ENOENT'})
+  await fs.mkdir(path.dirname(db),{recursive:true})
+  function setup(code) {
+    const r = spawnSync(python,['-B','-X','utf8','-c',`import sys,sqlite3; from kernel.autoresearch.runtime.topics import _SCHEMA; from kernel.autoresearch.work_round import upgrade_round_storage; ${code}`,ws,db],{cwd:repo,encoding:'utf8'})
+    assert.equal(r.status,0,r.stderr)
+  }
+  setup('c=sqlite3.connect(sys.argv[2]); [c.execute(q) for q in _SCHEMA]; c.commit(); c.close()')
+  const before = hash(await fs.readFile(db))
+  assert.match(await generate({}),/（missing）/)
+  assert.equal(hash(await fs.readFile(db)),before)
+  setup('assert upgrade_round_storage(sys.argv[1])["created"]')
+  const ready = hash(await fs.readFile(db))
   const text = await generate({},{},true)
+  assert.equal(hash(await fs.readFile(db)),ready)
+  setup('c=sqlite3.connect(sys.argv[2]); c.execute("DROP TRIGGER wr_acks_no_update"); c.commit(); c.close()')
+  const partial = hash(await fs.readFile(db))
+  assert.match(await generate({}),/（incompatible）/)
+  assert.equal(hash(await fs.readFile(db)),partial)
   assert.ok(text.includes(`incrementalModule: '${await fs.realpath(entry)}'`))
   assert.match(text,/disabled: false/)
   assert.equal(text.match(/- insert:/g)?.length,1)

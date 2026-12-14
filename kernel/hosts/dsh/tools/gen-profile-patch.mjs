@@ -348,7 +348,22 @@ function buildWorkspaceHost(config) {
   if (!Array.isArray(rootSessionIds) || !rootSessionIds.length || new Set(rootSessionIds).size !== rootSessionIds.length ||
       !rootSessionIds.every(v => typeof v === 'string' && /^session-[a-zA-Z0-9_-]+$/.test(v))) problems.push(`${id}: invalid rootSessionIds`)
   if (workspace !== deployment.workspace || /[\x00-\x1f]/.test(workspace)) problems.push(`${id}: invalid workspace`)
-  return { enabled:config.enabled, projectRoot:resolve(workspace), frameworkRoot:resolve(fileURLToPath(new URL('../../../../',import.meta.url))),
+  const frameworkRoot = resolve(fileURLToPath(new URL('../../../../',import.meta.url)))
+  if (config.enabled === true && problems.length === 0) {
+    // 使用运行生成器的环境，不执行部署参数提供的路径，也不把受检工作区加入模块搜索路径。
+    const probe = spawnSync(process.platform === 'win32' ? 'python.exe' : 'python3', [
+      '-I','-S','-B','-X','utf8','-c',
+      'import sys; sys.path.insert(0,sys.argv[1]); from kernel.autoresearch.work_round import main; raise SystemExit(main(["inspect-storage","--workspace",sys.argv[2]]))',
+      frameworkRoot, resolve(workspace),
+    ], {cwd:frameworkRoot,encoding:'utf8',timeout:10000,shell:false})
+    let report
+    try { report = JSON.parse(probe.stdout) } catch { /* No valid inspection result. */ }
+    if (probe.status !== 0 || report?.ok !== true || report.storage !== 'ready') {
+      const reason = report?.storage === 'ready' ? 'indeterminate' : report?.storage ?? report?.kind ?? 'indeterminate'
+      problems.push(`${id}: 工作轮存储检查未通过（${reason}）。请在框架目录运行 python research.py work-round inspect-storage --workspace "工作区绝对路径"。`)
+    }
+  }
+  return { enabled:config.enabled, projectRoot:resolve(workspace), frameworkRoot,
     databasePath:resolve(workspace,'.autoresearch','runtime.sqlite3'), profileDir:config.profileDir, pythonExecutable:config.pythonExecutable,
     components:['self-repair','goal-observer','tool-catalog','communication','framework-repair','plan-author','status-review','work-round'],
     ...(incrementalModule ? {workRound:{incrementalModule}} : {}),
