@@ -226,7 +226,7 @@ async function makeHost(project, options = {}) {
       await fs.writeFile(path.join(project.root, rel), text)
     }
     if (plan.hang === true) return new Promise(() => {})
-    const verdict = {
+    const verdict = plan.focus ? plan.focus(JSON.parse(prompt.split('本轮输入JSON：').at(-1))) : {
       verdict: plan.verdict ?? 'pass',
       status_sha256: plan.statusSha ?? prePageSha,
       sources_read: plan.sourcesRead ?? (plan.reads ?? []),
@@ -455,6 +455,53 @@ test('写面｜scribe 越界写同目录其它文件被拦在执行前（字节�
 })
 
 // ───────────────────────── 重复成功 ─────────────────────────
+test('关注核对｜原会话处理纠正，保留两条原话，不引入运行消息', async () => {
+  const {readFocusState} = await import('./focus.mjs')
+  const project = await makeProject()
+  const human = ['请只比较单臂样本的结果', '纠正：样本数应为十二题，不要自动启动实验。']
+  const answer = '结论只限单臂样本，不推断跨机效果。'
+  const focus = data => {
+    const [m] = data.messages
+    const first = m.text === human[0]
+    return {batch_id:data.batchId, status_sha256:data.status.sha256, reply_sha256:data.reply.sha256,
+      decisions:[{kind:first?'new':'correct', item_id:data.prior.items[0]?.id??null, message_ids:[m.id],
+        summary:m.text, quotes:[{message_id:m.id,quote:m.text}], page_quote:first?'分母 10 题，可复算命令':null,
+        response_quote:first?answer:null, missing:first?'':'核实样本数'}]}
+  }
+  const host = await makeHost(project,{scripts:[{focus},{focus}]})
+  const events = host.parent.session.events
+  const push = (type,data) => events.push({type,data,time:Date.now(),seq:events.length+1})
+  const content = text => [{type:'text',text}]
+  for (const text of human) {
+    push('user/message',{role:'user',id:randomUUID(),source:{kind:'runtime-context'},content:content('自动消息')})
+    push('user/message',{role:'user',id:randomUUID(),source:{kind:'user'},content:content(text)})
+    push('assistant/message',{message:{content:content(answer)}})
+    for (const stop of host.handlers.get('agent/turn-stopping')) await stop({agent:host.parent,signal:new AbortController().signal})
+    push('turn/end',{reason:{kind:'completed'}})
+  }
+  assert.equal(host.starts.length,1,JSON.stringify(host.steered))
+  assert.deepEqual(host.starts[0].allow,[])
+  assert.deepEqual(host.messages.map(m=>m.id),[host.starts[0].childId])
+  const state = await readFocusState(project.root,project.topic)
+  assert.equal(state.items.length,1)
+  assert.equal(state.items[0].summary,human[1])
+  assert.deepEqual(state.items[0].refs.map(ref=>ref.quote),human)
+  assert.equal(state.pending.length,1)
+  assert.equal(host.writes.length,0)
+})
+
+test('报告审阅｜第九次仍由原审阅会话处理', async () => {
+  const project = await makeProject()
+  const before = await fs.readFile(path.join(project.root,project.pagePath),'utf8')
+  const scripts = Array.from({length:9},(_,i)=>({reads:[project.evidence],page:before.replace('装置已通',`装置已通（${i}）`),
+    edits:[{action:'compress',location:'§2',reason:'更新本轮结果',infoLoss:'不丢'}]}))
+  const host = await makeHost(project,{scripts})
+  for (let i=0;i<9;i++) await host.submit({...baseArgs(project),summary:`第${i+1}次：${baseArgs(project).summary}`})
+  assert.equal(host.starts.length,1)
+  assert.deepEqual(host.messages.map(m=>m.id),Array(8).fill(host.starts[0].childId))
+  assert.equal((await fs.readdir(path.join(project.root,STORE))).length,9)
+})
+
 test('审阅中交接或换代：旧审阅者不能再写原页面', async () => {
   for (const [owner, pageTool] of [['session-other', 'write'], ['session-root-a', 'edit']]) {
     const project = await makeProject()

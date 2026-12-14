@@ -58,7 +58,7 @@ function poolError(code,reason,message,extra={}) {
   return error;
 }
 
-export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,allow=[],resolveAllow,maxTurns=8,maxHistoryChars=180000,disposeGraceMs=5000,adoptOnParentChange=false,detachOnParentGone=false,label='有界子会话',sandboxMode='read-only',requireReadOnly=true,guardExec}={}) {
+export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,allow=[],resolveAllow,maxTurns=8,maxHistoryChars=180000,advisoryBudget=false,disposeGraceMs=5000,adoptOnParentChange=false,detachOnParentGone=false,label='有界子会话',sandboxMode='read-only',requireReadOnly=true,guardExec}={}) {
   const sdk=providedSdk??await loadContinuationSdk(profileDir);
   for(const name of ['startContinuable','sendMessage','drainContinuableChildren','interrupt'])
     if(typeof ctx.subagents?.[name]!=='function')throw new Error(`宿主缺少原生续接接口：${name}`);
@@ -472,7 +472,7 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
     }
     if(entry&&durable.get(key)===entry)durable.delete(key);
     if(!entries.has(key)&&entry)entries.set(key,entry);
-    if(entry&&(entry.route!==route||entry.turns>=maxTurns||entry.historyChars+prompt.length>maxHistoryChars)){
+    if(entry&&(entry.route!==route||(!advisoryBudget&&(entry.turns>=maxTurns||entry.historyChars+prompt.length>maxHistoryChars)))){
       // 2026-12-04：转交路径禁止换代（换代 = 停旧 child + 建新 child = 换人）。必须在 stopForReplace 之前抛出。
       if(allowReplacement===false)throw poolError('NO_REPLACEMENT','no-replacement',
         `本轮禁止替换或新建观察者：route/预算触发换代（route ${entry.route===route?'未变':'已变'}；turns ${entry.turns}/${maxTurns}；historyChars ${entry.historyChars}+${prompt.length}/${maxHistoryChars}）。`,

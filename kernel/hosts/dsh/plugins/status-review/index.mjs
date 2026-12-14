@@ -409,8 +409,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   // 2026-12-11（r105）：写面不再只靠事后目录比对 —— scribe 子会话 scope 上挂执行前路径约束
   // （guardExec ↓），只放行本次绑定的那一份 STATUS.md 真实绝对路径；装不上就不启动该子会话。
   // 公开宿主版池默认要求只读，故 scribe 池显式 requireReadOnly:false；focus 池保持默认只读 + 零模型工具。
-  const scribePool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:SCRIBE_TOOLS,sandboxMode:'workspace-write',requireReadOnly:false,guardExec:scribeWriteGuard,label:'专题报告审阅与精简',maxTurns:8,maxHistoryChars:180000}));
-  const focusPool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:[],label:'用户关注只读检查',maxTurns:1,maxHistoryChars:180000}));
+  const scribePool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:SCRIBE_TOOLS,sandboxMode:'workspace-write',requireReadOnly:false,guardExec:scribeWriteGuard,label:'专题报告审阅与精简',maxTurns:8,maxHistoryChars:180000,advisoryBudget:true}));
+  const focusPool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:[],label:'用户关注只读检查',maxTurns:1,maxHistoryChars:180000,advisoryBudget:true}));
   const focusHook = createFocusHook({root,pool:focusPool,diagnostic:safeDiagnostic,timeoutMs:config.focusTimeoutMs ?? 120000,agentOptions:config.agentOptions ?? {}});
   const scribeKey=(topic,generation,parent)=>JSON.stringify([parent.session.id,topic,generation]);
   const syncScribes=(parent)=>scribePool.retain(parent,boundTopics(root,parent.session.id).map(b=>scribeKey(b.id,b.generation,parent)));
