@@ -209,6 +209,13 @@ export async function prepare(spec = {}) {
     '# 不放进 preset 的任何组（组内是每 agent 实例化，会重复全局注册）；其余字节原样保留。',
     renderEntryBlock({ id, entry, profileDir: spec.profileDir, configLines }).replace(/\n$/, ''),
   ].join('\n')
+  if (spec.upgrade === true && others.length === 1) {
+    const previous = { id: others[0], text: current }
+    const { next } = buildGroupCandidate({ planned: { id, entry, configLines },
+      patchText: removeEntryBlock(current, previous.id), profileDir: spec.profileDir })
+    const check = await verifyGroupPlacement({ profileDir: spec.profileDir, patchText: next, id, previous })
+    if (!check.ok) throw new Error(`upgrade 预览失败：${check.reason}`)
+  }
   return {
     id, release, entry, releaseHash,
     upgradeFrom: spec.upgrade === true && others.length === 1 ? others[0] : undefined,
@@ -386,7 +393,9 @@ function renderGroupEntry({ id, entry, profileDir, configLines, childIndent }) {
  * @param {object} spec - `{profileDir, patchText, id}`。
  * @returns {Promise<object>} `{ok, reason?, parentId?, scope?}`。
  */
-async function verifyGroupPlacement({ profileDir, patchText, id }) {
+// LAST-EDIT: 2026-12-14；升级只替换插件，不允许默默丢弃原配置。
+// CUMULATIVE-DELTA: 复用宿主 YAML 解析器，预览与发布共用配置保留检查。
+async function verifyGroupPlacement({ profileDir, patchText, id, previous }) {
   const basePath = path.join(profileDir, 'cordis.yml')
   const baseText = await fs.readFile(basePath, 'utf8').catch(() => undefined)
   if (baseText === undefined) return { ok: false, reason: `缺少 ${basePath}，无法用真实 patch 算法核验落点。` }
@@ -461,6 +470,28 @@ async function verifyGroupPlacement({ profileDir, patchText, id }) {
   if (leftovers.length !== 1 || leftovers[0] !== id) {
     return { ok: false, reason: `最终组合里 work-round 入口数量 ${leftovers.length}（${leftovers.join('、')}）：必须恰好一条且在 root。` }
   }
+  if (previous) {
+    const oldTree = applyEntryPatches(yaml.load(baseText, { schema: entryListSchema }) ?? [],
+      yaml.load(previous.text, { schema: entryListSchema }) ?? [], () => {})
+    const oldRows = []
+    const scan = node => {
+      if (!node || typeof node !== 'object') return
+      if (typeof node.id === 'string' && /^work-round-[a-f0-9]{12}$/.test(node.id)) oldRows.push(node)
+      for (const value of Object.values(node)) scan(value)
+    }
+    scan(oldTree)
+    if (oldRows.length !== 1 || oldRows[0].id !== previous.id || oldRows[0].disabled) {
+      return { ok: false, reason: 'upgrade 需要唯一且未禁用的原工作轮入口。' }
+    }
+    const oldConfig = oldRows[0].config ?? {}
+    const nextConfig = found.entry.config ?? {}
+    for (const [key, value] of Object.entries(oldConfig)) {
+      const normalized = v => typeof v === 'string' && ['profileDir','projectRoot','frameworkRoot','scriptPath','pythonExe','incrementalModule','topicBindingModule'].includes(key) && process.platform === 'win32' ? v.replaceAll('\\', '/') : v
+      if (!Object.hasOwn(nextConfig, key) || normalized(nextConfig[key]) !== normalized(value)) {
+        return { ok: false, reason: `upgrade 未保留原配置 ${key}，拒绝替换。` }
+      }
+    }
+  }
   return { ok: true, scope: 'root-global' }
 }
 
@@ -517,7 +548,8 @@ async function publishGroupEntry({ planned, patchPath, profileDir, outDir, now, 
   const { next } = buildGroupCandidate({ planned, patchText: stripped, profileDir })
   if (typeof onBeforeWrite === 'function') await onBeforeWrite({ patchPath, before, next })
   // ① 先在**候选文本**上核验落点（!!js 只解析不求值）；不通过就一个字节都不发。
-  const placement = await verifyGroupPlacement({ profileDir, patchText: next, id: planned.id })
+  const placement = await verifyGroupPlacement({ profileDir, patchText: next, id: planned.id,
+    previous: upgradeFrom ? { id: upgradeFrom, text } : undefined })
   if (!placement.ok) throw new Error(`落点核验失败（未发布，profile 未改）：${placement.reason}`)
   // ② CAS：发布前再读一次，字节必须仍是 beforeHash。
   const recheck = digest(await fs.readFile(patchPath))
@@ -599,7 +631,9 @@ async function main() {
   const topicBindingModule = [...args].find(arg => arg.startsWith('--topic-binding-module='))?.slice('--topic-binding-module='.length)
   const projectRoot = [...args].find(arg => arg.startsWith('--project-root='))?.slice('--project-root='.length)
   const frameworkRoot = [...args].find(arg => arg.startsWith('--framework-root='))?.slice('--framework-root='.length)
-  const result = await apply({ profileDir, projectRoot, frameworkRoot, incrementalModule, topicBindingModule, apply: args.has('--apply'), upgrade: args.has('--upgrade') })
+  const pythonExe = [...args].find(arg => arg.startsWith('--python-exe='))?.slice('--python-exe='.length)
+  const scriptPath = [...args].find(arg => arg.startsWith('--script-path='))?.slice('--script-path='.length)
+  const result = await apply({ profileDir, projectRoot, frameworkRoot, incrementalModule, topicBindingModule, pythonExe, scriptPath, apply: args.has('--apply'), upgrade: args.has('--upgrade') })
   console.log(JSON.stringify({ ...result, files: undefined }, null, 2))
 }
 

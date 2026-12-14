@@ -196,6 +196,27 @@ test('preview（不带 apply）不改任何字节', async () => {
   assert.equal(digest(await fs.readFile(ws.patchPath)), digest(before))
 })
 
+// LAST-EDIT: 2026-12-14；升级配置兼容性回归。
+// CUMULATIVE-DELTA: 旧配置缺失或变化时不得发布。
+test('升级预览保留原解释器和增量模块，拒绝丢失、替换和隐式启用', async () => {
+  const ws = await makeWorkspace()
+  const spec = { pluginDir: ws.pluginDir, rootDir: root, profileDir: ws.profileDir, patchPath: ws.patchPath,
+    upgrade: true, pythonExe: 'C:/fixture/python.exe', incrementalModule: 'C:/fixture/basic.js' }
+  const original = ['- insert:', '    - id: work-round-aaaaaaaaaaaa', "      name: 'C:/old/index.mjs'",
+    '      config:', '        enabled: true', `        pythonExe: '${spec.pythonExe}'`,
+    `        incrementalModule: '${spec.incrementalModule}'`, ''].join('\n')
+  await fs.writeFile(ws.patchPath, original)
+  assert.equal((await prepare(spec)).upgradeFrom, 'work-round-aaaaaaaaaaaa')
+  for (const key of ['pythonExe', 'incrementalModule']) {
+    for (const value of [undefined, 'C:/different']) {
+      await assert.rejects(prepare({ ...spec, [key]: value }), new RegExp('未保留原配置 ' + key))
+    }
+  }
+  assert.equal(await fs.readFile(ws.patchPath, 'utf8'), original)
+  await fs.writeFile(ws.patchPath, original.replace('enabled: true', 'enabled: false'))
+  await assert.rejects(prepare(spec), /未保留原配置 enabled/)
+})
+
 test('显式 upgrade：旧 root 入口归档 + CAS，新入口仍在 root', async () => {
   const ws = await makeWorkspace()
   const oldId = 'work-round-aaaaaaaaaaaa'
