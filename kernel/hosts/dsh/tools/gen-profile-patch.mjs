@@ -46,7 +46,7 @@
 //
 // 退出码：0 = 生成完成 · 1 = 输入不合法（逐条点名）· 2 = 未执行（没给输入 / 读不到 / 拒绝写 profile 路径）
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, statSync, realpathSync } from 'node:fs'
 import { isAbsolute, normalize, resolve, sep } from 'node:path'
 
 import { fileURLToPath } from 'node:url'
@@ -107,7 +107,7 @@ if (!args.deployment) usage(2)
 function schemaExample() {
   if (args.only.length === 1 && args.only[0] === 'workspace-host') {
     return { workspace:'<项目根绝对路径>', plugins:{ 'workspace-host':{
-      enabled:false, profileDir:'<宿主 SDK 解析根绝对路径>', pythonExecutable:'<Python 绝对路径>',
+      enabled:false, runtimeRoot:'<DSH 根绝对路径>', profileDir:'<宿主 SDK 解析根绝对路径>', pythonExecutable:'<Python 绝对路径>',
       provider:'<provider>', model:'<model>', rootSessionIds:['<session-id>'],
     } } }
   }
@@ -295,7 +295,26 @@ function yaml(value, indent) {
 
 function buildWorkspaceHost(config) {
   const id = 'workspace-host'
-  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds']
+  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot']
+  let incrementalModule
+  if (config.enabled === true || config.runtimeRoot !== undefined) {
+    const p = config.runtimeRoot
+    if (typeof p !== 'string' || !isAbsolute(p) || p.trim() !== p || /[\x00-\x1f]/.test(p)) {
+      problems.push(`${id}.runtimeRoot: absolute DSH path required`)
+    } else {
+      try {
+        const base = resolve(realpathSync(p),'packages','compaction','compaction-basic')
+        const manifest = resolve(base,'package.json')
+        const entry = resolve(base,'lib','index.js')
+        if (realpathSync(manifest) !== manifest || realpathSync(entry) !== entry ||
+            !statSync(manifest).isFile() || !statSync(entry).isFile() || !statSync(entry).size ||
+            JSON.parse(readFileSync(manifest,'utf8')).name !== '@deepseek-ai/dsh-compaction-basic') {
+          throw new Error('invalid compaction package')
+        }
+        incrementalModule = entry
+      } catch { problems.push(`${id}.runtimeRoot: expected local @deepseek-ai/dsh-compaction-basic at packages/compaction/compaction-basic`) }
+    }
+  }
   if (Object.keys(plugins).length !== 1 || selected.length !== 1) problems.push(`${id}: single entry required`)
   if (Object.keys(config).some(k => !allowed.includes(k)) || typeof config.enabled !== 'boolean') problems.push(`${id}: invalid options`)
   for (const key of ['profileDir','pythonExecutable']) {
@@ -310,6 +329,7 @@ function buildWorkspaceHost(config) {
   return { enabled:config.enabled, projectRoot:resolve(workspace), frameworkRoot:resolve(fileURLToPath(new URL('../../../../',import.meta.url))),
     databasePath:resolve(workspace,'.autoresearch','runtime.sqlite3'), profileDir:config.profileDir, pythonExecutable:config.pythonExecutable,
     components:['self-repair','goal-observer','tool-catalog','communication','framework-repair','plan-author','status-review','work-round'],
+    ...(incrementalModule ? {workRound:{incrementalModule}} : {}),
     goalObserver:{provider,model,rootSessionIds}, frameworkRepair:{agentOptions:{provider,model}} }
 }
 
