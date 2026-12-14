@@ -1040,6 +1040,66 @@ class TestCli(Base):
 # ---------------------------------------------------------------------------
 # 与既有主链共用同一个 SQLite 库（⛔ 不改 wf_* 表、不替换 workflow 行为）
 # ---------------------------------------------------------------------------
+class TestStorageInspection(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.ws = Path(tmp.name)
+        self.db = self.ws / '.autoresearch' / 'runtime.sqlite3'
+
+    def _fixture(self):
+        from kernel.autoresearch.runtime.topics import _SCHEMA
+        self.db.parent.mkdir(exist_ok=True)
+        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+            for statement in _SCHEMA:
+                conn.execute(statement)
+            conn.commit()
+
+    def _check(self, expected):
+        import io
+        folder = self.db.parent
+        def snapshot():
+            return {f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in folder.iterdir() if f.is_file()}
+        before = snapshot()
+        with contextlib.redirect_stdout(io.StringIO()) as stdout:
+            code = wr.main(['inspect-storage', '--workspace', str(self.ws)])
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(json.loads(stdout.getvalue())['storage'], expected)
+        self.assertEqual(code, 0 if expected == 'ready' else 2)
+
+    def test_missing_then_ready(self):
+        self._fixture()
+        self._check('missing')
+        self.assertTrue(wr.upgrade_round_storage(self.ws)['created'])
+        self._check('ready')
+        self.assertFalse(wr.upgrade_round_storage(self.ws)['created'])
+
+    def test_partial_is_not_missing(self):
+        self._fixture()
+        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+            conn.execute('CREATE TABLE wr_rounds(wrong TEXT)')
+        self._check('incompatible')
+        with self.assertRaises(wr.IntegrityError):
+            wr.upgrade_round_storage(self.ws)
+        self._check('incompatible')
+
+    def test_sidecar_is_indeterminate(self):
+        self._fixture()
+        for suffix in ('-wal', '-shm', '-journal'):
+            side = Path(str(self.db) + suffix)
+            side.touch()
+            self._check('indeterminate')
+            side.unlink()
+
+    def test_no_database_creation_or_foreign_schema_acceptance(self):
+        with self.assertRaises(wr.InputError):
+            wr.inspect_round_storage(self.ws)
+        self.assertFalse(self.db.exists())
+        self.db.parent.mkdir(exist_ok=True)
+        self.db.touch()
+        self._check('unrecognized-topics')
+
+
 class TestSharedDatabase(Base):
     def _tables(self):
         with contextlib.closing(sqlite3.connect(str(self.db))) as conn:

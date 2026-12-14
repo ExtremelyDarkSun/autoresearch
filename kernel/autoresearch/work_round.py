@@ -504,30 +504,74 @@ def _create_round_schema(conn):
                 f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END")
 
 
-def upgrade_round_storage(workspace):
-    """仅供显式维护调用。全部缺失才创建；不修补残缺的历史账。"""
+def _round_storage_path(workspace):
     path = Path(workspace).absolute() / STATE_DIR / DB_NAME
     if not path.is_file() or path.resolve() != path or path.stat().st_nlink != 1:
         raise InputError('需要现有工作区的独立数据库文件')
-    def objects(conn):
-        return set(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master "
-                                "WHERE lower(name) GLOB 'wr_*' OR lower(tbl_name) GLOB 'wr_*'"))
+    return path
+
+
+def _round_objects(conn):
+    return set(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master "
+                            "WHERE lower(name) GLOB 'wr_*' OR lower(tbl_name) GLOB 'wr_*'"))
+
+
+def _topic_objects(conn):
+    return set(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN "
+                            "('topics','topic_sessions','topic_sessions_one_live',"
+                            "'topic_sessions_session_generation')"))
+
+
+def _storage_reference():
     from .runtime.topics import _SCHEMA as topic_schema
-
-    def topic_objects(conn):
-        return set(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN "
-                                "('topics','topic_sessions','topic_sessions_one_live',"
-                                "'topic_sessions_session_generation')"))
-
     reference = sqlite3.connect(':memory:')
     try:
         for statement in topic_schema:
             reference.execute(statement)
-        expected_topics = topic_objects(reference)
         _create_round_schema(reference)
-        expected = objects(reference)
+        return _topic_objects(reference), _round_objects(reference)
     finally:
         reference.close()
+
+
+def inspect_round_storage(workspace):
+    """只检查静止数据库的结构。结果不代表工作轮已确认或允许升级。"""
+    path = _round_storage_path(workspace)
+    expected_topics, expected = _storage_reference()
+
+    def snapshot():
+        if any(Path(str(path) + suffix).exists() for suffix in ('-wal', '-shm', '-journal')):
+            return None
+        stat = path.stat()
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+    before = snapshot()
+    if before is None:
+        return {'ok': False, 'storage': 'indeterminate', 'reason': 'sqlite-sidecar'}
+    try:
+        conn = sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True, timeout=0)
+        try:
+            conn.execute('PRAGMA query_only=ON')
+            conn.execute('PRAGMA trusted_schema=OFF')
+            topics, existing = _topic_objects(conn), _round_objects(conn)
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {'ok': False, 'storage': 'indeterminate', 'reason': 'sqlite-read'}
+    if snapshot() != before:
+        return {'ok': False, 'storage': 'indeterminate', 'reason': 'database-changed'}
+    if len(expected_topics) != 4 or topics != expected_topics:
+        return {'ok': False, 'storage': 'unrecognized-topics'}
+    state = 'ready' if existing == expected else ('incompatible' if existing else 'missing')
+    return {'ok': state == 'ready', 'storage': state,
+            'expected_objects': len(expected), 'existing_objects': len(existing)}
+
+
+def upgrade_round_storage(workspace):
+    """仅供显式维护调用。全部缺失才创建；不修补残缺的历史账。"""
+    path = _round_storage_path(workspace)
+    expected_topics, expected = _storage_reference()
+    objects, topic_objects = _round_objects, _topic_objects
     conn = sqlite3.connect(path.as_uri() + '?mode=rw', uri=True, timeout=0)
     try:
         with conn:
@@ -2019,6 +2063,8 @@ def _parser():
     parser = argparse.ArgumentParser(prog="work-round", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
+    storage = sub.add_parser('inspect-storage', help='只读检查工作区的工作轮存储结构')
+    storage.add_argument('--workspace', required=True)
     begin = sub.add_parser("begin", help="冻结本轮目标与验收项并开一轮")
     begin.add_argument("--workspace", default=".")
     begin.add_argument("--db")
@@ -2110,6 +2156,10 @@ def main(argv=None) -> int:
         print(json.dumps(value, ensure_ascii=False, indent=2, default=str))
 
     try:
+        if args.command == 'inspect-storage':
+            result = inspect_round_storage(args.workspace)
+            dump(result)
+            return 0 if result['ok'] else 2
         policy = getattr(args, "compaction_policy", "none")
         rounds = WorkRounds(args.workspace, db=args.db,
                             readonly=args.command in ('status', 'precheck'),
