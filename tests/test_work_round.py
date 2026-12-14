@@ -856,6 +856,29 @@ class TestCli(Base):
         path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         return path
 
+    def test_new_layouts_have_readable_empty_round_storage(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as base:
+            for layout in ('layered', 'bundle'):
+                with self.subTest(layout=layout):
+                    dest = Path(base) / layout
+                    code, receipt = self.call(['init', '--workspace', str(dest), '--layout', layout])
+                    self.assertEqual(code, 0, receipt)
+                    db = dest / '.autoresearch' / 'runtime.sqlite3'
+                    before = db.read_bytes()
+                    for action in ('status', 'precheck'):
+                        args = ['work-round', action, '--workspace', str(dest)]
+                        if action == 'precheck':
+                            args.extend(['--session', SESSION])
+                        code, result = self.call(args)
+                        self.assertEqual(code, 0, result)
+                        self.assertTrue(result['ok'])
+                        if action == 'status':
+                            self.assertTrue(result['readable'] and result['can_begin_next'])
+                            for key in ('rounds', 'missing_tables', 'pending_compaction'):
+                                self.assertEqual(result[key], [])
+                    self.assertTrue(db.read_bytes() == before)
+
     def test_cli_inspection_does_not_bootstrap_storage(self):
         import sqlite3
         for action in ('status', 'precheck'):

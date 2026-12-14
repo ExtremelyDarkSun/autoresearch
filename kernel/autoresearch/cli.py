@@ -156,7 +156,6 @@ def main(argv=None):
                       if key not in {'files', 'root_measurement', 'entry_measurement'}})
                 return 0
             from .context import instruction_manifest, render_bundle, public_manifest
-            from .runtime.store import Store
             destination = Path(a.workspace).resolve()
             if destination == ROOT or destination.is_relative_to(ROOT) and not destination.is_relative_to(ROOT/'.local'):
                 raise ValueError('工作区应独立于源码；仓库内演示请使用 .local 下的新目录')
@@ -166,14 +165,9 @@ def main(argv=None):
             write_new(destination/'AGENTS.md', render_bundle(manifest))
             write_new(state/'instruction-manifest.json', json.dumps(public_manifest(manifest), ensure_ascii=False, indent=2)+'\n')
             write_new(destination/'.gitignore', '.autoresearch/\nprivate/\ndata/\nresults/\n.env\n')
-            store = Store(state/'runtime.sqlite3')
-            from .governance import Governance
-            from .runtime.topics import Topics
-            from .runtime.service import Runtime
-            Governance(store)
-            Topics(store)
-            Runtime(store)
-            dump({'workspace':str(destination),'profile':manifest['profile'],'required_instruction_bytes':manifest['bundle_bytes'],
+            from .project_layout import _initialize_state
+            initialized = _initialize_state(state)
+            dump({'workspace':str(destination),'profile':manifest['profile'],'required_instruction_bytes':manifest['bundle_bytes'],'initialized':initialized['initialized'],
                   'suggested_host_max_bytes':manifest['suggested_max_bytes'],
                   'host_budget_hint': f"完整材料 {manifest['bundle_bytes']} B；参考宿主默认总预算 65536 B。安装前必须核对并提高总预算和单来源上限；本命令未修改宿主配置。",'external_actions':False,
                   'next':'配置真实评测与云机适配器后，核对宿主实际完整注入。'})

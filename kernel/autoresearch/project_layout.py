@@ -649,8 +649,10 @@ def _initialize_state(state):
     Governance(store)
     Topics(store)
     Runtime(store)
+    from .work_round import WorkRounds
+    WorkRounds(state.parent, db=database)
     return {'database': STATE_DIRNAME + '/runtime.sqlite3',
-            'initialized': ['governance', 'topics', 'runtime'],
+            'initialized': ['governance', 'topics', 'runtime', 'work_round'],
             'empty': True,
             'note': '新建空服务；没有任何专题、审批或运行记录。'}
 
