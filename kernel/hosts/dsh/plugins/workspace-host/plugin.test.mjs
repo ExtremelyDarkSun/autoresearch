@@ -109,8 +109,36 @@ test('八组件共存：保留父服务，子会话不获登记权限，卸载�
   const config={...h.config,databasePath,components:['plan-author','work-round','status-review','framework-repair','communication','tool-catalog','goal-observer','self-repair'],
     frameworkRepair:{agentOptions:route},goalObserver:{...route,rootSessionIds:['session-ws']},
     planAuthor:{stateDir:path.join(h.dir,'author'),diagnosticsDir:path.join(h.dir,'diagnostics')},statusReview:{storeRelative:'temp/status-review'}}
+  for (const key of ['planAuthor','statusReview','frameworkRepair']) {
+    const wrong = structuredClone(config)
+    wrong[key].agentOptions = {...route,model:'different'}
+    await assert.rejects(bundle.apply(ctx,wrong), /route mismatch/)
+    wrong[key].agentOptions = {...route,provider:'other'}
+    await assert.rejects(bundle.apply(ctx,wrong), /route mismatch/)
+    assert.equal(ctx.get('workspaceHost',false),undefined)
+  }
   const {fiber,api}=await h.add(config)
+  wsAgent.options = route
+  assert.equal(api.observerEligible('session-ws'),false)
+  let selected = {...route,model:'other'}
+  wsAgent.session.requestHeader = () => ({config:selected})
+  assert.equal(api.observerEligible('session-ws'),false)
+  selected = route
   assert.equal(api.observerEligible('session-ws'),true)
+  selected = {...route,provider:'other'}
+  assert.equal(api.observerEligible('session-ws'),false)
+  selected = route
+  assert.equal(api.observerEligible('session-ws'),true)
+  const request = (agent,config) => ctx.waterfall('agent/request',{agent,turn:1,step:1,signal:new AbortController().signal},async()=>config)
+  const changed = {...route,model:'different'}
+  assert.equal(await request(wsAgent,route),route)
+  assert.equal(await request(mainAgent,changed),changed)
+  await assert.rejects(request(wsAgent,changed),/session route mismatch/)
+  await assert.rejects(request(wsAgent,{}),/session route mismatch/)
+  await assert.rejects(request(wsAgent,{...route,provider:'other'}),/session route mismatch/)
+  const detach = ctx.on('agent/request',async (_payload,next)=>({...await next(),model:'switched'}))
+  try { await assert.rejects(request(wsAgent,route),/session route mismatch/) } finally { detach() }
+  assert.equal(await request(wsAgent,route),route)
   objective='[观察者] 专题：other。离线测试'
   assert.equal(api.observerEligible('session-ws'),false)
   assert.ok(keys.has('workspaceCommunicationUsage'))
@@ -131,6 +159,7 @@ test('八组件共存：保留父服务，子会话不获登记权限，卸载�
   const registry=path.join(ws,'.autoresearch','tool_registry.json')
   const before=hash(await fs.readFile(registry))
   await fiber.dispose()
+  assert.equal(await request(wsAgent,changed),changed)
   await assert.rejects(register(wsAgent,'after-dispose'),/inactive/)
   assert.equal(hash(await fs.readFile(registry)),before)
   assert.equal(definitions.get('session-ws').length,0)

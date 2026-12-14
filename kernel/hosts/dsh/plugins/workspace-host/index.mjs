@@ -95,6 +95,15 @@ export async function apply(ctx, config = {}) {
   if (repair && !config.frameworkRepair?.agentOptions) throw new Error('workspace-host: frameworkRepair 必须指定模型。')
   const observer = components.includes('goal-observer') ? await import('../goal-observer/index.mjs') : null
   const settings = observer ? observerOptions(config, projectRoot) : null
+  const routed = {}
+  for (const [component,key] of [['plan-author','planAuthor'],['status-review','statusReview'],['framework-repair','frameworkRepair']]) {
+    if (!components.includes(component)) continue
+    const options = config[key]?.agentOptions
+    if (settings && options !== undefined && (options?.provider !== settings.provider || options?.model !== settings.model)) {
+      throw new Error(`workspace-host: ${key} route mismatch`)
+    }
+    routed[key] = settings ? {...config[key], agentOptions:{...options,provider:settings.provider,model:settings.model}} : config[key]
+  }
   if (observer && ctx.get('goalObserver', false)) throw new Error('workspace-host: existing observer scope unknown')
   const base = repair ? ctx.isolate('workRound').isolate('frameworkRepair') : ctx.isolate('workRound')
   const selfRepair = components.includes('self-repair') ? await import('../../../../adapters/dsh-source/dsh-self-repair/index.mjs') : null
@@ -145,10 +154,23 @@ export async function apply(ctx, config = {}) {
         try {
           const id = agent.session.id
           if (!settings.rootSessionIds.includes(id) || !acceptParent(agent) || scoped.agents.get(agent.id)!==agent) return false
+          const selected = agent.session.requestHeader?.()?.config
+          if (selected?.provider !== settings.provider || selected?.model !== settings.model) return false
           const topic = canonicalTopicOf(scoped.goals.get(agent)?.objective)
           return !!topic && boundWorkspaceTopics(projectRoot,id).filter(row=>row.id===topic).length===1
         } catch { return false }
       }
+      // requestHeader 只描述上一轮；在 agent/request 返回路径检查本轮选择，不能靠历史记录放行。
+      scoped.on('agent/request', async ({agent}, next) => {
+        const id = agent?.session?.id
+        if (!settings.rootSessionIds.includes(id) || !acceptParent(agent)) return next()
+        const route = await next()
+        if (agent.session.id !== id || !acceptParent(agent) || scoped.agents.get(agent.id) !== agent ||
+            route?.provider !== settings.provider || route?.model !== settings.model) {
+          throw new Error('workspace-host: observer session route mismatch')
+        }
+        return route
+      }, {prepend:true})
       observerScope = scope
       children.push(scoped.plugin({...observer,apply(childCtx, options) { observer.apply(childCtx,options,scope) }}, {...settings,...common}))
     }
@@ -164,10 +186,10 @@ export async function apply(ctx, config = {}) {
     }, { ...common, databasePath }))
     if (repair) children.push(scoped.plugin({ ...repair,
       apply: (childCtx, options) => repair.apply(childCtx, options, repairScope(childCtx, projectRoot)),
-    }, { ...config.frameworkRepair, ...common, stateDir: path.join(projectRoot, '.autoresearch', 'framework-repair') }))
-    if (components.includes('plan-author')) children.push(scoped.plugin(planAuthor, { ...config.planAuthor, ...common }))
+    }, { ...routed.frameworkRepair, ...common, stateDir: path.join(projectRoot, '.autoresearch', 'framework-repair') }))
+    if (components.includes('plan-author')) children.push(scoped.plugin(planAuthor, { ...routed.planAuthor, ...common }))
     if (components.includes('status-review')) children.push(scoped.plugin(statusReview, {
-      ...config.statusReview, ...common, databasePath, pythonExecutable,
+      ...routed.statusReview, ...common, databasePath, pythonExecutable,
     }))
     if (components.includes('work-round')) {
       const portableWorkRound = {
