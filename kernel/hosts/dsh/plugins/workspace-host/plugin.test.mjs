@@ -109,6 +109,10 @@ test('八组件共存：保留父服务，子会话不获登记权限，卸载�
   const config={...h.config,databasePath,components:['plan-author','work-round','status-review','framework-repair','communication','tool-catalog','goal-observer','self-repair'],
     frameworkRepair:{agentOptions:route},goalObserver:{...route,rootSessionIds:['session-ws']},
     planAuthor:{stateDir:path.join(h.dir,'author'),diagnosticsDir:path.join(h.dir,'diagnostics')},statusReview:{storeRelative:'temp/status-review'}}
+  await assert.rejects(bundle.apply(ctx,{...config,frameworkRoot:h.dir}), /frameworkRoot mismatch for self-repair/)
+  assert.equal(ctx.get('workspaceHost',false),undefined)
+  assert.equal(ctx.get('selfRepair',false),legacy)
+  assert.equal(keys.size,1)
   for (const key of ['planAuthor','statusReview','frameworkRepair']) {
     const wrong = structuredClone(config)
     wrong[key].agentOptions = {...route,model:'different'}
@@ -179,7 +183,12 @@ test('八组件共存：保留父服务，子会话不获登记权限，卸载�
   assert.equal(definitions.get('session-outside').length,0)
   assert.equal(definitions.get('session-main').length,1)
   const inspect = async action => JSON.parse(await tools.get('self_repair').execute({action,targetId:'observer'},{agent:wsAgent}))
-  assert.equal((await inspect('inspect')).verdict,'service-observed')
+  const inspected = await inspect('inspect')
+  assert.equal(inspected.verdict,'service-observed')
+  const entrySha = hash(await fs.readFile(new URL('../goal-observer/index.mjs',import.meta.url)))
+  assert.deepEqual(inspected.entry,{scope:'entry-only', state:'unchanged', evaluationSha256:entrySha, diskSha256:entrySha})
+  assert.equal(inspected.recovered,false)
+  assert.equal(inspected.mutationAvailable,false)
   assert.equal((await inspect('apply')).refusedBy,'controlled-entry-required')
   const capability='runtime_change'
   const register = (agent,id) => tools.get('tool_catalog_scaffold').execute({id,capability,purpose:'offline only',mode:'new'},{agent})

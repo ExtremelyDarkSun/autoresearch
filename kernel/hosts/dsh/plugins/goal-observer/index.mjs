@@ -82,7 +82,8 @@
 //   · 续接工具隔离不靠 prompt：真实池层已有 allow:[] + guard / llm-stream 过滤；本文件只传 provider/model/maxTokens，
 //     ⛔ 不添加任何工具、不传 tools。
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import {
@@ -115,6 +116,18 @@ export const PLUGIN_VERSION = '0.3.10'
 
 // 只认本模块安装的实例；旧版、全局实例或不同模块副本不能据此声明范围互斥。
 const scopeRecord = Symbol('observer.scopeRecord')
+// 仅检测入口在模块求值与检查之间的磁盘变化；不证明编译字节、依赖或行为已恢复。
+function entryDigest() {
+  try { return createHash('sha256').update(readFileSync(new URL(import.meta.url))).digest('hex') }
+  catch { return null }
+}
+const evaluationSha256 = entryDigest()
+export function inspectObserverEntry(service) {
+  if (!service?.[scopeRecord] || service.version !== PLUGIN_VERSION) return null
+  const diskSha256 = entryDigest()
+  const state = !evaluationSha256 || !diskSha256 ? 'unknown' : evaluationSha256 === diskSha256 ? 'unchanged' : 'drift'
+  return { scope:'entry-only', state, evaluationSha256, diskSha256 }
+}
 export function independentScope(service, ids, agent) {
   const record = service?.[scopeRecord]
   if (!record || !Array.isArray(record.ids) || ids.some(id => record.ids.includes(id))) return null

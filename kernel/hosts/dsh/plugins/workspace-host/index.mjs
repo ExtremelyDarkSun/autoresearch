@@ -79,6 +79,11 @@ export async function apply(ctx, config = {}) {
   const components = config.components ?? COMPONENTS
   if (!Array.isArray(components) || components.length === 0 || new Set(components).size !== components.length
     || components.some(item => !COMPONENTS.includes(item) && !OPTIONAL.includes(item))) throw new Error('workspace-host: components 必须是不重复的固定插件名称。')
+  if (components.includes('self-repair')) {
+    // 自修复不能把另一份副本当作当前宿主。目录一致不是内存版本或恢复证明。
+    const loadedRoot = await fs.realpath(new URL('../../../../../', import.meta.url))
+    if (path.relative(loadedRoot, frameworkRoot) !== '') throw new Error('workspace-host: frameworkRoot mismatch for self-repair')
+  }
   if (Object.keys(config.frameworkRepair ?? {}).some(k => !['agentOptions', 'timeoutMs'].includes(k))) throw new Error('workspace-host: frameworkRepair 仅支持模型与超时配置。')
   for (const key of ['workRound', 'planAuthor', 'statusReview', 'frameworkRepair']) {
     const options = config[key]
@@ -196,7 +201,7 @@ export async function apply(ctx, config = {}) {
     }
     if (selfRepair) children.push(scoped.plugin({name:'workspace-self-repair',inject:['agents','tools','goalObserver'],
       apply(childCtx) { selfRepair.applyWorkspaceReadOnly(childCtx, {repoRoot:frameworkRoot,
-        stateDir:path.join(projectRoot,'.autoresearch','self-repair'), identityPath:settings.identityPath},repairScope(childCtx,projectRoot)) },
+        stateDir:path.join(projectRoot,'.autoresearch','self-repair'), inspectEntry:observer.inspectObserverEntry, identityPath:settings.identityPath},repairScope(childCtx,projectRoot)) },
     }))
     if (catalog) children.push(scoped.plugin({ ...catalog,
       apply(childCtx, options) { checkCatalog = catalog.apply(childCtx, options, {catalog:registry}) },

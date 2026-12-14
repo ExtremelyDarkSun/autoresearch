@@ -3,7 +3,7 @@
   "kind": "dsh-host-source-overlay",
   "purpose": "当前构建的派生清单；原 MANIFEST.json 是导出时的历史证据，不用本文件改写它，也不表示已部署。",
   "note": "base 字段只固定内容标识（内容 sha256 + snapshot kind），不是执行许可：未部署、未加载、未移植。",
-  "generated_at_utc": "2026-12-14T18:33:08Z",
+  "generated_at_utc": "2026-12-14T20:06:57Z",
   "base": {
     "manifest_path": "MANIFEST.json",
     "manifest_sha256": "d236bb0675fa096e5b84d37f7954b5bb71927424c59e970d1c01995ba681cf79",
@@ -96,7 +96,7 @@
       "原 MANIFEST 的 generated（含导出时 README sha）、conversions、summary、excluded 是导出历史记录，本清单不改写，也不要求那些字节仍与磁盘一致。"
     ]
   },
-  "entries_sha256": "fe2ceb1f4c6d41d227d3966afa2f1bee38ff8751707d4f0356546aa144b922ba",
+  "entries_sha256": "4b43825342317a3bc096f57f5f0a5c48eab4d67b6eb29ca2cc69edb9bce2e65b",
   "entries": [
     {
       "export_path": "dsh-communication/README.md",
@@ -754,8 +754,8 @@
         "bytes": 14616
       },
       "current": {
-        "sha256": "cfa90e204916e44c367f324c14f4eea6512f1974dcb12a4ae5d27a2839e9fce5",
-        "bytes": 16989
+        "sha256": "b2ad4069256f3e9c66812998f7a8d992e013dd7cf29519d40817ada4ba7b9d7c",
+        "bytes": 17220
       }
     },
     {

@@ -121,7 +121,7 @@ export function authorizeMutation({ action, policy, repoRoot }) {
  * @param {object} config - 配置：repoRoot（必填）、stateDir、coreRoots、appBoot、atomicWrite、enableTool。
  */
 // 便携工作区没有独立的已授权配置写入口。只提供真实日志和当前作用域内的服务读数。
-export function applyWorkspaceReadOnly(ctx, { repoRoot, stateDir, identityPath }, { acceptParent, registerTool }) {
+export function applyWorkspaceReadOnly(ctx, { repoRoot, stateDir, identityPath, inspectEntry }, { acceptParent, registerTool }) {
   const host = createHostBindings(ctx, {repoRoot, stateDir})
   const api = createSelfRepair({host, adapters:{get:getAdapter, ids:adapterIds, register:registerAdapter}, candidateFor:host.candidateFor})
   let live = true
@@ -134,7 +134,9 @@ export function applyWorkspaceReadOnly(ctx, { repoRoot, stateDir, identityPath }
     if (request.action === 'status') return {...await api.status({targetId:'observer'}), mutationAvailable:false}
     const observer = ctx.get('goalObserver', false)
     if (!observer || observer.identityPath !== identityPath || !observer.version || observer.mode !== 'continuable' || observer.questionHandoffApi !== '1' || typeof observer.notifyQuestion !== 'function') return reject('observer-unavailable')
-    return {ok:true, targetId:'observer', version:observer.version, mode:observer.mode, handoffApi:observer.questionHandoffApi, verdict:'service-observed', mutationAvailable:false, recovered:false}
+    const entry = inspectEntry?.(observer) ?? null
+    if (entry?.state !== 'unchanged') return {...reject(entry?.state === 'drift' ? 'observer-entry-drift' : 'observer-entry-unknown'), entry, recovered:false}
+    return {ok:true, entry, targetId:'observer', version:observer.version, mode:observer.mode, handoffApi:observer.questionHandoffApi, verdict:'service-observed', mutationAvailable:false, recovered:false}
   }
   ctx.provide('selfRepair', Object.freeze({version:VERSION, mutationAvailable:false,
     inspect: agent => read({action:'inspect',targetId:'observer'},agent),
