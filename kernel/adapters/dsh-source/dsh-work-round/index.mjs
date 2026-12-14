@@ -652,10 +652,17 @@ export async function apply(ctx, config = {}, dependencies = {}) {
           + '⛔ 不自动为压缩绑定专题（绑定沿用既有专题接手流程）；若有未确认轮次则保留其 pending。',
       }
     }
-    const topics = (Array.isArray(rows) ? rows : [])
-      .map(row => (row !== null && typeof row === 'object' && typeof row.id === 'string' ? row.id : undefined))
-      .filter(id => typeof id === 'string' && id !== '')
+    // 2026-12-14：同一待确认请求不能跨专题或任期。绑定行顺序不具有语义。
+    const bare = id => typeof id === 'string' ? id.replace(/^session-/, '') : ''
+    if (!Array.isArray(rows) || rows.some(row => !row || typeof row.id !== 'string' || !row.id.trim()
+      || !Number.isSafeInteger(row.generation) || row.generation < 0
+      || (row.session_id !== undefined && bare(row.session_id) !== bare(sessionId)))
+      || new Set(rows.map(row => row.id)).size !== rows.length) {
+      return { ok: false, code: 'WORK_ROUND_TOPIC_BINDING_FAILED', scope, reason: '专题绑定记录不完整、重复或会话不匹配，保留待确认状态。' }
+    }
+    const topics = rows.map(row => row.id)
     scope.topics = topics
+    scope.bindingIdentity = JSON.stringify([sessionId, rows.map(row => JSON.stringify([row.id, row.generation])).sort()])
     if (topics.length === 0) {
       return {
         ok: false, code: 'WORK_ROUND_NO_TOPIC_BINDING', scope,
@@ -665,6 +672,25 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       }
     }
     return { ok: true, scope }
+  }
+
+  // 2026-12-14：仅拒绝范围漂移；此指纹不是专题绑定、压缩证明或工作轮确认。
+  async function matchesInitialBinding(sessionId, request, identity, create) {
+    const key = sha256Text(JSON.stringify([sessionId, request]))
+    const dir = path.join(stateDir, 'confirmation-bindings')
+    const file = path.join(dir, `${key}.sha256`)
+    const expected = sha256Text(JSON.stringify(['work-round-binding/v1', key, projectRoot, identity]))
+    try {
+      if (create) {
+        await fsp.mkdir(dir, { recursive: true })
+        try {
+          const handle = await fsp.open(file, 'wx', 0o600)
+          try { await handle.writeFile(expected); await handle.sync() } finally { await handle.close() }
+        } catch (error) { if (error.code !== 'EEXIST') throw error }
+      }
+      const stat = await fsp.lstat(file)
+      return stat.isFile() && stat.nlink === 1 && stat.size === 64 && await fsp.readFile(file, 'utf8') === expected
+    } catch { return false }
   }
 
   /** 增量压缩能力快照（供工具返回/loaded.json/probe）：服务方法优先，模块函数兜底。 */
@@ -1230,6 +1256,9 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     }
     const evidence = await writeEvidenceFile({ sessionId, roundId: request.roundId, entries: signedEntries })
     const summary = await writeSummaryFile({ exp: request.exp, roundId: request.roundId, summary: request.summary })
+    // 结束回执附带当时已核实的范围摘要；不把无绑定或不可查询误认作有效绑定。
+    const finishScope = await compactionScopeOf(state)
+    const finishBinding = finishScope.ok ? sha256Text(finishScope.scope.bindingIdentity) : undefined
     const response = await callPython(pythonArgv('finish', {
       exp: request.exp, sessionId, roundId: request.roundId, verdict: request.verdict,
       evidencePath: evidence.path, summary: request.summary,
@@ -1245,6 +1274,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       summary: request.summary, evidencePath: evidence.path,
       evidenceSha256: evidence.sha256, createdAt: nowIso(),
     })
+    state.pending.finishBinding = finishBinding
     state.pending.summaryPath = summary.relPath
     state.pending.covers = [request.roundId]
     state.activeRoundId = undefined
@@ -1269,6 +1299,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         request_id: requestId, round_id: request.roundId, exp: request.exp,
         workline: state.workline ?? null,
         summary: request.summary, evidence_path: evidence.path, evidence_sha256: evidence.sha256,
+        binding_sha256: finishBinding,
         evidence_entries: signedEntries, session_id: sessionId,
         summary_path: summary.relPath, summary_sha256: summary.sha256,
       },
@@ -1459,6 +1490,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
           evidenceSha256: receipt.evidence_sha256,
           createdAt: Number.isFinite(result.time) ? new Date(result.time).toISOString() : nowIso(),
         })
+        state.pending.finishBinding = receipt.binding_sha256
         state.pending.summaryPath = files.summaryPath
         state.pending.exp = exp ?? state.pending.exp
         state.exp = state.exp ?? exp
@@ -1732,13 +1764,20 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     if (scope === 'overall') {
       const response = await callPython(pythonArgv('status', {exp: pending.exp, workline: pending.workline}))
       const agreement = reconcileRoundFromStatus(response, {sessionId, exp:pending.exp, roundId:pending.roundId, requestId:pending.requestId, requireRequestId:true})
-      const current = await compactionScopeOf(state)
-      if (!current.ok || agreement.verdict !== 'python-pending' || state.pending !== pending) throw fail('WORK_ROUND_RECHECK_FAILED','pending or scope changed')
+      if (agreement.verdict !== 'python-pending' || state.pending !== pending) throw fail('WORK_ROUND_RECHECK_FAILED','pending changed')
       const [summary,evidence] = await Promise.all([fsp.readFile(path.join(projectRoot,pending.summaryPath),'utf8'),fsp.readFile(pending.evidencePath,'utf8')])
       const events = sessionEventsOf(state.agent)
       const facts = readFacts(events)
       const edge = locateFinishBoundary({facts,finishCallId:pending.finishCallId,surfaceNodes:surfaceNodesOf(state.agent.session,events)})
       if (summary !== pending.summary || sha256Text(evidence) !== pending.evidenceSha256 || edge.code !== 'WORK_ROUND_BOUNDARY_ALREADY_SHADOWED' || edge.call.name !== TOOL || edge.call.argumentsParsed?.action !== 'finish' || edge.call.argumentsParsed.round_id !== pending.roundId || edge.result.isError || !historicalCoverage(events,edge.call.seq,edge.result.seq)) throw fail('WORK_ROUND_COVERAGE_CHANGED','historical evidence mismatch')
+    }
+    const current = await compactionScopeOf(state)
+    if (!current.ok || state.pending !== pending || state.confirmationBinding?.request !== JSON.stringify([pending.exp, pending.roundId, pending.requestId])
+      || current.scope.bindingIdentity !== state.confirmationBinding.identity
+      || !await matchesInitialBinding(sessionId, state.confirmationBinding.request, current.scope.bindingIdentity, false)
+      || state.pending !== pending) {
+      pending.lastFailure = { code: 'WORK_ROUND_BINDING_CHANGED', reason: '保存后无法确认原专题和任期，保留待确认状态。', stage: 'scope', at: nowIso() }
+      throw fail(pending.lastFailure.code, pending.lastFailure.reason)
     }
     const effectiveScope = 'round'
     // 证词逐字节确定性：issued_at 用 pending 创建时刻、nonce 由内容派生 ⇒ 重试/重启后同一份证词（幂等）。
@@ -1848,6 +1887,17 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     // ⛔ 不通过就绝不调用摘要模型（那是花钱的真实 LLM 调用），也不 ack；pending 保留并写明原因。
     // ⚠️ 范围不通过**不消耗**自动尝试次数：它不属于「压缩失败」，绑定后下一次安全点要能自动继续。
     const scope = await compactionScopeOf(state)
+    if (scope.ok) {
+      const request = JSON.stringify([pending.exp, pending.roundId, pending.requestId])
+      const first = state.confirmationBinding?.request !== request
+      if ((pending.finishBinding !== undefined && pending.finishBinding !== sha256Text(scope.scope.bindingIdentity))
+        || (!first && state.confirmationBinding.identity !== scope.scope.bindingIdentity)
+        || !await matchesInitialBinding(sessionId, request, scope.scope.bindingIdentity, first)) {
+        Object.assign(scope, { ok: false, code: 'WORK_ROUND_BINDING_CHANGED', reason: '无法核实本次待确认请求的原专题和任期，保留待确认状态。' })
+      } else if (first) {
+        state.confirmationBinding = { request, identity: scope.scope.bindingIdentity }
+      }
+    }
     state.lastScope = scope
     if (!scope.ok) {
       pending.lastAttemptAt = nowMs()

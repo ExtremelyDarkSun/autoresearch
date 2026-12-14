@@ -72,9 +72,9 @@ async function harness({
   // 轮末压缩范围门：默认注入「本会话已绑定一个有效专题」；传 unbound / 抛错 / 'module' 可测 fail-closed 与真实模块路径。
   // defaultBinding: true ⇒ **两条注入都不给**（不注入 boundTopics、也不给 topicBindingModule），
   // 走 index.mjs 自己的默认公开布局发现——这才是生产里的默认路径。
-  boundTopics, topicBindingModule, defaultBinding = false,
+  boundTopics, topicBindingModule, defaultBinding = false, fixtureDir,
 }) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-index-'))
+  const dir = fixtureDir ?? await fs.mkdtemp(path.join(os.tmpdir(), 'work-round-index-'))
   const projectRoot = path.join(dir, 'proj')
   const toolDir = path.join(projectRoot, 'AutoDL实验', 'tool')
   await fs.mkdir(toolDir, { recursive: true })
@@ -912,7 +912,7 @@ const ackedStatusResponse = ({
 })
 
 /** 一轮「已 finish 且已被 pre-step 压缩确认」的完整现场（返回 harness 与事件数组）。 */
-async function finishedAndAckedScenario({ statusAfterAck = ackedStatusResponse } = {}) {
+async function finishedAndAckedScenario({ statusAfterAck = ackedStatusResponse, boundTopics } = {}) {
   let acked = false
   const compactionCalls = []
   let surfaceRef
@@ -933,7 +933,7 @@ async function finishedAndAckedScenario({ statusAfterAck = ackedStatusResponse }
     },
   }
   const events = baseEvents()
-  const h = await harness({ compaction, responses, events, surfaceSeqs: [0, 1, 3, 5] })
+  const h = await harness({ compaction, responses, events, boundTopics, surfaceSeqs: [0, 1, 3, 5] })
   surfaceRef = { setSurface: h.setSurface }
   const receipt = await h.tool().execute(finishArgs, h.exec('call-finish'))
   events.push(callEvent(6, 'call-finish', 'work_round', finishArgs))
@@ -1504,22 +1504,91 @@ test('historical diagnostic only',async()=>{
    assert.equal(runs,0);assert.equal(h.ackCalls().length,0);assert.ok(h.services.workRound.sessionView(SESSION).pending)
  }
 })
+test('重建插件后只允许原专题和原任期继续确认，拒绝损坏指纹', async () => {
+  const first = await finishedAndAckedScenario()
+  const events = structuredClone(first.events).filter(e => e.seq <= 7)
+  events.find(e => e.seq === 7).surfaceOp = 'append'
+  events.push({seq:10,type:'compaction/summary',data:{compactionId:'a',shadowedSeqs:[7]}},
+    {seq:11,type:'user/message',data:{source:{kind:'compact-checkpoint',compactionId:'a'}},surfaceOp:{op:'replace',startSeq:7,endSeq:7}},
+    {seq:12,type:'compaction/end',data:{compactionId:'a'}})
+  let fixtureDir, runs = 0
+  async function rebuild(id, generation, flush) {
+    const h = await harness({fixtureDir, events, surfaceSeqs:[0,11], boundTopics:async()=>[{id,generation}],
+      compaction:{compactIncremental:async()=>{runs++;throw Error('unexpected')}},
+      responses:(cmd,spec)=>cmd==='status'?pendingStatusResponse():cmd==='ack-compaction'?{ok:true,acked:['r1'],scope:'round',trust:'hmac',hmac_verified:true}:baseResponses(cmd,spec)})
+    fixtureDir = h.dir
+    h.flushState.returns = flush
+    const status = JSON.parse(await h.tool().execute({action:'status',exp:'e1'},h.exec('call-status')))
+    assert.equal(status.hostRound.pending.round_id,'r1')
+    await h.ctx.emit('agent/pre-step',{agent:h.agent,messages:[],turn:2,step:1,signal:new AbortController().signal})
+    return h
+  }
+  assert.match(JSON.parse(first.receipt).pending.binding_sha256, /^[a-f0-9]{64}$/)
+  for (const [id, generation] of [['different',1],['topic-w1',2]]) {
+    const early = await rebuild(id,generation,true)
+    assert.equal(early.ackCalls().length,0)
+    assert.equal(early.flushState.calls,0)
+    assert.equal(early.services.workRound.sessionView(SESSION).pending.lastFailure.code,'WORK_ROUND_BINDING_CHANGED')
+    await assert.rejects(fs.readdir(path.join(early.stateDir,'confirmation-bindings')), {code:'ENOENT'})
+  }
+  const original = await rebuild('topic-w1',1,false)
+  assert.equal(original.ackCalls().length,0);assert.equal(original.flushState.calls,1)
+  const dir = path.join(original.stateDir,'confirmation-bindings')
+  const names = await fs.readdir(dir);assert.equal(names.length,1)
+  const file = path.join(dir,names[0]), bytes = await fs.readFile(file,'utf8')
+  assert.match(bytes,/^[a-f0-9]{64}$/)
+  for (const [id,generation] of [['topic-other',1],['topic-w1',2]]) {
+    const h = await rebuild(id,generation,true)
+    assert.equal(h.ackCalls().length,0);assert.equal(h.services.workRound.sessionView(SESSION).pending.lastFailure.code,'WORK_ROUND_BINDING_CHANGED')
+    assert.equal(await fs.readFile(file,'utf8'),bytes)
+  }
+  await fs.writeFile(file,'broken')
+  const broken = await rebuild('topic-w1',1,true)
+  assert.equal(broken.ackCalls().length,0);assert.equal(await fs.readFile(file,'utf8'),'broken')
+  await fs.writeFile(file,bytes)
+  const same = await rebuild('topic-w1',1,true)
+  assert.equal(same.ackCalls().length,1);assert.equal(runs,0)
+})
+
 test('historical confirmation recheck',async()=>{
- const first=await finishedAndAckedScenario()
- for(const mode of ['covered','missing-end','wrong-checkpoint','still-visible','db-error','failed-end','bad-summary','bad-evidence','lost-binding','status-changed']){
-   const events=structuredClone(first.events).filter(e=>e.seq<=7)
+ const first=await finishedAndAckedScenario({boundTopics:async()=>[{id:'fixture',generation:1}]})
+ const multi=await finishedAndAckedScenario({boundTopics:async()=>[{id:'fixture',generation:1},{id:'b',generation:2}]})
+ for(const mode of ['covered','missing-end','wrong-checkpoint','still-visible','db-error','failed-end','bad-summary','bad-evidence','lost-binding','status-changed','topic','generation','malformed','foreign','duplicate','db-lost','reordered']){
+   const events=structuredClone(mode==='reordered'?multi.events:first.events).filter(e=>e.seq<=7)
    events.find(e=>e.seq===7).surfaceOp='append'
    events.push({seq:10,type:'compaction/summary',data:{compactionId:'a',shadowedSeqs:[7]}},{seq:11,type:'user/message',data:{source:{kind:'compact-checkpoint',compactionId:mode==='wrong-checkpoint'?'b':'a'}},surfaceOp:{op:'replace',startSeq:7,endSeq:7}})
    if(mode!=='missing-end')events.push({seq:12,type:'compaction/end',data:{compactionId:'a',...(mode==='failed-end'?{error:'failed'}:{})}})
    let runs=0, revoked=false
-   const h=await harness({events,compaction:{compactIncremental:async()=>{runs++;throw Error('forbidden')}},boundTopics:async()=>{if(mode==='db-error')throw Error('offline');return revoked&&mode==='lost-binding'?[]:[{id:'fixture'}]},surfaceSeqs:mode==='still-visible'?[0,7]:[0,11],stateDir:path.join(first.h.dir,mode),responses:(cmd,spec)=>cmd==='status'?pendingStatusResponse(revoked&&mode==='status-changed'?{requestId:'other'}:{}):cmd==='ack-compaction'?{ok:true,acked:['r1'],scope:'round',trust:'hmac',hmac_verified:true}:baseResponses(cmd,spec)})
+   const boundTopics=async()=>{
+     if(mode==='db-error'||(revoked&&mode==='db-lost'))throw Error('offline')
+     if(revoked&&mode==='lost-binding')return []
+     const row={id:'fixture', generation:1, session_id:SESSION}
+     if(revoked){
+       if(mode==='topic')row.id='other'
+       if(mode==='generation')row.generation++
+       if(mode==='malformed')delete row.generation
+       if(mode==='foreign')row.session_id='other'
+       if(mode==='duplicate')return [row,row]
+     }
+     if(mode==='reordered')return revoked?[{id:'b',generation:2},row]:[row,{id:'b',generation:2}]
+     return [row]
+   }
+   const h=await harness({events,compaction:{compactIncremental:async()=>{runs++;throw Error('forbidden')}},boundTopics,surfaceSeqs:mode==='still-visible'?[0,7]:[0,11],stateDir:path.join(first.h.dir,mode),responses:(cmd,spec)=>cmd==='status'?pendingStatusResponse(revoked&&mode==='status-changed'?{requestId:'other'}:{}):cmd==='ack-compaction'?{ok:true,acked:['r1'],scope:'round',trust:'hmac',hmac_verified:true}:baseResponses(cmd,spec)})
    const status=JSON.parse(await h.tool().execute({action:'status',exp:'e1'},h.exec('call-status')))
-   assert.equal(status.hostRound.pending.round_id,'r1');revoked=true
+   assert.equal(status.hostRound.pending.round_id,'r1')
+   Object.defineProperty(h.flushState,'returns',{get(){revoked=true;return true}})
    if(mode==='bad-evidence')await fs.appendFile(status.hostRound.pending.evidence_path,'changed')
    if(mode==='bad-summary'){
      const list=(await fs.readdir(h.projectRoot,{recursive:true})).filter(x=>x.endsWith('r1.summary.txt'));assert.equal(list.length,1);await fs.appendFile(path.join(h.projectRoot,list[0]),'changed')
    }
    await h.ctx.emit('agent/pre-step',{agent:h.agent,messages:[],turn:2,step:1,signal:new AbortController().signal})
-   assert.equal(h.ackCalls().length,mode==='covered'?1:0,mode);assert.equal(Boolean(h.services.workRound.sessionView(SESSION).pending),mode!=='covered',mode)
+   const allowed=mode==='covered'||mode==='reordered'
+   if(['topic','generation','malformed','foreign','duplicate','db-lost','lost-binding','status-changed','reordered'].includes(mode))assert.equal(revoked,true,mode)
+   if(['topic','generation'].includes(mode)){
+     assert.equal(h.ackCalls().length,0,mode)
+     await h.ctx.emit('agent/pre-step',{agent:h.agent,messages:[],turn:3,step:1,signal:new AbortController().signal})
+     assert.equal(h.services.workRound.sessionView(SESSION).pending.lastFailure.code,'WORK_ROUND_BINDING_CHANGED')
+   }
+   assert.equal(h.ackCalls().length,allowed?1:0,mode);assert.equal(Boolean(h.services.workRound.sessionView(SESSION).pending),!allowed,mode)
  }
 })
