@@ -54,6 +54,21 @@ test('workspace-host 配置生成：独立条目、显式范围与模型、拒�
   config.runtimeRoot = dir
   await generate({})
   await fs.writeFile(path.join(base,'package.json'),JSON.stringify({name:'@deepseek-ai/dsh-compaction-basic'}))
+  for (const source of [
+    'export default class BasicCompactionEngine {}',
+    '// export function runIncrementalCompaction() {}',
+    "export const text = 'export function runIncrementalCompaction() {}'",
+    'function runIncrementalCompaction() {}',
+    'export const runIncrementalCompaction = 1',
+    "export {runIncrementalCompaction} from 'missing'",
+  ]) {
+    await fs.writeFile(entry,source)
+    await generate({})
+  }
+  await fs.writeFile(entry, `import {dependency} from 'missing'
+    throw Error('generator must not import module')
+    function runIncrementalCompaction(target,signal) { return dependency(target, signal) }
+    export {runIncrementalCompaction}`)
   await generate({incrementalModule:entry})
   await generate({workRound:{incrementalModule:entry}})
   const text = await generate({},{},true)

@@ -49,6 +49,7 @@
 import { readFileSync, writeFileSync, statSync, realpathSync } from 'node:fs'
 import { isAbsolute, normalize, resolve, sep } from 'node:path'
 
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 const PLUGIN_IDS = ['workspace-host', 'agent-instruction-filter', 'doc-gap', 'autodl-events', 'goal-observer', 'goal-observer-ui', 'plan-author', 'question-handoff', 'topic-binding', 'framework-repair', 'status-review']
 const BUNDLED_NAMES = {
@@ -293,6 +294,25 @@ function yaml(value, indent) {
   return `${pad}${scalar(value)}`
 }
 
+// DSH 的单文件构建导出提升的函数声明。只链接，不执行模块或导入依赖。
+// 占位导出只满足链接器。它们不会提供函数值，也不能证明真实依赖可用。
+function hasIncrementalDeclaration(entry) {
+  const probe = `
+    import { SourceTextModule, SyntheticModule } from 'node:vm'
+    import { readFileSync } from 'node:fs'
+    const source = readFileSync(process.argv[1], 'utf8')
+    const mod = new SourceTextModule(source)
+    const names = new Set(['default', ...source.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) ?? []])
+    const stub = new SyntheticModule([...names], () => {})
+    await mod.link(() => stub)
+    if (typeof mod.namespace.runIncrementalCompaction !== 'function') process.exitCode = 1
+  `
+  const result = spawnSync(process.execPath, [
+    '--experimental-vm-modules','--input-type=module','-e',probe,entry,
+  ], {stdio:'ignore',timeout:5000,env:{...process.env,NODE_OPTIONS:''}})
+  return result.status === 0 && !result.error
+}
+
 function buildWorkspaceHost(config) {
   const id = 'workspace-host'
   const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot']
@@ -311,7 +331,9 @@ function buildWorkspaceHost(config) {
             JSON.parse(readFileSync(manifest,'utf8')).name !== '@deepseek-ai/dsh-compaction-basic') {
           throw new Error('invalid compaction package')
         }
-        incrementalModule = entry
+        if (config.enabled && !hasIncrementalDeclaration(entry)) {
+          problems.push(`${id}.runtimeRoot: cannot confirm exported function runIncrementalCompaction in ${entry}`)
+        } else incrementalModule = entry
       } catch { problems.push(`${id}.runtimeRoot: expected local @deepseek-ai/dsh-compaction-basic at packages/compaction/compaction-basic`) }
     }
   }
