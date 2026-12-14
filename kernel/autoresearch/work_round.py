@@ -1583,7 +1583,7 @@ class WorkRounds:
         projection = self._project(loaded)
         items = sorted(projection["rounds"].values(),
                        key=lambda row: (row["started_at"], row["seq"]))
-        can_begin = self._can_begin(projection, workline)
+        can_begin = loaded['readable'] and self._can_begin(projection, workline)
         if exp is not None:
             items = [row for row in items if row["exp"] == exp]
         if workline is not None:
@@ -2064,6 +2064,7 @@ def main(argv=None) -> int:
     try:
         policy = getattr(args, "compaction_policy", "none")
         rounds = WorkRounds(args.workspace, db=args.db,
+                            readonly=args.command in ('status', 'precheck'),
                             compaction_policy=policy, host_verifier=_host_verifier(args))
         if args.command == "begin":
             result = rounds.begin(exp=args.exp, session=args.session, workline=args.workline,

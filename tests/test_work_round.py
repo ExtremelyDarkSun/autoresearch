@@ -856,6 +856,33 @@ class TestCli(Base):
         path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         return path
 
+    def test_cli_inspection_does_not_bootstrap_storage(self):
+        import sqlite3
+        for action in ('status', 'precheck'):
+            for mode in ('absent', 'uninitialized', 'ready'):
+                with self.subTest(action=action, mode=mode):
+                    db = self.ws / (action + '-' + mode) / 'runtime.sqlite3'
+                    if mode != 'absent':
+                        db.parent.mkdir()
+                        with contextlib.closing(sqlite3.connect(db)) as conn:
+                            conn.execute('CREATE TABLE unrelated(id INTEGER PRIMARY KEY)')
+                        if mode == 'ready':
+                            wr.WorkRounds(self.ws, db=db)
+                    def snapshot():
+                        return {f.name: f.read_bytes() for f in db.parent.iterdir()} if db.parent.exists() else None
+                    before = snapshot()
+                    argv = ['work-round', action, '--workspace', str(self.ws), '--db', str(db)]
+                    if action == 'precheck':
+                        argv.extend(['--session', SESSION])
+                    code, out = self.call(argv)
+                    self.assertTrue(snapshot() == before, 'inspection changed storage')
+                    self.assertEqual(code == 0, mode == 'ready', out)
+                    if action == 'status':
+                        self.assertEqual(out['readable'], mode == 'ready')
+                        self.assertEqual(out['can_begin_next'], mode == 'ready')
+                        if mode == 'uninitialized':
+                            self.assertCountEqual(out['missing_tables'], ['wr_rounds', 'wr_events', 'wr_acks'])
+
     def test_work_types_cli(self):
         code, out = self.call(["work-types"])
         self.assertEqual(code, 0)
