@@ -44,6 +44,7 @@ export function apply(ctx, config = {}) {
   const query = config.databasePath === undefined ? undefined : boundWorkspaceTopics;
   const matches = mainSessionMatches(ctx, root, query);
   const projection = registerUsageViewWithHandoff(ctx, {
+    workspace: config.databasePath !== undefined,
     isBound: (project, session) => isBound(project, session, query),
     projectRoot: root,
     prompt: COMMUNICATION_PROMPT,

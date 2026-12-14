@@ -120,6 +120,32 @@ export function authorizeMutation({ action, policy, repoRoot }) {
  * @param {object} ctx - Cordis 上下文。
  * @param {object} config - 配置：repoRoot（必填）、stateDir、coreRoots、appBoot、atomicWrite、enableTool。
  */
+// 便携工作区没有独立的已授权配置写入口。只提供真实日志和当前作用域内的服务读数。
+export function applyWorkspaceReadOnly(ctx, { repoRoot, stateDir, identityPath }, { acceptParent, registerTool }) {
+  const host = createHostBindings(ctx, {repoRoot, stateDir})
+  const api = createSelfRepair({host, adapters:{get:getAdapter, ids:adapterIds, register:registerAdapter}, candidateFor:host.candidateFor})
+  let live = true
+  const reject = refusedBy => ({ok:false, verdict:'rejected', refusedBy, mutationAvailable:false})
+  async function read(args, agent) {
+    if (!live || !agent || ctx.agents.get(agent.id) !== agent || !acceptParent(agent)) return reject('scope')
+    if (!READ_ONLY_ACTIONS.has(args?.action)) return reject('controlled-entry-required')
+    const request = normalizeRequest(args)
+    if (request.targetId !== 'observer' || request.entryId || (request.adapterId && request.adapterId !== 'observer')) return reject('target')
+    if (request.action === 'status') return {...await api.status({targetId:'observer'}), mutationAvailable:false}
+    const observer = ctx.get('goalObserver', false)
+    if (!observer || observer.identityPath !== identityPath || !observer.version || observer.mode !== 'continuable' || observer.questionHandoffApi !== '1' || typeof observer.notifyQuestion !== 'function') return reject('observer-unavailable')
+    return {ok:true, targetId:'observer', version:observer.version, mode:observer.mode, handoffApi:observer.questionHandoffApi, verdict:'service-observed', mutationAvailable:false, recovered:false}
+  }
+  ctx.provide('selfRepair', Object.freeze({version:VERSION, mutationAvailable:false,
+    inspect: agent => read({action:'inspect',targetId:'observer'},agent),
+    status: agent => read({action:'status',targetId:'observer'},agent)}))
+  const unregister = registerTool({name:'self_repair',description:'只读检查本工作区的观察者服务或修复日志。不能修改配置，不能据此判定已恢复。',
+    parameters:{action:{type:'string',required:true,enum:['inspect','status']},targetId:{type:'string',required:true,enum:['observer']}},
+    output:{schema:{type:'string'},render:(_args,value)=>[{type:'text',text:value}]},
+    async execute(args,exec){return JSON.stringify(await read(args,exec?.agent))}})
+  ctx.effect(()=>async()=>{live=false; await unregister()})
+}
+
 export function apply(ctx, config = {}) {
   const repoRoot = path.resolve(String(config.repoRoot ?? ''))
   if (config.repoRoot === undefined || !path.isAbsolute(String(config.repoRoot))) {

@@ -48,7 +48,8 @@ async function fixture(t) {
   const mainAgent = agent('session-main', main), wsAgent = agent('session-ws', ws)
   const outside = agent('session-outside', dir), child = agent('session-child', ws, 1)
   const agents = [mainAgent, wsAgent, outside, child]
-  ctx.provide('agents', { roots: () => agents.filter(item => item !== child), list: () => agents })
+  for (const item of agents) item.id = item.session.id
+  ctx.provide('agents', { get: id => agents.find(item => item.id === id), roots: () => agents.filter(item => item !== child), list: () => agents })
   ctx.provide('subagents', {
     startContinuable: () => { throw new Error('隔离测试禁止派发模型请求。') },
     sendMessage: () => { throw new Error('隔离测试禁止发送模型消息。') },
@@ -82,6 +83,60 @@ async function fixture(t) {
   }
   return { dir, main, ws, profile, ctx, config, add, original, fibers, guards, definitions, mainAgent, wsAgent }
 }
+
+test('八组件共存：保留父服务，子会话不获登记权限，卸载后旧引用不能写入', async t => {
+  const h = await fixture(t)
+  const { ctx, ws, wsAgent, mainAgent, definitions } = h
+  const { DatabaseSync } = await import('node:sqlite')
+  const databasePath = path.join(ws,'.autoresearch','runtime.sqlite3')
+  await fs.mkdir(path.dirname(databasePath),{recursive:true})
+  const db = new DatabaseSync(databasePath)
+  try {
+    db.exec(`CREATE TABLE topics(id TEXT,status TEXT,generation INTEGER,leader_generation INTEGER,leader_session_id TEXT);
+      CREATE TABLE topic_sessions(topic_id TEXT,session_id TEXT,generation INTEGER,status TEXT,ended_at REAL);
+      INSERT INTO topics VALUES ('demo','active',1,1,'session-ws');
+      INSERT INTO topic_sessions VALUES ('demo','session-ws',1,'open',NULL);`)
+  } finally { db.close() }
+  const legacy = {version:'legacy'}, keys = new Set(['communicationUsage'])
+  ctx.provide('frameworkRepair',legacy)
+  ctx.provide('selfRepair',legacy)
+  ctx.provide('sessionProjections',{register({key}){assert.ok(!keys.has(key));keys.add(key);return ()=>keys.delete(key)}})
+  ctx.provide('systemPrompt',{section:()=>()=>{}})
+  let objective='[观察者] 专题：demo。离线测试'
+  ctx.provide('goals',{get:()=>({objective,id:'demo',phase:'active',activation:'armed',revision:1})})
+  ctx.provide('llm',{stream:()=>assert.fail('禁止模型调用')})
+  const route={provider:'fixture',model:'offline'}
+  const config={...h.config,databasePath,components:['plan-author','work-round','status-review','framework-repair','communication','tool-catalog','goal-observer','self-repair'],
+    frameworkRepair:{agentOptions:route},goalObserver:{...route,rootSessionIds:['session-ws']},
+    planAuthor:{stateDir:path.join(h.dir,'author'),diagnosticsDir:path.join(h.dir,'diagnostics')},statusReview:{storeRelative:'temp/status-review'}}
+  const {fiber,api}=await h.add(config)
+  assert.equal(api.observerEligible('session-ws'),true)
+  objective='[观察者] 专题：other。离线测试'
+  assert.equal(api.observerEligible('session-ws'),false)
+  assert.ok(keys.has('workspaceCommunicationUsage'))
+  const tools = new Map(definitions.get('session-ws').map(tool=>[tool.name,tool]))
+  assert.deepEqual([...tools.keys()].sort(),['framework_repair','propose_experiment_plan','self_repair','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','work_round'])
+  assert.equal(definitions.get('session-child').some(t=>t.name.startsWith('tool_catalog_')),false)
+  assert.equal(definitions.get('session-outside').length,0)
+  assert.equal(definitions.get('session-main').length,1)
+  const inspect = async action => JSON.parse(await tools.get('self_repair').execute({action,targetId:'observer'},{agent:wsAgent}))
+  assert.equal((await inspect('inspect')).verdict,'service-observed')
+  assert.equal((await inspect('apply')).refusedBy,'controlled-entry-required')
+  const capability='runtime_change'
+  const register = (agent,id) => tools.get('tool_catalog_scaffold').execute({id,capability,purpose:'offline only',mode:'new'},{agent})
+  for (const other of [mainAgent,ctx.agents.get('session-child'),{...wsAgent}]) await assert.rejects(register(other,'wrong-root'),/foreign session/)
+  assert.equal(JSON.parse(await register(wsAgent,'example-tool')).status,'experimental')
+  const gap = JSON.parse(await tools.get('tool_catalog_gap').execute({capability},{agent:wsAgent}))
+  assert.equal(gap.available,false);assert.equal(gap.tools.length,1)
+  const registry=path.join(ws,'.autoresearch','tool_registry.json')
+  const before=hash(await fs.readFile(registry))
+  await fiber.dispose()
+  await assert.rejects(register(wsAgent,'after-dispose'),/inactive/)
+  assert.equal(hash(await fs.readFile(registry)),before)
+  assert.equal(definitions.get('session-ws').length,0)
+  assert.equal(ctx.get('selfRepair'),legacy);assert.equal(ctx.get('frameworkRepair'),legacy)
+  assert.deepEqual([...keys],['communicationUsage'])
+})
 
 test('真实 Cordis：旧项目和独立 ws 各挂一份工作轮，旧服务与守卫保留，非根会话不挂载', async t => {
   const h = await fixture(t)

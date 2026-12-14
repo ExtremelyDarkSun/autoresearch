@@ -129,7 +129,9 @@ window.__ModuleLoader__.load({
           const ownerTurn = props?.turn;
           const turn = isSeq(ownerTurn) ? ownerTurn : (isSeq(ownerTurn?.turn) ? ownerTurn.turn : null);
           const useProjection = typeof props?.useProjection === 'function' ? props.useProjection : null;
-          const view = useProjection === null ? null : useProjection(PROJECTION_KEY, value => value ?? null);
+          const original = useProjection === null ? null : useProjection(PROJECTION_KEY, value => value ?? null);
+          const workspace = useProjection === null ? null : useProjection('workspaceCommunicationUsage', value => value ?? null);
+          const view = workspace?.eligible === true ? (original?.eligible === true ? null : workspace) : original;
           const useChat = typeof props?.useChat === 'function' ? props.useChat : null;
           const nativeUsage = useChat === null || !isSeq(turn) ? null : useChat(snapshot => {
             const keys = snapshot?.locations?.getTurn?.(turn);

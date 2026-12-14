@@ -76,6 +76,8 @@ test('工作区绑定只读：不回退旧库，提示与用量同步，独立�
     assert.throws(() => apply(h.ctx, {projectRoot:f.root,databasePath:f.filename}), /databasePath/);
     const entry = apply(h.ctx,{projectRoot:f.root,databasePath,externalQuestionBridge:true});
     assert.equal(entry.bridge,'external');
+    assert.equal(entry.projection.key,'workspaceCommunicationUsage');
+    assert.equal(h.projections[0].key,entry.projection.key);
     assert.equal(h.listeners.length,0);
     const verify = active => {
       assert.equal(h.sections[0].text({agent}), active ? COMMUNICATION_PROMPT : '');

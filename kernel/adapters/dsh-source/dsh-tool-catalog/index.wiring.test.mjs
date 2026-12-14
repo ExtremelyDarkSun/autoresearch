@@ -106,6 +106,26 @@ async function boot() {
   return { root, ...h }
 }
 
+test('同一工作区重载：旧实例卸载不误撤新守卫，最终卸载无残留', async () => {
+  const root = await makeRoot()
+  const h = harness({cwd:root,root})
+  const exits = []
+  h.ctx.effect = fn => exits.push(fn())
+  const config = {projectRoot:root,profileDir:path.join(root,'no-such-profile')}
+  for (let i=0;i<2;i++) {
+    apply(h.ctx,config)
+    await h.handlers.get('agent/created')[i]({agent:h.agent})
+    assert.equal(h.guards.length,1)
+  }
+  await exits[0]()
+  await h.handlers.get('agent/disposed')[0]({agent:h.agent})
+  await h.handlers.get('agent/disposed')[1]({agent:{session:h.agent.session}})
+  assert.equal(h.guards.length,1)
+  assert.ok(h.guards[0]({name:'pwsh',arguments:{command:'ssh root@host'}}))
+  await exits[1]()
+  assert.equal(h.guards.length,0)
+})
+
 test('系统提示注入且写明受控形态', async () => {
   const { sections, root } = await boot()
   assert.equal(sections.length, 1)

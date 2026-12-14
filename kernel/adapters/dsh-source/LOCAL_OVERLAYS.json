@@ -3,7 +3,7 @@
   "kind": "dsh-host-source-overlay",
   "purpose": "当前构建的派生清单；原 MANIFEST.json 是导出时的历史证据，不用本文件改写它，也不表示已部署。",
   "note": "base 字段只固定内容标识（内容 sha256 + snapshot kind），不是执行许可：未部署、未加载、未移植。",
-  "generated_at_utc": "2026-12-14T17:36:12Z",
+  "generated_at_utc": "2026-12-14T18:10:34Z",
   "base": {
     "manifest_path": "MANIFEST.json",
     "manifest_sha256": "d236bb0675fa096e5b84d37f7954b5bb71927424c59e970d1c01995ba681cf79",
@@ -96,7 +96,7 @@
       "原 MANIFEST 的 generated（含导出时 README sha）、conversions、summary、excluded 是导出历史记录，本清单不改写，也不要求那些字节仍与磁盘一致。"
     ]
   },
-  "entries_sha256": "76b1077f608aaf48a77bb22f48728002d69b4a5e462f1e1e40ef8b8c7477ae00",
+  "entries_sha256": "1be346080847bac0a40e6c1fb41617d3c01f15f23de2175e2138b5e688be48ff",
   "entries": [
     {
       "export_path": "dsh-communication/README.md",
@@ -112,26 +112,26 @@
     },
     {
       "export_path": "dsh-communication/client.js",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "ccb47f6fce1854f9c02580d404181728672ebd93a2b0d0c821b491539129b7a2",
         "bytes": 9285
       },
       "current": {
-        "sha256": "ccb47f6fce1854f9c02580d404181728672ebd93a2b0d0c821b491539129b7a2",
-        "bytes": 9285
+        "sha256": "049fa154ee76f5d1dae1c8bbc63babaad95fef64fe245a1701043d4e69694185",
+        "bytes": 9534
       }
     },
     {
       "export_path": "dsh-communication/client.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "cc66dfdc3f63a4271945e39c9d6ce8459a33dc6d615b706bb79bd6305c50fe91",
         "bytes": 10163
       },
       "current": {
-        "sha256": "cc66dfdc3f63a4271945e39c9d6ce8459a33dc6d615b706bb79bd6305c50fe91",
-        "bytes": 10163
+        "sha256": "c5786bc7bc3d814193246935a4766351010ea04da43613dd7dee2e9a3d48b4fc",
+        "bytes": 10643
       }
     },
     {
@@ -202,8 +202,8 @@
         "bytes": 11432
       },
       "current": {
-        "sha256": "af6cc19b368254cca3a6c9a6c0ec5c2d069733def6a0340c56e14d3dd14e0838",
-        "bytes": 12913
+        "sha256": "527c2cd5828e9b5e46bfcf0f554a8a57c84945fdea6a95618eb25e713d79928c",
+        "bytes": 13044
       }
     },
     {
@@ -214,8 +214,8 @@
         "bytes": 4144
       },
       "current": {
-        "sha256": "2da53bcbe3731844420330bcae5f0ee01488f2e2c2dbef15aefbc85e922997f2",
-        "bytes": 4765
+        "sha256": "d3a36d5c3dd8ba5cc8b99980992a145ac4bdb01672a9327b5d5c409faa3b5fad",
+        "bytes": 4815
       }
     },
     {
@@ -316,14 +316,14 @@
     },
     {
       "export_path": "dsh-communication/usage-view.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "aae65637a25150bb20a02118b953b233c1e8fa00a0b2d6c22698fc30b4bed800",
         "bytes": 21715
       },
       "current": {
-        "sha256": "aae65637a25150bb20a02118b953b233c1e8fa00a0b2d6c22698fc30b4bed800",
-        "bytes": 21715
+        "sha256": "203f6e4fd0ad40a48fda0f60deda4e5f53aaf59c42f95bfa6623a4e96c319ad9",
+        "bytes": 21932
       }
     },
     {
@@ -748,14 +748,14 @@
     },
     {
       "export_path": "dsh-self-repair/index.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "709db00e0fa8f2fba8d596a1f5fdd163db0d337d8310b6cb6f2dc7b443761d9f",
         "bytes": 14616
       },
       "current": {
-        "sha256": "709db00e0fa8f2fba8d596a1f5fdd163db0d337d8310b6cb6f2dc7b443761d9f",
-        "bytes": 14616
+        "sha256": "cfa90e204916e44c367f324c14f4eea6512f1974dcb12a4ae5d27a2839e9fce5",
+        "bytes": 16989
       }
     },
     {
@@ -1120,14 +1120,14 @@
     },
     {
       "export_path": "dsh-tool-catalog/index.js",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "b0e73eb7d709f23a4f43da6ec86a7d3d4b8a0547bbb479e6dfa4c3ba33951f48",
         "bytes": 33979
       },
       "current": {
-        "sha256": "b0e73eb7d709f23a4f43da6ec86a7d3d4b8a0547bbb479e6dfa4c3ba33951f48",
-        "bytes": 33979
+        "sha256": "d290d46ed3411ff6eb7421048a53153ae56adcdd3797772b39eac04ec4632962",
+        "bytes": 36419
       }
     },
     {
@@ -1144,14 +1144,14 @@
     },
     {
       "export_path": "dsh-tool-catalog/index.wiring.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "aa139fdc96b86c519400b83558907c84426adb67c3452d0ffafd263380804a20",
         "bytes": 17508
       },
       "current": {
-        "sha256": "aa139fdc96b86c519400b83558907c84426adb67c3452d0ffafd263380804a20",
-        "bytes": 17508
+        "sha256": "43cca4ae4803962302e2532d22b59e315737156091fb0e3bddf9614b30c36acc",
+        "bytes": 18299
       }
     },
     {
@@ -1439,11 +1439,11 @@
   ],
   "summary": {
     "total": 112,
-    "unchanged": 83,
-    "modified": 27,
+    "unchanged": 77,
+    "modified": 33,
     "added": 2,
     "deleted": 0,
     "base_included": 110,
-    "changed_total": 29
+    "changed_total": 35
   }
 }

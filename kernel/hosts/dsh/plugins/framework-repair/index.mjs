@@ -442,6 +442,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     if (candidate === null || typeof candidate !== 'object') throw frameworkError('FR_SCOPE', 'parent 必须是真实 agent 对象（⛔ 不接受 id 字符串）。')
     const live = ctx.agents?.get?.(candidate.id)
     if (live !== candidate) throw frameworkError('FR_SCOPE', 'parent 不是本进程注册表里的精确活 agent：拒绝。')
+    if (dependencies.acceptParent && !dependencies.acceptParent(candidate)) throw frameworkError('FR_SCOPE', '仅允许当前工作区的主会话调用。')
     return candidate
   }
 
@@ -598,7 +599,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   // ── 模型工具：根会话入口（子会话/其它会话一律拒绝，⛔ 不新增独立高风险入口） ──
   const defineTool = dependencies.defineTool ?? (await loadTools(profileDir)).defineTool
   const events = ['submit', 'status', 'retry_result']
-  const disposeTool = ctx.tools.register(defineTool({
+  const registerTool = dependencies.registerTool ?? (tool => ctx.tools.register(tool))
+  const disposeTool = registerTool(defineTool({
     name: TOOL,
     description: '框架遇阻后的可执行修复闭环：派一个真实独立子会话先搜仓库代码/工具/文档，复用优先，缺实现才改，跑测试并结构化回传。'
       + ' submit=提交原操作+错误+范围（同问题自动复用同一修复子会话）；status=查状态；retry_result=主 agent 用原失败操作复试后登记结果。'

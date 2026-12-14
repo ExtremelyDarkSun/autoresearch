@@ -63,6 +63,7 @@ const render = (turn, view, chat) => Component({
   turn,
   ...(view === undefined ? {} : {
     useProjection: (key, selector) => {
+      if (key === 'workspaceCommunicationUsage') return selector(null);
       assert.equal(key, 'communicationUsage');
       return selector(view);
     },
@@ -85,6 +86,14 @@ const detailsText = details => [
 const row = (turn, responses = 1, steps = 0, retries = 0) => ({ turn, responses, steps, retries });
 
 // 没有投影 / 没有标准钩子：整块不渲染，也不抛错。
+const pair = (legacy, ws) => findDetails(Component({turn:3, useProjection:(key, select) => {
+  assert.ok(['communicationUsage','workspaceCommunicationUsage'].includes(key));
+  return select(makeView({eligible:key==='communicationUsage' ? legacy : ws, turns:[row(3)]}));
+}}));
+assert.ok(pair(false,true));
+assert.ok(pair(true,false));
+assert.equal(pair(true,true),null);
+assert.equal(pair(false,false),null);
 assert.equal(render(3, undefined, makeChat(3)), null);
 assert.equal(render(3, makeView({ turns: [row(3)] }), undefined) === null, false);
 

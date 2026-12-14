@@ -205,7 +205,7 @@ export function createUsageProjectionDefinition(options = {}) {
   };
   const tokensPerRequest = estimateInjectedTokens(prompt);
   return {
-    key: PROJECTION_KEY,
+    key: options.workspace === true ? 'workspaceCommunicationUsage' : PROJECTION_KEY,
     stateVersion: STATE_VERSION,
     stateSchema,
     init: header => {
@@ -330,11 +330,12 @@ export function registerUsageView(ctx, options = {}) {
     prompt: options.prompt,
     policyVersion: options.policyVersion,
     projectRoot: options.projectRoot,
+    workspace: options.workspace,
     isBound: options.isBound,
   });
   const dispose = registry.register(definition);
   return {
-    key: PROJECTION_KEY,
+    key: options.workspace === true ? 'workspaceCommunicationUsage' : PROJECTION_KEY,
     stateVersion: STATE_VERSION,
     dispose: typeof dispose === 'function' ? dispose : () => {},
   };
@@ -356,7 +357,7 @@ export function registerUsageViewWithHandoff(ctx, options = {}, hooks = {}) {
   const cancel = typeof hooks.cancel === 'function' ? hooks.cancel : (timer => { if (timer !== undefined && timer !== null) clearTimeout(timer); });
   const disposers = [];
   const state = {
-    key: PROJECTION_KEY,
+    key: options.workspace === true ? 'workspaceCommunicationUsage' : PROJECTION_KEY,
     stateVersion: STATE_VERSION,
     status: 'blocked',
     error: null,

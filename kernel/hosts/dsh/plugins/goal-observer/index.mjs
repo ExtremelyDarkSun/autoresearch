@@ -458,7 +458,7 @@ function holdNotice(error, source) {
  * 安装观察者插件。
  * enabled 不为 true 时直接返回：不注册监听器、不读 goal、不调用模型。
  */
-export function apply(ctx, raw) {
+export function apply(ctx, raw, workspaceScope = undefined) {
   const config = normalizeSettings(raw)
   if (!config.enabled) return
   const log = makeLogger(ctx)
@@ -522,7 +522,7 @@ export function apply(ctx, raw) {
   const states = new Map()
   let closed = false
   // 未配置 rootSessionIds ⇒ 全部放行（原全局行为）；显式 [] ⇒ 全部拒绝；否则逐字比 agent.id / agent.session.id。
-  const scoped = (agent) => rootScopeAllows(config.rootSessionIds, agent)
+  const scoped = (agent) => rootScopeAllows(config.rootSessionIds, agent) && (workspaceScope === undefined || workspaceScope(agent) === true)
   // 续接单例：同一个插件实例只建一个包装（按专题在包装内部固定同一 child），跨 goal/revision 沿用。
   let continuation
   let continuationCreation
@@ -778,7 +778,7 @@ export function apply(ctx, raw) {
     if (closed) return { state: 'unknown', why: 'plugin closed' }
     if (signal?.aborted) return { state: 'unknown', why: 'signal aborted' }
     try {
-      if (ctx.agents.get(agent.id) !== agent) return { state: 'unknown', why: 'agent not live' }
+      if (!scoped(agent) || ctx.agents.get(agent.id) !== agent) return { state: 'unknown', why: 'agent not live' }
       const goal = ctx.goals.get(agent)
       if (!goal) return { state: 'changed', why: 'no current goal' }
       if (goal.id !== source.goalId || goal.revision !== source.revision) {
@@ -951,7 +951,7 @@ export function apply(ctx, raw) {
     state.asks?.humanInput(message?.source)
   })
   ctx.on('agent/disposed', ({ agent }) => {
-    if (!agent || !scoped(agent)) return
+    if (!agent || (!states.has(agent) && !scoped(agent))) return
     states.get(agent)?.run?.abort()
     states.get(agent)?.asks?.dispose('agent-disposed')
     states.delete(agent)
@@ -963,7 +963,16 @@ export function apply(ctx, raw) {
     }
   })
   ctx.on('goal/changed', ({ agent }) => {
-    if (!agent || !scoped(agent)) return
+    if (!agent || !scoped(agent)) {
+      const previous = states.get(agent)
+      if (previous) {
+        previous.generation++
+        previous.cache = undefined
+        previous.asks?.invalidate('goal-changed')
+        previous.run?.abort()
+      }
+      return
+    }
     // goal 变化本身也要纳入 tracking，避免「创建了 goal 但没排过 goal 轮」的 agent 漏在卸载 disarm 之外。
     const state = stateFor(agent)
     state.generation++

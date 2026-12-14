@@ -115,7 +115,7 @@ const SYSTEM_PROMPT = [
   '规则正文在 AutoDL实验/框架/TOOL_CATALOG.md；本插件只做强制与提示，冲突时以那份为准。',
 ].join('\n')
 
-export function apply(ctx, config = {}) {
+export function apply(ctx, config = {}, { catalog } = {}) {
   if (config.enabled === false) return
   if (typeof config.projectRoot !== 'string' || !path.isAbsolute(config.projectRoot)) {
     throw new Error('tool-catalog 必须配置项目根绝对路径。')
@@ -207,7 +207,9 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  let disposed = false
   async function mount(agent) {
+    if (disposed) return
     const id = agent?.session?.id
     if (!id || states.has(id)) return
     const header = agent?.session?.header
@@ -227,16 +229,20 @@ export function apply(ctx, config = {}) {
       // 热加载时旧实例挂在会话上的注册不一定被回收；本实例的 disposer 存在 apply 作用域的
       // regs（Symbol.for 全局表）里，下一次 apply/mount 先撤旧的再挂新的
       // （同一会话重复 mount 也不会撞「工具名已注册」）。
+      if (disposed || states.get(id) !== state) return
+      state.owned = new Map()
       const fiber = agent.ctx.inject(['tools', 'systemPrompt'], (scoped) => {
+        if (disposed || states.get(id) !== state) return
         // round7：先注册新的、成功后才撤旧的 —— 任一步失败时旧注册仍然生效，不能出现
         // 「新 guard 没挂上、旧 guard 又被撤掉」的空窗。
         const token = (regs.nextToken += 1)
         try {
-          const spec = { name: 'tool-catalog', order: 951, text: SYSTEM_PROMPT }
+          const spec = { name: 'tool-catalog', order: 951, text: catalog ? '本工作区的工具集只支持查询和试验登记。优先复用已有脚本。登记不代表验证或授权。没有受控执行器，不得直接执行高风险动作。安全停机不受限。' : SYSTEM_PROMPT }
           const disposer = scoped.systemPrompt.section(spec)
           const slot = slotFor(id)
           if (typeof disposer === 'function') {
             const old = slot.prompt
+            state.owned.set('prompt', disposer)
             slot.prompt = disposer
             slot.promptSpec = spec
             if (typeof old === 'function') {
@@ -281,6 +287,8 @@ export function apply(ctx, config = {}) {
           const slot = slotFor(id)
           const old = slot.guard
           slot.guard = typeof guardDisposer === 'function' ? guardDisposer : null
+          state.owned.set('guard', slot.guard)
+          state.guardToken = token
           slot.guardToken = token
           if (typeof old === 'function') {
             try {
@@ -305,6 +313,7 @@ export function apply(ctx, config = {}) {
             if (typeof old === 'function') old()
             const disposer = scoped.tools.register(defineTool(definition))
             slot[kind] = typeof disposer === 'function' ? disposer : null
+            state.owned.set(kind, slot[kind])
             slot[`${kind}Definition`] = definition
             mark('tool-registered', { session: id, tool: definition.name })
           } catch (error) {
@@ -314,6 +323,7 @@ export function apply(ctx, config = {}) {
               try {
                 const restored = scoped.tools.register(defineTool(oldDefinition))
                 slot[kind] = typeof restored === 'function' ? restored : null
+                state.owned.set(kind, slot[kind])
                 slot[`${kind}Definition`] = oldDefinition
                 mark('tool-restored', { session: id, tool: definition.name })
               } catch (restoreError) {
@@ -327,6 +337,13 @@ export function apply(ctx, config = {}) {
           }
         }
 
+        if (catalog && !ctx.agents.roots().includes(agent)) return
+        function requireOwner(exec, kind) {
+          if (!catalog) return
+          if (disposed || states.get(id) !== state || exec?.agent !== agent || ctx.agents.get(agent.id) !== agent ||
+              !ctx.agents.roots().includes(agent) || !insideProject(root, agent.session.header?.cwd) ||
+              !state.owned.has(kind) || state.owned.get(kind) !== slotOf(id)?.[kind]) throw new Error('catalog: inactive or foreign session')
+        }
         registerTool('gapTool', {
           name: 'tool_catalog_gap',
           description: '查某个高风险能力在工具集登记表里有没有现在可用的工具（只读磁盘核验 sha256/证据文件，不执行目标脚本）。',
@@ -334,9 +351,11 @@ export function apply(ctx, config = {}) {
             capability: { type: 'string', required: true, description: `之一：${CAPABILITIES.join(' / ')}` },
           },
           output: { schema: { type: 'string' }, render: (_a, value) => [{ type: 'text', text: value }] },
-          async execute(args) {
+          async execute(args, exec) {
+            requireOwner(exec, 'gapTool')
             const capability = String(args.capability ?? '').trim()
             if (!CAPABILITIES.includes(capability)) throw new Error(`capability 必须是 ${CAPABILITIES.join(' / ')} 之一`)
+            if (catalog) return JSON.stringify(await catalog.gap(capability))
             const registry = JSON.parse(readFileSync(path.join(root, REGISTRY), 'utf8'))
             return JSON.stringify({ ...gapReport(registry, capability, { root }), repair: repairHint(capability) }, null, 2)
           },
@@ -344,7 +363,7 @@ export function apply(ctx, config = {}) {
 
         registerTool('scaffoldTool', {
           name: 'tool_catalog_scaffold',
-          description:
+          description: catalog ? 'new 创建未实现的骨架，adopt 只登记已有脚本。两者均仅登记为试验中，不验证、不执行。' :
             '补工具用。mode=new（默认）生成仓库内适配器骨架与无网络夹具并登记成「试验中」；' +
             'mode=adopt 只把仓库里已有脚本登记成「试验中」，不写、不覆盖任何文件。两种模式都不做真机验证、不改计划动作。',
           parameters: {
@@ -357,7 +376,8 @@ export function apply(ctx, config = {}) {
             source: { type: 'string', description: 'adopt 用：仓库内已有脚本相对路径，例如 AutoDL实验/tool/collect_run.py；只给 source 也按 adopt 处理' },
           },
           output: { schema: { type: 'string' }, render: (_a, value) => [{ type: 'text', text: value }] },
-          async execute(args) {
+          async execute(args, exec) {
+            requireOwner(exec, 'scaffoldTool')
             const id = String(args.id ?? '').trim()
             const capability = String(args.capability ?? '').trim()
             const purpose = String(args.purpose ?? '').trim()
@@ -367,6 +387,7 @@ export function apply(ctx, config = {}) {
             const resolved = resolveScaffoldMode({ mode: args.mode, source: args.source })
             if (resolved.problems.length > 0) throw new Error(resolved.problems.join(' '))
             // adopt：仓库里已有实现 —— 只登记，不写任何文件（先手写过实现的场景走这条）。
+            if (catalog) return JSON.stringify(await catalog.register({id, capability, purpose, mode: resolved.mode, source: String(args.source ?? '').trim()}))
             if (resolved.mode === 'adopt') {
               const adopted = await adoptExistingTool({
                 root,
@@ -532,31 +553,29 @@ export function apply(ctx, config = {}) {
     }
   })
 
-  ctx.on('agent/disposed', ({ agent }) => {
+  function unmount({ agent }) {
     const id = agent?.session?.id
     const state = states.get(id)
-    if (state?.fiber?.dispose) {
-      try {
-        state.fiber.dispose()
-      } catch {
-        /* 卸载失败不影响其它会话 */
-      }
-    }
-    // round7 P2-4：把本会话在本 root 下的注册 disposer 全部撤掉并删槽，避免陈旧 disposer 泄漏。
+    if (!state || state.agent !== agent) return
+    states.delete(id)
     const slot = slotOf(id)
     if (slot) {
-      for (const kind of ['prompt', 'guard', 'gapTool', 'scaffoldTool']) {
-        const disposer = slot[kind]
-        if (typeof disposer !== 'function') continue
-        try {
-          disposer()
-        } catch {
-          /* agent fiber 已释放时 disposer 可能是 no-op，忽略 */
-        }
+      for (const [kind, disposer] of state.owned ?? []) {
+        if (slot[kind] !== disposer || (kind === 'guard' && slot.guardToken !== state.guardToken)) continue
+        delete slot[kind]
+        delete slot[`${kind}Definition`]
+        if (kind === 'guard') delete slot.guardToken
+        if (kind === 'prompt') delete slot.promptSpec
+        if (typeof disposer === 'function') disposer()
       }
-      regs.bySession.delete(slot.key)
+      if (!slot.guardToken && !slot.guard && !slot.prompt && !slot.gapTool && !slot.scaffoldTool) regs.bySession.delete(slot.key)
     }
-    states.delete(id)
+    return state.fiber?.dispose?.()
+  }
+  ctx.on('agent/disposed', unmount)
+  ctx.effect(() => async () => {
+    disposed = true
+    await Promise.all([...states.values()].map(async state => unmount(state)))
   })
 
   // 启动时把已经活着的会话也挂上（插件是热加载的）。
@@ -604,6 +623,7 @@ export function apply(ctx, config = {}) {
         ),
       )
       mark('plugin-ready', { version: VERSION, mounted: states.size })
+      return true
     } catch (error) {
       mark('plugin-boot-failed', { reason: String(error?.message ?? error) })
       try {
@@ -617,5 +637,14 @@ export function apply(ctx, config = {}) {
       }
     }
   })()
-  void boot
+  if (catalog) return async () => {
+    if (!await boot || disposed || !defineToolRef) throw new Error('catalog unavailable')
+    for (const agent of ctx.agents.list()) {
+      if (!insideProject(root, agent?.session?.header?.cwd)) continue
+      const state = states.get(agent.session.id)
+      await state?.fiber?.await?.()
+      const required = ctx.agents.roots().includes(agent) ? ['guard','gapTool','scaffoldTool'] : ['guard']
+      if (state?.agent !== agent || !required.every(k => typeof state.owned?.get(k) === 'function' && state.owned.get(k) === slotOf(state.id)?.[k])) throw new Error('catalog registration incomplete')
+    }
+  }
 }

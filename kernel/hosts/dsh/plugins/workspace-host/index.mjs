@@ -14,7 +14,45 @@ import { createSyncTopicBindingReader } from '../../tools/topic-binding.mjs'
 export const name = 'workspace-host'
 export const inject = ['agents', 'subagents', 'tools']
 const COMPONENTS = Object.freeze(['plan-author', 'status-review', 'work-round'])
+const OPTIONAL = ['framework-repair', 'communication', 'tool-catalog', 'goal-observer', 'self-repair']
+function observerOptions(config, root) {
+  const opts = config.goalObserver
+  if (!opts || Object.keys(opts).some(k => !['provider','model','rootSessionIds'].includes(k)) ||
+      ![opts.provider,opts.model].every(x=>typeof x==='string' && x.trim()===x && x.length>0) ||
+      !Array.isArray(opts.rootSessionIds) || !opts.rootSessionIds.every(id=>typeof id==='string' && /^session-[a-zA-Z0-9_-]+$/.test(id))) throw new Error('workspace-host: invalid goalObserver scope or model')
+  if (!config.components.includes('communication')) throw new Error('workspace-host: observer requires communication')
+  return { ...opts, rootSessionIds:[...opts.rootSessionIds], mode:'continuable',disarmOnDispose:false,
+    identityPath:path.join(root,'.autoresearch','observer-identity.json'),
+    questionHandoff:{enabled:true,workspaceRoot:root}, notification:{enabled:false} }
+}
 const RESERVED = ['enabled', 'projectRoot', 'frameworkRoot', 'databasePath', 'pythonExecutable', 'pythonExe', 'profileDir']
+
+function repairScope(ctx, root) {
+  function acceptParent(agent) {
+    const h = agent?.session?.header
+    return typeof h?.cwd === 'string' && path.isAbsolute(h.cwd) && contains(root, h.cwd) &&
+      h.origin !== 'subagent' && !h.parentSession && (h.delegationDepth ?? 0) === 0 &&
+      Array.from(ctx.agents.roots()).includes(agent)
+  }
+  function registerTool(tool) {
+    const active = new Map()
+    function mount({agent}) {
+      if (!acceptParent(agent) || active.has(agent)) return
+      const fiber = agent.ctx.inject(['tools'], scope => scope.tools.register(tool))
+      active.set(agent, fiber)
+    }
+    const stop = ctx.on('agent/created', mount)
+    const dispose = async () => {
+      stop()
+      await Promise.all([...active.values()].map(f => f.dispose()))
+      active.clear()
+    }
+    try { for (const agent of ctx.agents.list()) mount({agent}) }
+    catch (err) { void dispose(); throw err }
+    return dispose
+  }
+  return { acceptParent, registerTool }
+}
 const fold = value => path.resolve(value).replaceAll('\\', '/').toLowerCase()
 const contains = (parent, child) => {
   const rel = path.relative(fold(parent), fold(child))
@@ -39,8 +77,9 @@ export async function apply(ctx, config = {}) {
   const pythonExecutable = absolute('pythonExecutable', config.pythonExecutable)
   const components = config.components ?? COMPONENTS
   if (!Array.isArray(components) || components.length === 0 || new Set(components).size !== components.length
-    || components.some(item => !COMPONENTS.includes(item))) throw new Error('workspace-host: components 必须是不重复的固定插件名称。')
-  for (const key of ['workRound', 'planAuthor', 'statusReview']) {
+    || components.some(item => !COMPONENTS.includes(item) && !OPTIONAL.includes(item))) throw new Error('workspace-host: components 必须是不重复的固定插件名称。')
+  if (Object.keys(config.frameworkRepair ?? {}).some(k => !['agentOptions', 'timeoutMs'].includes(k))) throw new Error('workspace-host: frameworkRepair 仅支持模型与超时配置。')
+  for (const key of ['workRound', 'planAuthor', 'statusReview', 'frameworkRepair']) {
     const options = config[key]
     if (options !== undefined && (options === null || typeof options !== 'object' || Array.isArray(options))) {
       throw new Error(`workspace-host: ${key} 必须是配置对象。`)
@@ -52,7 +91,23 @@ export async function apply(ctx, config = {}) {
     throw new Error('workspace-host: 项目范围与现有工作轮范围重叠，拒绝重复挂载。')
   }
   const boundTopics = createSyncTopicBindingReader({ workspaceRoot: projectRoot, databasePath, pythonExecutable })
-  const scoped = ctx.isolate('workRound')
+  const repair = components.includes('framework-repair') ? await import('../framework-repair/index.mjs') : null
+  if (repair && !config.frameworkRepair?.agentOptions) throw new Error('workspace-host: frameworkRepair 必须指定模型。')
+  const observer = components.includes('goal-observer') ? await import('../goal-observer/index.mjs') : null
+  const settings = observer ? observerOptions(config, projectRoot) : null
+  if (observer && ctx.get('goalObserver', false)) throw new Error('workspace-host: existing observer scope unknown')
+  const base = repair ? ctx.isolate('workRound').isolate('frameworkRepair') : ctx.isolate('workRound')
+  const selfRepair = components.includes('self-repair') ? await import('../../../../adapters/dsh-source/dsh-self-repair/index.mjs') : null
+  if (selfRepair && !observer) throw new Error('workspace-host: self-repair requires workspace observer')
+  const local = selfRepair ? base.isolate('selfRepair') : base
+  const scoped = components.includes('communication') ? local.isolate('goalObserver').isolate('topicBinding') : local
+  if (observer) scoped.provide('topicBinding', {boundTopics})
+  const communication = components.includes('communication') ? await import('../../../../adapters/dsh-source/dsh-communication/index.js') : null
+  const catalog = components.includes('tool-catalog') ? await import('../../../../adapters/dsh-source/dsh-tool-catalog/index.js') : null
+  const registry = catalog ? (await import('./catalog.mjs')).workspaceCatalog(projectRoot,pythonExecutable) : null
+  let checkCatalog
+  let observerScope
+  let communicationState
   const children = []
   const slot = serviceName(projectRoot)
   const current = () => {
@@ -65,7 +120,15 @@ export async function apply(ctx, config = {}) {
   ctx.provide('workspaceHost', Object.freeze({ projectRoot, serviceName: slot }))
   ctx.provide(slot, Object.freeze({
     projectRoot, frameworkRoot, components: [...components],
-    async ready() { await Promise.all(children.map(child => child.await())); return { components: [...components], projectRoot } },
+    async ready() {
+      await Promise.all(children.map(child => child.await()))
+      if (communication && (communicationState?.projection?.status !== 'ready' || communicationState.bridge !== 'registered')) throw new Error('workspace-host: communication not ready')
+      if (observer && scoped.get('goalObserver',false)?.questionHandoffApi !== '1') throw new Error('workspace-host: observer not ready')
+      if (selfRepair && scoped.get('selfRepair',false)?.mutationAvailable !== false) throw new Error('workspace-host: read-only self-repair not ready')
+      if (catalog) await checkCatalog()
+      return { components: [...components], projectRoot }
+    },
+    observerEligible: id => observerScope?.(Array.from(scoped.agents.roots()).find(agent=>agent.session?.id===id)) === true,
     policy: () => current().policy(),
     probe: sessionId => current().probe(sessionId),
     sessionView: sessionId => current().sessionView(sessionId),
@@ -74,6 +137,34 @@ export async function apply(ctx, config = {}) {
   }))
   const common = { enabled: true, projectRoot, profileDir }
   try {
+    if (observer) {
+      const {canonicalTopicOf} = await import('../goal-observer/observer-continuation.mjs')
+      const {boundWorkspaceTopics} = await import('../../../../adapters/dsh-source/dsh-status-review/binding.mjs')
+      const {acceptParent} = repairScope(scoped,projectRoot)
+      const scope = agent => {
+        try {
+          const id = agent.session.id
+          if (!settings.rootSessionIds.includes(id) || !acceptParent(agent) || scoped.agents.get(agent.id)!==agent) return false
+          const topic = canonicalTopicOf(scoped.goals.get(agent)?.objective)
+          return !!topic && boundWorkspaceTopics(projectRoot,id).filter(row=>row.id===topic).length===1
+        } catch { return false }
+      }
+      observerScope = scope
+      children.push(scoped.plugin({...observer,apply(childCtx, options) { observer.apply(childCtx,options,scope) }}, {...settings,...common}))
+    }
+    if (selfRepair) children.push(scoped.plugin({name:'workspace-self-repair',inject:['agents','tools','goalObserver'],
+      apply(childCtx) { selfRepair.applyWorkspaceReadOnly(childCtx, {repoRoot:frameworkRoot,
+        stateDir:path.join(projectRoot,'.autoresearch','self-repair'), identityPath:settings.identityPath},repairScope(childCtx,projectRoot)) },
+    }))
+    if (catalog) children.push(scoped.plugin({ ...catalog,
+      apply(childCtx, options) { checkCatalog = catalog.apply(childCtx, options, {catalog:registry}) },
+    }, common))
+    if (communication) children.push(scoped.plugin({ ...communication,
+      apply(childCtx, options) { communicationState = communication.apply(childCtx, options) },
+    }, { ...common, databasePath }))
+    if (repair) children.push(scoped.plugin({ ...repair,
+      apply: (childCtx, options) => repair.apply(childCtx, options, repairScope(childCtx, projectRoot)),
+    }, { ...config.frameworkRepair, ...common, stateDir: path.join(projectRoot, '.autoresearch', 'framework-repair') }))
     if (components.includes('plan-author')) children.push(scoped.plugin(planAuthor, { ...config.planAuthor, ...common }))
     if (components.includes('status-review')) children.push(scoped.plugin(statusReview, {
       ...config.statusReview, ...common, databasePath, pythonExecutable,
