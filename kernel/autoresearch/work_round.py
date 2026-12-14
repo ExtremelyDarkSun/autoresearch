@@ -494,6 +494,58 @@ class HostKeyVerifier:
 # ---------------------------------------------------------------------------
 # 工作轮：一个工作区一个实例（多进程安全靠 SQLite 写事务 + 触发器）
 # ---------------------------------------------------------------------------
+def _create_round_schema(conn):
+    for statement in (*_DDL, *_CLAIM_TRIGGERS):
+        conn.execute(statement)
+    for table in _APPEND_ONLY_TABLES:
+        for operation in ('UPDATE', 'DELETE'):
+            conn.execute(
+                f"CREATE TRIGGER IF NOT EXISTS {table}_no_{operation.lower()} BEFORE {operation} ON {table} "
+                f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END")
+
+
+def upgrade_round_storage(workspace):
+    """仅供显式维护调用。全部缺失才创建；不修补残缺的历史账。"""
+    path = Path(workspace).absolute() / STATE_DIR / DB_NAME
+    if not path.is_file() or path.resolve() != path or path.stat().st_nlink != 1:
+        raise InputError('需要现有工作区的独立数据库文件')
+    def objects(conn):
+        return set(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master "
+                                "WHERE lower(name) GLOB 'wr_*' OR lower(tbl_name) GLOB 'wr_*'"))
+    from .runtime.topics import _SCHEMA as topic_schema
+
+    def topic_objects(conn):
+        return set(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN "
+                                "('topics','topic_sessions','topic_sessions_one_live',"
+                                "'topic_sessions_session_generation')"))
+
+    reference = sqlite3.connect(':memory:')
+    try:
+        for statement in topic_schema:
+            reference.execute(statement)
+        expected_topics = topic_objects(reference)
+        _create_round_schema(reference)
+        expected = objects(reference)
+    finally:
+        reference.close()
+    conn = sqlite3.connect(path.as_uri() + '?mode=rw', uri=True, timeout=0)
+    try:
+        with conn:
+            conn.execute('BEGIN IMMEDIATE')
+            if len(expected_topics) != 4 or topic_objects(conn) != expected_topics:
+                raise IntegrityError('未识别到工作区专题存储')
+            existing = objects(conn)
+            if existing and existing != expected:
+                raise IntegrityError('工作轮结构不完整或版本不一致，未升级')
+            if not existing:
+                _create_round_schema(conn)
+                if objects(conn) != expected:
+                    raise IntegrityError('工作轮结构校验失败')
+        return {'ok': True, 'created': not existing, 'tables': list(_APPEND_ONLY_TABLES)}
+    finally:
+        conn.close()
+
+
 class WorkRounds:
     """通用工作轮次。
 
@@ -536,17 +588,7 @@ class WorkRounds:
             self.db.parent.mkdir(parents=True, exist_ok=True)
             self._store = Store(self.db)
             with self._store.transaction() as conn:
-                for statement in _DDL:
-                    conn.execute(statement)
-                for statement in _CLAIM_TRIGGERS:
-                    conn.execute(statement)
-                for table in _APPEND_ONLY_TABLES:
-                    conn.execute(
-                        f"CREATE TRIGGER IF NOT EXISTS {table}_no_update BEFORE UPDATE ON {table} "
-                        f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END")
-                    conn.execute(
-                        f"CREATE TRIGGER IF NOT EXISTS {table}_no_delete BEFORE DELETE ON {table} "
-                        f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END")
+                _create_round_schema(conn)
 
     # -- 基础设施 -----------------------------------------------------------
 

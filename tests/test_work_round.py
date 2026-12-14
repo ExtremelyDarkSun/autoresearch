@@ -856,6 +856,69 @@ class TestCli(Base):
         path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         return path
 
+    def test_upgrade_rejects_unrelated_same_named_tables(self):
+        import sqlite3
+        root = self.ws / 'unrelated'
+        db = root / '.autoresearch' / 'runtime.sqlite3'
+        db.parent.mkdir(parents=True)
+        with contextlib.closing(sqlite3.connect(db)) as conn:
+            conn.executescript('CREATE TABLE topics(id TEXT); CREATE TABLE topic_sessions(id TEXT);')
+        before = db.read_bytes()
+        with self.assertRaises(wr.IntegrityError):
+            wr.upgrade_round_storage(root)
+        self.assertTrue(before == db.read_bytes())
+
+    def test_explicit_legacy_round_storage_upgrade(self):
+        from kernel.autoresearch.runtime.topics import Topics
+        import sqlite3
+        from unittest.mock import patch
+        root = self.ws / 'legacy'
+        db = root / '.autoresearch' / 'runtime.sqlite3'
+        with self.assertRaises(wr.InputError):
+            wr.upgrade_round_storage(root)
+        self.assertFalse(root.exists())
+        db.parent.mkdir(parents=True)
+        Topics(wr.Store(db))
+        with contextlib.closing(sqlite3.connect(db)) as conn:
+            conn.executescript("""
+                INSERT INTO topics(id,title,status,generation,leader_session_id,leader_generation,
+                                   created_at,updated_at,updated_by)
+                VALUES('keep','合成数据','active',1,'retain',1,'t','t','fixture');
+                INSERT INTO topic_sessions(topic_id,session_id,generation,status,opened_at,actor)
+                VALUES('keep','retain',1,'open','t','fixture');
+            """)
+            def existing_snapshot():
+                schema = sorted(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master "
+                                             "WHERE tbl_name NOT GLOB 'wr_*'"))
+                rows = {name: list(conn.execute(f'SELECT * FROM "{name}"'))
+                        for kind, name, _, _ in schema if kind == 'table'}
+                return schema, rows
+            initial = existing_snapshot()
+            before = db.read_bytes()
+            original = wr._create_round_schema
+            def interrupt(c):
+                original(c)
+                if c.execute('PRAGMA database_list').fetchone()[2]:
+                    raise RuntimeError('interrupted')
+            with patch.object(wr, '_create_round_schema', interrupt), self.assertRaises(RuntimeError):
+                wr.upgrade_round_storage(root)
+            self.assertTrue(db.read_bytes() == before)
+            self.assertTrue(wr.upgrade_round_storage(root)['created'])
+            self.assertEqual(existing_snapshot(), initial)
+            self.assertEqual(list(conn.execute('PRAGMA foreign_key_check')), [])
+            self.assertEqual(list(conn.execute('PRAGMA integrity_check')), [('ok',)])
+            status = wr.WorkRounds(root, readonly=True).status()
+            self.assertTrue(status['readable'])
+            self.assertEqual(status['rounds'], [])
+            after = db.read_bytes()
+            self.assertFalse(wr.upgrade_round_storage(root)['created'])
+            self.assertTrue(db.read_bytes() == after)
+            conn.execute('DROP TABLE wr_events')
+            partial = db.read_bytes()
+            with self.assertRaises(wr.IntegrityError):
+                wr.upgrade_round_storage(root)
+            self.assertTrue(db.read_bytes() == partial)
+
     def test_new_layouts_have_readable_empty_round_storage(self):
         import tempfile
         with tempfile.TemporaryDirectory() as base:
