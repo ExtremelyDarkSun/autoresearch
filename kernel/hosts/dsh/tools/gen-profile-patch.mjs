@@ -315,7 +315,13 @@ function hasIncrementalDeclaration(entry) {
 
 function buildWorkspaceHost(config) {
   const id = 'workspace-host'
-  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot']
+  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot','installationNonce']
+  const {installationNonce} = config
+  if (installationNonce !== undefined && (typeof installationNonce !== 'string' || !/^[a-f0-9]{32}$/.test(installationNonce) ||
+      config.enabled !== true || !Array.isArray(config.rootSessionIds) || config.rootSessionIds.length !== 1 ||
+      !/^session-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(config.rootSessionIds[0]))) {
+    problems.push(`${id}: invalid installationNonce or target session`)
+  }
   let incrementalModule
   if (config.enabled === true || config.runtimeRoot !== undefined) {
     const p = config.runtimeRoot
@@ -366,6 +372,7 @@ function buildWorkspaceHost(config) {
   return { enabled:config.enabled, projectRoot:resolve(workspace), frameworkRoot,
     databasePath:resolve(workspace,'.autoresearch','runtime.sqlite3'), profileDir:config.profileDir, pythonExecutable:config.pythonExecutable,
     components:['self-repair','goal-observer','tool-catalog','communication','framework-repair','plan-author','status-review','work-round'],
+    ...(installationNonce !== undefined ? {installationNonce} : {}),
     ...(incrementalModule ? {workRound:{incrementalModule}} : {}),
     goalObserver:{provider,model,rootSessionIds}, frameworkRepair:{agentOptions:{provider,model}} }
 }

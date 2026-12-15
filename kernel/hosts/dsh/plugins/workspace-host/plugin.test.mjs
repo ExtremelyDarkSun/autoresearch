@@ -86,6 +86,14 @@ test('workspace-host 配置生成：独立条目、显式范围与模型、拒�
   setup('assert upgrade_round_storage(sys.argv[1])["created"]')
   const ready = hash(await fs.readFile(db))
   const text = await generate({},{},true)
+  assert.doesNotMatch(text,/installationNonce/)
+  const installationNonce='0'.repeat(32), target='session-12345678-0000-4000-8000-000000000001'
+  const install={installationNonce,rootSessionIds:[target]}
+  assert.match(await generate(install,{},true),new RegExp(`installationNonce: '${installationNonce}'`))
+  for (const override of [{installationNonce:null},{installationNonce:'A'.repeat(32)},{installationNonce:'0'.repeat(31)},
+    {installationNonce:['0'.repeat(32)]},{enabled:false},{rootSessionIds:['session-ws']},{rootSessionIds:[target,'session-other']}]) {
+    assert.match(await generate({...install,...override}),/invalid installationNonce/)
+  }
   assert.equal(hash(await fs.readFile(db)),ready)
   setup('c=sqlite3.connect(sys.argv[2]); c.execute("DROP TRIGGER wr_acks_no_update"); c.commit(); c.close()')
   const partial = hash(await fs.readFile(db))

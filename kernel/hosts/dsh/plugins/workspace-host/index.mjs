@@ -67,6 +67,40 @@ export function serviceName(projectRoot) {
   return 'workspaceHost_' + createHash('sha256').update(fold(projectRoot)).digest('hex').slice(0, 16)
 }
 
+async function installationReceipt(ctx, api, nonce, sessionId, live) {
+  const folder = path.dirname(api.frameworkRoot)
+  const manifest = path.join(folder,'manifest.json')
+  const destination = path.join(folder,`loaded-${nonce}.json`)
+  const entry = await fs.realpath(new URL(import.meta.url))
+  const readManifest = async () => {
+    const stat = await fs.lstat(manifest)
+    if (!stat.isFile() || stat.nlink!==1 || stat.size>4*1024*1024 || await fs.realpath(manifest)!==manifest) throw new Error('installation: unsafe manifest')
+    return fs.readFile(manifest,'utf8')
+  }
+  const bytes = await readManifest()
+  const m = JSON.parse(bytes)
+  if (m.schema!=='workspace-host-install/v2' || m.nonce!==nonce || m.target_session!==sessionId || m.entry!==entry ||
+      m.receipt!==destination || m.framework_root!==api.frameworkRoot || m.project_root!==api.projectRoot ||
+      !path.isAbsolute(m.legacy_project_root) || m.legacy_project_root===api.projectRoot) throw new Error('installation: request mismatch')
+  const deadline = performance.now()+5000
+  while (live() && !api.sessionView(sessionId)?.mounted && performance.now()<deadline) {
+    await new Promise(resolve=>setTimeout(resolve,25))
+  }
+  if (!live()) return 'disposed'
+  const view = await api.installationObservation(sessionId)
+  if (view.profile_dir!==m.profile_dir || view.candidate_sha256!==m.candidate_sha256 || !live()) throw new Error('installation: stale profile')
+  const record = {schema:'workspace-host-loaded/v2',ok:true,nonce,entry,legacy_project_root:m.legacy_project_root,target_session:sessionId,...view}
+  // Do not overwrite the first observation on restart. Never infer approval from it.
+  try { await fs.lstat(destination); return 'already-present' } catch (e) { if (e.code!=='ENOENT') throw e }
+  const staging = destination+'.host-staging'
+  await fs.writeFile(staging, JSON.stringify(record), {flag:'wx',mode:0o600})
+  try {
+    if (bytes!==await readManifest() || JSON.stringify(await api.installationObservation(sessionId))!==JSON.stringify(view) || !live()) throw new Error('installation: scope changed')
+    await fs.link(staging,destination)
+  } finally { await fs.unlink(staging) }
+  return 'published'
+}
+
 export async function apply(ctx, config = {}) {
   if (config.enabled === false) return
   const projectRoot = await fs.realpath(absolute('projectRoot', config.projectRoot))
@@ -161,6 +195,31 @@ export async function apply(ctx, config = {}) {
       checkObserverOwner()
       return { components: [...components], projectRoot }
     },
+    async installationObservation(sessionId) {
+      // No topic lookup or mutation. A load observation is not an approval or a model test.
+      const api = ctx.get(slot)
+      if (api !== this || !settings?.rootSessionIds.includes(sessionId)) throw new Error('installation: session outside configured scope')
+      const profile = ctx.get('profileContext',false)
+      const {acceptParent} = repairScope(scoped,projectRoot)
+      const find = () => {
+        const matches = [...ctx.agents.roots()].filter(a=>a.session?.id === sessionId)
+        if (matches.length !== 1 || !acceptParent(matches[0]) || ctx.agents.get(matches[0].id)!==matches[0]) throw new Error('installation: no unique workspace root')
+        return matches[0]
+      }
+      const agent = find()
+      const ready = await api.ready()
+      if (ready.components.length !== COMPONENTS.length + OPTIONAL.length || !api.sessionView(sessionId)?.mounted) throw new Error('installation: incomplete workspace')
+      const patch = await fs.realpath(profile.patchPath)
+      if (patch !== path.resolve(profile.dir,'cordis.patch.yml')) throw new Error('installation: profile mismatch')
+      const candidate_sha256 = createHash('sha256').update(await fs.readFile(patch)).digest('hex')
+      if (find() !== agent || ctx.get(slot)!==api || ctx.get('profileContext',false)!==profile) throw new Error('installation: scope changed')
+      const names = ['framework_repair','propose_experiment_plan','self_repair','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','work_round']
+      const schemas = ctx.tools.schemas(agent).filter(t=>names.includes(t.name)).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)
+      if (schemas.length!==names.length || schemas.some((t,i)=>t.name!==names[i] || t.parameters?.type!=='object' || !Object.keys(t.parameters.properties??{}).length)) throw new Error('installation: missing or invalid workspace tools')
+      return {observed_session_id:agent.session.id,host_pid:process.pid,components:ready.components,tool_names:schemas.map(t=>t.name),
+        schema_sha256:createHash('sha256').update(JSON.stringify(schemas)).digest('hex'),candidate_sha256,
+        project_root:projectRoot,framework_root:frameworkRoot,profile_dir:path.dirname(patch),model_behavior_verified:false}
+    },
     observerEligible: id => observerScope?.(Array.from(scoped.agents.roots()).find(agent=>agent.session?.id===id)) === true,
     policy: () => current().policy(),
     probe: sessionId => current().probe(sessionId),
@@ -224,6 +283,26 @@ export async function apply(ctx, config = {}) {
       children.push(scoped.plugin(portableWorkRound, {
         ...config.workRound, ...common, frameworkRoot, pythonExe: pythonExecutable,
       }))
+    }
+    if (config.installationNonce!==undefined) {
+      const nonce = config.installationNonce
+      if (typeof nonce!=='string' || !/^[0-9a-f]{32}$/.test(nonce) || settings?.rootSessionIds.length!==1 || components.length!==8) throw new Error('installation: invalid scope')
+      const id = settings.rootSessionIds[0]
+      let live=true, started=false
+      const observe = agent => {
+        if (!live || started || agent?.session?.id!==id) return
+        started=true
+        setImmediate(()=>{
+          if (!live) return
+          const api=ctx.get(slot,false)
+          if (!api) return
+          installationReceipt(ctx,api,nonce,id,()=>live && ctx.get(slot,false)===api && ctx.agents.get(agent.id)===agent)
+            .catch(error=>console.error('workspace-host: installation observation failed',error.message))
+        })
+      }
+      const off=ctx.on('agent/created',({agent})=>observe(agent))
+      ctx.effect(()=>()=>{live=false;off()})
+      for (const agent of ctx.agents.roots()) observe(agent)
     }
   } catch (error) {
     await Promise.allSettled(children.map(child => child.dispose()))
