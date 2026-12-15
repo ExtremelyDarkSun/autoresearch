@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: repository creation, 2026-11-09 +08:00
-LAST-EDIT: 2026-12-15（补充默认关闭的 pluginControls 插件管理入口说明；二轮复核同步审批过期、工具输出去重与观察者代际边界；不改历史部署/测试证据）
+LAST-EDIT: 2026-12-15（补充 Git 原生更新与工作区规则 version/update/rollback 路径，默认只读、--apply 才写；补充默认关闭的 pluginControls 插件管理入口说明；二轮复核同步审批过期、工具输出去重与观察者代际边界；不改历史部署/测试证据）
 PURPOSE: 给首次查看项目的人说明用途、边界和可执行检查。
 ORIGIN: reusable research mechanisms and target-specific evaluation adapters
-CUMULATIVE-DELTA: 2026-12-15 补充默认关闭的 pluginControls 插件管理入口、workspace_plugins 三个范围与查看/关闭/恢复说明，统一指向 docs/KAGGLE_HOST.md，并明确未部署；原有 2026-12-15 第一标题改为 AutoResearch · Kaggle 研究框架；第一段说明当前仅用于 Kaggle、从 GitHub 复现本地 Kaggle 组织与八组件真实宿主安装入口见 docs/KAGGLE_HOST.md、新项目空工作区不含研究数据或授权，现有研究内核与领域草稿留存但不要求先做跨领域配置；默认关闭的新上下文和工具展示组件只通过文档提供接口，未挂载不宣称已加载；插件测试目录计数同步为当前 14 个，目录表与插件章节改按实际八组件/随仓库插件表述；历史部署/测试证据未改写。 2026-12-04 顶部导航加宿主更新说明与验收记录，自检前置补 venv 隔离与开发依赖清单，插件测试改为按目录发现（当前 8 个）。2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录、空台账格式与新电脑恢复入口； 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 新增 [怎么跑](<docs/RUNNING.md>)（工作区 / 专题隔离 / 预算 / 执行主链 / 人读页 / 监控 / 审批 / 通道 / 远端 / 进度 / 问题台账的实际命令）；
+CUMULATIVE-DELTA: 2026-12-15 新增「更新与回退」节：Git 原生更新流程（git status --short / rev-parse HEAD / pull --ff-only）、工作区规则 version/update/rollback（默认只读、--apply 才写，复用 init）、更新范围与冲突/框架根限制、回退只回上次规则受管字节及代码回退的顺序。2026-12-15 补充默认关闭的 pluginControls 插件管理入口、workspace_plugins 三个范围与查看/关闭/恢复说明，统一指向 docs/KAGGLE_HOST.md，并明确未部署；原有 2026-12-15 第一标题改为 AutoResearch · Kaggle 研究框架；第一段说明当前仅用于 Kaggle、从 GitHub 复现本地 Kaggle 组织与八组件真实宿主安装入口见 docs/KAGGLE_HOST.md、新项目空工作区不含研究数据或授权，现有研究内核与领域草稿留存但不要求先做跨领域配置；默认关闭的新上下文和工具展示组件只通过文档提供接口，未挂载不宣称已加载；插件测试目录计数同步为当前 14 个，目录表与插件章节改按实际八组件/随仓库插件表述；历史部署/测试证据未改写。 2026-12-04 顶部导航加宿主更新说明与验收记录，自检前置补 venv 隔离与开发依赖清单，插件测试改为按目录发现（当前 8 个）。2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录、空台账格式与新电脑恢复入口； 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 新增 [怎么跑](<docs/RUNNING.md>)（工作区 / 专题隔离 / 预算 / 执行主链 / 人读页 / 监控 / 审批 / 通道 / 远端 / 进度 / 问题台账的实际命令）；
 改写迁移状态段：本地独立环境、完整服务链冷启动（含第二轮共享预算与未复盘阻断）及可信宿主探针已验；真实通道租户、真实 SSH/POSIX 停止/机器空闲、远端上传和平台仍待现场验收；
 把只登记 Topics 的首次隔离改成真实 worktree + 独立环境命令（claim 保留）；明确 demo 只是底层事务合成、不代科研主链；109 编号验收表继续保留。
 依赖口径：Python 内核只用标准库，飞书加密收件另需可选 cryptography（requirements-feishu.txt）；插件 Node 20+，可信 DSH 压缩日志 Node 24+。
@@ -49,6 +49,26 @@ python -X utf8 -B research.py layout-check --workspace ../my-research
 结构、内容边界及与原组织的对应关系见[组织映射](<project/ORGANIZATION_MAP.md>)；初始化、维护规则恢复及独立读取测试见[项目组织验收](<docs/PROJECT_ORGANIZATION.md>)。宿主是否实际分层加载须另测；链接检查不冒充注入证明。最新监控默认关闭、审计减负及专题文档创建已同步，范围与验证见[框架同步记录](<docs/FRAMEWORK_SYNC.md>)。
 
 专题持续推进、异常继续和事件重挂见[观察者与推进器](<docs/dsh-goal-observer.md>)。等待事项统一放[等待簿](<project/AutoDL实验/实验分析/WAITING.md>)，专题直接目录的 `DESIGN_*` 会被文档检查拒绝。scribe 缺负责人判断或下一步时先退回补料，不替负责人做研究决定。
+
+## 更新与回退
+
+普通更新接近 `git pull`，只在该仓库有可信跟踪分支且当前不是活跃部署时执行：
+
+```powershell
+git status --short          # 有输出先停，保留本地修改
+git rev-parse HEAD          # 记下当前提交，作为回退依据
+git pull --ff-only          # 仅可信跟踪分支且非活跃部署
+```
+
+已有工作区的框架规则复用现有 `init` 建好的布局；`version`、`update`、`rollback` 默认只读，`--apply` 才写：
+
+```powershell
+python research.py version [--workspace <ws>]
+python research.py update --workspace <ws> [--apply]
+python research.py rollback --workspace <ws> [--apply]
+```
+
+更新范围是根 `AGENTS.md` 与框架 `contracts/`、`instructions/`、`roles/`、`templates/`，不是全部分层规则；不改比赛资料、数据库、宿主或开关。有本地修改冲突先停；存储未准备或不同框架根禁止 `--apply`。回退只恢复上一次新版规则的受管字节，不能回退 Git、数据库或插件；回退代码先撤规则，再用 `git switch --detach <保存的提交>` 并核对版本，避免丢修改。
 
 ## 换新电脑
 

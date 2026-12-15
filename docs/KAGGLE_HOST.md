@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
-LAST-EDIT: 2026-12-15（二轮复核），补充管理工具输出去重与变更摘要、defaults 未来模板值、观察者相关 gate 代际与审批后失效复核。
+LAST-EDIT: 2026-12-15（补充规则更新与回退说明；二轮复核补充管理工具输出去重与变更摘要、defaults 未来模板值、观察者相关 gate 代际与审批后失效复核）。
 PURPOSE: 说明 tools/kaggle_host.py 只创建独立新工作区并生成 workspace-host 八组件正式片段的边界、两步用法、可选开关、无需重启的插件管理入口与真实离线探针验证。
 ORIGIN: research.py init/layout-check、kernel/autoresearch/work_round.py inspect-storage、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、controls.mjs、switches.mjs、kaggle-context/kaggle-tool-view 插件。
-CUMULATIVE-DELTA: 2026-12-15 追加默认关闭的 pluginControls 与 pluginDefaultsPath：workspace_plugins 管理工具、session/workspace/defaults 三范围、查看/关闭/恢复示例、依赖联动、安全锁定、真人审批、在途停用与 SDK 不自动消费边界；明确片段生成不等于已部署。二轮复核补充：审批后复核原会话/授权/信号/live() 过期拒绝；管理工具输出去掉重复 plugins 别名并展示变更摘要，defaults 展示 future 模板新值且不误报当前会话；观察者只随该会话相关 gate 有效值变化推进代际。首版重写：移除整树冻结、v2 manifest、land/rollback 与未发布落盘入口；只保留「生成片段 → 部署方既有授权装载」两步。新增 kaggleContext/kaggleToolView 两个独立布尔开关（默认关，不新增八组件列表项）；明确 kaggleContext 仅提供工作区局部入口，实际 SDK 不自动消费，需宿主显式调用 workspace-host 服务上的 loadInstructions。
+CUMULATIVE-DELTA: 2026-12-15 补充规则更新与回退边界：Git 原生更新、工作区 version/update/rollback（默认只读、--apply 才写）、受管规则更新范围、冲突与框架根限制、回退只回上次规则受管字节及代码回退顺序，不改比赛资料/数据库/宿主/开关。2026-12-15 追加默认关闭的 pluginControls 与 pluginDefaultsPath：workspace_plugins 管理工具、session/workspace/defaults 三范围、查看/关闭/恢复示例、依赖联动、安全锁定、真人审批、在途停用与 SDK 不自动消费边界；明确片段生成不等于已部署。二轮复核补充：审批后复核原会话/授权/信号/live() 过期拒绝；管理工具输出去掉重复 plugins 别名并展示变更摘要，defaults 展示 future 模板新值且不误报当前会话；观察者只随该会话相关 gate 有效值变化推进代际。首版重写：移除整树冻结、v2 manifest、land/rollback 与未发布落盘入口；只保留「生成片段 → 部署方既有授权装载」两步。新增 kaggleContext/kaggleToolView 两个独立布尔开关（默认关，不新增八组件列表项）；明确 kaggleContext 仅提供工作区局部入口，实际 SDK 不自动消费，需宿主显式调用 workspace-host 服务上的 loadInstructions。
 -->
 
 # Kaggle workspace-host 八组件片段生成
@@ -66,6 +66,10 @@ CUMULATIVE-DELTA: 2026-12-15 追加默认关闭的 pluginControls 与 pluginDefa
 
 旧版本恢复：使用原版本的独立仓库，加上改动前的原配置备份，走部署方既有授权流程；
 不要用本工具或测试结果替代真实回退。
+
+## 规则更新与回退
+
+普通更新走 Git 原生流程（`git status --short` 不干净先停 → `git rev-parse HEAD` 留版本 → `git pull --ff-only`，仅可信跟踪分支且非活跃部署）。已有工作区的规则更新复用现有 `init` 布局，用 `python research.py version [--workspace PATH]`、`update --workspace PATH [--apply]`、`rollback --workspace PATH [--apply]`；默认只读，`--apply` 才写；范围只含根 `AGENTS.md` 与框架 `contracts/`、`instructions/`、`roles/`、`templates/`，不含其它分层规则，不改比赛资料、数据库、宿主、profile 或插件开关；有本地修改冲突先停，存储未准备或不同框架根禁止 `--apply`。回退只恢复上一次新版规则的受管字节，不能回退 Git、数据库或插件；代码回退先撤规则，再用 `git switch --detach <保存的提交>` 核对版本。规则更新不生成或装载八组件片段，片段仍按上文两步执行。
 
 ## 可选开关与插件管理（默认关闭）
 

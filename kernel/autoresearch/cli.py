@@ -1,8 +1,10 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-09 +08:00
+# LAST-EDIT: 维护子命令入口（version/update/rollback），2026-12-15 +08:00
 # PURPOSE: Portable project entrypoint or verification.
-# ORIGIN: none
+# ORIGIN: kernel/autoresearch/maintenance.py 的维护命令分派；保留既有 CLI 与 profile bootstrap 行为。
 # CUMULATIVE-DELTA: Independent kernel and target profile integration; 2026-11-09 init默认固定分层模板，bundle显式兼容，layout-check只读验路由。
+#   2026-12-15 在 main 最前面分派 version/update/rollback 到 maintenance（不触发 profile bootstrap/数据库初始化/研究授权）；
+#   顶层 help 列出三个维护命令，其余命令与参数保持不变。
 """CLI for source validation, complete instructions and isolated local state."""
 from __future__ import annotations
 import argparse
@@ -28,6 +30,10 @@ def write_new(path, text):
 
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
+    # 维护命令最先分派：不进入 profile bootstrap、不初始化数据库、不要求研究授权。
+    if args and args[0] in ('version', 'update', 'rollback'):
+        from .maintenance import main as maintenance_main
+        return maintenance_main(args)
     modules = {'workflow': '.workflow_cli', 'reporting': '.reporting_cli',
                'monitoring': '.monitoring_cli', 'decisions': '.decisions_cli',
                'progress': '.progress_cli', 'workspace': '.workspace_cli', 'budget': '.budget_cli',
@@ -69,7 +75,10 @@ def main(argv=None):
         ('work-types', '六类工作类型与最小工作契约（只决定成果标准，不给权限）'),
         ('work-round', '通用工作轮 begin/pause/resume/finish/status（机械证据，不判科学）'),
         ('domain-profile', '领域配置检查与只读投影'),
-        ('budget', '真实用户预算授权、共享额度预留、结算和只读状态')):
+        ('budget', '真实用户预算授权、共享额度预留、结算和只读状态'),
+        ('version', '只读显示框架本地 Git 版本；可选检查工作区与存储'),
+        ('update', '预览或应用受管规则更新（默认只读；不改 Git、数据库或宿主）'),
+        ('rollback', '预览或撤销最近一次受管规则同步（不改 Git、数据库或宿主）')):
         sub.add_parser(name, help=help_text)
     a = sub.add_parser('doctor', help='检查代码、配置和实际部署边界')
     a.add_argument('--profile', default=str(DEFAULT_PROFILE))
