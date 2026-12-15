@@ -1,5 +1,5 @@
 // GENERATED-BY: session-<UUID>（DSH 子 agent，2026-12-04 +08:00）
-// LAST-EDIT: DSH 子 agent，2026-12-04 +08:00。
+// LAST-EDIT: DSH 子 agent，2026-12-15 +08:00（增加可选 isPluginEnabled 动态门：communication、goal-observer 或 question-handoff 关闭时不转交、不投递迟到 followup；未注入保持原行为）。
 // PURPOSE: ask_user_question 事件（user-questions/request）的独立薄桥：当前有效绑定专题的主会话在事件发生时把
 //   完整问题与完整选项交给原观察者（goalObserver.notifyQuestion，questionHandoffApi='1'），GUI 仍然立刻显示并原样返回真人答案。
 //   ⚠️ 转交本身会让原观察者产生一次正常计费的回合（observer 开销）；本桥没有提示词/润色模型调用，也不把该开销归因为自己的用量。
@@ -10,6 +10,9 @@
 //   主 agent 可见的 followup + frameworkRepair.submit(wait:false)，不直发飞书、不 append 冒充已送达；④legacy 无 callId 时
 //   用 WeakMap<原 request 对象, UUID> 生成 forwardingRequestId（同一实例去重，独立重问仍然区分；无跨重载持久化）；
 //   ⑤receipt.ok=false（内部失败）由 observer 自己反馈派修，桥不重复；真人答复/取消时对 receipt 调 settle/cancel。
+//   本版追加：显式注入的 isPluginEnabled(id, agentOrSessionId) 为假时（communication、goal-observer 或 question-handoff 被停用），
+//   桥完全 next() 不转交、失败反馈不投递且不自动提交修复，迟到 followup/notice 也抑制；已交给观察者的转交无法撤回，
+//   但其结果仍可按原路径 settle/cancel。未注入门时行为与旧版一致。
 
 import { randomUUID } from 'node:crypto';
 import { inProject, isRoot } from './core.mjs';
@@ -98,7 +101,7 @@ ${repairLine}
 /**
  * 创建桥 handler；依赖宿主 ctx 与可注入的 projectRoot/query，便于离线测试。
  * @param {object} ctx 宿主插件上下文。
- * @param {{projectRoot:string, query?:Function, makeId?:Function, clock?:Function, retentionMs?:number, maxEntries?:number, pluginVersion?:string}} options 配置。
+ * @param {{projectRoot:string, query?:Function, makeId?:Function, clock?:Function, retentionMs?:number, maxEntries?:number, pluginVersion?:string, isPluginEnabled?:Function}} options 配置。
  * @returns {(request:object, next:Function)=>Promise<object>} waterfall handler。
  */
 export function createQuestionBridgeHandler(ctx, options = {}) {
@@ -109,7 +112,15 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
   const retentionMs = options.retentionMs ?? DEFAULT_RETENTION_MS;
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const pluginVersion = options.pluginVersion ?? '0.3.0';
+  const isPluginEnabled = typeof options.isPluginEnabled === 'function' ? options.isPluginEnabled : undefined;
   const logger = ctx?.logger;
+  /** 显式动态门：未注入时恒真；异常按停用处理（fail closed）。 */
+  const pluginOn = (id, agent) => {
+    if (isPluginEnabled === undefined) return true;
+    try { return isPluginEnabled(id, agent) === true; } catch { return false; }
+  };
+  /** 转交依赖 communication、goal-observer 与 question-handoff；任一停用即完全 next()。 */
+  const handoffEnabled = agent => pluginOn('communication', agent) && pluginOn('goal-observer', agent) && pluginOn('question-handoff', agent);
   /** forwardingRequestId -> { promise, at }；只在本进程内存，热重载后从零开始。 */
   const attempted = new Map();
   /** 已反馈过的 sessionId:step，避免同一故障反复打扰主 agent。 */
@@ -134,6 +145,7 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
       if (sessionId === '') return { eligible: false };
       if (!inProject(agent?.session?.header?.cwd, projectRoot)) return { eligible: false };
       if (!isRoot(ctx, agent)) return { eligible: false };
+      if (!handoffEnabled(agent)) return { eligible: false };
       let rows;
       try { rows = query(projectRoot, sessionId); } catch { return { eligible: false }; }
       if (!Array.isArray(rows) || rows.length === 0) return { eligible: false };
@@ -214,6 +226,10 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
    * @returns {'followup'|'append-only'|'dropped'} 实际通道。
    */
   function deliver(agent, message) {
+    if (!handoffEnabled(agent)) {
+      logger?.info?.('communication 提问桥已停用或观察者未启用：迟到的 followup/notice 不投递。');
+      return 'suppressed';
+    }
     if (goalAllowsFollowup(agent) && typeof agent?.followup === 'function') {
       try {
         agent.followup(message);
@@ -271,6 +287,10 @@ export function createQuestionBridgeHandler(ctx, options = {}) {
    * @returns {void}
    */
   function reportFailure(decision, failure) {
+    if (!handoffEnabled(decision.agent)) {
+      logger?.warn?.('communication 提问桥已停用或观察者未启用：失败反馈与自动修复提交已抑制。');
+      return;
+    }
     const key = `${decision.sessionId}:${decision.topicId}:${decision.generation}:${failure.step}`;
     if (reported.has(key)) return;
     reported.set(key, clock());

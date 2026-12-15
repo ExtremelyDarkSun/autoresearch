@@ -1,8 +1,9 @@
 // GENERATED-BY: portable migration from kaggle-tool-view candidate
-// LAST-EDIT: 2026-12-15
+// LAST-EDIT: 2026-12-15，bind 增加显式可选 eligible 谓词（同步动态开关）；谓词为假或抛错时保持原展示，未注入时保持原行为。
 // PURPOSE: 默认不挂；调用方显式 bind({ projectRoot, target }) 后，仅对指定项目根 cwd、指定同一主 agent 与 session、agents.roots() 在册且 sandboxPolicy 为 danger-full-access 的组装展示副本，整对去掉 pwsh/bash/write/edit 中已声明且确认为可选的 sandbox_permissions 与 justification；不改真实参数、权限、审批或执行器。
 // ORIGIN: kernel/hosts/dsh/plugins/kaggle-tool-view（自包含移植）
 // CUMULATIVE-DELTA: 首版：显式目标绑定与 full access 守卫、可撤销、取消绑定后恢复原样、不改宿主或其他文件。
+// 追加：bind({..., eligible}) 在原有身份/权限判定之后追加同步谓词；不改变真实参数、权限、审批、执行器或默认关闭行为。
 import path from 'node:path'
 
 const TARGET_TOOLS = new Set(['pwsh', 'bash', 'write', 'edit'])
@@ -92,7 +93,15 @@ export function createProjection(ctx) {
     } catch {
       return false
     }
-    return policy?.mode === 'danger-full-access'
+    if (policy?.mode !== 'danger-full-access') return false
+    if (typeof current.eligible === 'function') {
+      try {
+        return current.eligible(agent) === true
+      } catch {
+        return false
+      }
+    }
+    return true
   }
 
   function unbind(expected) {
@@ -126,7 +135,11 @@ export function createProjection(ctx) {
     }
     const projectRoot = normalizeRoot(projectRootRaw)
     if (projectRoot === null) throw new TypeError('kaggle-tool-view: 无法规范化 projectRoot')
-    const current = { projectRoot, agent, session, sessionId: session.id, off: null }
+    const eligiblePredicate = options?.eligible
+    if (eligiblePredicate !== undefined && typeof eligiblePredicate !== 'function') {
+      throw new TypeError('kaggle-tool-view: eligible 必须是函数')
+    }
+    const current = { projectRoot, agent, session, sessionId: session.id, eligible: eligiblePredicate, off: null }
     const listener = async (_assembly, context, next) => {
       // next 只调用一次；其异常直接向上透传，不做任何转换。
       const result = await next()

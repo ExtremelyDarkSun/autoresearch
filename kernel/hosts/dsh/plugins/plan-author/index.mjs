@@ -2,7 +2,9 @@
 //   与上游的差异只有三处：默认不启用（enabled!==true 直接返回）、续接池只认同目录 ./continuable.mjs、
 //   profileDir 解析不出时给明确报错而不是 TypeError。
 // GENERATED-BY: 上游生成会话（身份已脱敏） (DSH agent, 2026-11-28)
-// LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
+// LAST-EDIT: DSH 子 agent（2026-12-15 +08:00）。增加可选动态门 isPluginEnabled(id, agentOrSessionId)（仅第三参数依赖注入，不进可序列化 config）：
+//   停用时工具执行明确拒绝、系统提示投影为空，既有方案与续接身份保留，重新启用可原身份续接；未注入保持原行为。
+// PREVIOUS-LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
 //   按用户 2026-11-28 裁定「方案只负责研究框架，具体实现交主 agent 用任意工具」改分工口径：
 //   ① 工具说明与 `deliverable` 默认值不再要求「实现文件清单」，改成研究框架正文；
 //   ② 父会话系统提示与返回 `next` 明确：研究框架可送审，实现由主 agent 用任意工具补全，
@@ -22,7 +24,8 @@
 //         drainContinuableChildren / interrupt，provider 'spawn' 的 inheritsParentContext=false）。
 //         续接池：只认同目录 continuable.mjs（随本插件交付的固定副本，带 park/restore 与 durable 身份）。
 //         ⛔ 上游那两条「借别的插件目录」的候选在本仓库不存在，移植时已收窄，见 POOL_CANDIDATES 注释。
-// CUMULATIVE-DELTA: 2026-12-04（r95 多 agent 架构验收）：失败回传补一条宿主判据 —— 失败时按「宿主真的建出/冷恢复过
+// CUMULATIVE-DELTA: 2026-12-15 追加动态门：仅从 dependencies.isPluginEnabled 读取；停用不 dispose/reload、不丢既有工作流身份。
+//          此前：2026-12-04（r95 多 agent 架构验收）：失败回传补一条宿主判据 —— 失败时按「宿主真的建出/冷恢复过
 //          子会话」（agent/created 记下的 childId，或池条目已挂上 child 对象）算出 identityMaterialized，并写进
 //          错误对象与 plan-failed 诊断；没物化就明说「本轮不留可续接 childId，同一 workflow_id 下次是新建而不是续接」。
 //          ⛔ 不改身份/版本/续接/单飞/权限语义，也不把宿主拒绝受理的那次说成已建立身份。
@@ -282,7 +285,13 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     await safeDiagnostic('state-index-failed', { dir: stateDir, reason: reasonOf(error) });
   }
   let disposed = false;
-  const eligible = async agent => {
+  // 动态门只来自第三参数（非序列化依赖），不写进 config/profile；未注入时保持原有判定。
+  const isPluginEnabled = typeof dependencies?.isPluginEnabled === 'function' ? dependencies.isPluginEnabled : undefined;
+  const pluginOn = agent => {
+    if (isPluginEnabled === undefined) return true;
+    try { return isPluginEnabled('plan-author', agent) === true; } catch { return false; }
+  };
+  const inScope = async agent => {
     const header = agent?.session?.header;
     if (!header) return false;
     if (header.origin === 'subagent') return false;
@@ -291,6 +300,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     if (projectRoot !== undefined && !withinRoot(projectRoot, header.cwd)) return false;
     return true;
   };
+  const eligible = async agent => (await inScope(agent)) && pluginOn(agent);
   const poolKey = (parentSessionId, workflowId) => JSON.stringify([parentSessionId, 'plan', workflowId]);
   const fileOf = record => path.join(stateDir, `${stateKeyOf(record.parentSessionId, record.workflowId)}.json`);
   /**
@@ -488,7 +498,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     if (previous !== undefined && previous.unavailable === undefined) return;
     mounting.add(id);
     try {
-      if (!await eligible(agent)) return;
+      // 作用域内会话照常挂载，是否实际可用由执行时的动态门决定；停用不 dispose、不丢既有工作流身份。
+      if (!await inScope(agent)) return;
       const state = { agent, busy: false, workflows: new Map(), timers: [], unavailable: undefined, activeRun: undefined };
       for (const record of recordsFor(id)) state.workflows.set(record.workflowId, record);
       await restoreIdentities(state);
@@ -501,12 +512,12 @@ export async function apply(ctx, config = {}, dependencies = {}) {
             name: 'plan-author-current-plan',
             order: 945,
             interpolate: false,
-            text: () => currentPlanSection(state),
+            text: () => pluginOn(agent) ? currentPlanSection(state) : '',
           });
           scoped.systemPrompt.section({
             name: 'plan-author',
             order: 940,
-            text: '需要出一份可送审的完整研究方案（研究框架；新方案、按审阅意见改版、或执行结果要求重新设计）时，'
+            text: () => pluginOn(agent) ? '需要出一份可送审的完整研究方案（研究框架；新方案、按审阅意见改版、或执行结果要求重新设计）时，'
               + `调用 ${TOOL}：把设计委托（实验类型 + 用户四类意图与你的完整理解）、带来源与认识论状态的设计事实、`
               + '已执行结果、审阅原文交给独立的方案作者会话。它没有工具、看不到本会话聊天，只按你给的材料写；'
               + '返回完整研究框架正文（研究问题/假设/对照/变量/样本/指标定义/判定边界/结果分支/证据需求/研究约束）'
@@ -518,7 +529,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
               + '⛔ 不要替它补研究正文、不要代填事实；材料不足就先把事实补齐再调用。'
               + '实现自由不等于绕过受控入口：开机 / 远端执行 / 训练启动 / 评测 / 运行时变更仍须由你在实现阶段写进计划并过既有授权入口。'
               + '同一 workflow_id 会续接同一设计会话；版本必须逐轮 v1、v2… 递增并声明 baseline_version。'
-              + '研究框架通过只代表文本可送审，不代表已批准或已执行。',
+              + '研究框架通过只代表文本可送审，不代表已批准或已执行。' : '',
           });
           scoped.tools.register(defineTool({
             name: TOOL,
@@ -660,6 +671,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
             async execute(args, exec) {
               if (exec.agent !== agent) throw planError('PLAN_AUTHOR_WRONG_AGENT', '只允许本会话调用方案作者。');
               if (disposed) throw planError('PLAN_AUTHOR_DISPOSED', '插件已释放，方案作者不可用。');
+              if (!await inScope(agent)) throw planError('PLAN_AUTHOR_WRONG_AGENT', '只允许本会话调用方案作者。');
+              if (!await eligible(agent)) throw planError('PLAN_AUTHOR_DISABLED', '方案作者已被当前作用域停用：本轮不派作者子会话；既有方案与续接身份保留，重新启用后可继续。');
               if (state.unavailable !== undefined) throw planError('PLAN_AUTHOR_UNAVAILABLE', `方案作者工具未挂载成功（${state.unavailable}），本轮不可用。`);
               // 顶层白名单在工具 schema 之外再核一次：隐式参数根是开放对象，宿主不会替我们拒额外键。
               const extraKeys = Object.keys(args ?? {}).filter(key => !INPUT_KEYS.includes(key));

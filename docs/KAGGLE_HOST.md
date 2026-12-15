@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
-LAST-EDIT: 2026-12-15 20:25 +08:00，补充 --kaggle-context/--kaggle-tool-view 两个默认关闭的可选开关与真实边界。
-PURPOSE: 说明 tools/kaggle_host.py 只创建独立新工作区并生成 workspace-host 八组件正式片段的边界、两步用法、两个可选开关与真实离线探针验证。
-ORIGIN: research.py init/layout-check、kernel/autoresearch/work_round.py inspect-storage、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、kaggle-context/kaggle-tool-view 插件。
-CUMULATIVE-DELTA: 首版重写：移除整树冻结、v2 manifest、land/rollback 与未发布落盘入口；只保留「生成片段 → 部署方既有授权装载」两步。新增 kaggleContext/kaggleToolView 两个独立布尔开关（默认关，不新增八组件列表项）；明确 kaggleContext 仅提供工作区局部入口，实际 SDK 不自动消费，需宿主显式调用 workspace-host 服务上的 loadInstructions。
+LAST-EDIT: 2026-12-15（二轮复核），补充管理工具输出去重与变更摘要、defaults 未来模板值、观察者相关 gate 代际与审批后失效复核。
+PURPOSE: 说明 tools/kaggle_host.py 只创建独立新工作区并生成 workspace-host 八组件正式片段的边界、两步用法、可选开关、无需重启的插件管理入口与真实离线探针验证。
+ORIGIN: research.py init/layout-check、kernel/autoresearch/work_round.py inspect-storage、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、controls.mjs、switches.mjs、kaggle-context/kaggle-tool-view 插件。
+CUMULATIVE-DELTA: 2026-12-15 追加默认关闭的 pluginControls 与 pluginDefaultsPath：workspace_plugins 管理工具、session/workspace/defaults 三范围、查看/关闭/恢复示例、依赖联动、安全锁定、真人审批、在途停用与 SDK 不自动消费边界；明确片段生成不等于已部署。二轮复核补充：审批后复核原会话/授权/信号/live() 过期拒绝；管理工具输出去掉重复 plugins 别名并展示变更摘要，defaults 展示 future 模板新值且不误报当前会话；观察者只随该会话相关 gate 有效值变化推进代际。首版重写：移除整树冻结、v2 manifest、land/rollback 与未发布落盘入口；只保留「生成片段 → 部署方既有授权装载」两步。新增 kaggleContext/kaggleToolView 两个独立布尔开关（默认关，不新增八组件列表项）；明确 kaggleContext 仅提供工作区局部入口，实际 SDK 不自动消费，需宿主显式调用 workspace-host 服务上的 loadInstructions。
 -->
 
 # Kaggle workspace-host 八组件片段生成
@@ -13,6 +13,7 @@ CUMULATIVE-DELTA: 首版重写：移除整树冻结、v2 manifest、land/rollbac
 `fragment.yml`。片段复用仓库自带的
 [gen-profile-patch.mjs](../kernel/hosts/dsh/tools/gen-profile-patch.mjs) 生成八组件配置，
 插件入口为 [workspace-host](../kernel/hosts/dsh/plugins/workspace-host/index.mjs)。
+`kaggleContext`、`kaggleToolView`、`pluginControls` 是默认关闭的可选布尔开关，不是新增组件。
 
 ## 适用边界
 
@@ -22,8 +23,10 @@ CUMULATIVE-DELTA: 首版重写：移除整树冻结、v2 manifest、land/rollbac
   `fragment.yml`；`--sdk-profile-dir` 只用于解析 SDK，工具不写入它。
 - 拒绝写入仓库内、已有 profile、用户 `.dsh`、`DSH_HOME` / `DSH_PROFILE_DIR` 指向处、
   DSH SDK 根或真实部署路径。`--out` 必须不存在，且不得与工作区或 SDK profile 互相嵌套。
-- 片段生成不等于已加载：不修改任何现有 profile，不启动宿主，不写加载回执，不继承绑定授权
-  （不生成 `installationNonce`），也不验证模型行为。
+- 显式默认模板 `--plugin-defaults-path` 只写进生成的配置，必须是工作区外独立绝对路径；
+  本工具不读取、不创建模板文件，且只在新建工作区时接受。
+- 片段生成不等于已加载或已部署：不修改任何现有 profile，不启动宿主，不写加载回执，不继承绑定授权
+  （不生成 `installationNonce`），也不验证模型行为或真实插件开关效果。
 - 已有工作区只做只读校验：`research.py layout-check` 与
   `research.py work-round inspect-storage`，校验前后状态文件摘要必须一致。
 
@@ -48,12 +51,14 @@ CUMULATIVE-DELTA: 首版重写：移除整树冻结、v2 manifest、land/rollbac
      --model <模型名> \
      --session <session-<uuid> 形式的根会话 id> \
      --out <尚不存在的新目录绝对路径> \
-     [--kaggle-context] [--kaggle-tool-view]
+     [--kaggle-context] [--kaggle-tool-view] \
+     [--plugin-controls] [--plugin-defaults-path <工作区外绝对路径>]
    ```
 
    成功时 stdout 输出一行 JSON：`ok: true`、`status: fragment-ready-not-loaded`、
    `host_loaded: false`、`model_behavior_verified: false`，并给出 `fragment` 与其
-   `fragment_sha256`；`kaggle_context` / `kaggle_tool_view` 回报本次是否透传两个开关。
+   `fragment_sha256`；`kaggle_context` / `kaggle_tool_view` / `plugin_controls` /
+   `plugin_defaults_path` 回报本次是否透传开关与默认模板路径。
    拒绝或失败输出 `ok: false` 且退出码为 `2`。
 
 2. 人工复核 `fragment.yml` 后，交由部署方既有安装/授权流程装载到目标 profile；装载与三层
@@ -62,30 +67,34 @@ CUMULATIVE-DELTA: 首版重写：移除整树冻结、v2 manifest、land/rollbac
 旧版本恢复：使用原版本的独立仓库，加上改动前的原配置备份，走部署方既有授权流程；
 不要用本工具或测试结果替代真实回退。
 
-## 两个可选开关（默认关闭）
+## 可选开关与插件管理（默认关闭）
 
-`workspace-host` 仍是八组件配置，`kaggleContext` 与 `kaggleToolView` 是两个独立布尔开关，
-**不是**组件列表项，不改变默认生成配置；省略时生成器不写入这两个键，显式值必须是布尔值，
-由 `gen-profile-patch.mjs` 原样写入，Python CLI 用 `--kaggle-context` / `--kaggle-tool-view`
-透传（默认关闭）。
+`workspace-host` 仍是八组件配置，`kaggleContext`、`kaggleToolView`、`pluginControls` 是三个
+独立布尔开关，**不是**组件列表项，不改变默认生成配置；省略时生成器不写入这些键，显式值必须
+是严格布尔值，由 `gen-profile-patch.mjs` 原样写入。Python CLI 用 `--kaggle-context` /
+`--kaggle-tool-view` / `--plugin-controls` 透传（默认关闭）；`--plugin-defaults-path` 只随
+`--plugin-controls` 使用，必须是工作区外绝对路径，且只为新工作区接受。生成器与 CLI 不读取、
+不创建默认模板文件。
 
 ### `kaggleContext`
 
 打开后，工作区作用域服务（`ctx.get(workspaceHost_<hash>)`）提供
-`api.loadInstructions(originalLoader, options, fs)`（三个参数：真实加载函数、选项对象、只读 fs
-provider）。它只在当前工作区绝对根下，对四个白名单规则文件
-（`AGENTS.md`、`AutoDL实验/AGENTS.md`、`AutoDL实验/框架/AGENTS.md`、`Kaggle平台/AGENTS.md`）
-在交给真实 `loadBaselineInstructions` 之前用局部 provider 减掉完整的五元素维护注释头；不拦截
-全局 `fs`，不改源文件，另一个工作区不受影响。`options.projectRoot` 若给出必须等于当前工作区
-绝对根，`options.cwd` 若给出必须在当前工作区绝对根内；省略 `projectRoot` 时由入口补为当前
-工作区根。
+`api.loadInstructions(originalLoader, options, fs, agentOrSessionId)`（四个参数：真实加载函数、
+选项对象、只读 fs provider、当前活根 agent 或会话 id）。它只在当前工作区绝对根下，对四个
+白名单规则文件（`AGENTS.md`、`AutoDL实验/AGENTS.md`、`AutoDL实验/框架/AGENTS.md`、
+`Kaggle平台/AGENTS.md`）在交给真实 `loadBaselineInstructions` 之前用局部 provider 减掉完整的
+五元素维护注释头；不拦截全局 `fs`，不改源文件，另一个工作区不受影响。`options.projectRoot`
+若给出必须等于当前工作区绝对根，`options.cwd` 若给出必须在当前工作区绝对根内；省略
+`projectRoot` 时由入口补为当前工作区根。启用 `pluginControls` 后，未传第 4 参或第 4 参不是
+当前工作区活根会话时，`kaggle-context` 不生效；控件关闭时保持原有行为。
 
 **重要边界：实际 DSH SDK 的 `packages/context/agent-instructions/lib/index.js` 没有按工作区
 注入的公共点**（其插件在自己的作用域读取 `ctx.get("fs")`，直接调用内部
 `loadBaselineInstructionSet`），因此 **SDK 不会自动消费**这个入口。宿主必须显式调用
-`api.loadInstructions(loadBaselineInstructions, options, fs)` 并把返回结果用于会话；未接线时
-不能声称当前会话已加载或已减负。卸载时入口失效，尚未结束的局部 provider 会被停用并回到原 fs；
-已返回的渲染文本不会追溯改写。
+`api.loadInstructions(loadBaselineInstructions, options, fs, agentOrSessionId)` 并把返回结果
+用于会话；未接线时不能声称当前会话已加载或已减负。状态里 `observed.contextEntry.sdkAutoConsumes`
+恒为 `false` 并附“当前 SDK 不能自动消费上下文入口”的说明。卸载时入口失效，尚未结束的局部
+provider 会被停用并回到原 fs；已返回的渲染文本不会追溯改写。
 
 ### `kaggleToolView`
 
@@ -96,7 +105,150 @@ provider）。它只在当前工作区绝对根下，对四个白名单规则文
 `danger-full-access`；workspace-host 另外只接受非 subagent、无 parentSession、depth 0 的根
 代理，并在配置了显式会话清单（`goalObserver.rootSessionIds`）时只选择清单内会话。满足条件时
 仅从 `pwsh`/`bash`/`write`/`edit` 的展示副本中整对移除可选的 `sandbox_permissions` 与
-`justification`，不改真实参数、权限、审批或执行器。卸载时撤销监听并恢复原样。
+`justification`，不改真实参数、权限、审批或执行器。启用 `pluginControls` 时，投影还要求
+`kaggle-tool-view` 逻辑开启；关闭后下一次装配回到原展示，原身份/cwd/roots/sandboxPolicy 判据
+不绕过。卸载时撤销监听并恢复原样。
+
+### `pluginControls`
+
+默认关闭；关闭时不创建开关控制器、不写
+`<工作区>/.autoresearch/plugin-switches.json`、不注册 `workspace_plugins`，原七工具与加载行为
+不变。开启方式只有显式配置：
+
+- 生成片段时在 `tools/kaggle_host.py` 的上述命令追加 `--plugin-controls`；要同时指定未来新
+  工作区默认模板，再加 `--plugin-defaults-path <工作区外绝对路径>`（仅新工作区接受）。
+- 或已有部署参数在 `plugins.workspace-host` 写 `"pluginControls": true`，可选
+  `"pluginDefaultsPath": "<工作区外绝对路径>"`。`pluginDefaultsPath` 必须同时
+  `pluginControls: true`，且不能位于工作区内；生成器只写配置，不读取或创建模板。
+
+开启后，只有同时满足“当前工作区的活根会话、`agents.roots()` 在册、非 subagent、无
+parentSession、depth 0、cwd 在工作区内，且配置了 `goalObserver.rootSessionIds` 时在清单内”的会话才会注册
+`workspace_plugins` 工具；子会话、其它工作区、外部会话与卸载后的旧引用被拒。工具身份只取
+`exec.agent`，参数只接受 `action` / `scope` / `plugin`，不接受 `sessionId` 或额外字段。
+
+作用域与优先级（`session > workspace > frozen defaults > 安装基线`）：
+
+| 范围 | 存哪 | 作用范围 | `reset` / `undo` |
+|---|---|---|---|
+| `session` | 仅当前宿主进程内存 | 仅当前根会话；宿主重启清空 | `reset` 去掉该层覆盖回到继承；`undo` 撤销同范围上一次修改，历史不落盘 |
+| `workspace` | `<工作区>/.autoresearch/plugin-switches.json` 的 `workspace` 覆盖 | 当前工作区所有根会话，跨重启保留；其它工作区隔离 | `reset` 去掉覆盖回到冻结默认值；`undo` 历史仅内存，跨重启不保留 |
+| `defaults` | 显式 `pluginDefaultsPath` 模板文件 | 影响新建或尚无状态文件而首次冻结该模板的工作区；已有状态的工作区不再读取模板 | `reset` 从模板去掉该键；`undo` 历史仅内存 |
+
+查看当前状态（无需 `scope` / `plugin`）：
+
+```json
+{"action":"status"}
+```
+
+状态返回 `effective`、`configured`、各组件 `source` / `reason` / `blockedBy` / `layers`、
+`observed` 等字段；`observed` 含 `loaded`、`contextEntry`、`toolView`、`managementTool` 与
+`session.liveRootInWorkspace` 的实际接线读数，不等于真实部署验收。
+`status.components` 与 `status.plugins` 在内部 API 中保持同一份兼容别名；管理工具输出只保留
+`status.components`，不再重复整份 `plugins`。变更返回的 `change` 摘要展示所改 `scope` 的实际
+`effective`、`source`、依赖/锁定与 SDK 限制；状态单列 `defaultsFrozen`（当前工作区
+已冻结值）与 `defaultsTemplate`（当前显式模板，未来新建工作区的默认值）；修改 `defaults` 只
+更新模板值，不改变当前会话 `effective` 或观察者代际。
+
+关闭 / 开启当前会话（内存，不需审批）：
+
+```json
+{"action":"disable","scope":"session","plugin":"plan-author"}
+{"action":"enable","scope":"session","plugin":"plan-author"}
+```
+
+关闭 / 开启当前工作区（持久，写入工作区状态文件，须宿主真人确认层返回 `allowed-once`）：
+
+```json
+{"action":"disable","scope":"workspace","plugin":"status-review"}
+{"action":"enable","scope":"workspace","plugin":"status-review"}
+```
+
+关闭 / 开启未来新工作区默认值（只改显式模板，须宿主真人确认层返回 `allowed-once`；未配置
+`pluginDefaultsPath` 时在审批前拒绝）：
+
+```json
+{"action":"disable","scope":"defaults","plugin":"kaggle-tool-view"}
+{"action":"enable","scope":"defaults","plugin":"kaggle-tool-view"}
+```
+
+恢复继承或撤销同范围上次修改：
+
+```json
+{"action":"reset","scope":"session","plugin":"plan-author"}
+{"action":"reset","scope":"workspace","plugin":"status-review"}
+{"action":"reset","scope":"defaults","plugin":"kaggle-tool-view"}
+{"action":"undo","scope":"session","plugin":"plan-author"}
+{"action":"undo","scope":"workspace","plugin":"status-review"}
+{"action":"undo","scope":"defaults","plugin":"kaggle-tool-view"}
+```
+
+对 `workspace` / `defaults` 的 `reset` 与 `undo` 同样先走宿主真人确认。默认模板只接受英文插件
+id 的布尔值；安全锁定项只能为 `true` 或省略；禁止 `sessionId`、身份
+字段与未知 id。例如：
+
+```json
+{
+  "communication": true,
+  "goal-observer": true,
+  "question-handoff": false,
+  "self-repair": false,
+  "plan-author": false,
+  "status-review": false,
+  "kaggle-context": true,
+  "kaggle-tool-view": false
+}
+```
+
+模板在新建工作区首次建立状态（尚无 `plugin-switches.json`）时读取一次并冻结进工作区状态；
+之后改模板不影响该工作区，只影响更晚新建的工作区。模板文件不存在时首次冻结为空集，之后的
+`defaults` 修改会创建或更新模板文件。
+
+**依赖联动。** `goal-observer` 依赖 `communication`，`self-repair` 依赖 `goal-observer`，
+`question-handoff` 同时依赖 `goal-observer` 与 `communication`。依赖未生效时该插件
+`effective: false`、`blockedBy` 列出缺项，但不删除自身配置值；恢复依赖后按自身配置重新
+生效。`question-handoff` 只在 `communication` 与 `goal-observer` 都安装时存在。
+
+**实际可停与始终保留。** 可逻辑停用的 8 项为 `plan-author`、`status-review`、
+`communication`、`goal-observer`、`self-repair`、`question-handoff`、`kaggle-context`、
+`kaggle-tool-view`；停用只改变逻辑生效状态，不卸载插件、不删既有目标或状态。关闭
+`plan-author` 只停方案作者入口，方案审计、执行权限与人工审批仍在；关闭 `status-review`
+只停报告自动化，审阅/发布约束与安全守卫仍在；关闭 `communication` 联动停用
+`goal-observer` / `self-repair` / `question-handoff`，不取消执行权限、审批或安全守卫；关闭
+`goal-observer` 只停观察与提问转交，不删除既有目标，转交不得改走其它直发；关闭
+`self-repair` 不取消 `framework-repair` 维修救援入口；关闭 `question-handoff` 不再转交提问。
+安全锁定项 `tool-catalog`、`work-round`、`framework-repair` 始终保留，任何范围都不能关闭，
+工具在审批前直接拒绝且不触发审批；宿主权限、审批、执行闸与安全守卫也不受任何开关取消。
+
+**权限与审批。** `workspace_plugins` 的 `workspace` / `defaults` 修改通过宿主
+`approval.request` 请求真人一次性批准，只有结果严格为 `allowed-once` 才写入；无 approval
+服务、拒绝或取消均 fail closed、不修改。审批等待后、`controller.change` 前还会复核原会话
+对象/id、活 agent、原授权范围、取消信号与宿主存活；等待期间退出、换实例、切工作区、卸载、
+换 `session.id` 或 abort 一律按过期拒绝且不写入。`session` 修改无需审批。锁定项、启用未安装项、
+无默认模板路径的 `defaults` 在审批前拒绝。宿主内部服务
+`ctx.get(workspaceHost_<hash>).plugins.set({ scope, sessionId?, plugin, enabled })` 不经过
+approval，是受信宿主代码接口；面向会话的持久修改必须走 `workspace_plugins`。同一服务还提供
+`plugins.isEnabled(plugin, sessionId|agent)`、`plugins.state(sessionId?)`、
+`plugins.onChange(listener)`、`isPluginEnabled(...)`、`pluginEpoch(...)`、`observerEpoch(...)`、
+`onPluginChange(listener)` 与 `pluginControls` 读数；`plugins.isEnabled` 与 `isPluginEnabled`
+都走同一活根会话/工作区 gate，外部会话、子会话或伪造引用不会因传入字符串 id 而放行。公共
+`pluginEpoch` 保持任意会话/工作区插件变更推进的兼容行为；注入观察者的代际只在该会话
+`goal-observer` / `communication` / `question-handoff` 有效值真正改变时推进（`observerEpoch`），
+无关插件开关、`defaults` 与被会话覆盖抵消的工作区变更不推进也不打断在途观察；管理监听器
+仍能看到全部变化，drop 后按新有效值比较，卸载后旧引用拒绝。
+
+**在途与停用生效。** 开关变化不会卸载插件，也不追溯改写已返回文本。`goal-observer` 在
+`onPluginChange` 可用时立即复核在途观察：中止 run、推进 generation、清缓存、作废等待中的
+提问；旧代结果与迟到 followup 不再作为有效结果，重新开启后新代恢复观察。`kaggle-tool-view`
+在每次装配时重新判定，关闭后下一次装配恢复原展示；`kaggle-context` 已返回的渲染文本不追溯
+改写。关闭开关不取消已经授予的权限或审批。
+
+**SDK 与部署边界。** 上下文入口的 SDK 边界见上文 `kaggleContext`；`observed.contextEntry.sdkAutoConsumes`
+如实为 `false`。`pluginControls` 与 `workspace_plugins` 除隔离集成回归外，还由
+`probe_kaggle_host.mjs --plugin-controls` 在隔离测试 profile 中经真实 DSH Loader 验证
+`status` / `enable` / `disable` / `reset` / `undo`、三范围持久化、真实 `user-approval` 服务的
+拒绝与 `allowed-once` 路径、身份拒绝、上下文/工具展示开关、卸载与跨进程重启；仍未在真实
+部署 profile、真实交互式审批 UI、真实模型或真实通知上验收。文中配置与工具示例只说明接口，
+不代表已部署或已加载。
 
 ## 真实离线探针验证
 
@@ -104,13 +256,21 @@ provider）。它只在当前工作区绝对根下，对四个白名单规则文
 
 ```text
 node tools/probe_kaggle_host.mjs --runtime-root <DSH根>
+node tools/probe_kaggle_host.mjs --runtime-root <DSH根> --plugin-controls
 ```
 
 探针默认在系统临时目录新建隔离 runDir（也可用 `--out` 指定，但会拒绝仓库、真实配置与
 部署路径），调用 `tools/kaggle_host.py` 完成空工作区初始化与 `fragment.yml` 生成，再把片段
 **按字节原样**装到全新隔离测试 profile，由真实 DSH SDK Loader 加载八组件与七工具，检查
-作用域、卸载，并在另一进程重启后确认 workspace-host 消失。全程离线、不调用真实模型、
-不启动桌面、不读写真实 profile。
+作用域、卸载，并在另一进程重启后确认 workspace-host 消失。默认模式不启用 `pluginControls`、
+不挂审批、只覆盖原七工具与兼容行为。
+
+`--plugin-controls` 额外传入 `--plugin-controls` 与隔离 runDir 内的默认模板路径，在同一个
+真实 DSH Loader 隔离 profile 中验证 `workspace_plugins` 管理工具、三范围切换与还原、真实
+`user-approval` 服务配合确定性本地 answerer 的拒绝/`allowed-once` 路径、身份拒绝、上下文与
+工具展示开关，并在另一进程重启后确认工作区覆盖保留、会话覆盖清空且原七工具 schema 不变。
+两种模式都全程离线、不调用真实模型、不启动桌面、不读写真实 profile。
 
 注意：测试里的卸载与重启验证只说明隔离测试 profile 上的加载/卸载行为，
-**不等于真实回退**；真实回退仍走部署方既有授权与原配置备份。
+**不等于真实回退**；真实回退仍走部署方既有授权与原配置备份。探针中的审批 answerer 是确定性
+本地替身，不是真实交互式审批 UI；插件管理的隔离覆盖范围见上文，不等于真实宿主部署验收。

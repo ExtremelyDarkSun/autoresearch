@@ -1,5 +1,6 @@
 // GENERATED-BY: session-<UUID>（DSH agent，2026-12-02 17:28 +08:00）
-// LAST-EDIT: DSH agent，2026-12-02 18:45 +08:00（0.2.0：主会话必须当前绑定有效专题；每次装配重查；投影 v2 与注册状态回归）。
+// LAST-EDIT: DSH agent，2026-12-15 +08:00（增加 apply 第三参数注入 isPluginEnabled 的提示词动态停止/恢复回归）。
+// PREVIOUS-LAST-EDIT: DSH agent，2026-12-02 18:45 +08:00（0.2.0：主会话必须当前绑定有效专题；每次装配重查；投影 v2 与注册状态回归）。
 // PURPOSE: Host 入口接线回归：作用域（项目根 + 主会话 + 当前专题绑定）、稳定单一注册、停用与卸载、投影 v2 的绑定快照与历史证据。
 // ORIGIN: 原生 systemPrompt.section 与 sessionProjections.register 接口；topics.py 的绑定模式。
 // CUMULATIVE-DELTA: 第二版（0.2.0）。用真实临时 SQLite 正反例验证「绑定才注入、解绑立即停止注入、重绑无需重启」，并断言判定只读、子会话/其它项目/缺库一律不注入。
@@ -138,6 +139,32 @@ test('主会话当前绑定专题才注入；解绑立刻停止、重绑恢复�
     h.dispose();
     assert.equal(h.sections.length, 0);
     assert.equal(h.projections.length, 0);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test('动态门｜communication 停用时提示停止注入，重新启用立即恢复，不需要重载', async () => {
+  const f = await createFixture();
+  try {
+    bindTopic(f.db, { id: 'topic-a', sessionId: 'session-main', generation: 1 });
+    let enabled = false;
+    const calls = [];
+    const h = host();
+    apply(h.ctx, { projectRoot: f.root }, {
+      isPluginEnabled: (id, target) => { calls.push({ id, sessionId: target?.session?.id }); return id === 'communication' ? enabled : true; },
+    });
+    const agent = mainAgent(f.root);
+    h.roots.push(agent);
+    assert.equal(h.sections[0].text({ agent }), '', '停用时不得注入沟通提示');
+    assert.ok(calls.some(call => call.id === 'communication' && call.sessionId === 'session-main'));
+    enabled = true;
+    assert.equal(h.sections[0].text({ agent }), COMMUNICATION_PROMPT, '重新启用立即恢复注入');
+    enabled = false;
+    assert.equal(h.sections[0].text({ agent }), '', '再次停用立即停止注入');
+    // 投影注册与绑定读数仍存在，不因动态门被卸载。
+    assert.equal(h.projections.length, 1);
+    assert.equal(h.projections[0].init(agent.session.header, 0).bound, true);
   } finally {
     await f.cleanup();
   }

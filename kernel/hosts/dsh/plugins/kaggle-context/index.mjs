@@ -1,8 +1,9 @@
 // GENERATED-BY: portable migration from kaggle-context candidate
-// LAST-EDIT: 2026-12-15
+// LAST-EDIT: 2026-12-15，enabled 选项可传动态谓词（与布尔值兼容）；每次调用按当前谓词求值，未传保持默认关闭。
 // PURPOSE: 提供可独立接线的局部只读 provider 包装与 loadKaggleInstructions：默认关闭，只对白名单规则文件在渲染预算前减掉完整维护注释头。
 // ORIGIN: kernel/hosts/dsh/plugins/kaggle-context（自包含移植）
 // CUMULATIVE-DELTA: 首版：显式绝对 projectRoot、stat 保留原始大小与版本、仅在 streamText 单次可取消流中去头、target 映射按实例隔离、新增 loadKaggleInstructions 集成入口。
+// 追加：enabled 可为布尔或同步谓词函数；谓词抛错按停用处理，setEnabled(false) 仍可强制停用；不改变真实参数、权限或白名单。
 
 import { promises as fsp } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -202,7 +203,7 @@ async function* reducedStream(baseProvider, baseTarget, signal, chunkBytes, maxH
  * 包装一个只读 provider（只需 resolve/stat/streamText）。
  * 默认关闭；关闭时所有调用按原样委托，不改变原 provider。打开后只拦截白名单规则文件。
  * @param {{resolve:Function, stat:Function, streamText:Function}} baseProvider
- * @param {{projectRoot:string, enabled?:boolean, chunkBytes?:number, maxHeaderBytes?:number}} options
+ * @param {{projectRoot:string, enabled?:boolean|Function, chunkBytes?:number, maxHeaderBytes?:number}} options
  */
 export function createBudgetPrefixProvider(baseProvider, options = {}) {
 	if (
@@ -228,8 +229,19 @@ export function createBudgetPrefixProvider(baseProvider, options = {}) {
 		16,
 		"maxHeaderBytes",
 	);
-	let enabled = options.enabled === true;
+	let enabled = typeof options.enabled === "function" ? true : options.enabled === true;
+	const enabledPredicate = typeof options.enabled === "function" ? options.enabled : null;
 	const targetMeta = new WeakMap();
+
+	function isActive() {
+		if (!enabled) return false;
+		if (enabledPredicate === null) return true;
+		try {
+			return enabledPredicate() === true;
+		} catch {
+			return false;
+		}
+	}
 
 	function unwrap(target) {
 		if (target === null || typeof target !== "object") return target;
@@ -239,18 +251,18 @@ export function createBudgetPrefixProvider(baseProvider, options = {}) {
 
 	const provider = {
 		get enabled() {
-			return enabled;
+			return isActive();
 		},
 		isEnabled() {
-			return enabled;
+			return isActive();
 		},
 		setEnabled(value) {
 			enabled = value === true;
-			return enabled;
+			return isActive();
 		},
 
 		async resolve(pathValue, opts = {}) {
-			if (!enabled) return baseProvider.resolve(pathValue, opts);
+			if (!isActive()) return baseProvider.resolve(pathValue, opts);
 			const signal = opts?.signal;
 			checkAbort(signal);
 			const target = await baseProvider.resolve(pathValue, opts);
@@ -273,14 +285,14 @@ export function createBudgetPrefixProvider(baseProvider, options = {}) {
 		},
 
 		async stat(target, signal) {
-			if (enabled) checkAbort(signal);
+			if (isActive()) checkAbort(signal);
 			return baseProvider.stat(unwrap(target), signal);
 		},
 
 		async streamText(target, signal) {
 			const meta =
 				target !== null && typeof target === "object" ? targetMeta.get(target) : undefined;
-			if (!enabled) {
+			if (!isActive()) {
 				return baseProvider.streamText(meta === undefined ? target : meta.baseTarget, signal);
 			}
 			if (meta === undefined) return baseProvider.streamText(target, signal);

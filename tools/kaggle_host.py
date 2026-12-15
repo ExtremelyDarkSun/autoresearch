@@ -1,8 +1,9 @@
 # GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
-# LAST-EDIT: 2026-12-15 20:25 +08:00；贯通 --kaggle-context 与 --kaggle-tool-view 两个独立开关（默认关闭）。
+# LAST-EDIT: 2026-12-15 21:00 +08:00；新增 --plugin-controls（默认关）与显式 --plugin-defaults-path（新工作区默认模板）。
 # PURPOSE: 用显式输入、research.py init/layout-check、现有工作轮存储检查与 gen-profile-patch.mjs 生成 workspace-host 八组件正式片段；不复制框架整树、不写仓库/现有 profile/用户 .dsh/真实部署路径、不加载宿主。
 # ORIGIN: research.py、kernel/autoresearch/work_round.py、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs。
 # CUMULATIVE-DELTA: 新增 --kaggle-context/--kaggle-tool-view（action=store_true，默认关；仅两开关为真时写入对应布尔键）；八组件与默认片段结构保持不变；fragment.yml 仍不代表已加载或已生效。
+# 追加：--plugin-controls 为显式 opt-in（默认不写键、保持原七工具/加载兼容）；--plugin-defaults-path 仅随 --plugin-controls 使用且必须是外部绝对路径，不读取/创建模板；返回结果如实记录开关。
 from __future__ import annotations
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -15,7 +16,9 @@ SESSION_RE = re.compile(r'session-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 MODEL_RE = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9._:/-]*')
 FRAMEWORK_FILES = ('research.py', 'kernel/autoresearch/work_round.py',
                    'kernel/hosts/dsh/tools/gen-profile-patch.mjs',
-                   'kernel/hosts/dsh/plugins/workspace-host/index.mjs')
+                   'kernel/hosts/dsh/plugins/workspace-host/index.mjs',
+                   'kernel/hosts/dsh/plugins/workspace-host/switches.mjs',
+                   'kernel/hosts/dsh/plugins/workspace-host/controls.mjs')
 
 class HostError(ValueError):
     """显式拒绝或真实失败；命令行以 JSON 输出并非零退出。"""
@@ -82,7 +85,8 @@ def _check_workspace(workspace):
         raise HostError('工作区只读校验期间状态文件发生变化，拒绝继续')
 
 def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
-              kaggle_context=False, kaggle_tool_view=False):
+              kaggle_context=False, kaggle_tool_view=False,
+              plugin_controls=False, plugin_defaults_path=None):
     node = shutil.which('node')
     if not node:
         raise HostError('需要 Node.js 24：PATH 上找不到 node')
@@ -95,6 +99,10 @@ def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
         host['kaggleContext'] = True
     if kaggle_tool_view:
         host['kaggleToolView'] = True
+    if plugin_controls:
+        host['pluginControls'] = True
+    if plugin_defaults_path is not None:
+        host['pluginDefaultsPath'] = plugin_defaults_path
     deployment = {'workspace': str(workspace), 'plugins': {'workspace-host': host}}
     with tempfile.TemporaryDirectory(prefix='kaggle-host-') as tmp:
         deployment_path = Path(tmp) / 'deployment.json'
@@ -115,14 +123,26 @@ def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
         raise HostError('生成的片段缺少 kaggleContext: true')
     if kaggle_tool_view and 'kaggleToolView: true' not in text:
         raise HostError('生成的片段缺少 kaggleToolView: true')
+    if plugin_controls and 'pluginControls: true' not in text:
+        raise HostError('生成的片段缺少 pluginControls: true')
+    if not plugin_controls and 'pluginControls' in text:
+        raise HostError('未启用 --plugin-controls 时片段不得包含 pluginControls')
+    if plugin_defaults_path is not None and 'pluginDefaultsPath:' not in text:
+        raise HostError('生成的片段缺少 pluginDefaultsPath')
     return fragment
 
 def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, session, out,
-            kaggle_context=False, kaggle_tool_view=False):
+            kaggle_context=False, kaggle_tool_view=False,
+            plugin_controls=False, plugin_defaults_path=None):
     """创建全新独立工作区（或只读校验已有工作区），只在新目录写出 fragment.yml。"""
-    for label, value in (('--kaggle-context', kaggle_context), ('--kaggle-tool-view', kaggle_tool_view)):
+    for label, value in (('--kaggle-context', kaggle_context), ('--kaggle-tool-view', kaggle_tool_view),
+                         ('--plugin-controls', plugin_controls)):
         if not isinstance(value, bool):
             raise HostError(f'{label} 必须是布尔值')
+    if plugin_defaults_path is not None and not isinstance(plugin_defaults_path, str):
+        raise HostError('--plugin-defaults-path 必须是路径字符串')
+    if plugin_defaults_path is not None and not plugin_controls:
+        raise HostError('--plugin-defaults-path 需要同时显式 --plugin-controls')
     missing = [item for item in FRAMEWORK_FILES if not (REPO / item).is_file()]
     if missing:
         raise HostError('本仓库缺少框架入口：' + '、'.join(missing))
@@ -151,6 +171,18 @@ def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, ses
         raise HostError('--out 路径不能包含 .dsh 段或以 profiles 开头的目录段')
     if out_path.exists() or out_path.is_symlink():
         raise HostError(f'--out 必须是尚不存在的新目录：{out_path}')
+    defaults_path = None
+    if plugin_defaults_path is not None:
+        defaults_path = _resolve(_abs(plugin_defaults_path, '--plugin-defaults-path'))
+        blocked_defaults = (_within(defaults_path, REPO) or _within(defaults_path, runtime)
+                            or any(_within(defaults_path, root) for root in _protected_roots())
+                            or _overlap(defaults_path, sdk_profile) or _within(defaults_path, project))
+        if blocked_defaults:
+            raise HostError(f'--plugin-defaults-path 必须是独立于工作区/仓库/真实配置的外部绝对路径：{defaults_path}')
+        if any(part == '.dsh' or part.startswith('profiles') for part in defaults_path.parts):
+            raise HostError('--plugin-defaults-path 不能位于 .dsh 或 profiles 段内')
+        if defaults_path.exists() and (defaults_path.is_symlink() or not defaults_path.is_file()):
+            raise HostError(f'--plugin-defaults-path 已存在但不是普通文件：{defaults_path}')
     if _overlap(out_path, project):
         raise HostError('--out 不能与工作区相同或互相嵌套')
     if project.exists() or project.is_symlink():
@@ -163,14 +195,20 @@ def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, ses
         if not (project / '.autoresearch/runtime.sqlite3').is_file():
             raise HostError('research.py init 返回成功但没有生成空工作区状态库')
     workspace = _resolve(project, strict=True)
+    if not initialized and plugin_defaults_path is not None:
+        raise HostError('--plugin-defaults-path 仅用于新工作区；现有工作区不接受新默认模板（避免污染已存在 ws）')
     _check_workspace(workspace)
     fragment = _generate(workspace, runtime, sdk_profile, provider, model, session, out_path,
-                         kaggle_context=kaggle_context, kaggle_tool_view=kaggle_tool_view)
+                         kaggle_context=kaggle_context, kaggle_tool_view=kaggle_tool_view,
+                         plugin_controls=plugin_controls,
+                         plugin_defaults_path=str(defaults_path) if defaults_path is not None else None)
     return {'ok': True, 'status': 'fragment-ready-not-loaded', 'initialized_workspace': initialized,
             'framework_root': str(REPO), 'project_root': str(workspace), 'runtime_root': str(runtime),
             'sdk_profile_dir': str(sdk_profile), 'provider': provider, 'model': model, 'session': session,
             'fragment': str(fragment), 'fragment_sha256': _digest(fragment), 'components': list(COMPONENTS),
             'kaggle_context': kaggle_context, 'kaggle_tool_view': kaggle_tool_view,
+            'plugin_controls': plugin_controls,
+            'plugin_defaults_path': str(defaults_path) if defaults_path is not None else None,
             'host_loaded': False, 'model_behavior_verified': False}
 
 def build_parser():
@@ -190,6 +228,10 @@ def build_parser():
                         help='透传 kaggleContext=true（默认关闭；只写配置，不自动接入 SDK 指令加载）')
     parser.add_argument('--kaggle-tool-view', action='store_true',
                         help='透传 kaggleToolView=true（默认关闭；宿主加载后按会话/cwd/权限投影工具展示）')
+    parser.add_argument('--plugin-controls', action='store_true',
+                        help='显式 opt-in：透传 pluginControls=true 注册 workspace_plugins 管理入口（默认关，原七工具/加载不变）')
+    parser.add_argument('--plugin-defaults-path', default=None,
+                        help='与新工作区默认模板文件同级的外部绝对路径（仅随 --plugin-controls 使用；不读取/创建模板）')
     return parser
 
 def main(argv=None):
@@ -198,7 +240,8 @@ def main(argv=None):
         result = prepare(project_root=args.project_root, runtime_root=args.runtime_root,
                          sdk_profile_dir=args.sdk_profile_dir, provider=args.provider,
                          model=args.model, session=args.session, out=args.out,
-                         kaggle_context=args.kaggle_context, kaggle_tool_view=args.kaggle_tool_view)
+                         kaggle_context=args.kaggle_context, kaggle_tool_view=args.kaggle_tool_view,
+                         plugin_controls=args.plugin_controls, plugin_defaults_path=args.plugin_defaults_path)
     except HostError as exc:
         result = {'ok': False, 'status': 'rejected', 'error': str(exc), 'host_loaded': False}
     except Exception as exc:

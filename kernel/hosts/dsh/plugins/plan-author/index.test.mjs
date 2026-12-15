@@ -1,5 +1,6 @@
 // GENERATED-BY: 上游生成会话（身份已脱敏） (DSH agent, 2026-11-28)
-// LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
+// LAST-EDIT: DSH agent（2026-12-15 +08:00）。追加动态门 isPluginEnabled 用例：停用拒绝/提示为空/不派子会话，重新启用同实例同身份续接。
+// PREVIOUS-LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
 //   新增两条针对性回归：①分工口径落到工具说明/父会话提示/loaded.json；②【职责边界】每轮都发（第二轮也带，
 //   覆盖旧首轮要求）。既有身份、续接、只读空工具表、落盘、投影测试一律不改。
 // PURPOSE: 离线验证插件接线：工具挂载、首轮独立会话、同工作流续接、只读空工具表、
@@ -29,7 +30,8 @@ async function harness(options = {}) {
   const host = createHost({ ...options, root });
   // 夹具的 profileDir 是临时目录、本机也不保证有宿主 profile：离线基线**一律**用 defineTool 替身，
   // 不探测本机 profile（否则「离线」会隐含依赖某台机器装了 @deepseek-ai/dsh-tools）。
-  const dependencies = { continuationSdk: host.sdk, defineTool: options.defineTool ?? defineToolStandIn };
+  const dependencies = { continuationSdk: host.sdk, defineTool: options.defineTool ?? defineToolStandIn,
+    ...(typeof options.isPluginEnabled === 'function' ? { isPluginEnabled: options.isPluginEnabled } : {}) };
   await apply(host.ctx, {
     // 本插件出厂关闭（移植差异）：测试必须显式打开，否则什么都不挂。
     enabled: true,
@@ -631,6 +633,40 @@ test('投影失败不假完整：sha 与正文不符时只给警告，不投全�
   const text = h.sectionText('plan-author-current-plan');
   assert.match(text, /未通过完整性校验/);
   assert.ok(!text.includes(body), 'sha 不符时不得把正文当完整方案投放');
+});
+
+test('动态开关｜停用方案作者：工具挂载但明确拒绝、提示为空、不派子会话；重新启用同实例同身份续接', async () => {
+  let enabled = false;
+  const calls = [];
+  const h = await harness({ isPluginEnabled: (id, agent) => { calls.push({ id, sessionId: agent?.session?.id }); return enabled; } });
+  assert.ok(h.tool, '停用是逻辑门，不卸载已挂载工具');
+  assert.equal(h.sectionText('plan-author'), '', '停用时方案作者提示投影为空');
+  assert.equal(h.sectionText('plan-author-current-plan'), '', '停用时当前方案投影也为空');
+  await assert.rejects(() => h.invoke(h.host.args()), /方案作者已被当前作用域停用|PLAN_AUTHOR_DISABLED/);
+  assert.equal(h.host.starts.length, 0, '停用不得派作者子会话');
+  assert.ok(calls.some(call => call.id === 'plan-author' && call.sessionId === 'root-plan'));
+  // 重新启用：同一实例直接可用，无需重载或重新 apply。
+  enabled = true;
+  assert.match(h.sectionText('plan-author'), /研究框架/);
+  const first = JSON.parse(await h.invoke(h.host.args()));
+  assert.equal(first.ok, true);
+  assert.equal(first.plan_version, 'v1');
+  assert.equal(h.host.starts.length, 1);
+  assert.match(h.sectionText('plan-author-current-plan'), /版本：v1/);
+  // 再次停用：已有工作流身份保留且不能派发；重新启用后仍续接同一 childId 到 v2。
+  enabled = false;
+  const args2 = h.host.args();
+  args2.design.baseline_version = 'v1';
+  await assert.rejects(() => h.invoke(args2), /方案作者已被当前作用域停用|PLAN_AUTHOR_DISABLED/);
+  assert.equal(h.host.starts.length, 1, '停用时不得新建或派发子会话');
+  assert.equal(h.sectionText('plan-author-current-plan'), '');
+  enabled = true;
+  const args3 = h.host.args();
+  args3.design.baseline_version = 'v1';
+  const second = JSON.parse(await h.invoke(args3));
+  assert.equal(second.plan_version, 'v2');
+  assert.equal(second.conversation.sessionId, first.conversation.sessionId, '重新启用后仍是同一续接身份');
+  assert.equal(h.host.starts.length, 1);
 });
 
 /** 可选对照用例的跳过原因：默认不探测本机 profile，必须显式打开并且本机能解析到官方包才跑。 */

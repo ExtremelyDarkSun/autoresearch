@@ -1,5 +1,5 @@
 // GENERATED-BY: DSH 子 agent，2026-12-04 +08:00。
-// LAST-EDIT: DSH 子 agent，2026-12-04 +08:00。
+// LAST-EDIT: DSH 子 agent，2026-12-15 +08:00（增加动态门 isPluginEnabled 回归：communication/goal-observer/question-handoff 停用不转交、不反馈、不派修，迟到 followup 抑制，已转交 receipt 仍可 settle）。
 // PURPOSE: 提问转交薄桥的离线确定性回归：未绑定/读库失败/子会话/其它项目完全 next()；服务缺失或 API 不符时 GUI 不受影响且
 //   主 agent 收到可见失败反馈 + frameworkRepair.submit(wait:false)；notify 抛错/拒绝也不静默；答复先到/后到只 settle 一次；
 //   GUI 拒绝走 cancel；legacy 用 WeakMap 区分真实重问；goal 暂停时不 followup 唤醒。
@@ -139,6 +139,88 @@ test('未绑定 / 读库失败 / 子会话 / 其它项目：完全 next()，不�
     assert.equal(notifyCalls, 0, `${scenario.name}：不得转交`);
     assert.equal(followups.length, 0, `${scenario.name}：不得反馈`);
     assert.equal(notices.length, 0, `${scenario.name}：不得写会话 notice`);
+  }
+});
+
+test('动态门｜communication、goal-observer 或 question-handoff 停用：完全 next()，不转交、不反馈、不自动派修', async () => {
+  for (const [label, off] of [['communication', 'communication'], ['goal-observer', 'goal-observer'], ['question-handoff', 'question-handoff']]) {
+    const { agent, followups, notices } = makeAgent();
+    let notifyCalls = 0;
+    let submits = 0;
+    const { ctx } = makeCtx({
+      roots: [agent],
+      services: {
+        goalObserver: { questionHandoffApi: HANDOFF_API, notifyQuestion: () => { notifyCalls++; return Promise.resolve({ api: HANDOFF_API, ok: true }); } },
+        frameworkRepair: { submit: async () => { submits++; return { requestId: 'r', status: 'dispatched' }; } },
+      },
+    });
+    const handler = createQuestionBridgeHandler(ctx, {
+      projectRoot: ROOT, query: bound,
+      isPluginEnabled: (id, target) => { assert.equal(target, agent); return id !== off; },
+    });
+    let nextCalls = 0;
+    const answer = { answers: [{ id: 'q1', selected: ['A'] }] };
+    const result = await handler({ agent, questions }, () => { nextCalls++; return Promise.resolve(answer); });
+    assert.equal(result, answer, `${label} 停用：GUI 答案必须原样返回`);
+    assert.equal(nextCalls, 1, `${label} 停用：next 只能一次`);
+    await tick(); await tick();
+    assert.equal(notifyCalls, 0, `${label} 停用：不得转交观察者`);
+    assert.equal(followups.length, 0, `${label} 停用：不得 followup`);
+    assert.equal(notices.length, 0, `${label} 停用：不得 append notice`);
+    assert.equal(submits, 0, `${label} 停用：不得自动提交修复`);
+  }
+});
+
+test('动态门｜转交后停用：迟到失败 followup 抑制；已交给观察者的 receipt 仍按答案 settle', async () => {
+  // ① 转交后、notify 失败前停用：迟到的失败反馈与自动修复提交都不得发生。
+  {
+    let enabled = true;
+    const { agent, followups, notices } = makeAgent();
+    const gate = deferred();
+    let submits = 0;
+    const { ctx } = makeCtx({
+      roots: [agent],
+      services: {
+        goalObserver: { questionHandoffApi: HANDOFF_API, notifyQuestion: () => gate.promise },
+        frameworkRepair: { submit: async () => { submits++; return {}; } },
+      },
+    });
+    const handler = createQuestionBridgeHandler(ctx, {
+      projectRoot: ROOT, query: bound,
+      isPluginEnabled: (id, target) => { assert.equal(target, agent); return ['communication', 'goal-observer', 'question-handoff'].includes(id) ? enabled : true; },
+    });
+    const answer = { answers: [] };
+    await handler({ agent, questions }, () => Promise.resolve(answer));
+    enabled = false;
+    gate.reject(new Error('observer down'));
+    await tick(); await tick();
+    assert.equal(followups.length, 0, '停用后迟到失败 followup 必须抑制');
+    assert.equal(notices.length, 0, '停用后不得 append notice');
+    assert.equal(submits, 0, '停用后不得自行补交修复');
+  }
+  // ② 转交已交给观察者后停用：不能撤回已交付，但真人答案仍要 settle 原 receipt，不产生 followup。
+  {
+    let enabled = true;
+    const { agent, followups, notices } = makeAgent();
+    const gate = deferred();
+    const { receipt, record } = makeReceipt();
+    const { ctx } = makeCtx({
+      roots: [agent],
+      services: { goalObserver: { questionHandoffApi: HANDOFF_API, notifyQuestion: () => gate.promise } },
+    });
+    const handler = createQuestionBridgeHandler(ctx, {
+      projectRoot: ROOT, query: bound,
+      isPluginEnabled: (id, target) => { assert.equal(target, agent); return ['communication', 'goal-observer', 'question-handoff'].includes(id) ? enabled : true; },
+    });
+    const answer = { answers: [{ id: 'q1', selected: ['A'] }] };
+    const pending = handler({ agent, questions }, () => Promise.resolve(answer));
+    enabled = false;
+    gate.resolve(receipt);
+    assert.equal(await pending, answer);
+    await until(() => record.settled === 1, '停用后原 receipt 仍 settle');
+    assert.equal(record.values[0], answer);
+    assert.equal(followups.length, 0);
+    assert.equal(notices.length, 0);
   }
 });
 

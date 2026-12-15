@@ -3,7 +3,7 @@
   "kind": "dsh-host-source-overlay",
   "purpose": "当前构建的派生清单；原 MANIFEST.json 是导出时的历史证据，不用本文件改写它，也不表示已部署。",
   "note": "base 字段只固定内容标识（内容 sha256 + snapshot kind），不是执行许可：未部署、未加载、未移植。",
-  "generated_at_utc": "2026-12-15T12:23:04Z",
+  "generated_at_utc": "2026-12-15T13:56:57Z",
   "base": {
     "manifest_path": "MANIFEST.json",
     "manifest_sha256": "d236bb0675fa096e5b84d37f7954b5bb71927424c59e970d1c01995ba681cf79",
@@ -96,7 +96,7 @@
       "原 MANIFEST 的 generated（含导出时 README sha）、conversions、summary、excluded 是导出历史记录，本清单不改写，也不要求那些字节仍与磁盘一致。"
     ]
   },
-  "entries_sha256": "fcdfd2db95381b7cf6aca9eb6fd5ea6998a714f5cb71bde9fed2edd2f19b6f5f",
+  "entries_sha256": "a879cc07e6bb789bd0803e12fae78459ff8645f5ebb73c58580dd7181e16df6d",
   "entries": [
     {
       "export_path": "dsh-communication/README.md",
@@ -202,8 +202,8 @@
         "bytes": 11432
       },
       "current": {
-        "sha256": "527c2cd5828e9b5e46bfcf0f554a8a57c84945fdea6a95618eb25e713d79928c",
-        "bytes": 13044
+        "sha256": "6da2a8bb8879d1fdc25e978a8a9a2f382d0520f5cfbf675e559e7e540e710e56",
+        "bytes": 14429
       }
     },
     {
@@ -214,8 +214,8 @@
         "bytes": 4144
       },
       "current": {
-        "sha256": "d3a36d5c3dd8ba5cc8b99980992a145ac4bdb01672a9327b5d5c409faa3b5fad",
-        "bytes": 4815
+        "sha256": "cb45cf5e12fd2aca954ccae4d4ef8bc1de07170b237c88175da50cc18f80c8a2",
+        "bytes": 5742
       }
     },
     {
@@ -262,8 +262,8 @@
         "bytes": 27324
       },
       "current": {
-        "sha256": "2ffb3b5581bb4dc5aafcc4e57542fc1e5e01756f9b215935bea02948dc7baf12",
-        "bytes": 27476
+        "sha256": "2ce83810c3c029bea4694b03396cf133d669c02793bbebed56fc0b7187956206",
+        "bytes": 29141
       }
     },
     {
@@ -274,8 +274,8 @@
         "bytes": 27090
       },
       "current": {
-        "sha256": "1a946dbc06f6ca0d64d2b8fd07b8625f6934ddc98c2c1cc0f3f6684e2daa5020",
-        "bytes": 28340
+        "sha256": "32e99cdd4b29a706eff28c4b4ea89fa3e25fbb66607d77e986277f666810347b",
+        "bytes": 32689
       }
     },
     {
@@ -754,8 +754,8 @@
         "bytes": 14616
       },
       "current": {
-        "sha256": "dcb17c8e9902ec0023a43019c568f5185ff3f144fb5f5f4d98b1d0cff5876925",
-        "bytes": 17290
+        "sha256": "32172695669b02276db6e073221f28ecbd239ceb53721b6995a6e8f0bff2d445",
+        "bytes": 18460
       }
     },
     {
@@ -780,6 +780,15 @@
       "current": {
         "sha256": "a8412d90cba0e7ba5c1882f8da5a0bbb5c856c10ff5ca7b8d6102cf0befbc891",
         "bytes": 16982
+      }
+    },
+    {
+      "export_path": "dsh-self-repair/workspace-readonly.test.mjs",
+      "state": "added",
+      "base": null,
+      "current": {
+        "sha256": "7a82fcdf27b1aa59e1b1e381e88abf1f7c3525f7c087323c1614e5cc0da2875e",
+        "bytes": 6004
       }
     },
     {
@@ -1447,12 +1456,12 @@
     }
   ],
   "summary": {
-    "total": 113,
+    "total": 114,
     "unchanged": 73,
     "modified": 37,
-    "added": 3,
+    "added": 4,
     "deleted": 0,
     "base_included": 110,
-    "changed_total": 40
+    "changed_total": 41
   }
 }

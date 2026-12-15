@@ -1,8 +1,8 @@
 // GENERATED-BY: DSH subagent kaggle-host-probe, 2026-12-15
-// LAST-EDIT: 2026-12-15；默认模式改为调用仓库自有 tools/kaggle_host.py 生成片段并按字节原样装载。
-// PURPOSE: 在隔离测试 profile 中由真实 DSH Loader 验证 workspace-host 八组件、七工具 schema、作用域、卸载及另一进程恢复后消失；不联网、不调用真实模型、不写真实 profile、不启动桌面。
-// ORIGIN: tools/kaggle_host.py、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、DSH app-boot/Loader/AgentLoop/ToolRuntime。
-// CUMULATIVE-DELTA: 首版重写：删除 --fragment 外部片段分支与路径重绑；默认只创建隔离环境并调用 kaggle_host.py，把生成的 fragment.yml 按字节原样装入全新隔离测试 profile；--out 默认系统临时目录并拒绝仓库、真实配置与部署路径。
+// LAST-EDIT: 2026-12-15；新增可选 --plugin-controls 真实宿主验证（workspace_plugins 管理工具、运行中切换/还原、身份拒绝、卸载与跨进程重启、原七工具定义不变），复核补充 plugins.isEnabled 会话 id gate 与停用后真实工具执行拒绝，默认模式保持原七工具检查。
+// PURPOSE: 在隔离测试 profile 中由真实 DSH Loader 验证 workspace-host 八组件、七工具 schema、作用域、卸载及另一进程恢复后消失；可选 --plugin-controls 额外验证管理工具、开关与持久化；不联网、不调用真实模型、不写真实 profile、不启动桌面。
+// ORIGIN: tools/kaggle_host.py、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、controls.mjs、switches.mjs、DSH app-boot/Loader/AgentLoop/ToolRuntime、DSH user-approval。
+// CUMULATIVE-DELTA: 首版重写：删除 --fragment 外部片段分支与路径重绑；默认只创建隔离环境并调用 kaggle_host.py，把生成的 fragment.yml 按字节原样装入全新隔离测试 profile；--out 默认系统临时目录并拒绝仓库、真实配置与部署路径。追加：可选 --plugin-controls 仅在该模式传入 CLI 开关与隔离默认模板，验证 workspace_plugins 额外工具、会话/工作区/默认值切换与还原、真宿主 approval 拒绝/允许、身份拒绝、卸载与跨进程重启；默认模式不挂审批、不初始化开关状态。
 
 import fs from 'node:fs/promises'
 import fss from 'node:fs'
@@ -22,6 +22,7 @@ const TOOLS = Object.freeze([
   'framework_repair', 'propose_experiment_plan', 'self_repair', 'submit_topic_report',
   'tool_catalog_gap', 'tool_catalog_scaffold', 'work_round',
 ])
+const CONTROLS_TOOL = 'workspace_plugins'
 const REQUIRED_PACKAGE_DIRS = Object.freeze({
   '@deepseek-ai/dsh-tools': 'packages/core/tools',
   '@deepseek-ai/dsh-agent': 'packages/core/agent',
@@ -40,12 +41,14 @@ function usage() {
     '  --runtime-root <dir>  必填。真实 DSH 安装根（含 vendor/loader、packages/boot/app-boot 等）。',
     '  --out <dir>           可选。结果根目录；默认系统临时目录。拒绝仓库内、真实 .dsh/DSH 配置与部署路径。',
     '  --python <exe>        可选。Python 绝对路径；缺省从 PATH 解析。',
+    '  --plugin-controls     可选。额外验证 workspace_plugins 管理工具、运行中切换/还原与跨进程重启持久化；默认模式只验证原七工具。',
     '  --help                显示本帮助。',
     '',
     '每次运行新建 <out>/probe-<随机>/，所有 DSH_HOME/DSH_PROFILE_DIR/workspace 都在其中。',
     '默认只创建隔离空 profile 与模拟环境，调用仓库 tools/kaggle_host.py 初始化空工作区并在',
     '<run>/fragment-out/fragment.yml 生成正式片段，再按字节原样装到全新隔离测试 profile。',
-    '结果：<run>/result.json；另含 fragment-original.yml、restart-child.json 与子进程日志。',
+    '--plugin-controls 另传入 --plugin-controls 与隔离 runDir 内的默认模板路径，不写真实配置。',
+    '结果：<run>/result.json；另含 fragment-original.yml、restart-child.json、controls-restart-child.json 与子进程日志。',
     '退出码：0 全部检查通过；1 有检查失败或异常；2 参数/环境不成立。',
   ].join('\n')
 }
@@ -56,6 +59,8 @@ function parseArgs(argv) {
     const arg = argv[i]
     if (arg === '--help' || arg === '-h') out.help = true
     else if (arg === '--internal-child-absent') out.internalChildAbsent = true
+    else if (arg === '--internal-child-controls') out.internalChildControls = true
+    else if (arg === '--plugin-controls') out.pluginControls = true
     else if (arg === '--runtime-root') out.runtimeRoot = argv[++i]
     else if (arg === '--out') out.out = argv[++i]
     else if (arg === '--python') out.python = argv[++i]
@@ -258,6 +263,8 @@ async function main() {
     console.error(`--runtime-root 不指向 DSH 安装根：${runtimeRoot}`); return 2
   }
   if (args.internalChildAbsent) return childAbsent(args, runtimeRoot)
+  if (args.internalChildControls) return childControls(args, runtimeRoot)
+  const pluginControls = args.pluginControls === true
   const probePath = fileURLToPath(import.meta.url)
   const repoRoot = await fs.realpath(path.resolve(import.meta.dirname, '..'))
   const outRoot = await resolveThroughExisting(args.out ?? os.tmpdir())
@@ -282,6 +289,8 @@ async function main() {
   const localDir = path.join(runDir, 'local')
   const storeDir = path.join(runDir, 'session-store')
   const restartStore = path.join(runDir, 'restart-session-store')
+  const controlsRestartStore = path.join(runDir, 'controls-restart-session-store')
+  const pluginDefaultsPath = path.join(runDir, 'plugin-defaults.json')
   const workspace = path.join(runDir, 'ws')
   const outsideDir = path.join(runDir, 'outside')
   const python = resolvePython(args.python)
@@ -295,7 +304,8 @@ async function main() {
   for (const key of Object.keys(process.env)) if (key.startsWith('DSH_')) delete process.env[key]
   Object.assign(process.env, { DSH_HOME: dshHome, DSH_PROFILE_DIR: profileDir, PYTHONDONTWRITEBYTECODE: '1', DSH_TELEMETRY_DISABLED: '1' })
 
-  for (const dir of [dshHome, profileDir, sdkProfileDir, localDir, storeDir, restartStore, outsideDir]) await fs.mkdir(dir, { recursive: true })
+  const runDirs = [dshHome, profileDir, sdkProfileDir, localDir, storeDir, restartStore, outsideDir, ...(pluginControls ? [controlsRestartStore] : [])]
+  for (const dir of runDirs) await fs.mkdir(dir, { recursive: true })
   const profilePackage = JSON.stringify({ name: 'kaggle-host-probe-profile', private: true, dsh: { profile: { bundles: [] } } }) + '\n'
   for (const dir of [sdkProfileDir, profileDir]) {
     await fs.writeFile(path.join(dir, 'package.json'), profilePackage)
@@ -322,12 +332,15 @@ async function main() {
       external_actions: false,
       real_model_used: false,
       real_profile_used: false,
+      plugin_controls: pluginControls,
+      ...(pluginControls ? { plugin_defaults_path: pluginDefaultsPath } : {}),
     },
     simulation: {
       session: 'synthetic session id created by real AgentLoop/AgentRegistry',
       llm_adapter: 'offline LlmAdapter registered for the fragment provider; stream throws if called',
       goals_service: 'minimal host service returning null; no goal/topic/observer run',
       host_plugin: 'real workspace-host imported and mounted by real DSH Loader from the fragment',
+      approvals: pluginControls ? 'real DSH user-approval service with a deterministic local answerer (no human UI, no network)' : 'not mounted in default mode',
     },
     checks: [],
     errors: [],
@@ -338,8 +351,9 @@ async function main() {
   }
   const patchPath = path.join(profileDir, 'cordis.patch.yml')
   const configPath = path.join(profileDir, 'cordis.yml')
-  check('all probe writable paths are under run_dir', [dshHome, profileDir, sdkProfileDir, fragmentOut, workspace, localDir, storeDir, restartStore, outsideDir, patchPath, configPath]
-    .every(item => within(runDir, item)))
+  const writablePaths = [dshHome, profileDir, sdkProfileDir, fragmentOut, workspace, localDir, storeDir, restartStore, outsideDir, patchPath, configPath,
+    ...(pluginControls ? [pluginDefaultsPath, controlsRestartStore] : [])]
+  check('all probe writable paths are under run_dir', writablePaths.every(item => within(runDir, item)))
   const yaml = await loadYaml(runtimeRoot)
   let ctx
   let lf
@@ -360,7 +374,7 @@ async function main() {
     let appliedBytes
 
     result.scope.mode = 'kaggle-host-generated'
-    const pythonRun = runSync([
+    const pythonArgs = [
       python, '-X', 'utf8', '-B', path.join(repoRoot, 'tools', 'kaggle_host.py'),
       '--project-root', workspace,
       '--runtime-root', runtimeRoot,
@@ -369,7 +383,9 @@ async function main() {
       '--model', 'offline',
       '--session', sessionId,
       '--out', fragmentOut,
-    ], { cwd: runDir, env, timeout: 180000 })
+    ]
+    if (pluginControls) pythonArgs.push('--plugin-controls', '--plugin-defaults-path', pluginDefaultsPath)
+    const pythonRun = runSync(pythonArgs, { cwd: runDir, env, timeout: 180000 })
     await fs.writeFile(path.join(runDir, 'kaggle-host.stdout.log'), pythonRun.stdout ?? '')
     await fs.writeFile(path.join(runDir, 'kaggle-host.stderr.log'), pythonRun.stderr ?? '')
     if (pythonRun.status !== 0) {
@@ -386,6 +402,16 @@ async function main() {
       fragment: kaggleHost.fragment,
       fragment_sha256: kaggleHost.fragment_sha256,
       host_loaded: kaggleHost.host_loaded,
+      plugin_controls: kaggleHost.plugin_controls,
+      plugin_defaults_path: kaggleHost.plugin_defaults_path ?? null,
+    }
+    if (kaggleHost.plugin_controls !== pluginControls) throw new Error('kaggle_host.py 返回的 plugin_controls 与调用参数不一致')
+    if (pluginControls) {
+      if (typeof kaggleHost.plugin_defaults_path !== 'string' || canon(kaggleHost.plugin_defaults_path) !== canon(pluginDefaultsPath)) {
+        throw new Error('kaggle_host.py 返回的默认模板路径不是本次隔离路径')
+      }
+    } else if (kaggleHost.plugin_defaults_path !== null) {
+      throw new Error('默认模式不应返回 plugin_defaults_path')
     }
     check('kaggle_host.py initialized isolated workspace', kaggleHost.initialized_workspace === true &&
       fss.existsSync(path.join(workspace, '.autoresearch', 'runtime.sqlite3')) &&
@@ -410,6 +436,12 @@ async function main() {
     if (canon(cfg.pythonExecutable) !== canon(python)) throw new Error('生成片段没有使用本次解析的 Python')
     if (cfg.goalObserver?.rootSessionIds?.length !== 1 || cfg.goalObserver.rootSessionIds[0] !== sessionId) throw new Error('生成片段的目标会话与本次合成会话不一致')
     if ('installationNonce' in cfg) throw new Error('仓库自有片段不应包含 installationNonce')
+    if (pluginControls) {
+      if (appliedText.includes('pluginControls: true') === false || cfg.pluginControls !== true) throw new Error('开关模式片段必须包含 pluginControls: true')
+      if (typeof cfg.pluginDefaultsPath !== 'string' || canon(cfg.pluginDefaultsPath) !== canon(pluginDefaultsPath)) throw new Error('开关模式片段没有使用本次隔离默认模板路径')
+    } else if ('pluginControls' in cfg || 'pluginDefaultsPath' in cfg) {
+      throw new Error('默认模式片段不应包含 pluginControls/pluginDefaultsPath')
+    }
     appliedBytes = fragmentBytes
     await fs.writeFile(patchPath, appliedBytes)
     if (!(await fs.readFile(patchPath)).equals(fragmentBytes)) throw new Error('片段未按字节原样装入测试 profile')
@@ -436,6 +468,8 @@ async function main() {
       components_in_fragment: appliedCfg.components,
       provider,
       model,
+      plugin_controls: appliedCfg.pluginControls === true,
+      plugin_defaults_path: appliedCfg.pluginDefaultsPath ?? null,
     }
     check('generated fragment installed byte-for-byte', (await fs.readFile(patchPath)).equals(fragmentBytes))
 
@@ -462,6 +496,12 @@ async function main() {
     ctx.llm.registerAdapter([provider], adapter)
     ctx.provide('goals', { get: () => null, disarm: () => ({ activation: 'disarmed' }) })
     ctx.provide('profileContext', profileContext)
+    if (pluginControls) {
+      const approvalModule = await import(pathToFileURL(path.join(runtimeRoot, 'packages', 'interaction', 'user-approval', 'lib', 'index.js')).href)
+      const approvalFiber = ctx.plugin(approvalModule.default, { policy: 'ask' })
+      await approvalFiber.await()
+      if (!ctx.get('approval', false)) throw new Error('真实 approval 服务未激活')
+    }
 
     lf = ctx.plugin(mods.Loader)
     await lf.await()
@@ -500,10 +540,20 @@ async function main() {
 
     const schemas = ctx.tools.schemas(target)
     const workspaceSchemas = schemas.filter(tool => TOOLS.includes(tool.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    const controlSchemas = schemas.filter(tool => tool.name === CONTROLS_TOOL)
+    const allWorkspaceToolNames = schemas.filter(tool => TOOLS.includes(tool.name) || tool.name === CONTROLS_TOOL).map(tool => tool.name).sort()
     const schemaRows = workspaceSchemas.map(tool => ({
       name: tool.name,
       parameters_type: tool.parameters?.type,
       property_count: Object.keys(tool.parameters?.properties ?? {}).length,
+      required: tool.parameters?.required ?? [],
+      additionalProperties: tool.parameters?.additionalProperties,
+    }))
+    const controlSchemaRows = controlSchemas.map(tool => ({
+      name: tool.name,
+      parameters_type: tool.parameters?.type,
+      property_count: Object.keys(tool.parameters?.properties ?? {}).length,
+      properties: Object.keys(tool.parameters?.properties ?? {}).sort(),
       required: tool.parameters?.required ?? [],
       additionalProperties: tool.parameters?.additionalProperties,
     }))
@@ -513,11 +563,35 @@ async function main() {
       all_visible: schemas.map(tool => tool.name).sort(),
       schemas: schemaRows,
       schema_sha256: sha256(JSON.stringify(workspaceSchemas)),
+      workspace_tool_names: allWorkspaceToolNames,
+      plugin_controls: pluginControls,
+      control_schemas: controlSchemaRows,
     }
     check('exactly seven workspace tools registered', workspaceSchemas.length === TOOLS.length &&
       workspaceSchemas.map(tool => tool.name).join('|') === [...TOOLS].sort().join('|'), result.tools.actual)
     for (const row of schemaRows) {
       check(`tool schema ${row.name}`, row.parameters_type === 'object' && row.property_count > 0, row)
+    }
+    if (pluginControls) {
+      const control = controlSchemas[0]
+      const properties = control?.parameters?.properties ?? {}
+      check('workspace_plugins management tool registered once', controlSchemas.length === 1, controlSchemaRows)
+      check('workspace_plugins schema shape', control?.parameters?.type === 'object' &&
+        control?.parameters?.additionalProperties === false &&
+        Array.isArray(control?.parameters?.required) && control.parameters.required.includes('action') &&
+        Array.isArray(properties.action?.enum) && ['status', 'enable', 'disable', 'reset', 'undo'].every(value => properties.action.enum.includes(value)) &&
+        Array.isArray(properties.scope?.enum) && ['session', 'workspace', 'defaults'].every(value => properties.scope.enum.includes(value)) &&
+        properties.plugin?.type === 'string', controlSchemaRows[0])
+      check('workspace tools are original seven plus management tool', allWorkspaceToolNames.length === TOOLS.length + 1 &&
+        allWorkspaceToolNames.join('|') === [...TOOLS, CONTROLS_TOOL].sort().join('|'), allWorkspaceToolNames)
+      check('outside and subagent do not see workspace_plugins',
+        !ctx.tools.schemas(outside).some(tool => tool.name === CONTROLS_TOOL) &&
+        !ctx.tools.schemas(child).some(tool => tool.name === CONTROLS_TOOL) &&
+        !ctx.tools.schemas(outside).some(tool => TOOLS.includes(tool.name)) &&
+        !ctx.tools.schemas(child).some(tool => TOOLS.includes(tool.name)))
+    } else {
+      check('default mode does not register workspace_plugins', controlSchemas.length === 0 && allWorkspaceToolNames.length === TOOLS.length &&
+        api.pluginControls === false && !fss.existsSync(path.join(workspace, '.autoresearch', 'plugin-switches.json')))
     }
 
     const observation = await api.installationObservation(targetSession)
@@ -560,19 +634,412 @@ async function main() {
     check('subagent session rejected by host observation scope', typeof childObservationError === 'string' && childObservationError.length > 0, childObservationError)
     check('observer eligibility false for outside/subagent', api.observerEligible(outsideId) === false && api.observerEligible(childId) === false)
 
+    let controlTool = null
+    if (pluginControls) {
+      const stateFile = path.join(workspace, '.autoresearch', 'plugin-switches.json')
+      const initialState = api.plugins.state(targetSession)
+      const initialSummary = {
+        controls: initialState.controls,
+        locked: initialState.locked,
+        effective: initialState.effective,
+        sources: Object.fromEntries(Object.entries(initialState.components ?? {}).map(([id, state]) => [id, state.source])),
+        observed: initialState.observed,
+      }
+      result.plugin_controls = {
+        enabled: api.pluginControls === true,
+        defaults_path: pluginDefaultsPath,
+        state_file: stateFile,
+        initial: initialSummary,
+      }
+      check('plugin controls enabled in host', api.pluginControls === true && initialState.controls === 'enabled')
+      check('plugin controls status shape from controller', initialState.sessionId === targetSession &&
+        Array.isArray(initialState.locked) && initialState.locked.includes('tool-catalog') &&
+        initialState.components?.['plan-author']?.effective === true &&
+        initialState.components?.['status-review']?.effective === true &&
+        initialState.components?.['kaggle-context']?.effective === false &&
+        initialState.components?.['kaggle-tool-view']?.effective === false,
+      { effective: initialState.effective, sources: initialSummary.sources })
+      check('plugin controls observed state reports live host and boundaries',
+        initialState.observed?.active === true &&
+        initialState.observed?.session?.id === targetSession &&
+        initialState.observed?.session?.liveRootInWorkspace === true &&
+        initialState.observed?.managementTool?.available === true &&
+        initialState.observed?.managementTool?.mountedSessions >= 1 &&
+        initialState.observed?.contextEntry?.available === true &&
+        initialState.observed?.contextEntry?.moduleLoaded === true &&
+        initialState.observed?.contextEntry?.sdkAutoConsumes === false &&
+        /当前 SDK 不能自动消费上下文入口/.test(initialState.observed?.contextEntry?.note ?? '') &&
+        initialState.observed?.toolView?.moduleLoaded === true &&
+        initialState.observed?.toolView?.boundSessions >= 1,
+      initialState.observed)
+      check('plugin controls state file initialized with frozen defaults for isolated workspace',
+        initialState.defaultsPath === pluginDefaultsPath &&
+        fss.existsSync(stateFile) &&
+        JSON.stringify(JSON.parse(await fs.readFile(stateFile, 'utf8')).frozenDefaults) === '{}' &&
+        JSON.stringify(JSON.parse(await fs.readFile(stateFile, 'utf8')).workspace) === '{}')
+      check('plugin controls gate allows live workspace root and refuses outside/subagent',
+        api.isPluginEnabled('plan-author', target) === true &&
+        api.isPluginEnabled('plan-author', targetSession) === true &&
+        api.plugins.isEnabled('plan-author', targetSession) === true &&
+        api.plugins.isEnabled('plan-author', target) === true &&
+        api.isPluginEnabled('plan-author', outside) === false &&
+        api.isPluginEnabled('plan-author', child) === false &&
+        api.pluginEpoch(target) !== null && api.pluginEpoch(outside) === null && api.pluginEpoch(child) === null)
+      check('plugins.isEnabled enforces live-root/workspace gate for session ids',
+        api.plugins.isEnabled('plan-author', targetSession) === true &&
+        api.plugins.isEnabled('plan-author', outsideId) === false &&
+        api.plugins.isEnabled('plan-author', childId) === false &&
+        api.plugins.isEnabled('plan-author', 'session-missing') === false,
+        { outside: api.plugins.isEnabled('plan-author', outsideId), child: api.plugins.isEnabled('plan-author', childId) })
+
+      const runWorkspacePlugins = async (agent, toolArgs, label) => {
+        const response = await ctx.tools.execute({
+          name: CONTROLS_TOOL, arguments: toolArgs, agent,
+          callId: `probe-controls-${label}-${randomUUID()}`,
+          signal: new AbortController().signal,
+        })
+        const text = (response.content ?? []).filter(item => item.type === 'text').map(item => item.text).join('\n')
+        let value = null
+        try { value = JSON.parse(text) } catch { /* 拒绝或未知工具不是 JSON */ }
+        return { isError: response.isError === true, text, value }
+      }
+      const callControlDefinition = async (agent, toolArgs) => {
+        try {
+          return { ok: true, value: await controlTool.execute(toolArgs, { agent, callId: `probe-def-${randomUUID()}`, signal: new AbortController().signal }) }
+        } catch (error) {
+          return { ok: false, error: String(error?.message ?? error), code: error?.code }
+        }
+      }
+
+      const statusViaTool = await runWorkspacePlugins(target, { action: 'status' }, 'status')
+      check('workspace_plugins status works through real tool runtime',
+        !statusViaTool.isError && statusViaTool.value?.ok === true && statusViaTool.value?.tool === CONTROLS_TOOL &&
+        statusViaTool.value?.status?.controls === 'enabled' &&
+        statusViaTool.value?.status?.components?.['plan-author']?.effective === true &&
+        statusViaTool.value?.status?.observed?.managementTool?.available === true &&
+        statusViaTool.value?.status?.observed?.session?.liveRootInWorkspace === true &&
+        statusViaTool.value?.status?.observed?.contextEntry?.sdkAutoConsumes === false,
+        statusViaTool.isError ? statusViaTool.text : undefined)
+
+      controlTool = ctx.tools.get(CONTROLS_TOOL, target)
+      check('workspace_plugins definition exists for authorized root only', Boolean(controlTool) &&
+        ctx.tools.get(CONTROLS_TOOL, outside) === undefined && ctx.tools.get(CONTROLS_TOOL, child) === undefined)
+
+      const outsideCall = await runWorkspacePlugins(outside, { action: 'status' }, 'outside')
+      const childCall = await runWorkspacePlugins(child, { action: 'status' }, 'child')
+      check('workspace_plugins execution refused for outside and subagent', outsideCall.isError && childCall.isError &&
+        /unknown tool/i.test(outsideCall.text) && /unknown tool/i.test(childCall.text),
+      { outside: outsideCall.text, child: childCall.text })
+
+      const identityProbes = {}
+      for (const [label, candidate] of [['outside', outside], ['child', child], ['clone', { ...target }], ['null', null]]) {
+        identityProbes[label] = await callControlDefinition(candidate, { action: 'status' })
+      }
+      check('workspace_plugins definition rejects non-live or forged identity',
+        ['outside', 'child', 'clone', 'null'].every(label => identityProbes[label].ok === false && /仅允许当前工作区已授权/.test(identityProbes[label].error)),
+        identityProbes)
+
+      const forged = await runWorkspacePlugins(target, { action: 'disable', scope: 'session', plugin: 'plan-author', sessionId: outsideId }, 'forged')
+      check('workspace_plugins rejects forged sessionId argument', forged.isError &&
+        /不接受字段|sessionId/.test(forged.text) && api.plugins.isEnabled('plan-author', targetSession) === true, forged.text)
+
+      const approvalRequests = []
+      let approvalOutcome = 'rejected'
+      const offApproval = ctx.on('approval/request', (request, next) => {
+        if (request?.toolName !== CONTROLS_TOOL) return next()
+        approvalRequests.push({ toolName: request.toolName, reason: request.reason, agentSessionId: request.agent?.session?.id })
+        return approvalOutcome
+      })
+      target.session.append('turn/start', { turn: 1 })
+
+      const lockedCall = await runWorkspacePlugins(target, { action: 'disable', scope: 'workspace', plugin: 'tool-catalog' }, 'locked')
+      check('workspace_plugins refuses locked plugins before approval',
+        lockedCall.isError && /安全锁定|不可开关/.test(lockedCall.text) &&
+        approvalRequests.length === 0 && api.plugins.isEnabled('tool-catalog', targetSession) === true, lockedCall.text)
+
+      const changeEvents = []
+      const offChange = api.plugins.onChange(event => changeEvents.push({ type: event.type, scope: event.scope, action: event.action, plugin: event.plugin }))
+      const epochBefore = api.pluginEpoch(target)
+      const disabledPlan = await runWorkspacePlugins(target, { action: 'disable', scope: 'session', plugin: 'plan-author' }, 'disable-plan')
+      const epochAfterDisable = api.pluginEpoch(target)
+      check('workspace_plugins disables plan-author at runtime for current session',
+        !disabledPlan.isError && disabledPlan.value?.ok === true &&
+        disabledPlan.value?.status?.components?.['plan-author']?.effective === false &&
+        api.plugins.isEnabled('plan-author', targetSession) === false &&
+        api.isPluginEnabled('plan-author', target) === false &&
+        api.isPluginEnabled('plan-author', outside) === false, disabledPlan.isError ? disabledPlan.text : undefined)
+      const disabledPlanTool = ctx.tools.get('propose_experiment_plan', target)
+      let disabledPlanEffectError = null
+      if (disabledPlanTool) {
+        try {
+          await disabledPlanTool.execute({
+            design: {
+              workflow_id: 'probe-disabled-plan', experiment: 'probe-disabled-plan',
+              objective: '验证停用后的方案作者入口拒绝，不派子会话',
+              experiment_kind: 'other',
+              user_intent: {
+                hard_requirements: [], preferences: [], exploratory_questions: [],
+                main_interpretation: { text: '仅验证停用拒绝路径', sources: [] },
+              },
+            },
+            facts: [],
+          }, { agent: target, callId: `probe-disabled-plan-${randomUUID()}`, signal: new AbortController().signal })
+        } catch (error) { disabledPlanEffectError = String(error?.message ?? error) }
+      }
+      check('disabled plan-author refuses real tool execution without model call',
+        Boolean(disabledPlanTool) && /方案作者已被当前作用域停用|PLAN_AUTHOR_DISABLED/.test(disabledPlanEffectError ?? '') &&
+        adapter.calls === 0, disabledPlanEffectError)
+      check('plugin switch advances session epoch and emits change event',
+        typeof epochAfterDisable === 'string' && epochAfterDisable !== epochBefore &&
+        changeEvents.some(event => event.scope === 'session' && event.action === 'disable' && event.plugin === 'plan-author'),
+      { epochBefore, epochAfterDisable, changeEvents })
+      const originalAfterDisable = ctx.tools.schemas(target).filter(tool => TOOLS.includes(tool.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+      check('plugin switch leaves original seven tool schemas unchanged',
+        originalAfterDisable.length === TOOLS.length &&
+        sha256(JSON.stringify(originalAfterDisable)) === result.tools.schema_sha256 &&
+        ctx.tools.schemas(target).some(tool => tool.name === CONTROLS_TOOL))
+      const undonePlan = await runWorkspacePlugins(target, { action: 'undo', scope: 'session', plugin: 'plan-author' }, 'undo-plan')
+      check('workspace_plugins undo restores plan-author gate',
+        !undonePlan.isError && undonePlan.value?.status?.components?.['plan-author']?.effective === true &&
+        api.plugins.isEnabled('plan-author', targetSession) === true &&
+        api.isPluginEnabled('plan-author', target) === true, undonePlan.isError ? undonePlan.text : undefined)
+      const disabledSelf = await runWorkspacePlugins(target, { action: 'disable', scope: 'session', plugin: 'self-repair' }, 'disable-self-repair')
+      const disabledSelfTool = ctx.tools.get('self_repair', target)
+      let disabledSelfValue = null
+      if (disabledSelfTool) {
+        try {
+          const raw = await disabledSelfTool.execute({ action: 'inspect', targetId: 'observer' }, { agent: target, callId: `probe-disabled-self-${randomUUID()}`, signal: new AbortController().signal })
+          disabledSelfValue = JSON.parse(typeof raw === 'string' ? raw : JSON.stringify(raw))
+        } catch (error) { disabledSelfValue = { error: String(error?.message ?? error) } }
+      }
+      check('disabled self-repair refuses real tool execution before observer inspection',
+        !disabledSelf.isError && disabledSelfValue?.ok === false && disabledSelfValue?.refusedBy === 'disabled' &&
+        adapter.calls === 0,
+        disabledSelf.isError ? disabledSelf.text : disabledSelfValue)
+      const restoredSelf = await runWorkspacePlugins(target, { action: 'undo', scope: 'session', plugin: 'self-repair' }, 'undo-self-repair')
+      check('workspace_plugins undo restores self-repair gate',
+        !restoredSelf.isError && restoredSelf.value?.status?.components?.['self-repair']?.effective === true &&
+        api.plugins.isEnabled('self-repair', targetSession) === true,
+      restoredSelf.isError ? restoredSelf.text : undefined)
+      offChange()
+
+      const HEADER = ['<!--', 'GENERATED-BY: fixture', 'LAST-EDIT: 2026-12-15', 'PURPOSE: fixture', 'ORIGIN: fixture', 'CUMULATIVE-DELTA: fixture', '-->'].join('\n')
+      const BODY = '\n\n# 正文\n\n保留这一句。\n'
+      const INSTRUCTIONS = `${HEADER}${BODY}`
+      const baseFs = {
+        async resolve(pathValue, options = {}) {
+          const absolute = path.resolve(options?.cwd ?? workspace, pathValue)
+          return { targetKey: absolute, displayPath: absolute }
+        },
+        async stat(target) {
+          const info = await fs.stat(target.targetKey)
+          return { size: info.size, version: 1 }
+        },
+        async *streamText() { yield INSTRUCTIONS },
+      }
+      const collect = async iterable => { let out = ''; for await (const chunk of iterable) out += chunk; return out }
+      let contextProvider
+      await api.loadInstructions(async (_options, created) => { contextProvider = created; return created }, { projectRoot: workspace }, baseFs, target)
+      const contextTarget = await contextProvider.resolve(path.join(workspace, 'AGENTS.md'))
+      check('kaggle-context entry starts disabled and passes instructions unchanged',
+        contextProvider.enabled === false && await collect(await contextProvider.streamText(contextTarget)) === INSTRUCTIONS)
+      const contextOn = await runWorkspacePlugins(target, { action: 'enable', scope: 'session', plugin: 'kaggle-context' }, 'enable-context')
+      const contextTargetOn = await contextProvider.resolve(path.join(workspace, 'AGENTS.md'))
+      check('kaggle-context switch enables explicit provider and strips maintenance header',
+        !contextOn.isError && contextProvider.enabled === true &&
+        await collect(await contextProvider.streamText(contextTargetOn)) === BODY, contextOn.isError ? contextOn.text : undefined)
+      const contextOff = await runWorkspacePlugins(target, { action: 'disable', scope: 'session', plugin: 'kaggle-context' }, 'disable-context')
+      check('kaggle-context switch disables provider and restores original instructions',
+        !contextOff.isError && contextProvider.enabled === false &&
+        await collect(await contextProvider.streamText(contextTargetOn)) === INSTRUCTIONS, contextOff.isError ? contextOff.text : undefined)
+      let anonymousProvider
+      await api.loadInstructions(async (_options, created) => { anonymousProvider = created; return created }, { projectRoot: workspace }, baseFs, undefined)
+      check('kaggle-context entry without live session stays disabled', anonymousProvider?.enabled === false)
+
+      const toolViewOn = await runWorkspacePlugins(target, { action: 'enable', scope: 'session', plugin: 'kaggle-tool-view' }, 'enable-toolview')
+      const toolViewState = api.plugins.state(targetSession)
+      check('kaggle-tool-view switch toggles effective state while module remains loaded',
+        !toolViewOn.isError && toolViewOn.value?.status?.components?.['kaggle-tool-view']?.effective === true &&
+        toolViewState.observed?.toolView?.moduleLoaded === true && toolViewState.observed?.toolView?.boundSessions >= 1,
+      toolViewOn.isError ? toolViewOn.text : toolViewState.observed?.toolView)
+      const toolViewOff = await runWorkspacePlugins(target, { action: 'disable', scope: 'session', plugin: 'kaggle-tool-view' }, 'disable-toolview')
+      check('kaggle-tool-view switch restores disabled state',
+        !toolViewOff.isError && toolViewOff.value?.status?.components?.['kaggle-tool-view']?.effective === false,
+      toolViewOff.isError ? toolViewOff.text : undefined)
+
+      const stateBeforeDenied = await fs.readFile(stateFile)
+      approvalOutcome = 'rejected'
+      const deniedWorkspace = await runWorkspacePlugins(target, { action: 'disable', scope: 'workspace', plugin: 'status-review' }, 'workspace-denied')
+      check('persistent workspace switch fails closed when human rejects',
+        deniedWorkspace.isError && /未获得真人一次性批准/.test(deniedWorkspace.text) &&
+        api.plugins.isEnabled('status-review', targetSession) === true &&
+        approvalRequests.length === 1 && approvalRequests[0].agentSessionId === targetSession &&
+        /scope=workspace/.test(approvalRequests[0].reason ?? '') &&
+        (await fs.readFile(stateFile)).equals(stateBeforeDenied), deniedWorkspace.text)
+
+      approvalOutcome = 'allowed-once'
+      const allowedWorkspace = await runWorkspacePlugins(target, { action: 'disable', scope: 'workspace', plugin: 'status-review' }, 'workspace-allowed')
+      const persisted = JSON.parse(await fs.readFile(stateFile, 'utf8'))
+      check('persistent workspace switch requires allowed-once and writes workspace file',
+        !allowedWorkspace.isError && allowedWorkspace.value?.ok === true &&
+        allowedWorkspace.value?.status?.components?.['status-review']?.effective === false &&
+        allowedWorkspace.value?.status?.components?.['status-review']?.source === 'workspace' &&
+        api.plugins.isEnabled('status-review', targetSession) === false &&
+        api.isPluginEnabled('status-review', target) === false &&
+        persisted.workspace?.['status-review'] === false &&
+        approvalRequests.length === 2 && /scope=workspace/.test(approvalRequests[1].reason ?? ''),
+      allowedWorkspace.isError ? allowedWorkspace.text : persisted)
+      const disabledReviewTool = ctx.tools.get('submit_topic_report', target)
+      let disabledReviewEffectError = null
+      if (disabledReviewTool) {
+        try {
+          await disabledReviewTool.execute({
+            topic: 'probe-disabled-review', evidence_paths: [], summary: '验证停用后的报告提交拒绝，不派审阅',
+            force_full: false,
+          }, { agent: target, callId: `probe-disabled-review-${randomUUID()}`, signal: new AbortController().signal })
+        } catch (error) { disabledReviewEffectError = String(error?.message ?? error) }
+      }
+      check('disabled status-review refuses real tool execution before review/model',
+        Boolean(disabledReviewTool) && /报告自动化已停用|不能提交报告/.test(disabledReviewEffectError ?? '') &&
+        adapter.calls === 0, disabledReviewEffectError)
+
+      const sessionStatusOn = await runWorkspacePlugins(target, { action: 'enable', scope: 'session', plugin: 'status-review' }, 'session-enable-status')
+      check('session switch overrides persisted workspace value',
+        !sessionStatusOn.isError && sessionStatusOn.value?.status?.components?.['status-review']?.effective === true &&
+        sessionStatusOn.value?.status?.components?.['status-review']?.source === 'session' &&
+        api.plugins.isEnabled('status-review', targetSession) === true &&
+        JSON.parse(await fs.readFile(stateFile, 'utf8')).workspace?.['status-review'] === false,
+      sessionStatusOn.isError ? sessionStatusOn.text : undefined)
+      const sessionStatusReset = await runWorkspacePlugins(target, { action: 'reset', scope: 'session', plugin: 'status-review' }, 'session-reset-status')
+      check('session reset returns to persisted workspace value',
+        !sessionStatusReset.isError && sessionStatusReset.value?.status?.components?.['status-review']?.effective === false &&
+        sessionStatusReset.value?.status?.components?.['status-review']?.source === 'workspace',
+      sessionStatusReset.isError ? sessionStatusReset.text : undefined)
+      const sessionStatusUndo = await runWorkspacePlugins(target, { action: 'undo', scope: 'session', plugin: 'status-review' }, 'session-undo-status')
+      check('session undo restores previous session override',
+        !sessionStatusUndo.isError && sessionStatusUndo.value?.status?.components?.['status-review']?.effective === true &&
+        sessionStatusUndo.value?.status?.components?.['status-review']?.source === 'session',
+      sessionStatusUndo.isError ? sessionStatusUndo.text : undefined)
+      const sessionStatusResetAgain = await runWorkspacePlugins(target, { action: 'reset', scope: 'session', plugin: 'status-review' }, 'session-reset-status-again')
+      check('session reset again returns to persisted workspace value',
+        !sessionStatusResetAgain.isError && sessionStatusResetAgain.value?.status?.components?.['status-review']?.effective === false &&
+        sessionStatusResetAgain.value?.status?.components?.['status-review']?.source === 'workspace',
+      sessionStatusResetAgain.isError ? sessionStatusResetAgain.text : undefined)
+
+      const defaultsDisable = await runWorkspacePlugins(target, { action: 'disable', scope: 'defaults', plugin: 'plan-author' }, 'defaults-disable')
+      const templateAfterDisable = JSON.parse(await fs.readFile(pluginDefaultsPath, 'utf8'))
+      check('defaults switch writes isolated template without changing existing workspace',
+        !defaultsDisable.isError && templateAfterDisable['plan-author'] === false &&
+        api.plugins.isEnabled('plan-author', targetSession) === true &&
+        api.plugins.state(targetSession).components?.['plan-author']?.effective === true &&
+        /scope=defaults/.test(approvalRequests.at(-1)?.reason ?? ''),
+      defaultsDisable.isError ? defaultsDisable.text : templateAfterDisable)
+      const defaultsReset = await runWorkspacePlugins(target, { action: 'reset', scope: 'defaults', plugin: 'plan-author' }, 'defaults-reset')
+      const templateAfterReset = JSON.parse(await fs.readFile(pluginDefaultsPath, 'utf8'))
+      check('defaults reset restores isolated template and keeps existing workspace unchanged',
+        !defaultsReset.isError && !('plan-author' in templateAfterReset) &&
+        api.plugins.isEnabled('plan-author', targetSession) === true &&
+        /scope=defaults/.test(approvalRequests.at(-1)?.reason ?? ''),
+      defaultsReset.isError ? defaultsReset.text : templateAfterReset)
+      offApproval()
+
+      const serviceSet = await api.plugins.set({ scope: 'session', sessionId: targetSession, plugin: 'plan-author', enabled: false })
+      check('plugins service set applies session scope through controller',
+        serviceSet.components?.['plan-author']?.effective === false &&
+        api.plugins.isEnabled('plan-author', targetSession) === false &&
+        api.isPluginEnabled('plan-author', target) === false)
+
+      const originalAfterAll = ctx.tools.schemas(target).filter(tool => TOOLS.includes(tool.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+      const finalState = api.plugins.state(targetSession)
+      check('plugin switches keep original seven tool definitions stable',
+        originalAfterAll.length === TOOLS.length &&
+        sha256(JSON.stringify(originalAfterAll)) === result.tools.schema_sha256 &&
+        ctx.tools.schemas(target).some(tool => tool.name === CONTROLS_TOOL))
+      result.plugin_controls.approval_requests = approvalRequests
+      result.plugin_controls.final = {
+        state_file_sha256: sha256(await fs.readFile(stateFile)),
+        defaults_template: JSON.parse(await fs.readFile(pluginDefaultsPath, 'utf8')),
+        effective: finalState.effective,
+        sources: Object.fromEntries(Object.entries(finalState.components ?? {}).map(([id, state]) => [id, state.source])),
+        observed: finalState.observed,
+      }
+    }
+
     await entry.fiber.dispose()
     const toolsAfterEntryDispose = ctx.tools.schemas(target).filter(tool => TOOLS.includes(tool.name)).map(tool => tool.name).sort()
+    const controlToolsAfterEntryDispose = ctx.tools.schemas(target).filter(tool => tool.name === CONTROLS_TOOL).map(tool => tool.name).sort()
     const serviceAfterEntryDispose = ctx.get(serviceNameFor(workspace), false)
     result.unload = {
       entry_disposed: true,
       workspace_tools_after_entry_dispose: toolsAfterEntryDispose,
+      plugin_control_tools_after_entry_dispose: controlToolsAfterEntryDispose,
+      plugin_control_definition_absent_after_entry_dispose: ctx.tools.get(CONTROLS_TOOL, target) === undefined,
       service_absent_after_entry_dispose: serviceAfterEntryDispose === undefined,
       workspaceHost_absent_after_entry_dispose: ctx.get('workspaceHost', false) === undefined,
     }
     check('unload removes all seven workspace tools', toolsAfterEntryDispose.length === 0, toolsAfterEntryDispose)
     check('unload removes workspace-host services', serviceAfterEntryDispose === undefined && ctx.get('workspaceHost', false) === undefined)
+    if (pluginControls) {
+      check('unload removes workspace_plugins management tool', controlToolsAfterEntryDispose.length === 0 &&
+        ctx.tools.get(CONTROLS_TOOL, target) === undefined, controlToolsAfterEntryDispose)
+      let oldRef
+      try {
+        const value = await controlTool.execute({ action: 'status' }, { agent: target, callId: `probe-old-${randomUUID()}`, signal: new AbortController().signal })
+        oldRef = { ok: true, value }
+      } catch (error) {
+        oldRef = { ok: false, error: String(error?.message ?? error), code: error?.code }
+      }
+      check('workspace_plugins old reference rejects after unload',
+        oldRef.ok === false && /已卸载|旧引用|E_SWITCH_DISPOSED/.test(`${oldRef.error} ${oldRef.code ?? ''}`), oldRef)
+      check('workspace-host gate and service refuse after unload',
+        api.isPluginEnabled('plan-author', target) === false && api.plugins.isEnabled('plan-author', targetSession) === false)
+    }
     try { await lf.dispose() } catch (error) { result.errors.push(`lf.dispose: ${String(error?.message ?? error)}`) }
     result.unload.loader_entries_after_dispose = [...(ctx.get('loader', false)?.entries?.() ?? [])].length
+
+    if (pluginControls) {
+      const controlsChildReport = path.join(runDir, 'controls-restart-child.json')
+      const controlsChildArgs = [
+        probePath, '--internal-child-controls', '--runtime-root', runtimeRoot,
+        '--report', controlsChildReport, '--profile', profileDir, '--local', localDir,
+        '--workspace', workspace, '--session', targetSession,
+        '--provider', provider, '--model', model, '--store', controlsRestartStore, '--dsh-home', dshHome,
+      ]
+      const controlsChildRun = runSync([process.execPath, ...controlsChildArgs], { cwd: runDir, env, timeout: 120000 })
+      await fs.writeFile(path.join(runDir, 'controls-restart-child.stdout.log'), controlsChildRun.stdout ?? '')
+      await fs.writeFile(path.join(runDir, 'controls-restart-child.stderr.log'), controlsChildRun.stderr ?? '')
+      let controlsChildData = null
+      try { controlsChildData = JSON.parse(await fs.readFile(controlsChildReport, 'utf8')) } catch { controlsChildData = null }
+      result.controls_restart_process = {
+        exit_status: controlsChildRun.status,
+        report_path: controlsChildReport,
+        parent_pid: process.pid,
+        child_pid: controlsChildData?.pid ?? null,
+        report: controlsChildData,
+      }
+      check('another process remounts real host with plugin controls', controlsChildRun.status === 0 &&
+        controlsChildData?.sdk_booted === true && controlsChildData?.loader_active === true &&
+        controlsChildData?.host_present === true && controlsChildData?.host_active === true &&
+        controlsChildData?.components?.length === 8,
+      controlsChildData?.errors)
+      check('restart preserves workspace override and clears session override',
+        controlsChildData?.status_review_effective === false && controlsChildData?.status_review_source === 'workspace' &&
+        controlsChildData?.plan_author_effective === true && controlsChildData?.plan_author_source === 'install-baseline',
+      { status_review: [controlsChildData?.status_review_effective, controlsChildData?.status_review_source],
+        plan_author: [controlsChildData?.plan_author_effective, controlsChildData?.plan_author_source] })
+      check('restart keeps workspace_plugins tool and original seven-tool schema hash',
+        controlsChildData?.workspace_plugins_visible === true &&
+        controlsChildData?.original_tool_count === TOOLS.length &&
+        controlsChildData?.schema_sha256 === result.tools.schema_sha256,
+      { visible: controlsChildData?.workspace_plugins_visible, hash: controlsChildData?.schema_sha256 })
+      check('restart persistent change still fails closed without approval and model',
+        controlsChildData?.persistent_change_refused === true &&
+        controlsChildData?.tool_status_ok === true &&
+        controlsChildData?.status_review_effective === false &&
+        controlsChildData?.adapter_calls === 0)
+      check('restart child process is a different pid',
+        Number.isInteger(controlsChildData?.pid) && controlsChildData.pid !== process.pid)
+    }
 
     await fs.writeFile(patchPath, '[]\n', 'utf8')
     const childReport = path.join(runDir, 'restart-child.json')
@@ -691,6 +1158,135 @@ async function childAbsent(args, runtimeRoot) {
   }
   const ok = data.sdk_booted && data.loader_active && data.workspace_host_absent && data.service_absent &&
     data.workspace_tools.length === 0 && data.errors.length === 0
+  return ok ? 0 : 1
+}
+
+async function childControls(args, runtimeRoot) {
+  const report = args.report
+  const data = {
+    schema: PROBE_SCHEMA, pid: process.pid, parent_pid: process.ppid,
+    runtime_root: runtimeRoot, profile: args.profile, workspace: args.workspace,
+    session: args.session, sdk_booted: false, loader_active: false,
+    host_present: false, host_active: false, components: [],
+    workspace_tools: [], workspace_plugins_visible: false,
+    original_tool_count: 0, schema_sha256: null,
+    status_review_effective: null, status_review_source: null,
+    plan_author_effective: null, plan_author_source: null,
+    is_enabled_status_review: null, is_enabled_plan_author: null,
+    tool_status_ok: false, persistent_change_refused: false,
+    state_file_present: false, state_file_workspace: null,
+    adapter_calls: 0, errors: [],
+  }
+  let ctx
+  let lf
+  try {
+    if (!args.profile || !args.workspace || !args.session || !args.provider || !args.model || !args.store || !args.report) {
+      throw new Error('internal controls child mode missing required args')
+    }
+    const mods = await loadRuntimeModules(runtimeRoot)
+    const profileDir = await fs.realpath(args.profile)
+    const workspace = await fs.realpath(args.workspace)
+    const profileContext = {
+      name: 'kaggle-host-probe', dir: profileDir, patchPath: path.join(profileDir, 'cordis.patch.yml'),
+      installAnchor: profileDir, cwd: profileDir, home: args.local, startedBundles: [], overlays: [],
+    }
+    ctx = new mods.Context()
+    await mods.testkit.mountAgentLoopTestDependencies(ctx)
+    const meterFiber = ctx.plugin(mods.TokenMeter)
+    await meterFiber.await()
+    await ctx.plugin(mods.Persistence, { root: args.store })
+    await ctx.plugin(mods.Loop, { agents: [] })
+    await ctx.plugin(mods.SessionQuery)
+    await ctx.plugin(mods.SubagentRuntime)
+    await ctx.plugin(mods.spawnProvider, { providerName: 'spawn' })
+    class OfflineAdapter extends mods.llm.LlmAdapter {
+      constructor() { super(); this.calls = 0 }
+      async *stream() { this.calls += 1; throw new Error('probe: real model calls are forbidden') }
+    }
+    const adapter = new OfflineAdapter()
+    ctx.llm.registerAdapter([args.provider], adapter)
+    ctx.provide('goals', { get: () => null, disarm: () => ({ activation: 'disarmed' }) })
+    ctx.provide('profileContext', profileContext)
+    lf = ctx.plugin(mods.Loader)
+    await lf.await()
+    const loader = ctx.get('loader')
+    data.loader_active = Boolean(loader)
+    if (!loader) throw new Error('loader service not active')
+    const patches = mods.appBoot.readProfilePatches('dsh', profileContext)
+    await mods.appBoot.mountRootInclude(ctx, path.join(profileDir, 'cordis.yml'), patches)
+    await loader.await()
+    data.loader_entries = [...loader.entries()].map(row => row.options?.id)
+    const entry = [...loader.entries()].find(row => row.options?.id === 'workspace-host')
+    if (!entry) throw new Error('workspace-host entry missing after restart')
+    await entry.fiber.await()
+    const api = ctx.get(serviceNameFor(workspace), false)
+    data.host_present = Boolean(api)
+    if (!api) throw new Error('workspace-host service missing after restart')
+    const ready = await api.ready()
+    data.components = [...(ready?.components ?? [])]
+    data.host_active = data.components.length === COMPONENTS.length &&
+      [...data.components].sort().join('|') === [...COMPONENTS].sort().join('|')
+    const target = await ctx.agentLoop.create(args.session, { provider: args.provider, model: args.model }, { cwd: workspace })
+    await new Promise(resolve => setImmediate(resolve))
+    data.sdk_booted = Boolean(ctx.get('agents') && ctx.get('tools') && ctx.get('sessions') && ctx.get('llm'))
+    const schemas = ctx.tools.schemas(target)
+    data.workspace_tools = schemas.map(tool => tool.name).sort()
+    data.workspace_plugins_visible = schemas.some(tool => tool.name === CONTROLS_TOOL)
+    const originals = schemas.filter(tool => TOOLS.includes(tool.name)).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    data.original_tool_count = originals.length
+    data.schema_sha256 = sha256(JSON.stringify(originals))
+    const state = api.plugins.state(args.session)
+    data.status_review_effective = state.components?.['status-review']?.effective ?? null
+    data.status_review_source = state.components?.['status-review']?.source ?? null
+    data.plan_author_effective = state.components?.['plan-author']?.effective ?? null
+    data.plan_author_source = state.components?.['plan-author']?.source ?? null
+    data.is_enabled_status_review = api.plugins.isEnabled('status-review', args.session)
+    data.is_enabled_plan_author = api.plugins.isEnabled('plan-author', args.session)
+    const statusResponse = await ctx.tools.execute({
+      name: CONTROLS_TOOL, arguments: { action: 'status' }, agent: target,
+      callId: `probe-restart-status-${randomUUID()}`,
+      signal: new AbortController().signal,
+    })
+    const statusText = (statusResponse.content ?? []).filter(item => item.type === 'text').map(item => item.text).join('\n')
+    let statusValue = null
+    try { statusValue = JSON.parse(statusText) } catch { /* 错误结果不是 JSON */ }
+    data.tool_status_ok = statusResponse.isError !== true && statusValue?.ok === true &&
+      statusValue?.status?.components?.['status-review']?.effective === false &&
+      statusValue?.status?.components?.['plan-author']?.effective === true
+    const deniedResponse = await ctx.tools.execute({
+      name: CONTROLS_TOOL,
+      arguments: { action: 'enable', scope: 'workspace', plugin: 'status-review' },
+      agent: target,
+      callId: `probe-restart-denied-${randomUUID()}`,
+      signal: new AbortController().signal,
+    })
+    const deniedText = (deniedResponse.content ?? []).filter(item => item.type === 'text').map(item => item.text).join('\n')
+    const afterDenied = api.plugins.state(args.session)
+    data.persistent_change_refused = deniedResponse.isError === true &&
+      /approval|确认层|未获得/.test(deniedText) &&
+      afterDenied.components?.['status-review']?.effective === false
+    const stateFile = path.join(workspace, '.autoresearch', 'plugin-switches.json')
+    try {
+      const parsed = JSON.parse(await fs.readFile(stateFile, 'utf8'))
+      data.state_file_present = true
+      data.state_file_workspace = parsed.workspace ?? null
+    } catch { data.state_file_present = false }
+    data.adapter_calls = adapter.calls
+  } catch (error) {
+    data.errors.push(error?.stack ? String(error.stack) : String(error))
+  } finally {
+    try { if (lf) await lf.dispose() } catch { /* ignore */ }
+    try { if (ctx) await ctx.fiber.dispose() } catch { /* ignore */ }
+    if (report) {
+      try { await fs.writeFile(report, JSON.stringify(data, null, 2) + '\n', 'utf8') } catch (error) { data.errors.push(`write report: ${String(error?.message ?? error)}`) }
+    }
+  }
+  const ok = data.sdk_booted && data.loader_active && data.host_present && data.host_active &&
+    data.workspace_plugins_visible && data.original_tool_count === TOOLS.length &&
+    data.tool_status_ok && data.persistent_change_refused &&
+    data.status_review_effective === false && data.status_review_source === 'workspace' &&
+    data.plan_author_effective === true && data.plan_author_source === 'install-baseline' &&
+    data.adapter_calls === 0 && data.errors.length === 0
   return ok ? 0 : 1
 }
 

@@ -1,5 +1,6 @@
 # GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
 # LAST-EDIT: 2026-12-15 +08:00，改为少量端到端测试：隔离合成目录，无固定盘符/固定 UUID。
+# PREVIOUS-LAST-EDIT: 2026-12-15 21:00，新增 --plugin-controls/--plugin-defaults-path 的 opt-in、模板外部路径与不读模板验证。
 # PURPOSE: 离线验证 tools/kaggle_host.py 的有效配置生成、已有工作区只读校验、失败路径、初始禁止与拒覆写；不启动宿主、不写真实配置。
 # ORIGIN: tools/kaggle_host.py、research.py init/layout-check、kernel/autoresearch/work_round.py inspect-storage、gen-profile-patch.mjs。
 # CUMULATIVE-DELTA: 移除 v2/land/rollback 与真实 SDK 依赖；只用临时合成 DSH SDK 根与合成 profile 目录。
@@ -224,6 +225,48 @@ class KaggleHostTests(unittest.TestCase):
         with self.assertRaises(kh.HostError):
             kh.prepare(**self.common(project_root=str(empty)))
         self.assertEqual(list(empty.iterdir()), [])
+        self.assertFalse((self.dir / 'out').exists())
+
+    def test_plugin_controls_opt_in_and_explicit_defaults_template(self):
+        template = self.dir / 'future-defaults.json'
+        template.write_text(json.dumps({'plan-author': False}) + '\n', encoding='utf-8')
+        before = sha(template)
+        info = kh.prepare(**self.common(plugin_controls=True, plugin_defaults_path=str(template)))
+        self.assertTrue(info['ok'], info)
+        self.assertTrue(info['plugin_controls'])
+        self.assertEqual(info['plugin_defaults_path'], str(template.resolve()))
+        fragment = Path(info['fragment']).read_text(encoding='utf-8')
+        self.assertIn('pluginControls: true', fragment)
+        self.assertIn(f"pluginDefaultsPath: '{template.resolve()}'", fragment)
+        self.assertEqual(sha(template), before)
+
+        default_info = kh.prepare(**self.common(
+            project_root=str(self.dir / 'ws-default'), out=str(self.dir / 'out-default')))
+        self.assertTrue(default_info['ok'], default_info)
+        self.assertFalse(default_info['plugin_controls'])
+        self.assertIsNone(default_info['plugin_defaults_path'])
+        default_fragment = Path(default_info['fragment']).read_text(encoding='utf-8')
+        self.assertNotIn('pluginControls', default_fragment)
+        self.assertNotIn('pluginDefaultsPath', default_fragment)
+        # 已存在工作区不接受新的默认模板路径，避免旧 ws 被新默认值污染。
+        existing_out = self.dir / 'out-existing-defaults'
+        with self.assertRaises(kh.HostError):
+            kh.prepare(**self.common(
+                project_root=str(self.dir / 'ws-default'), out=str(existing_out),
+                plugin_controls=True, plugin_defaults_path=str(template)))
+        self.assertFalse(existing_out.exists())
+
+    def test_plugin_defaults_requires_controls_and_external_path(self):
+        template = self.dir / 'future-defaults.json'
+        with self.assertRaises(kh.HostError):
+            kh.prepare(**self.common(plugin_defaults_path=str(template)))
+        with self.assertRaises(kh.HostError):
+            kh.prepare(**self.common(plugin_controls='true'))
+        ws = self.dir / 'ws'
+        ws.mkdir()
+        for bad in ('relative.json', str(ws / '.autoresearch' / 'plugin-switches.json')):
+            with self.assertRaises(kh.HostError):
+                kh.prepare(**self.common(plugin_controls=True, plugin_defaults_path=bad))
         self.assertFalse((self.dir / 'out').exists())
 
 
