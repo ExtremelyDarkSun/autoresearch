@@ -1,8 +1,9 @@
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-// LAST-EDIT: session-<UUID> 的框架子会话 (DSH agent, 2026-11-27)
+// LAST-EDIT: 2026-12-15，catalog 维护（DSH agent）
 // PURPOSE: index.js 的接线夹具 —— 用假宿主验「守卫挂上、系统提示注入、拒绝给出口、台账落盘、轮末提醒一次与提醒口径」。
 // ORIGIN: none（不需要真实 DSH；defineTool 缺失也要能把守卫挂上）
-// CUMULATIVE-DELTA: 2026-11-27 新增 4 组：本地解码按 local-script 记账且不提醒；unknown 只说需人工判断；
+// CUMULATIVE-DELTA: 2026-12-15（catalog）：新增 3 组 —— ① 常规单条只读 unknown 用原始完整 command 排除计数（含 >400 字符长命令），ledger 仍保留 unknown/allowed 一行；② 非纯单条变体仍计 unknown，提醒只给简短提示（放行不等于执行、需人工判断，不带完整登记/验收）；③ 拒绝只保留 ledger 一行、events 不再重复 mark('denied')，guard-error 失败诊断仍保留。
+// 2026-11-27 新增 4 组：本地解码按 local-script 记账且不提醒；unknown 只说需人工判断；
 //   直连 SSH 与平台开机仍被拒（出口先给 register --path）；系统提示写明两条路线与语义验收。
 //   需要「工具已注册」的用例移到 index.tools.test.mjs（单独进程，避开 defineTool 模块级缓存）。
 // 首版（2026-11-26）：6 项。
@@ -253,9 +254,11 @@ test('判不了的命令：提醒只说需人工判断，不暗示高风险', as
   assert.equal(steers.length, 1)
   const text = steers[0].content[0].text
   assert.match(text, /需人工判断/)
+  assert.match(text, /放行不等于执行/)
   assert.doesNotMatch(text, /高风险命令被拒/, 'unknown 不许被说成高风险')
-  assert.match(text, /register --path/, '提醒里要先给复用路线')
-  assert.match(text, /启动≠训练成功/, '提醒里要带语义验收')
+  assert.doesNotMatch(text, /格式\/白名单/, 'unknown 不许被说成格式拒绝')
+  assert.doesNotMatch(text, /register --path/, 'unknown 用简短提示，不带完整登记说明')
+  assert.doesNotMatch(text, /语义验收：/, 'unknown 用简短提示，不带完整验收说明')
   await fs.rm(root, { recursive: true, force: true })
 })
 
@@ -367,4 +370,95 @@ test('agent/disposed 只撤本 root 本会话：撤 A 后 B 的守卫仍拒绝�
   await fs.rm(rootB, { recursive: true, force: true })
 })
 
+// ---------------------------------------------------------------- 2026-12-15 catalog：常规只读 unknown 豁免与提示收敛
 
+test('常规单条只读 unknown 不计入轮末提醒，但 ledger 仍保留原始 unknown/allowed 一行', async () => {
+  const { guards, handlers, agent, steers, root } = await boot()
+  const guard = guards[0]
+  const stop = handlers.get('agent/turn-stopping')[0]
+  const commands = [
+    'pwd',
+    'git rev-parse --verify HEAD',
+    'git --no-optional-locks status --short --branch',
+    'git --no-optional-locks status --short --branch -- install/agent-instruction-filter install/dsh-tool-catalog install/dsh-framework-repair install/dsh-goal-observer',
+  ]
+  for (const command of commands) {
+    assert.equal(guard({ name: 'pwsh', arguments: { command } }), undefined, `${command} 仍放行`)
+  }
+  await stop({ agent, signal: new AbortController().signal })
+  assert.equal(steers.length, 0, '常规单条只读命令不触发轮末 unknown 提醒')
+  const ledgerDir = path.join(root, 'temp/tool_catalog_ledger')
+  const files = await fs.readdir(ledgerDir)
+  assert.equal(files.length, 1)
+  const lines = (await fs.readFile(path.join(ledgerDir, files[0]), 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  assert.equal(lines.length, commands.length, '每条命令保留原始 ledger 一行')
+  for (const [index, line] of lines.entries()) {
+    assert.equal(line.class, 'unknown', '分类结果不变')
+    assert.equal(line.verdict, 'allowed', '放行结果不变')
+    assert.equal(line.command.slice(0, 400), commands[index].slice(0, 400))
+  }
+  await fs.rm(root, { recursive: true, force: true })
+})
+
+test('按原始完整 command 判定豁免：>400 字符的常规命令不提醒，带引号/变量/复合的变体仍提醒且只给简短提示', async () => {
+  const { guards, handlers, agent, steers, root } = await boot()
+  const guard = guards[0]
+  const stop = handlers.get('agent/turn-stopping')[0]
+  const dirs = Array.from({ length: 60 }, (_, index) => `install/dir-${String(index).padStart(3, '0')}`).join(' ')
+  const longRoutine = `git --no-optional-locks status --short --branch -- ${dirs}`
+  assert.ok(longRoutine.length > 400, '构造的命令必须超过 ledger 的 400 字符截断点')
+  assert.equal(guard({ name: 'pwsh', arguments: { command: longRoutine } }), undefined)
+  await stop({ agent, signal: new AbortController().signal })
+  assert.equal(steers.length, 0, '截断后的 ledger 字段不能用于豁免判定')
+  const ledgerDir = path.join(root, 'temp/tool_catalog_ledger')
+  const files = await fs.readdir(ledgerDir)
+  const longLine = JSON.parse((await fs.readFile(path.join(ledgerDir, files[0]), 'utf8')).trim().split('\n')[0])
+  assert.equal(longLine.command.length, 400, 'ledger 仍按原样截断到 400')
+  assert.equal(longLine.class, 'unknown')
+
+  // 非纯单条变体：仍计 unknown 并触发简短提醒，不带完整登记/验收说明。
+  const variant = 'git --no-optional-locks status --short --branch -- "install/x"'
+  assert.equal(guard({ name: 'pwsh', arguments: { command: variant } }), undefined)
+  await stop({ agent, signal: new AbortController().signal })
+  assert.equal(steers.length, 1)
+  const text = steers[0].content[0].text
+  assert.match(text, /需人工判断/)
+  assert.match(text, /放行不等于执行/)
+  assert.doesNotMatch(text, /高风险命令被拒/)
+  assert.doesNotMatch(text, /格式\/白名单/)
+  assert.doesNotMatch(text, /register --path/, 'unknown 不附完整登记说明')
+  assert.doesNotMatch(text, /语义验收：/, 'unknown 不附完整验收说明')
+  await fs.rm(root, { recursive: true, force: true })
+})
+
+test('拒绝只保留 ledger 一行且不再重复 mark(denied)；guard-error 失败诊断仍保留', async () => {
+  const { guards, root } = await boot()
+  const guard = guards[0]
+  assert.equal(guard({ name: 'pwsh', arguments: { command: 'ssh root@host' } }) !== undefined, true)
+  const ledgerDir = path.join(root, 'temp/tool_catalog_ledger')
+  const files = await fs.readdir(ledgerDir)
+  const lines = (await fs.readFile(path.join(ledgerDir, files[0]), 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  assert.equal(lines.length, 1, '同次拒绝只落一行 ledger')
+  assert.equal(lines[0].verdict, 'denied')
+  assert.equal(lines[0].class, 'direct-remote')
+  assert.equal(lines[0].command, 'ssh root@host', 'ledger 保留原始命令行')
+  const eventsPath = path.join(root, 'temp/tool_catalog_plugin/events.jsonl')
+  const beforeEvents = (await fs.readFile(eventsPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  assert.equal(beforeEvents.some((event) => event.kind === 'denied'), false, '不再重复写 mark(denied)')
+  assert.equal(beforeEvents.some((event) => event.kind === 'guard-registered'), true, '正常诊断仍在')
+
+  // 守卫内部异常仍写失败诊断并放行。
+  const badArgs = {}
+  Object.defineProperty(badArgs, 'command', {
+    enumerable: true,
+    get() {
+      throw new Error('fixture-read-fail')
+    },
+  })
+  assert.equal(guard({ name: 'pwsh', arguments: badArgs }), undefined, '守卫异常时放行不卡会话')
+  const afterEvents = (await fs.readFile(eventsPath, 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+  const guardError = afterEvents.find((event) => event.kind === 'guard-error')
+  assert.ok(guardError, 'guard-error 失败诊断仍要保留')
+  assert.match(guardError.reason, /fixture-read-fail/)
+  await fs.rm(root, { recursive: true, force: true })
+})

@@ -1,8 +1,9 @@
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-// LAST-EDIT: session-<UUID> 的框架子会话 (DSH agent, 2026-11-27)
+// LAST-EDIT: 2026-12-15，catalog 维护（DSH agent）
 // PURPOSE: DSH 宿主插件 —— 让项目根会话推进专题时只能经工具集执行高风险动作，并提供缺口查询、复用登记（adopt）与新建骨架（scaffold）。
 // ORIGIN: none（设计见 install/dsh-tool-catalog/DESIGN.md）
-// CUMULATIVE-DELTA: 首版。挂在 systemPrompt.section / tools.guard / agent/turn-stopping，注册两个工具；台账写 temp/tool_catalog_ledger。
+// CUMULATIVE-DELTA: 2026-12-15（catalog）：轮末 unknown 计数用原始完整 command 排除常规单条只读查询（isRoutineUnknownCommand；classify/放行/ledger 不变）；同次拒绝只保留原始 ledger 一行，去掉重复 mark('denied')（失败诊断保留）。
+// 首版。挂在 systemPrompt.section / tools.guard / agent/turn-stopping，注册两个工具；台账写 temp/tool_catalog_ledger。
 // 2026-11-26 22:02：轮末提醒的 source 由 v3 写法 `{kind:'plugin',plugin:'tool-catalog'}` 改为 v4 生产者自有写法 `{kind:'plugin:tool-catalog'}`。
 //   原因（实测）：v4 会话格式在 encodeEvent 阶段就拒收字面量 kind='plugin'，该 steer 会让整轮以
 //   「format v4 message requires a producer-owned source kind」失败；会话 600eda1c 2026-11-26 21:19 即此。
@@ -52,6 +53,7 @@ import {
   classify,
   commandOf,
   gapReport,
+  isRoutineUnknownCommand,
   ledgerLine,
   resolveScaffoldMode,
   turnReminderText,
@@ -270,14 +272,15 @@ export function apply(ctx, config = {}, { catalog } = {}) {
               ledger(line)
               if (verdict.allow) {
                 if (verdict.klass === 'controlled') state.controlled += 1
-                if (verdict.klass === 'unknown') state.unknown += 1
+                // 2026-12-15：用原始完整 command 判定（不是 ledger 里截断的字段）；只影响 unknown 计数。
+                if (verdict.klass === 'unknown' && !isRoutineUnknownCommand(command)) state.unknown += 1
                 return
               }
               state.denied += 1
               // 2026-12-02：按真实分类计数 —— 只有 direct-power-on/direct-remote/... 才算确认高风险；
               // composite-unlisted 是格式/白名单拒绝，不能写成「高风险动作被拒」。
+              // 2026-12-15：同次拒绝已由上面的 ledger 记一行，不再重复 mark('denied')；失败诊断仍保留。
               state.deniedClasses[verdict.klass] = (state.deniedClasses[verdict.klass] ?? 0) + 1
-              mark('denied', { session: id, class: verdict.klass, why: verdict.why })
               return verdict.message
             } catch (error) {
               // 守卫自己坏了：放行并留痕，不能把会话卡死。
