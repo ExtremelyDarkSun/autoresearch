@@ -1,4 +1,8 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
+// LAST-EDIT: 2026-12-15（repair 共用派修接线）：观察者内部故障仅在归属/作用域/active+armed/代际仍确认、非暂停/解绑/取消/关闭/空答/授权时，
+//            经 repair-dispatch.mjs 调 frameworkRepair.submit({parent,input,wait:false}) 一次并短有界等提交回执；失败/未确认不报成功不重派，
+//            有真实 requestId 只给 framework_repair action=status 查询口径（ready 不等于 recovered）；回执期间卸载/换代会话不再投递迟到记录；
+//            next 仍恰好一次、fail-open、原 host 契约与人类控制不变，⛔ 不扩展权限/不恢复 goal。
 // LAST-EDIT: 2026-12-12（r404 H12）：lifecycle 自按实际 options 复算 unparsed 分类并贯通 record/view/
 //            事件/notice；askNotice 新增 unparsed-conservative 文本分支与 source.unparsedOptions（仅 >0）；
 //            ⛔ 不做 payloadTruncated / card / text fallback，⛔ 不改发送器协议、submit 优先与 allowed=false，
@@ -102,6 +106,7 @@ import {
 import { createAskLifecycle } from './ask-lifecycle.mjs'
 import { createQuestionNotifier } from './question-notifier.mjs'
 import { createQuestionHandoffProvider } from './question-handoff-provider.mjs'
+import { createRepairDispatch, repairAutoLog, repairDispatchText } from './repair-dispatch.mjs'
 import { createTurnQueue } from './observer-turn-queue.mjs'
 import { continuationKey } from './observer-continuation.mjs'
 
@@ -360,6 +365,24 @@ function continuationHold(error) {
 }
 
 /**
+ * 观察者内部故障是否属于可派修范围：取消/保持/未确认停止/空答/授权/关闭/解绑类都不派修。
+ * 暂停/解绑/用户操作/作用域变化另由调用时的 active+armed、精确活 agent、generation 复核排除。
+ */
+function repairableObserverFailure(error, signal) {
+  if (signal?.aborted) return false
+  if (!error) return false
+  if (error?.continuationUnavailable === true) return false
+  if (continuationHold(error)) return false
+  const code = typeof error?.code === 'string' ? error.code : ''
+  if (['TURN_CANCELLED', 'ABORTED', 'NO_REPLACEMENT', 'plugin-closed', 'OBSERVER_EMPTY_OUTPUT',
+    'UNCONFIRMED_STOP', 'HANDOVER_HOLD', 'DELIVERY_UNKNOWN'].includes(code)) return false
+  const message = reasonOf(error)
+  if (/观察者输出为空|子会话没有本轮最终回答|OBSERVER_EMPTY_OUTPUT/.test(message)) return false
+  if (/\bunauthorized\b|\bforbidden\b|\b401\b|\b403\b|未授权|授权失败|权限不足|认证失败/i.test(message)) return false
+  return true
+}
+
+/**
  * continuable 主链：一次 observe 就是同一个独立 child 的一轮；prompt 里带既有 system 策略与权威输入，
  * agentOptions 只传 provider/model/maxTokens（工具隔离由池的 allow:[] + guard/llm-stream 兜底）。
  * 只有包装返回 status:'completed' 才解析 output；unavailable 一律不再发第二次无状态请求。
@@ -484,6 +507,7 @@ export function apply(ctx, raw, workspaceScope = undefined) {
   const config = normalizeSettings(raw)
   if (!config.enabled) return
   const log = makeLogger(ctx)
+  const repairDispatch = createRepairDispatch({ ctx, log, label: 'goal-observer', version: PLUGIN_VERSION })
   // 同一 apply 内唯一 turnQueue：普通观察轮与提问转交轮共用同一 FIFO（按专题 key）。
   const turnQueue = createTurnQueue()
   const handoffEnabled = config.questionHandoff.enabled && !config.observeOnly && config.mode === 'continuable'
@@ -1190,6 +1214,8 @@ export function apply(ctx, raw, workspaceScope = undefined) {
     // AbortSignal.any 从 Node 20.3 才有；package.json 的 engines 因此是 >=20.3，20.0/20.1/20.2 不可用。
     const fused = AbortSignal.any([signal, controller.signal, timeout])
     let entered = false
+    // 只有观察阶段（尚未把控制权交给下游 next）的故障才可能派修；下游自己的异常不是观察者内部故障。
+    let awaitingDownstream = false
     let decision
 
     try {
@@ -1212,6 +1238,7 @@ export function apply(ctx, raw, workspaceScope = undefined) {
       // next 只调一次；下游返回对象/异常原样传播（⛔ 不注入、不 complete、不 reject、不 restoreClaimed）。
       if (config.observeOnly) {
         entered = true
+        awaitingDownstream = true
         return await next()
       }
 
@@ -1226,11 +1253,13 @@ export function apply(ctx, raw, workspaceScope = undefined) {
           `【观察者原本想暂停，已被拦下】按部署方规定观察侧无权暂停 goal，本轮照常继续。观察者给出的理由：${why}\n（这条是给真人看的提示，不是新的授权，也不改变本轮工作内容；要你拍板的事请直接回复。）`,
         )
         entered = true // 控制权已交给下游，catch 里不能再调一次 next()
+        awaitingDownstream = true
         return next()
       }
 
       // 此后不再等待 I/O；下游 driver 因插话/改目标拒绝时保持其原有恢复输入逻辑。
       entered = true
+      awaitingDownstream = true
       decision = await next()
       if (decision?.kind !== 'enter') return decision
       const verdict = inspect(agent, source, signal)
@@ -1349,9 +1378,56 @@ export function apply(ctx, raw, workspaceScope = undefined) {
       }
       const verdict = inspect(agent, source, signal)
       if (!closed && verdict.state === 'active') {
-        state.failures = (state.failures ?? 0) + 1
-        if (stillMine) appendRecord(agent, source, `${reason}（本轮没有观察者指令，照常执行；此记录不是新的授权。）`)
-        log.warn(`goal-observer failed session=${agent.id} round=${source.round} 连续失败=${state.failures}（按部署方规定不因失败暂停 goal）: ${reasonOf(error)}`)
+        // 派修回执/迟到提示只对同一精确活 agent、同一 generation、仍 active+armed 的同一轮有效；
+        // 卸载、换目标、暂停/解绑或真人插话推进代际后绝不投递迟到记录（⛔ 不恢复 goal、不扩权）。
+        const failureGeneration = state.generation
+        const stillActive = () => {
+          if (closed || signal?.aborted) return false
+          if (state.generation !== failureGeneration) return false
+          try {
+            if (!scoped(agent) || ctx.agents.get(agent.id) !== agent) return false
+            const now = ctx.goals.get(agent)
+            return !!now && now.id === source.goalId && now.revision === source.revision
+              && now.phase === 'active' && now.activation === 'armed'
+              && now.roundsStarted + 1 === source.round
+          } catch {
+            return false
+          }
+        }
+        let auto
+        if (stillMine && !awaitingDownstream && repairableObserverFailure(error, signal)) {
+          try {
+            auto = await repairDispatch.dispatch({
+              agent,
+              eligible: stillActive,
+              input: {
+                scope: `goal-observer:session-${String(agent.session?.id ?? agent.id ?? '').slice(0, 64)}`,
+                capability: 'framework-defect',
+                original_operation: `goal-observer 第 ${String(source.round)} 轮观察调用（goal ${String(source.goalId)} revision ${String(source.revision)}）`,
+                error_output: reason,
+                continue_at: '观察者下一轮调用（同一 goal/revision，active+armed）',
+                version: PLUGIN_VERSION,
+              },
+            })
+          } catch (dispatchError) {
+            auto = {
+              attempted: true, confirmedNotDispatched: false, ok: false, current: false,
+              requestId: '', status: '',
+              reason: `派修异常（未确认是否已派工）：${reasonOf(dispatchError)}`,
+            }
+          }
+        }
+        const current = !closed && (auto ? auto.current === true : stillActive())
+        if (current) {
+          state.failures = (state.failures ?? 0) + 1
+          const autoText = auto ? repairDispatchText(auto) : ''
+          if (stillMine) {
+            appendRecord(agent, source, `${reason}${autoText ? `\n${autoText}` : ''}（本轮没有观察者指令，照常执行；此记录不是新的授权。）`)
+          }
+          log.warn(`goal-observer failed session=${agent.id} round=${source.round} 连续失败=${state.failures}（按部署方规定不因失败暂停 goal） repairAuto=${repairAutoLog(auto)}: ${reasonOf(error)}`)
+        } else {
+          log.warn(`goal-observer failed session=${agent.id} round=${source.round}；代际/归属/状态在派修回执期间已变化（不投递迟到记录） repairAuto=${repairAutoLog(auto)}: ${reasonOf(error)}`)
+        }
         // 任何失败都 fail-open：这一轮没有观察者指令照常跑，只记 warn。
         // ⛔ 不能 return {kind:'reject'}：goal 仍是同一 active revision 时 driver 会 block 掉它。
         if (!entered) return next()

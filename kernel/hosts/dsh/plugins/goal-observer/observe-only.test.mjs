@@ -1,4 +1,4 @@
-// GENERATED-BY: DSH 子会话 session-61297eb7（observer-observe-only-round37，2026-12-09）
+// GENERATED-BY: DSH 子会话 session-<UUID>（observer-observe-only-round37，2026-12-09）
 // LAST-EDIT: 2026-12-09（0.3.2 首版）：observeOnly 纯观察契约的离线验收（红/绿两阶段都保留）。
 // PURPOSE: 验证 observeOnly:true 时仍做自己的续接观察，但绝不改根会话/队列/goal：不注入指令、不 complete/pause、
 //          不写错误诊断、不 notify、不提供 goalObserver 服务、不覆盖下游 decision、next 只调一次、异常原样传播；
