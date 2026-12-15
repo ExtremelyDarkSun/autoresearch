@@ -1,8 +1,8 @@
-// GENERATED-BY: session-fb38419a-ee19-4534-bdce-848d4337a396（DSH agent，2026-12-13 15:13 +08:00）。
-// LAST-EDIT: 2026-12-13 15:45 +08:00，同一会话；三插件隔离接线与生命周期回归通过。
-// PURPOSE: 在独立工作区加载现有研究插件，保留父作用域的工作轮服务。
-// ORIGIN: kernel/adapters/dsh-source/dsh-work-round/index.mjs 与现有 plan-author/status-review 插件。
-// CUMULATIVE-DELTA: 显式根与便携绑定接线；按项目认领诊断服务；仅隔离 workRound；生命周期随封装释放。
+// GENERATED-BY: session-<UUID>（DSH agent，2026-12-13 15:13 +08:00）。
+// LAST-EDIT: 2026-12-15 20:25 +08:00；增加 kaggleContext/kaggleToolView 两个默认关闭的独立开关与卸载撤销。
+// PURPOSE: 在独立工作区加载现有研究插件，保留父作用域的工作轮服务；可选接入指令减负入口与工具展示投影。
+// ORIGIN: kernel/adapters/dsh-source/dsh-work-round/index.mjs 与现有 plan-author/status-review 插件；可选模块 kaggle-context/kaggle-tool-view。
+// CUMULATIVE-DELTA: 显式根与便携绑定接线；按项目认领诊断服务；仅隔离 workRound；生命周期随封装释放；新增两个独立布尔开关（默认关），不加入组件列表，关闭时保持旧路径与旧配置等价。
 import fs from 'node:fs/promises'
 import { realpathSync, lstatSync } from 'node:fs'
 import path from 'node:path'
@@ -113,6 +113,11 @@ export async function apply(ctx, config = {}) {
   const components = config.components ?? COMPONENTS
   if (!Array.isArray(components) || components.length === 0 || new Set(components).size !== components.length
     || components.some(item => !COMPONENTS.includes(item) && !OPTIONAL.includes(item))) throw new Error('workspace-host: components 必须是不重复的固定插件名称。')
+  for (const key of ['kaggleContext', 'kaggleToolView']) {
+    if (config[key] !== undefined && typeof config[key] !== 'boolean') {
+      throw new Error(`workspace-host: ${key} 必须是布尔值。`)
+    }
+  }
   if (components.includes('self-repair')) {
     // 自修复不能把另一份副本当作当前宿主。目录一致不是内存版本或恢复证明。
     const loadedRoot = await fs.realpath(new URL('../../../../../', import.meta.url))
@@ -171,6 +176,49 @@ export async function apply(ctx, config = {}) {
   const communication = components.includes('communication') ? await import('../../../../adapters/dsh-source/dsh-communication/index.js') : null
   const catalog = components.includes('tool-catalog') ? await import('../../../../adapters/dsh-source/dsh-tool-catalog/index.js') : null
   const registry = catalog ? (await import('./catalog.mjs')).workspaceCatalog(projectRoot,pythonExecutable) : null
+  const kaggleContextModule = config.kaggleContext === true ? await import('../kaggle-context/index.mjs') : null
+  const kaggleToolViewModule = config.kaggleToolView === true ? await import('../kaggle-tool-view/index.mjs') : null
+  let active = true
+  const instructionProviders = new Set()
+  const toolViews = new Map()
+  const toolViewStops = []
+  const cleanupKaggle = async () => {
+    active = false
+    for (const provider of instructionProviders) provider.setEnabled(false)
+    instructionProviders.clear()
+    while (toolViewStops.length > 0) {
+      const stop = toolViewStops.pop()
+      try { if (typeof stop === 'function') stop() } catch { /* 已经撤销 */ }
+    }
+    for (const { off } of toolViews.values()) {
+      try { if (typeof off === 'function') off() } catch { /* 已经撤销 */ }
+    }
+    toolViews.clear()
+  }
+  const sameWorkspaceRoot = async value => {
+    if (typeof value !== 'string' || !path.isAbsolute(value)) return false
+    if (fold(value) === fold(projectRoot)) return true
+    try { return fold(await fs.realpath(value)) === fold(projectRoot) } catch { return false }
+  }
+  const cwdInWorkspace = async value => {
+    if (typeof value !== 'string' || !path.isAbsolute(value)) return false
+    try { return contains(projectRoot, await fs.realpath(value)) } catch { return contains(projectRoot, value) }
+  }
+  async function loadInstructions(originalLoader, options, fileSystem) {
+    if (!active) throw new Error('workspace-host: 工作区封装已卸载，拒绝包装指令加载。')
+    if (typeof originalLoader !== 'function') throw new TypeError('workspace-host: loadInstructions 需要原始加载函数。')
+    if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('workspace-host: loadInstructions 需要选项对象。')
+    if (options.projectRoot !== undefined && !(await sameWorkspaceRoot(options.projectRoot))) {
+      throw new Error('workspace-host: loadInstructions 的 projectRoot 必须是当前工作区的绝对根。')
+    }
+    if (options.cwd !== undefined && !(await cwdInWorkspace(options.cwd))) {
+      throw new Error('workspace-host: loadInstructions 的 cwd 必须是当前工作区内的绝对路径。')
+    }
+    const provider = kaggleContextModule.createBudgetPrefixProvider(fileSystem ?? ctx.get('fs', false), { projectRoot, enabled: true })
+    instructionProviders.add(provider)
+    const loaderOptions = options.projectRoot === projectRoot ? options : { ...options, projectRoot }
+    return await originalLoader(loaderOptions, provider)
+  }
   let checkCatalog
   let observerScope
   let communicationState
@@ -226,7 +274,9 @@ export async function apply(ctx, config = {}) {
     sessionView: sessionId => current().sessionView(sessionId),
     boundTopics: sessionId => boundTopics(projectRoot, sessionId),
     binding: Object.freeze({ databasePath, pythonExecutable, source: new URL('../../tools/topic-binding.mjs', import.meta.url).href }),
+    ...(kaggleContextModule ? { loadInstructions } : {}),
   }))
+  if (kaggleContextModule || kaggleToolViewModule) ctx.effect(() => cleanupKaggle)
   const common = { enabled: true, projectRoot, profileDir }
   try {
     if (observer) {
@@ -284,6 +334,32 @@ export async function apply(ctx, config = {}) {
         ...config.workRound, ...common, frameworkRoot, pythonExe: pythonExecutable,
       }))
     }
+    if (kaggleToolViewModule) {
+      const configuredSessions = settings?.rootSessionIds ??
+        (Array.isArray(config.goalObserver?.rootSessionIds) &&
+          config.goalObserver.rootSessionIds.every(id => typeof id === 'string' && /^session-[a-zA-Z0-9_-]+$/.test(id))
+          ? config.goalObserver.rootSessionIds : null)
+      const sessionScope = configuredSessions === null ? null : new Set(configuredSessions)
+      const toolViewParent = agent => {
+        const header = agent?.session?.header
+        return typeof header?.cwd === 'string' && path.isAbsolute(header.cwd) &&
+          contains(projectRoot, header.cwd) && header.origin !== 'subagent' && !header.parentSession &&
+          (header.delegationDepth ?? 0) === 0
+      }
+      const mount = agent => {
+        if (!active || toolViews.has(agent) || !toolViewParent(agent)) return
+        const session = agent.session
+        if (typeof session.id !== 'string' || session.id === '' || typeof session.header.cwd !== 'string') return
+        if (fold(session.header.cwd) !== fold(projectRoot)) return
+        if (sessionScope !== null && !sessionScope.has(session.id)) return
+        const projection = kaggleToolViewModule.createProjection(scoped)
+        const off = projection.bind({ projectRoot, target: agent })
+        toolViews.set(agent, { projection, off })
+      }
+      const stop = scoped.on('agent/created', ({agent} = {}) => mount(agent))
+      toolViewStops.push(stop)
+      for (const agent of Array.from(scoped.agents.roots())) mount(agent)
+    }
     if (config.installationNonce!==undefined) {
       const nonce = config.installationNonce
       if (typeof nonce!=='string' || !/^[0-9a-f]{32}$/.test(nonce) || settings?.rootSessionIds.length!==1 || components.length!==8) throw new Error('installation: invalid scope')
@@ -305,6 +381,7 @@ export async function apply(ctx, config = {}) {
       for (const agent of ctx.agents.roots()) observe(agent)
     }
   } catch (error) {
+    await cleanupKaggle()
     await Promise.allSettled(children.map(child => child.dispose()))
     throw error
   }

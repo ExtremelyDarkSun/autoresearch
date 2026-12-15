@@ -1,15 +1,17 @@
 <!--
 GENERATED-BY: repository creation, 2026-11-09 +08:00
-LAST-EDIT: 2026-12-04（宿主同步收尾：更新导航与自检前置）
+LAST-EDIT: 2026-12-15（Kaggle 主题与入口导航；不改历史部署/测试证据）
 PURPOSE: 给首次查看项目的人说明用途、边界和可执行检查。
 ORIGIN: reusable research mechanisms and target-specific evaluation adapters
-CUMULATIVE-DELTA: 2026-12-04 顶部导航加宿主更新说明与验收记录，自检前置补 venv 隔离与开发依赖清单，插件测试改为按目录发现（当前 8 个）。2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录、空台账格式与新电脑恢复入口； 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 新增 [怎么跑](<docs/RUNNING.md>)（工作区 / 专题隔离 / 预算 / 执行主链 / 人读页 / 监控 / 审批 / 通道 / 远端 / 进度 / 问题台账的实际命令）；
+CUMULATIVE-DELTA: 2026-12-15 第一标题改为 AutoResearch · Kaggle 研究框架；第一段说明当前仅用于 Kaggle、从 GitHub 复现本地 Kaggle 组织与八组件真实宿主安装入口见 docs/KAGGLE_HOST.md、新项目空工作区不含研究数据或授权，现有研究内核与领域草稿留存但不要求先做跨领域配置；默认关闭的新上下文和工具展示组件只通过文档提供接口，未挂载不宣称已加载；插件测试目录计数同步为当前 14 个，目录表与插件章节改按实际八组件/随仓库插件表述；历史部署/测试证据未改写。 2026-12-04 顶部导航加宿主更新说明与验收记录，自检前置补 venv 隔离与开发依赖清单，插件测试改为按目录发现（当前 8 个）。2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录、空台账格式与新电脑恢复入口； 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 新增 [怎么跑](<docs/RUNNING.md>)（工作区 / 专题隔离 / 预算 / 执行主链 / 人读页 / 监控 / 审批 / 通道 / 远端 / 进度 / 问题台账的实际命令）；
 改写迁移状态段：本地独立环境、完整服务链冷启动（含第二轮共享预算与未复盘阻断）及可信宿主探针已验；真实通道租户、真实 SSH/POSIX 停止/机器空闲、远端上传和平台仍待现场验收；
 把只登记 Topics 的首次隔离改成真实 worktree + 独立环境命令（claim 保留）；明确 demo 只是底层事务合成、不代科研主链；109 编号验收表继续保留。
 依赖口径：Python 内核只用标准库，飞书加密收件另需可选 cryptography（requirements-feishu.txt）；插件 Node 20+，可信 DSH 压缩日志 Node 24+。
 本批新增：review v2 交接、issues exp 关联、普通提问、assurance 清单、progress preflight/next-round/schedule 与 D2 回复绑定；assurance 共16个分项，复用真实预算判据；progress CLI 固定只读超期源与远端组合路径均已验。
 -->
-# AutoResearch：通用研究 core 与领域配置
+# AutoResearch · Kaggle 研究框架
+
+当前仓库仅用于 Kaggle 研究，不要求跨领域泛化。从 GitHub 复现本地 Kaggle 组织、八组件真实宿主安装入口见 [Kaggle 本地组织与八组件安装说明](<docs/KAGGLE_HOST.md>)。新项目空工作区不含研究数据或授权；现有研究内核与领域草稿留存（下方 2026-12-03 领域配置说明为历史留存），但不要求用户先做跨领域配置。默认关闭的新上下文和工具展示组件只通过文档提供接口，未挂载不宣称已加载。旧部署与测试证据保持历史原样，不改写。
 
 ## 2026-12-03：在新研究项目中测试
 
@@ -93,7 +95,7 @@ python -X utf8 -B research.py selftest --plugins     # 需要 Node.js
 
 `demo` 从一个**尚不存在**的目录开始，走通登记、预算预留、模拟执行、结果取回、资源核对和结案，生成 `REPORT.md` 与 `REPORT.json`。⚠️ **它只是底层事务的合成演示**：没有事前四锚点、没有 argv 起跑闸、没有审计/监控/准入三闸、没有真实子进程、没有复盘与页面供料。**别拿它当统一科研主链已可用的证据**——主链看[怎么跑](<docs/RUNNING.md>)。第二次运行请换一个新目录。
 
-`selftest` 运行 Python 回归；加 `--plugins` 会发现随仓库交付的宿主插件测试（当前 8 个目录）并逐个执行。测试不启动云机，不调用真实模型，不外发消息。
+`selftest` 运行 Python 回归；加 `--plugins` 会发现随仓库交付的宿主插件测试（当前 14 个目录）并逐个执行。测试不启动云机，不调用真实模型，不外发消息。
 
 **跑一轮完整的小型评测（造题 → 负控 → 正控 → 评补丁 → 汇总）：** `python -X utf8 -B tools/bench.py --repo <仓库> --limit 3 --out <目录> --patch-dir <补丁目录>`
 
@@ -125,7 +127,7 @@ python -X utf8 -B research.py selftest --plugins     # 需要 Node.js
 | [kernel/autoresearch/remote_workflow.py](kernel/autoresearch/remote_workflow.py) · [remote_cli.py](kernel/autoresearch/remote_cli.py) | 受管远端执行 | Workflow 闸 → Runtime 预算/租约 → SSHAdapter；默认关闭 |
 | [kernel/contracts](kernel/contracts/) · [kernel/instructions](kernel/instructions/) | 内核现行契约与读取要求 | 原则、可执行条件、证据边界 |
 | [kernel/roles](kernel/roles/) · [kernel/templates](kernel/templates/) | 角色委派与空模板 | 角色材料、事前设计、人读现状页与交接 |
-| [kernel/hosts/dsh](kernel/hosts/dsh/) | 首个宿主适配 | 五套项目插件、配置生成和加载检查工具 |
+| [kernel/hosts/dsh](kernel/hosts/dsh/) | 首个宿主适配 | 八组件项目插件、配置生成和加载检查工具 |
 | [kernel/autoresearch/backends](kernel/autoresearch/backends/) | 基础设施适配 | AutoDL 查询、变化事件、负责人绑定与单次监控 |
 | [profiles/agent-harness](profiles/agent-harness/) | agent 目标配置 | 题单、结果和轨迹协议；工具、路径、泄漏与预算规则 |
 | [kernel/autoresearch/adapters](kernel/autoresearch/adapters/) | 配置层需要的代码适配器 | agent 结果分析、轨迹检查及旧式结果包兼容协议 |
@@ -211,7 +213,7 @@ python research.py results profiles/agent-harness/examples/results.example.jsonl
 
 结果分开记录通过、失败、环境错误和超时。比较前检查题集和测量配置；条件不同就显示不可比。轨迹规则为空时显示“未配置检查”，不会当成干净。详见 [配置与接口契约](docs/profiles.md)。
 
-## 五个插件都随内核提供
+## 随仓库提供的插件入口
 
 - **agent-instruction-filter**：处理子会话指令注入，默认保留规则。只有明确配置后才过滤。
 - **dsh-doc-gap**：在回合末检查刚讨论的内容是否需要补文档。判定范围由部署配置提供；文档不完整时不得把“没找到”当成可靠证据。

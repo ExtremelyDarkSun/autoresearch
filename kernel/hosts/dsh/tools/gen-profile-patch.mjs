@@ -1,5 +1,6 @@
 // GENERATED-BY: portable extraction (agent, 2026-11-09 01:20 +08:00)
-// LAST-EDIT: 2026-12-13 增加 status-review 配置入口。默认关闭，显式字段严格校验，不写 profile。
+// LAST-EDIT: 2026-12-15 20:25 +08:00，workspace-host 增加 kaggleContext/kaggleToolView 两个默认关闭的独立布尔开关（显式值透传，不写 profile）。
+// PREVIOUS-LAST-EDIT: 2026-12-13 增加 status-review 配置入口。默认关闭，显式字段严格校验，不写 profile。
 // PREVIOUS-LAST-EDIT: 2026-12-10 23:5x（r104-generated-identity）：buildObserver 不再丢掉续接/身份字段 ——
 //            `identityPath`/`profileDir`/`maxTurns`/`maxHistoryChars`/`rootSessionIds`/`disarmOnDispose`
 //            六项显式透传（逐项校验：相对路径 / 空串 / null / 非布尔 / 越界整数一律 exit 1，⛔ 不静默改写）；
@@ -11,6 +12,7 @@
 //          ⛔ 不写 profile、不调安装器、不重启宿主、不联网。
 // ORIGIN: 原项目 `install/*/cordis.patch.yml` 里被物化的本机值（绝对路径、项目名、队列目录）；
 //          这里把这些值全部改成输入，只留结构
+// CUMULATIVE-DELTA: 2026-12-15；workspace-host 两个独立开关 kaggleContext/kaggleToolView 默认关闭：配置里省略即不写（旧生成结果不变），显式值必须为布尔并原样写入；八组件列表不变。
 // CUMULATIVE-DELTA: 2026-12-10（r104-generated-identity：观察者续接/身份字段不再丢）。
 //   ⑤buildObserver 现在写 `identityPath`/`profileDir`/`maxTurns`/`maxHistoryChars`/`rootSessionIds`/
 //     `disarmOnDispose` 六项（与 observer-core.normalizeSettings 接受的键对齐）：显式值原样透传，
@@ -110,6 +112,7 @@ function schemaExample() {
     return { workspace:'<项目根绝对路径>', plugins:{ 'workspace-host':{
       enabled:false, runtimeRoot:'<DSH 根绝对路径>', profileDir:'<宿主 SDK 解析根绝对路径>', pythonExecutable:'<Python 绝对路径>',
       provider:'<provider>', model:'<model>', rootSessionIds:['<session-id>'],
+      kaggleContext:false, kaggleToolView:false,
     } } }
   }
   return {
@@ -315,7 +318,7 @@ function hasIncrementalDeclaration(entry) {
 
 function buildWorkspaceHost(config) {
   const id = 'workspace-host'
-  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot','installationNonce']
+  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot','installationNonce','kaggleContext','kaggleToolView']
   const {installationNonce} = config
   if (installationNonce !== undefined && (typeof installationNonce !== 'string' || !/^[a-f0-9]{32}$/.test(installationNonce) ||
       config.enabled !== true || !Array.isArray(config.rootSessionIds) || config.rootSessionIds.length !== 1 ||
@@ -345,6 +348,9 @@ function buildWorkspaceHost(config) {
   }
   if (Object.keys(plugins).length !== 1 || selected.length !== 1) problems.push(`${id}: single entry required`)
   if (Object.keys(config).some(k => !allowed.includes(k)) || typeof config.enabled !== 'boolean') problems.push(`${id}: invalid options`)
+  for (const key of ['kaggleContext', 'kaggleToolView']) {
+    if (config[key] !== undefined && typeof config[key] !== 'boolean') problems.push(`${id}.${key}: boolean required`)
+  }
   for (const key of ['profileDir','pythonExecutable']) {
     const p = config[key]
     if (typeof p !== 'string' || !isAbsolute(p) || p.trim() !== p || /[\x00-\x1f]/.test(p)) problems.push(`${id}.${key}: absolute path required`)
@@ -372,6 +378,8 @@ function buildWorkspaceHost(config) {
   return { enabled:config.enabled, projectRoot:resolve(workspace), frameworkRoot,
     databasePath:resolve(workspace,'.autoresearch','runtime.sqlite3'), profileDir:config.profileDir, pythonExecutable:config.pythonExecutable,
     components:['self-repair','goal-observer','tool-catalog','communication','framework-repair','plan-author','status-review','work-round'],
+    ...(config.kaggleContext !== undefined ? {kaggleContext:config.kaggleContext} : {}),
+    ...(config.kaggleToolView !== undefined ? {kaggleToolView:config.kaggleToolView} : {}),
     ...(installationNonce !== undefined ? {installationNonce} : {}),
     ...(incrementalModule ? {workRound:{incrementalModule}} : {}),
     goalObserver:{provider,model,rootSessionIds}, frameworkRepair:{agentOptions:{provider,model}} }
