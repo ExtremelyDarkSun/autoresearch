@@ -1,9 +1,8 @@
 # GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
-# LAST-EDIT: 2026-12-15 21:00 +08:00；新增 --plugin-controls（默认关）与显式 --plugin-defaults-path（新工作区默认模板）。
+# LAST-EDIT: 2026-12-16 改从生成器 stdout 取权威片段；校验后独占写 out/fragment.yml 并核字节一致。
 # PURPOSE: 用显式输入、research.py init/layout-check、现有工作轮存储检查与 gen-profile-patch.mjs 生成 workspace-host 八组件正式片段；不复制框架整树、不写仓库/现有 profile/用户 .dsh/真实部署路径、不加载宿主。
 # ORIGIN: research.py、kernel/autoresearch/work_round.py、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs。
-# CUMULATIVE-DELTA: 新增 --kaggle-context/--kaggle-tool-view（action=store_true，默认关；仅两开关为真时写入对应布尔键）；八组件与默认片段结构保持不变；fragment.yml 仍不代表已加载或已生效。
-# 追加：--plugin-controls 为显式 opt-in（默认不写键、保持原七工具/加载兼容）；--plugin-defaults-path 仅随 --plugin-controls 使用且必须是外部绝对路径，不读取/创建模板；返回结果如实记录开关。
+# CUMULATIVE-DELTA: --kaggle-context/--kaggle-tool-view/--plugin-controls 默认关；--plugin-defaults-path 仅随 plugin-controls 用于新工作区；清单无效或跨根先拒绝不读后续；生成器只走 stdout，产物仅 fragment.yml。
 from __future__ import annotations
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -39,6 +38,13 @@ def _resolve(path, *, strict=False):
 
 def _within(child, root): return child == root or child.is_relative_to(root)
 def _overlap(left, right): return _within(left, right) or _within(right, left)
+def _is_link(path): return path.is_symlink() or bool(getattr(path, 'is_junction', lambda: False)())
+def _link_in_chain(path):
+    for candidate in (path, *path.parents):
+        try:
+            if (candidate.exists() or candidate.is_symlink()) and _is_link(candidate): return candidate
+        except OSError: pass
+    return None
 def _digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def _protected_roots():
@@ -57,10 +63,10 @@ def _run(argv, label):
     if result.returncode != 0:
         text = (result.stdout + b'\n' + result.stderr).decode('utf-8', errors='replace').strip()
         raise HostError(f'{label} 失败（exit={result.returncode}）：{text[-2000:]}')
-    return result.stdout.decode('utf-8', errors='replace')
+    return result.stdout
 
 def _research_json(*args, label):
-    text = _run([str(PYTHON), '-X', 'utf8', '-B', str(REPO / 'research.py'), *args], label)
+    text = _run([str(PYTHON), '-X', 'utf8', '-B', str(REPO / 'research.py'), *args], label).decode('utf-8', errors='replace')
     try:
         data = json.loads(text)
     except ValueError as exc:
@@ -74,6 +80,19 @@ def _check_workspace(workspace):
     manifest = workspace / '.autoresearch/layout-manifest.json'
     if not database.is_file() or not manifest.is_file():
         raise HostError('--project-root 已存在但不是 research.py init 建立的工作区；请换全新目录或先初始化')
+    if _is_link(workspace / '.autoresearch') or _is_link(manifest) or _is_link(database):
+        raise HostError('工作区状态目录、清单或数据库是链接，拒绝跟随')
+    try:
+        doc = json.loads(manifest.read_bytes())
+    except (OSError, ValueError) as exc:
+        raise HostError('工作区清单无效：' + str(exc)) from exc
+    if not isinstance(doc, dict) or doc.get('format') != 1 or doc.get('profile') != 'agent-harness':
+        raise HostError('工作区清单无效：只支持 format=1 的 agent-harness 工作区')
+    recorded = doc.get('framework_root')
+    if not isinstance(recorded, str) or not recorded.strip():
+        raise HostError('工作区清单缺少 framework_root，拒绝继续')
+    if os.path.normcase(os.path.realpath(recorded)) != os.path.normcase(os.path.realpath(REPO)):
+        raise HostError('工作区清单 framework_root 跨根，拒绝继续：' + recorded)
     before = (_digest(database), _digest(manifest))
     layout = _research_json('layout-check', '--workspace', str(workspace), label='research.py layout-check')
     if layout.get('ok') is not True:
@@ -90,8 +109,6 @@ def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
     node = shutil.which('node')
     if not node:
         raise HostError('需要 Node.js 24：PATH 上找不到 node')
-    out.mkdir(parents=True, exist_ok=False)
-    fragment = out / 'fragment.yml'
     host = {'enabled': True, 'runtimeRoot': str(runtime), 'profileDir': str(sdk_profile),
             'pythonExecutable': str(PYTHON), 'provider': provider, 'model': model,
             'rootSessionIds': [session]}
@@ -107,11 +124,19 @@ def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
     with tempfile.TemporaryDirectory(prefix='kaggle-host-') as tmp:
         deployment_path = Path(tmp) / 'deployment.json'
         deployment_path.write_text(json.dumps(deployment, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-        _run([node, str(REPO / 'kernel/hosts/dsh/tools/gen-profile-patch.mjs'),
-              '--deployment', str(deployment_path), '--out', str(fragment)], 'gen-profile-patch.mjs')
-    if not fragment.is_file():
-        raise HostError('gen-profile-patch.mjs 返回成功但未写出 fragment.yml')
-    text = fragment.read_text(encoding='utf-8')
+        raw = _run([node, str(REPO / 'kernel/hosts/dsh/tools/gen-profile-patch.mjs'),
+                    '--deployment', str(deployment_path)], 'gen-profile-patch.mjs')
+    try:
+        output = raw.decode('utf-8')
+    except UnicodeDecodeError as exc:
+        raise HostError('生成器 stdout 不是合法 UTF-8') from exc
+    marker = '\n条目：'
+    if output.count(marker) != 1:
+        raise HostError('生成器 stdout 不是单一完整片段')
+    text, tail = output.split(marker, 1)
+    if not tail.splitlines() or tail.splitlines()[0] != 'workspace-host':
+        raise HostError('生成器 stdout 片段不是单一 workspace-host 条目')
+    expected = text.encode('utf-8')
     if text.count('- insert:') != 1 or 'id: workspace-host' not in text or 'disabled: false' not in text:
         raise HostError('生成的片段不是单一启用的 workspace-host 条目')
     if 'installationNonce' in text:
@@ -129,6 +154,33 @@ def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
         raise HostError('未启用 --plugin-controls 时片段不得包含 pluginControls')
     if plugin_defaults_path is not None and 'pluginDefaultsPath:' not in text:
         raise HostError('生成的片段缺少 pluginDefaultsPath')
+    if _is_link(out) or out.exists() or out.is_symlink():
+        raise HostError(f'--out 必须是尚不存在的新目录：{out}')
+    try:
+        out.mkdir(parents=True, exist_ok=False)
+    except OSError as exc:
+        raise HostError('--out 创建失败：' + str(exc)) from exc
+    fragment = out / 'fragment.yml'
+    try:
+        with open(fragment, 'xb') as handle:
+            handle.write(expected)
+        if _is_link(fragment) or not fragment.is_file() or fragment.read_bytes() != expected:
+            raise HostError('片段产物与生成器原始期望字节不一致')
+        entries = list(out.iterdir())
+        if [path.name for path in entries] != ['fragment.yml'] or any(_is_link(path) for path in entries):
+            raise HostError('--out 只能包含非链接的 fragment.yml')
+    except OSError as exc:
+        if fragment.is_file() and not _is_link(fragment):
+            fragment.unlink()
+        try: out.rmdir()
+        except OSError: pass
+        raise HostError('片段独占写入失败：' + str(exc)) from exc
+    except HostError:
+        if fragment.is_file() and not _is_link(fragment):
+            fragment.unlink()
+        try: out.rmdir()
+        except OSError: pass
+        raise
     return fragment
 
 def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, session, out,
@@ -160,8 +212,12 @@ def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, ses
                                   ('--session', session, SESSION_RE)):
         if not isinstance(value, str) or not pattern.fullmatch(value):
             raise HostError(f'{label} 必须是合法的提供方/模型/session 标识')
-    project = _resolve(_abs(project_root, '--project-root'))
-    out_path = _resolve(_abs(out, '--out'))
+    project_abs, out_abs = _abs(project_root, '--project-root'), _abs(out, '--out')
+    for label, raw_path in (('--project-root', project_abs), ('--out', out_abs)):
+        link = _link_in_chain(raw_path)
+        if link is not None:
+            raise HostError(f'{label} 路径包含链接，拒绝跟随：{link}')
+    project, out_path = _resolve(project_abs), _resolve(out_abs)
     for label, path in (('--project-root', project), ('--out', out_path)):
         blocked = (_within(path, REPO) or _within(path, runtime)
                    or any(_within(path, root) for root in _protected_roots()) or _overlap(path, sdk_profile))

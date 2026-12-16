@@ -1,8 +1,8 @@
 // GENERATED-BY: DSH agent（workspace-host 逻辑开关接线，2026-12-15 +08:00）。
-// LAST-EDIT: 2026-12-15（二轮复核：观察者代际只随该会话实际相关 gate 有效值变化；公共 pluginEpoch 保留兼容；卸载清理代际）
+// LAST-EDIT: 2026-12-16（api.ready() 初次挂载失败后幂等回收本次部分加载的子插件与开关，旧引用失效；回收失败如实上抛；已成功加载后临时观察者冲突仍可恢复）
 // PURPOSE: 在独立工作区加载现有研究插件，保留父作用域的工作轮服务；可选接入指令减负入口与工具展示投影；可显式启用无需重启的逻辑开关与管理工具。
 // ORIGIN: kernel/adapters/dsh-source/dsh-work-round/index.mjs 与现有 plan-author/status-review 插件；可选模块 kaggle-context/kaggle-tool-view；switches.mjs 与 controls.mjs。
-// CUMULATIVE-DELTA: 显式根与便携绑定接线；按项目认领诊断服务；仅隔离 workRound；生命周期随封装释放；新增两个独立布尔开关（默认关），不加入组件列表，关闭时保持旧路径与旧配置等价；pluginControls=true 时提供唯一 gate（活根会话+工作区+已应用开关）、plugins 服务与 workspace_plugins 工具；默认关闭控件时与原版一致。二轮复核：观察者使用 observerEpoch，仅当该会话 goal-observer/communication/question-handoff 有效值变化时推进（无关插件、defaults 及被会话覆盖抵消的工作区变更不打断在途观察；管理监听器与公共 pluginEpoch 仍看到所有变化；drop 比较后推进；卸载清理代际并拒绝）。
+// CUMULATIVE-DELTA: 显式根与便携绑定接线；按项目认领诊断服务；仅隔离 workRound；生命周期随封装释放；新增两个独立布尔开关（默认关），不加入组件列表，关闭时保持旧路径与旧配置等价；pluginControls=true 时提供唯一 gate（活根会话+工作区+已应用开关）、plugins 服务与 workspace_plugins 工具；默认关闭控件时与原版一致。二轮复核：观察者使用 observerEpoch，仅当该会话 goal-observer/communication/question-handoff 有效值变化时推进（无关插件、defaults 及被会话覆盖抵消的工作区变更不打断在途观察；管理监听器与公共 pluginEpoch 仍看到所有变化；drop 比较后推进；卸载清理代际并拒绝）。2026-12-16：api.ready() 在首次成功前失败时自动幂等释放本次子插件、内存开关控制器、监听与作用域服务，旧引用拒绝或失效；回收失败不吞并随初始化错误一起上抛；不触碰其它会话、持久开关文件与全局观察者；首次成功后的临时观察者冲突保持可恢复。
 import fs from 'node:fs/promises'
 import { realpathSync, lstatSync } from 'node:fs'
 import path from 'node:path'
@@ -213,6 +213,10 @@ export async function apply(ctx, config = {}) {
   }) : null
   let active = true
   let hostActive = true
+  let initialReady = false
+  let recyclePromise = null
+  let observerRequestStop = null
+  let installationStop = null
   let workspaceEpoch = 0
   const sessionEpochs = new Map()
   const legacySessionEpochs = new Map()
@@ -224,6 +228,7 @@ export async function apply(ctx, config = {}) {
   const toolViewStops = []
   const controlMounts = new Map()
   const switchError = (code, message) => Object.assign(new Error(message), { code })
+  const disposedError = () => switchError('E_WORKSPACE_HOST_DISPOSED', 'workspace-host: 工作区封装已卸载，旧引用失效。')
   const getAgents = () => scoped.agents ?? ctx.agents
   const baseAgentAllowed = agent => {
     if (!hostActive || !agent || typeof agent !== 'object') return false
@@ -256,8 +261,9 @@ export async function apply(ctx, config = {}) {
   // 唯一动态 gate：先校验活实例/根会话/工作区，再按当前 ws 策略、默认值与依赖求值；未启用控件时保持原行为（恒真）。
   const gate = (plugin, agentOrSessionId) => {
     try {
+      if (!hostActive) return false
       if (!controller) return true
-      if (!hostActive || typeof plugin !== 'string') return false
+      if (typeof plugin !== 'string') return false
       const agent = resolveGateAgent(agentOrSessionId)
       if (!agent) return false
       return controller.enabled(plugin, agent.session.id) === true
@@ -286,15 +292,15 @@ export async function apply(ctx, config = {}) {
   // 公共 pluginEpoch 保持首轮行为（任意会话/工作区插件变更推进，探针据此检查）；
   // 观察者只使用 observerEpoch，它只在该会话相关 gate 有效值改变时推进。
   const pluginEpoch = agentOrSessionId => {
-    if (!controller) return 0
     if (!hostActive) return null
+    if (!controller) return 0
     const agent = resolveGateAgent(agentOrSessionId)
     if (!agent) return null
     return `${workspaceEpoch}:${legacySessionEpochs.get(agent.session.id) ?? 0}`
   }
   const observerEpoch = agentOrSessionId => {
-    if (!controller) return 0
     if (!hostActive) return null
+    if (!controller) return 0
     const agent = resolveGateAgent(agentOrSessionId)
     if (!agent) return null
     const sessionId = agent.session.id
@@ -338,16 +344,20 @@ export async function apply(ctx, config = {}) {
   }) : null
   const cleanupKaggle = async () => {
     active = false
-    for (const provider of instructionProviders) provider.setEnabled(false)
+    const failures = []
+    for (const provider of instructionProviders) {
+      try { provider.setEnabled(false) } catch (error) { failures.push(error) }
+    }
     instructionProviders.clear()
     while (toolViewStops.length > 0) {
       const stop = toolViewStops.pop()
-      try { if (typeof stop === 'function') stop() } catch { /* 已经撤销 */ }
+      try { if (typeof stop === 'function') stop() } catch (error) { failures.push(error) }
     }
     for (const { off } of toolViews.values()) {
-      try { if (typeof off === 'function') off() } catch { /* 已经撤销 */ }
+      try { if (typeof off === 'function') off() } catch (error) { failures.push(error) }
     }
     toolViews.clear()
+    if (failures.length > 0) throw failures.length === 1 ? failures[0] : new AggregateError(failures, `workspace-host: 上下文回收未完成（${failures.length} 项失败）。`)
   }
   const sameWorkspaceRoot = async value => {
     if (typeof value !== 'string' || !path.isAbsolute(value)) return false
@@ -360,7 +370,7 @@ export async function apply(ctx, config = {}) {
   }
   // 当前 SDK 不会自动调用本入口；宿主必须显式传入第 4 个参数（活根 agent 或会话 id）才按 kaggle-context 开关求值。
   async function loadInstructions(originalLoader, options, fileSystem, agentOrSessionId) {
-    if (!active) throw new Error('workspace-host: 工作区封装已卸载，拒绝包装指令加载。')
+    if (!active || !hostActive) throw new Error('workspace-host: 工作区封装已卸载，拒绝包装指令加载。')
     if (typeof originalLoader !== 'function') throw new TypeError('workspace-host: loadInstructions 需要原始加载函数。')
     if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('workspace-host: loadInstructions 需要选项对象。')
     if (options.projectRoot !== undefined && !(await sameWorkspaceRoot(options.projectRoot))) {
@@ -450,12 +460,14 @@ export async function apply(ctx, config = {}) {
   }
   const pluginsApi = Object.freeze({
     isEnabled(plugin, sessionId) {
+      if (!hostActive) return false
       if (typeof plugin !== 'string') return false
       if (!controller) return pluginInstalled.includes(plugin)
       // 与唯一 gate 一致：会话 id 与 agent 对象都必须通过活根会话/工作区校验，不能退回裸控制器读数。
       return gate(plugin, sessionId)
     },
     async set(options) {
+      if (!hostActive) throw switchError('E_SWITCH_DISPOSED', 'workspace-host: 工作区封装已卸载，旧引用失效。')
       if (!controller) throw switchError('E_SWITCH_UNAVAILABLE', '插件管理控件未启用（pluginControls 未为 true）。')
       if (options === null || typeof options !== 'object' || Array.isArray(options)) throw switchError('E_SWITCH_INVALID', 'plugins.set 需要对象。')
       const keys = Object.keys(options)
@@ -477,9 +489,11 @@ export async function apply(ctx, config = {}) {
       return observedStatus(sessionId)
     },
     state(sessionId) {
+      if (!hostActive) throw switchError('E_SWITCH_DISPOSED', 'workspace-host: 工作区封装已卸载，旧引用失效。')
       return observedStatus(sessionId)
     },
     onChange(listener) {
+      if (!hostActive) throw switchError('E_SWITCH_DISPOSED', 'workspace-host: 工作区封装已卸载，旧引用失效。')
       if (typeof listener !== 'function') throw switchError('E_SWITCH_INVALID', 'plugins.onChange 需要函数监听器。')
       if (!controller) return () => {}
       return controller.onChange(listener)
@@ -491,13 +505,14 @@ export async function apply(ctx, config = {}) {
   const children = []
   const slot = serviceName(projectRoot)
   const current = () => {
+    if (!hostActive) throw disposedError()
     const service = scoped.get('workRound')
     if (service === undefined) throw new Error('workspace-host: 工作轮子插件尚未提供服务。')
     return service
   }
   // Cordis 的唯一服务名同时阻止同一 canonical 工作区被不同版本的封装重复加载。
   // 当前只支持旧项目加一个附加工作区；不隐式放开更多项目之间的范围关系。
-  ctx.provide('workspaceHost', Object.freeze({ projectRoot, serviceName: slot }))
+  const workspaceHostProvide = ctx.provide('workspaceHost', Object.freeze({ projectRoot, serviceName: slot }))
   let controls = null
   const controlStops = []
   const authorizeControlAgent = agent => {
@@ -507,7 +522,7 @@ export async function apply(ctx, config = {}) {
       : undefined
     return isLiveWorkspaceRoot(agent, { agents: ctx.agents, projectRoot, isTarget: target })
   }
-  ctx.provide(slot, Object.freeze({
+  const hostProvide = ctx.provide(slot, Object.freeze({
     projectRoot, frameworkRoot, components: [...components],
     plugins: pluginsApi,
     pluginControls: controlsOn,
@@ -516,16 +531,32 @@ export async function apply(ctx, config = {}) {
     observerEpoch,
     onPluginChange,
     async ready() {
-      await Promise.all(children.map(child => child.await()))
-      if (communication && (communicationState?.projection?.status !== 'ready' || communicationState.bridge !== 'registered')) throw new Error('workspace-host: communication not ready')
-      if (observer && scoped.get('goalObserver',false)?.questionHandoffApi !== '1') throw new Error('workspace-host: observer not ready')
-      if (selfRepair && scoped.get('selfRepair',false)?.mutationAvailable !== false) throw new Error('workspace-host: read-only self-repair not ready')
-      if (catalog) await checkCatalog()
-      checkObserverOwner()
+      if (!hostActive) throw disposedError()
+      try {
+        await Promise.all(children.map(child => child.await()))
+        if (!hostActive) throw disposedError()
+        if (communication && (communicationState?.projection?.status !== 'ready' || communicationState.bridge !== 'registered')) throw new Error('workspace-host: communication not ready')
+        if (observer && scoped.get('goalObserver',false)?.questionHandoffApi !== '1') throw new Error('workspace-host: observer not ready')
+        if (selfRepair && scoped.get('selfRepair',false)?.mutationAvailable !== false) throw new Error('workspace-host: read-only self-repair not ready')
+        if (catalog) await checkCatalog()
+        if (!hostActive) throw disposedError()
+        checkObserverOwner()
+        if (!hostActive) throw disposedError()
+      } catch (error) {
+        // 初次挂载失败：回收本次部分加载的子插件与开关；首次成功后临时观察者冲突仍保持可恢复。
+        if (!initialReady) {
+          try { await recycleHost() } catch (cleanupError) {
+            throw new AggregateError([error, cleanupError], `workspace-host: 初始化失败且回收失败：${cleanupError?.message ?? cleanupError}`)
+          }
+        }
+        throw error
+      }
+      initialReady = true
       return { components: [...components], projectRoot }
     },
     async installationObservation(sessionId) {
       // No topic lookup or mutation. A load observation is not an approval or a model test.
+      if (!hostActive) throw disposedError()
       const api = ctx.get(slot)
       if (api !== this || !settings?.rootSessionIds.includes(sessionId)) throw new Error('installation: session outside configured scope')
       const profile = ctx.get('profileContext',false)
@@ -549,11 +580,14 @@ export async function apply(ctx, config = {}) {
         schema_sha256:createHash('sha256').update(JSON.stringify(schemas)).digest('hex'),candidate_sha256,
         project_root:projectRoot,framework_root:frameworkRoot,profile_dir:path.dirname(patch),model_behavior_verified:false}
     },
-    observerEligible: id => observerScope?.(Array.from(scoped.agents.roots()).find(agent=>agent.session?.id===id)) === true,
+    observerEligible: id => hostActive && observerScope?.(Array.from(scoped.agents.roots()).find(agent=>agent.session?.id===id)) === true,
     policy: () => current().policy(),
     probe: sessionId => current().probe(sessionId),
     sessionView: sessionId => current().sessionView(sessionId),
-    boundTopics: sessionId => boundTopics(projectRoot, sessionId),
+    boundTopics: sessionId => {
+      if (!hostActive) throw disposedError()
+      return boundTopics(projectRoot, sessionId)
+    },
     binding: Object.freeze({ databasePath, pythonExecutable, source: new URL('../../tools/topic-binding.mjs', import.meta.url).href }),
     ...(kaggleContextModule ? { loadInstructions } : {}),
   }))
@@ -580,23 +614,53 @@ export async function apply(ctx, config = {}) {
   }
   const disposeControls = async () => {
     hostActive = false
+    const failures = []
     while (controlStops.length > 0) {
       const stop = controlStops.pop()
-      try { if (typeof stop === 'function') stop() } catch { /* 已经撤销 */ }
+      try { if (typeof stop === 'function') stop() } catch (error) { failures.push(error) }
     }
     for (const fiber of controlMounts.values()) {
       try {
         if (typeof fiber?.dispose === 'function') await fiber.dispose()
         else if (typeof fiber === 'function') await fiber()
-      } catch { /* 已经释放 */ }
+      } catch (error) { failures.push(error) }
     }
     controlMounts.clear()
-    try { controllerChangeOff?.() } catch { /* 已经释放 */ }
-    try { controller?.dispose() } catch { /* 已经释放 */ }
+    try { controllerChangeOff?.() } catch (error) { failures.push(error) }
+    try { controller?.dispose() } catch (error) { failures.push(error) }
     sessionEpochs.clear()
     legacySessionEpochs.clear()
     gateSignatures.clear()
     gateListeners.clear()
+    if (failures.length > 0) throw failures.length === 1 ? failures[0] : new AggregateError(failures, `workspace-host: 控件回收未完成（${failures.length} 项失败）。`)
+  }
+  const recycleHost = () => {
+    if (recyclePromise) return recyclePromise
+    hostActive = false
+    active = false
+    observerScope = undefined
+    checkCatalog = undefined
+    communicationState = undefined
+    recyclePromise = (async () => {
+      const failures = []
+      const attempt = async fn => {
+        try { await fn() } catch (error) { failures.push(error) }
+      }
+      await attempt(() => observerRequestStop?.())
+      observerRequestStop = null
+      await attempt(() => installationStop?.())
+      installationStop = null
+      await attempt(disposeControls)
+      await attempt(cleanupKaggle)
+      const settled = await Promise.allSettled(children.map(child => Promise.resolve().then(() => child.dispose())))
+      for (const result of settled) if (result.status === 'rejected') failures.push(result.reason)
+      children.length = 0
+      await attempt(() => hostProvide?.())
+      await attempt(() => workspaceHostProvide?.())
+      controls = null
+      if (failures.length > 0) throw failures.length === 1 ? failures[0] : new AggregateError(failures, `workspace-host: 回收未完成（${failures.length} 项失败）。`)
+    })()
+    return recyclePromise
   }
   const common = { enabled: true, projectRoot, profileDir }
   try {
@@ -622,7 +686,7 @@ export async function apply(ctx, config = {}) {
       scope.pluginEpoch = observerEpoch
       scope.onPluginChange = onPluginChange
       // requestHeader 只描述上一轮；在 agent/request 返回路径检查本轮选择，不能靠历史记录放行。
-      scoped.on('agent/request', async ({agent}, next) => {
+      observerRequestStop = scoped.on('agent/request', async ({agent}, next) => {
         const id = agent?.session?.id
         if (!settings.rootSessionIds.includes(id) || !acceptParent(agent)) return next()
         const route = await next()
@@ -714,18 +778,15 @@ export async function apply(ctx, config = {}) {
         })
       }
       const off=ctx.on('agent/created',({agent})=>observe(agent))
+      installationStop=off
       ctx.effect(()=>()=>{live=false;off()})
       for (const agent of ctx.agents.roots()) observe(agent)
     }
   } catch (error) {
-    await disposeControls()
-    await cleanupKaggle()
-    await Promise.allSettled(children.map(child => child.dispose()))
+    try { await recycleHost() } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], `workspace-host: 初始化失败且回收失败：${cleanupError?.message ?? cleanupError}`)
+    }
     throw error
   }
-  ctx.effect(() => async () => {
-    await disposeControls()
-    await cleanupKaggle()
-    await Promise.allSettled(children.map(child => child.dispose()))
-  })
+  ctx.effect(() => () => recycleHost())
 }

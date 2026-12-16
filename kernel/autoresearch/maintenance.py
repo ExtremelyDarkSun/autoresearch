@@ -1,13 +1,12 @@
 # GENERATED-BY: maintenance CLI lane, 2026-12-15 +08:00
-# LAST-EDIT: 重构精简：单份事实输出，复用共享校验/布局/存储/Git 环境
+# LAST-EDIT: 2026-12-16 维护候选精简字段；update 结果仍附 maintenance.database/plugins。
 # PURPOSE: 工作区维护：只读版本诊断、受管规则更新与最近一次同步回滚；不联网、不改 Git/数据库/宿主
-# ORIGIN: 首版；用户要求复用 tools.upgrade_workspace、workspace_layout、work_round 与 recovery
-# CUMULATIVE-DELTA: apply 要求标准中文布局标记；清单路径用 inside 校验；Git 用
-#                   status --porcelain=v2 --branch 一次读取并另查 tags；回执只保留
-#                   changes/conflicts/backup，不下发 entries/files。
+# ORIGIN: 首版；用户要求复用 tools.upgrade_workspace、workspace_layout、work_round 与 recovery；维护候选复用 maintenance_policy
+# CUMULATIVE-DELTA: apply 要求标准中文布局标记；清单路径用 inside 校验；Git 用 status --porcelain=v2 --branch 一次读取并另查 tags；回执只保留 changes/conflicts/backup；update 附 maintenance 只读候选，旧库仅唯一 storage_missing 且已有库时试迁预览，失败拒绝，不授权、不执行、不改开关。
 from __future__ import annotations
 import argparse, json, os, subprocess, sys
 from pathlib import Path
+from .maintenance_policy import maintenance_report, plugins_not_configured
 from .workspace_layout import CHINESE_LAYOUT_DIRECTORIES, resolve_layout
 ROOT = Path(__file__).resolve().parents[2]; HOST_LOADED = 'unverified'
 MANIFEST_REL = '.autoresearch/layout-manifest.json'; LAYOUT_MARKER_REL = '.autoresearch/workspace-layout.json'
@@ -121,13 +120,20 @@ def _upgrade_module():
     return upgrade_workspace
 _RESULT_KEYS = ('ok', 'applied', 'changes', 'conflicts', 'backup', 'restore', 'new_files', 'removed',
                 'reason', 'error', 'recovery', 'recovery_errors', 'preview_available', 'preview_reason')
+def _update_maintenance(workspace, *, blockers, storage, storage_detail=None):
+    return maintenance_report(workspace, blockers=blockers, storage=storage,
+                              storage_detail=storage_detail)
 def _run_command(command, workspace, apply):
     if workspace is None: raise ValueError('需要 --workspace PATH')
     if not Path(workspace).is_dir():
-        return {'ok': False, 'applied': False, 'host_loaded': HOST_LOADED, 'command': command,
-                'workspace': str(workspace), 'framework_root': str(ROOT.resolve()), 'storage': 'missing',
-                'blocker_codes': ['workspace_missing'], 'error': '工作区不存在或不是目录：' + str(workspace),
-                'ready_to_apply': False, 'next_steps': NEXT, 'network_used': False}
+        missing = {'ok': False, 'applied': False, 'host_loaded': HOST_LOADED, 'command': command,
+                   'workspace': str(workspace), 'framework_root': str(ROOT.resolve()), 'storage': 'missing',
+                   'blocker_codes': ['workspace_missing'], 'error': '工作区不存在或不是目录：' + str(workspace),
+                   'ready_to_apply': False, 'next_steps': NEXT, 'network_used': False}
+        if command == 'update':
+            missing['maintenance'] = _update_maintenance(
+                workspace, blockers=['workspace_missing'], storage='missing')
+        return missing
     diagnosis = inspect_workspace(workspace)
     blockers = diagnosis['blockers']
     result, error = None, None
@@ -157,6 +163,10 @@ def _run_command(command, workspace, apply):
                    storage=diagnosis.get('storage'), manifest=diagnosis.get('manifest'),
                    layout=diagnosis.get('layout'), blocker_codes=list(blockers),
                    ready_to_apply=bool(ok and not blockers), next_steps=NEXT, network_used=False)
+    if command == 'update':
+        payload['maintenance'] = _update_maintenance(
+            diagnosis.get('path') or workspace, blockers=blockers,
+            storage=diagnosis.get('storage'), storage_detail=diagnosis.get('storage_detail'))
     return payload
 def version(workspace=None):
     root = Path(ROOT)
@@ -192,6 +202,9 @@ def main(argv=None):
     except Exception as exc:
         result = {'ok': False, 'host_loaded': HOST_LOADED, 'command': args.command, 'network_used': False,
                   'error': f'{type(exc).__name__}: {exc}', 'next_steps': NEXT, 'applied': False, 'storage': None}
+        if args.command == 'update':
+            result['maintenance'] = _update_maintenance(
+                args.workspace, blockers=['unexpected_error'], storage=None)
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return 0 if result.get('ok') else 2
 def update(workspace, *, apply=False): return _run_command('update', workspace, apply)

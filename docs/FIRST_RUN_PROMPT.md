@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: repository documentation, 2026-11-09 +08:00
-LAST-EDIT: 2026-12-16 首节改为普通新用户安装 Kaggle 框架入口：指定分支 clone 与本地 install（--workspace/--check/--probe），原领域配置与研究流程仅在用户明确要求后使用
+LAST-EDIT: 2026-12-16 首节补 AI 默认动作与维护边界，并改为普通新用户安装 Kaggle 框架入口：指定分支 clone 与本地 install（--workspace/--check/--probe），原领域配置与研究流程仅在用户明确要求后使用
 PURPOSE: 新用户克隆仓库后将一句话交给 AI 完成 Kaggle 框架本地接入；明确要求后才进入原有研究执行流程。
 ORIGIN: repository CLI, profile interfaces and deployment documentation
-CUMULATIVE-DELTA: 2026-12-16 首节改为当前只需安装 Kaggle 框架：指定分支 migration/kaggle-461aa67d clone、本地 research.py install 及可选 --probe，禁止自动触发旧竞赛流程/动宿主/迁移/收费/猜参数/申请密钥；原配置领域与真实研究示例保留，仅在用户明确要求后使用。2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；补 workflow 主链与默认关闭适配层的边界、生产计划模板、以及「不要重复实现已有机制」的告诫。
+CUMULATIVE-DELTA: 2026-12-16 首节补 AI 默认动作、旧库内存试迁、受控候选与挂载失败清理边界；同日首节改为当前只需安装 Kaggle 框架：指定分支 migration/kaggle-461aa67d clone、本地 research.py install 及可选 --probe，禁止自动触发旧竞赛流程/动宿主/迁移/收费/猜参数/申请密钥；原配置领域与真实研究示例保留，仅在用户明确要求后使用。2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；补 workflow 主链与默认关闭适配层的边界、生产计划模板、以及「不要重复实现已有机制」的告诫。
 -->
 # 首次启动：安装 Kaggle 框架
 
@@ -21,7 +21,9 @@ git clone --branch migration/kaggle-461aa67d https://github.com/ExtremelyDarkSun
 > 请完整读取 docs/FIRST_RUN_PROMPT.md，按首节帮我完成 Kaggle 框架的本地接入。全程仅本地操作，先检查现有环境和工作区，再问我缺失的信息。
 
 普通新用户的默认目标是**本地接入**：
-在仓库根运行 `python -X utf8 -B research.py install`。默认在仓库旁创建 `kaggle-ws`；若用户点名已有的旧工作区，优先用 `--workspace` 指向它，不要重复新建。`--check` 只读，不创建也不写入。只创建/检查本地工作区不需要 SDK；具备 SDK 时再加 `--probe` 在隔离夹具中验证，正式准备见 [KAGGLE_HOST.md](<KAGGLE_HOST.md>)。
+由 AI 在仓库根执行 `python -X utf8 -B research.py install`，不要让用户手工跑脚本。默认在仓库旁创建 `kaggle-ws`；若用户点名已有的旧工作区，用 `--workspace` 指向它，绝不新建替代。`install`、`update` 自动识别已有工作区；已识别旧库全缺时只在内存试迁、校验并撤销，不碰旧库。`--check` 只读，不创建也不写入。只创建/检查本地工作区不需要 SDK；具备 SDK 时再加 `--probe` 在隔离夹具中验证，正式准备见 [KAGGLE_HOST.md](<KAGGLE_HOST.md>)。
+
+AI 默认不重复问普通维护意愿。`maintenance.database` 或 `plugins` 的 `decision=controlled` 只是候选（`authorized`、`executed` 均为 false）；真实写库先按部署方备份与校验并取得受控授权，核实原数据与开关保留，失败不重试。`--prepare` 只生成片段，不是装入。已获准的当前宿主挂载内置插件时，首次 `ready()` 失败只清理本次挂载，不承诺恢复全局；全局、跨工作区、第三方及破坏性变更不能自动，明确确认后仍走既有权限。保留部署方人工复核与首次验证。
 
 未获用户明确要求前，不要自动触发旧的竞赛流程、改动宿主（真实 profile/桌面/会话）、迁移、产生收费，或猜测参数、申请密钥。下面保留的领域配置与真实研究循环是原有示例与规则，只在用户明确要求后才使用。
 不要把密钥贴进聊天。

@@ -1,11 +1,11 @@
 <!--
 GENERATED-BY: DSH agent（本轮一致性修，2026-12-04）
-LAST-EDIT: 2026-12-16（按 tests/test_doc_counts.py 实测同步当前发现数标记行；不表示本轮跑过全部自检）
+LAST-EDIT: 2026-12-16 10:55 +08:00（同步当前测试发现数；未跑全量自检）
 PURPOSE: 15 分钟从 clone 走到基础检查的手把手步骤与判据。
 ORIGIN: 仓库现有 CLI、验收记录与开发依赖清单；本轮按实际复现结果收敛措辞。
-CUMULATIVE-DELTA: 2026-12-16：仅更新「当前测试发现数量」标记行为 runtime 275 / 仓库 2340 / 合计 2615（按 TestLoader.discover 实测，非执行通过数）；其余正文、历史记录与链接未改。
-PREVIOUS-LAST-EDIT: 2026-12-04（自检前置改为隔离 venv + 开发依赖；当前发现数与历史实跑读数分开；去掉「四条自检全绿」承诺）
-PREVIOUS-CUMULATIVE-DELTA: 标题与第 2 节去掉「全绿/不需装任何东西」；新增「当前测试发现数量」标记行供 tests/test_doc_counts.py 对账；历史实跑数字保持原样。
+CUMULATIVE-DELTA: 2026-12-16：当前标记行改为 runtime 275 / 仓库 2350 / 合计 2625（tests/test_doc_counts.py 的 TestLoader.discover 实测，非执行通过数）；正文与链接未改。
+PREVIOUS-LAST-EDIT: 2026-12-16（同步当前发现数；未跑全量自检）；2026-12-04（自检前置改为隔离 venv + 开发依赖；当前发现数与历史实跑读数分开；去掉「四条自检全绿」承诺）
+PREVIOUS-CUMULATIVE-DELTA: 2026-12-16：仅更新标记行为 runtime 275 / 仓库 2340 / 合计 2615；其余未改。2026-12-04：标题与第 2 节去掉「全绿/不需装任何东西」；新增标记行供 tests/test_doc_counts.py 对账；历史实跑数字保持原样。
 -->
 # 15 分钟跑通：从 clone 到基础检查（实际结果见报告）
 
@@ -98,7 +98,7 @@ python -X utf8 -B research.py selftest --plugins
 
 基础两组合计 **2527 个 Python 测试**。这些是当前版本的发现数，不代表本轮全量实跑通过。
 
-当前测试发现数量：runtime **275** · 仓库 **2340** · 合计 **2615**
+当前测试发现数量：runtime **275** · 仓库 **2350** · 合计 **2625**
 `--plugins` 另外运行通知适配器 Python 组，当前发现 50 项，单独计数。
 Node 测试数量以当前调度和实际输出为准。
 真实通过情况以本机执行结果和[验收记录](<VERIFICATION.md>)为准。

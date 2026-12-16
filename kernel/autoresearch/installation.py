@@ -1,8 +1,8 @@
 # GENERATED-BY: kaggle install lane, 2026-12-16 +08:00
-# LAST-EDIT: 2026-12-16 +08:00（重构精简：修正默认 Path 输入；已有路径先核受管清单；prepare 前后校验）
+# LAST-EDIT: 2026-12-16 维护候选精简字段；--prepare 核真实 out 路径、sha256、八件组件与工作区绑定。
 # PURPOSE: 本地安装入口：初始化全新独立工作区，或只读检查已有工作区；显式按需隔离探针或生成 workspace-host 片段；不加载宿主、不改真实配置/数据库。
-# ORIGIN: project_layout 的 initialize_layout/validate_layout、maintenance.inspect_workspace、tools.kaggle_host.prepare、install_probe.resolve_runtime/run_probe。
-# CUMULATIVE-DELTA: 单一检查路径；_absolute 接受 PathLike；清单缺失/无效/旧库/非法标记/跨根不递归读文档且不写 out；初始化/检查/探针各扫描一次；host_loaded 固定 unverified。
+# ORIGIN: project_layout 的 initialize_layout/validate_layout、maintenance.inspect_workspace、maintenance_policy、tools.kaggle_host.prepare、install_probe.resolve_runtime/run_probe。
+# CUMULATIVE-DELTA: 单一检查路径；_absolute 接受 PathLike；清单缺失/无效/旧库/非法标记/跨根不递归读文档且不写 out；初始化/检查/探针各扫描一次；host_loaded 固定 unverified；所有结果附 maintenance 只读候选；旧库试迁只走 storage_preview 预览且失败拒绝；prepare 只报告当前工作区已核实片段插件，不授权、不执行、不改开关。
 from __future__ import annotations
 import argparse, json, os, shutil, sys
 from pathlib import Path
@@ -12,6 +12,8 @@ HOST_LOADED, SDK_ENV = 'unverified', 'AUTORESEARCH_DSH_ROOT'
 if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 from . import install_probe
 from .maintenance import inspect_workspace
+from .maintenance_policy import (maintenance_report, plugins_blocked, plugins_controlled,
+                                 plugins_not_configured, verify_fragment)
 from .project_layout import initialize_layout, validate_layout
 from .work_round import inspect_round_storage
 from tools import kaggle_host
@@ -74,9 +76,10 @@ def _inspect(path):
     state, database = path / '.autoresearch', path / '.autoresearch/runtime.sqlite3'
     database_exists = database.is_file() and not _is_link(database) and not _is_link(state)
     detail = dict(diagnosis.get('storage_detail') or {}, database_exists=database_exists)
+    storage_only = all(code.startswith('storage_') for code in blockers)
     if storage == 'missing':
         detail['reason'] = 'database_missing' if not database_exists else 'round_objects_missing'
-        if database_exists:
+        if database_exists and storage_only:
             try:
                 rounds = inspect_round_storage(str(path))
                 detail.update({k: rounds[k] for k in ('expected_objects', 'existing_objects') if k in rounds})
@@ -89,18 +92,32 @@ def _inspect(path):
 def _details(info):
     return {} if not info else {k: info.get(k) for k in ('storage', 'database_exists', 'storage_detail')}
 def _result(workspace, *, ok, status, initialized=False, blockers=None, storage=None,
-            database_exists=None, storage_detail=None, **extra):
+            database_exists=None, storage_detail=None, maintenance_plugins=None, **extra):
     result = {'ok': bool(ok), 'workspace': str(workspace), 'initialized_workspace': bool(initialized),
               'status': status, 'blocker_codes': list(blockers or []), 'storage': storage,
               'host_loaded': HOST_LOADED, 'model_behavior_verified': False}
     if database_exists is not None: result['database_exists'] = bool(database_exists)
     if storage_detail is not None: result['storage_detail'] = storage_detail
-    return {**result, **extra}
-def _failure(workspace, code, message, *, initialized=False, blockers=None, **extra):
+    try:
+        maintenance = maintenance_report(workspace, blockers=result['blocker_codes'], storage=storage,
+                                         database_exists=database_exists, plugins=maintenance_plugins,
+                                         storage_detail=storage_detail)
+    except Exception as exc:  # 维护候选不能让 install 结果整体崩溃
+        maintenance = {
+            'database': {'decision': 'blocked',
+                         'reason': f'{type(exc).__name__}: {exc}'},
+            'plugins': (maintenance_plugins if isinstance(maintenance_plugins, dict)
+                        else plugins_not_configured()),
+        }
+    merged = {**result, **extra}
+    merged['maintenance'] = maintenance
+    return merged
+def _failure(workspace, code, message, *, initialized=False, blockers=None,
+             maintenance_plugins=None, **extra):
     codes = list(blockers or [])
     if code not in codes: codes.insert(0, code)
     return _result(workspace, ok=False, status='blocked', initialized=initialized,
-                   blockers=codes, error=message, **extra)
+                   blockers=codes, error=message, maintenance_plugins=maintenance_plugins, **extra)
 def _diagnose(workspace, info, *, initialized=False):
     extra = {'layout_errors': info['layout_errors']} if info.get('layout_errors') else {}
     if info['ready']:
@@ -171,7 +188,11 @@ def _prepare(args, workspace, runtime):
     out = _new_output_dir(args.out, workspace, runtime, profile)
     if _overlap(workspace, profile): raise InstallError('invalid_arguments', '工作区不能与 --sdk-profile-dir 重叠：' + str(workspace))
     if not shutil.which('node'): raise InstallError('node_missing', '--prepare 需要 PATH 上的 Node.js')
-    if existed and not (before := _inspect(workspace))['ready']: return _diagnose(workspace, before)
+    if existed and not (before := _inspect(workspace))['ready']:
+        result = _diagnose(workspace, before)
+        result['maintenance']['plugins'] = plugins_blocked(
+            '已有工作区未就绪，未生成或核实片段自带插件')
+        return result
     try:
         info = kaggle_host.prepare(project_root=str(workspace), runtime_root=str(runtime),
                                    sdk_profile_dir=str(profile), provider=args.provider,
@@ -179,19 +200,29 @@ def _prepare(args, workspace, runtime):
                                    plugin_controls=True)
     except (ValueError, OSError, RuntimeError) as exc:
         return _failure(workspace, 'prepare_failed', f'{type(exc).__name__}: {exc}',
-                        initialized=(not existed) and workspace.is_dir())
+                        initialized=(not existed) and workspace.is_dir(),
+                        maintenance_plugins=plugins_blocked('prepare 失败，未核实片段自带插件：' + str(exc)))
     if not isinstance(info, dict) or info.get('ok') is not True:
-        return _failure(workspace, 'prepare_failed', 'kaggle_host.prepare 未返回成功结果')
+        return _failure(workspace, 'prepare_failed', 'kaggle_host.prepare 未返回成功结果',
+                        maintenance_plugins=plugins_blocked('prepare 未返回成功结果，未核实片段自带插件'))
     after, initialized = _inspect(workspace), bool(info.get('initialized_workspace'))
     if not after['ready']:
         return _failure(workspace, 'prepare_verify_failed', 'kaggle_host.prepare 后工作区校验未通过；片段生成不当作成功',
-                        initialized=initialized, blockers=after['blockers'], **_details(after))
-    try: fragment, digest = str(Path(info['fragment']).resolve()), str(info['fragment_sha256'])
-    except (KeyError, TypeError, ValueError, OSError) as exc:
-        return _failure(workspace, 'prepare_verify_failed', 'kaggle_host.prepare 未返回有效 fragment 信息：' + str(exc),
-                        initialized=initialized, **_details(after))
+                        initialized=initialized, blockers=after['blockers'],
+                        maintenance_plugins=plugins_blocked('prepare 后工作区校验未通过，未核实片段自带插件'),
+                        **_details(after))
+    try:
+        verified = verify_fragment(out, info, workspace=workspace, session=args.session)
+        maintenance_plugins = plugins_controlled(verified)
+    except (ValueError, OSError, TypeError) as exc:
+        reason = '片段实际输出路径/sha256/自带插件核实失败：' + str(exc)
+        return _failure(workspace, 'prepare_verify_failed', 'kaggle_host.prepare 片段核实失败：' + str(exc),
+                        initialized=initialized, blockers=after['blockers'],
+                        maintenance_plugins=plugins_blocked(reason), **_details(after))
+    fragment, digest = verified['fragment'], verified['fragment_sha256']
     return _result(workspace, ok=True, status='fragment-ready-not-loaded', initialized=initialized,
-                   blockers=[], fragment=fragment, fragment_sha256=digest, **_details(after))
+                   blockers=[], fragment=fragment, fragment_sha256=digest,
+                   maintenance_plugins=maintenance_plugins, **_details(after))
 def _execute(args):
     if args.check and (args.probe or args.prepare): raise InstallError('invalid_arguments', '--check 只读，不能与 --probe/--prepare 同时使用')
     if args.probe and args.prepare: raise InstallError('invalid_arguments', '--probe 与 --prepare 互斥')
@@ -221,10 +252,25 @@ def _parser():
         parser.add_argument(flag, default=False if switch else None,
                             action='store_true' if switch else 'store', help=help_text)
     return parser
+def _finalize_maintenance(result, prepare_requested):
+    maintenance = result.get('maintenance')
+    if not isinstance(maintenance, dict):
+        maintenance = maintenance_report(
+            result.get('workspace'), blockers=result.get('blocker_codes'), storage=result.get('storage'),
+            database_exists=result.get('database_exists'), plugins=plugins_not_configured(),
+            storage_detail=result.get('storage_detail'))
+        result['maintenance'] = maintenance
+    plugins = maintenance.get('plugins')
+    if (prepare_requested and result.get('ok') is not True and isinstance(plugins, dict)
+            and plugins.get('decision') == 'not_configured'):
+        maintenance['plugins'] = plugins_blocked(
+            result.get('error') or '--prepare 未完成，未核实片段自带插件')
+    return result
 def main(argv=None):
+    raw = list(sys.argv[1:] if argv is None else argv)
     args = None
     try:
-        args = _parser().parse_args(list(sys.argv[1:] if argv is None else argv))
+        args = _parser().parse_args(raw)
         result = _execute(args)
     except SystemExit: raise
     except InstallError as exc:
@@ -232,6 +278,8 @@ def main(argv=None):
     except Exception as exc:  # 统一 JSON，非零退出
         result = _failure(_workspace_hint(getattr(args, 'workspace', None)),
                           'unexpected_error', f'{type(exc).__name__}: {exc}')
+    result = _finalize_maintenance(
+        result, bool(getattr(args, 'prepare', False)) or '--prepare' in raw)
     print(json.dumps(result, ensure_ascii=False, default=str))
     return 0 if result.get('ok') else 2
 if __name__ == '__main__': raise SystemExit(main())
