@@ -1,5 +1,7 @@
 // GENERATED-BY: 便携移植（DSH agent，2026-12-03）：从既有插件工程搬入的 framework-repair 宿主接线，参数化改造。
-// LAST-EDIT: 2026-12-15（qa-fr-final）：服务面 trustedParent 与 tool execute 同守根会话/项目根/会话身份边界；
+// LAST-EDIT: 2026-12-16（qa-fr-ordered-history-0）：orderedHistory 接受合法的 0 起点父会话事件序列
+//   （仍要求安全整数、非负、严格递增）；其余状态机、证据核验与匹配逻辑未改。
+//   2026-12-15（qa-fr-final）：服务面 trustedParent 与 tool execute 同守根会话/项目根/会话身份边界；
 //   status 校验 parentSessionId 归属；复试失败后的续修派工失败按 blocked 落盘（不再停在 retry-failed）。
 //   2026-12-03 移植批次。相对来源实现（0.2.0）的差异，逐条列在此处，便于逐条复核：
 //   ① 默认关闭：出厂必须显式 `enabled: true` 才注册服务与工具（来源只在 `enabled === false` 时跳过）；
@@ -18,6 +20,8 @@
 //          主 agent 用原失败操作复试成功（带真实工具结果证据）才写 recovered；复试失败把新证据交回同一 child。
 // ORIGIN: kernel/contracts/research_core.md §5；宿主公开子会话 API（startContinuable / sendMessage / interrupt /
 //         drainContinuableChildren）与 `tool/call` + `tool/result` 事件形状；续接池见同目录 continuable.mjs。
+// CUMULATIVE-DELTA: 2026-12-16 orderedHistory 由 seq>0 改为 seq>=0（仍要求安全整数、严格递增），
+//   修复真实宿主 0 起点父会话历史被误判为无法确定交付位置；复试匹配与 recovered 判据未放宽。
 // ⛔ 不改 profile、不动专题与研究文档、不改框架契约、不连远端、不新增独立高风险入口；被拒/无证据一律如实报。
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -49,9 +53,9 @@ export const name = 'framework-repair'
 export const inject = ['agents', 'subagents', 'tools']
 /** 模型工具名：主 agent 只认这一个入口。 */
 export const TOOL = 'framework_repair'
-/** 父会话事件必须是合法且严格递增的 seq 序列；否则无法确定维修交付位置。 */
+/** 父会话事件必须是合法且严格递增的非负 seq 序列（真实宿主事件从 0 起）；否则无法确定维修交付位置。 */
 function orderedHistory(events) {
-  return Array.isArray(events) && events.every((event, index) => Number.isSafeInteger(event?.seq) && event.seq > 0
+  return Array.isArray(events) && events.every((event, index) => Number.isSafeInteger(event?.seq) && event.seq >= 0
     && (index === 0 || event.seq > events[index - 1].seq))
 }
 /**

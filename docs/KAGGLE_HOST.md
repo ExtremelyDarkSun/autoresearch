@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
-LAST-EDIT: 2026-12-16（补内存试迁按既有现行清单发现规则排除工作区相对 temp/archive/历史副本、缺失或重复活动清单仍拒绝且完整文档校验语义不变；补 AI 默认动作、旧库内存试迁候选、受控维护授权与挂载失败清理边界；补内存试迁只查工作区归属、结构、路由与库且不以历史研究文档的链接判定、完整 layout-check 与正式安装检查不放宽，以及 requires_confirmation 只表示意愿、不代替授权；去掉新改段重复陈述；新增统一 AI 接入入口 research.py install；复核修正已有目录缺数据库的处理：必须拒绝重建，并与旧库缺工作轮对象区分；保留桌面安装包与完整 DSH SDK 区分及真实部署边界）。
-PURPOSE: 说明 research.py install 统一 AI 接入步骤、tools/kaggle_host.py 只创建独立新工作区并生成 workspace-host 八组件正式片段的边界、两步用法、可选开关、无需重启的插件管理入口与真实离线探针验证。
-ORIGIN: research.py init/layout-check、kernel/autoresearch/work_round.py inspect-storage、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、controls.mjs、switches.mjs、kaggle-context/kaggle-tool-view 插件。
-CUMULATIVE-DELTA: 2026-12-16 补内存试迁按既有现行清单发现规则排除工作区相对 temp/archive/历史副本，缺失或重复活动清单仍拒绝且完整文档校验语义不变；补内存试迁只查工作区归属、结构、路由与库，不以历史研究文档的链接判定数据库能否试迁，完整 layout-check 与正式安装检查不放宽；requires_confirmation 只表示意愿、不代替授权；去掉新改段重复陈述；同日补 AI 默认动作、旧库内存试迁、受控候选授权与挂载失败清理边界；复核修正工作区存储判定表述：只有目录本身尚不存在时才按新目录初始化；已有目录即使缺数据库也必须拒绝，返回 storage_missing / database_exists:false / storage_detail.reason:database_missing，不创建空库；旧库存在但缺工作轮对象返回 storage_missing / database_exists:true / storage_detail.reason:round_objects_missing；两种阻断都零写入。此前：2026-12-16 新增「AI 接入：research.py install」节：默认创建/只读检查本地工作区，--check 只读，--probe 为额外隔离真实 DSH Loader 试用，--prepare 复用 tools.kaggle_host.prepare(plugin_controls=True) 只生成片段；写明统一 JSON、状态与 blocker_codes（含 storage_missing）、真实目标参数、历史库拒写、桌面安装包与开发用完整 DSH SDK 不是一回事（即使版本相同）、完整 --probe 需已构建且导出 runIncrementalCompaction 的实体 SDK 与 testkit（优先显式 --runtime-root，不可指向 app.asar，试用不等于真实桌面已安装）、不猜会话/不自批/不动旧观察者及不夸大加载、兼容性或平台运行。2026-12-15 补充规则更新与回退边界：Git 原生更新、工作区 version/update/rollback（默认只读、--apply 才写）、受管规则更新范围、冲突与框架根限制、回退只回上次规则受管字节及代码回退顺序，不改比赛资料/数据库/宿主/开关。2026-12-15 追加默认关闭的 pluginControls 与 pluginDefaultsPath：workspace_plugins 管理工具、session/workspace/defaults 三范围、查看/关闭/恢复示例、依赖联动、安全锁定、真人审批、在途停用与 SDK 不自动消费边界；明确片段生成不等于已部署。二轮复核补充：审批后复核原会话/授权/信号/live() 过期拒绝；管理工具输出去掉重复 plugins 别名并展示变更摘要，defaults 展示 future 模板新值且不误报当前会话；观察者只随该会话相关 gate 有效值变化推进代际。首版重写：移除整树冻结、v2 manifest、land/rollback 与未发布落盘入口；只保留「生成片段 → 部署方既有授权装载」两步。新增 kaggleContext/kaggleToolView 两个独立布尔开关（默认关，不新增八组件列表项）；明确 kaggleContext 仅提供工作区局部入口，实际 SDK 不自动消费，需宿主显式调用 workspace-host 服务上的 loadInstructions。
+LAST-EDIT: 2026-12-16（本版补调用者 layout_diagnostics 透传 skipped_history_documents，写明 maintain 只核验目标工作区角色、角色未知仅诊断、cwd 不代表会话；跳过旧副本不影响新建、历史缺失与权限规则。此前：2026-12-16 补维护框架另开独立 DSH 会话与 research.py maintain；已有工作区 install/--check/--prepare 改用运行时布局校验并单列警告，新建仍全量，完整 layout-check 仍单独全量验收；真实部署不改既有权限。此前：补内存试迁按既有现行清单发现规则排除工作区相对 temp/archive/历史副本、缺失或重复活动清单仍拒绝且完整文档校验语义不变；补 AI 默认动作、旧库内存试迁候选、受控维护授权与挂载失败清理边界；补内存试迁只查工作区归属、结构、路由与库且不以历史研究文档的链接判定、完整 layout-check 与正式安装检查不放宽，以及 requires_confirmation 只表示意愿、不代替授权；去掉新改段重复陈述；新增统一 AI 接入入口 research.py install；复核修正已有目录缺数据库的处理：必须拒绝重建，并与旧库缺工作轮对象区分；保留桌面安装包与完整 DSH SDK 区分及真实部署边界）。
+PURPOSE: 说明 research.py install 统一 AI 接入步骤、research.py maintain 维护会话边界、已有工作区运行时布局校验与完整 layout-check 的区分、tools/kaggle_host.py 只创建独立新工作区并生成 workspace-host 八组件正式片段的边界、两步用法、可选开关、无需重启的插件管理入口与真实离线探针验证。
+ORIGIN: research.py init/layout-check、kernel/autoresearch/maintenance_session.py、kernel/autoresearch/project_layout.py 的 validate_runtime_layout、kernel/autoresearch/work_round.py inspect-storage、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、controls.mjs、switches.mjs、kaggle-context/kaggle-tool-view 插件。
+CUMULATIVE-DELTA: 2026-12-16（本版）文档与两处调用者诊断字典补齐 `skipped_history_documents`（运行时跳过非受管、非现行必读/路由依赖的历史 Markdown 快照计数；新建仍全量，历史缺失引用与权限规则不变），并明确 `maintain` 只核验目标工作区角色（`role_scope:"target_workspace_only"`）、角色未知时仅诊断（`diagnostic_only:true`）、进程 cwd 只是位置闸不代表会话；此前：2026-12-16 新增“维护框架：另开独立会话”及 `research.py maintain` 只读身份/诊断边界；已有工作区校验改为运行时布局口径并单列警告，新建仍全量，完整 `layout-check` 单独验收，取代此前“正式安装检查不放宽”的旧口径；真实部署不改既有权限。此前：2026-12-16 补内存试迁按既有现行清单发现规则排除工作区相对 temp/archive/历史副本，缺失或重复活动清单仍拒绝且完整文档校验语义不变；补内存试迁只查工作区归属、结构、路由与库，不以历史研究文档的链接判定数据库能否试迁，完整 layout-check 与正式安装检查不放宽；requires_confirmation 只表示意愿、不代替授权；去掉新改段重复陈述；同日补 AI 默认动作、旧库内存试迁、受控候选授权与挂载失败清理边界；复核修正工作区存储判定表述：只有目录本身尚不存在时才按新目录初始化；已有目录即使缺数据库也必须拒绝，返回 storage_missing / database_exists:false / storage_detail.reason:database_missing，不创建空库；旧库存在但缺工作轮对象返回 storage_missing / database_exists:true / storage_detail.reason:round_objects_missing；两种阻断都零写入。此前：2026-12-16 新增「AI 接入：research.py install」节：默认创建/只读检查本地工作区，--check 只读，--probe 为额外隔离真实 DSH Loader 试用，--prepare 复用 tools.kaggle_host.prepare(plugin_controls=True) 只生成片段；写明统一 JSON、状态与 blocker_codes（含 storage_missing）、真实目标参数、历史库拒写、桌面安装包与开发用完整 DSH SDK 不是一回事（即使版本相同）、完整 --probe 需已构建且导出 runIncrementalCompaction 的实体 SDK 与 testkit（优先显式 --runtime-root，不可指向 app.asar，试用不等于真实桌面已安装）、不猜会话/不自批/不动旧观察者及不夸大加载、兼容性或平台运行。2026-12-15 补充规则更新与回退边界：Git 原生更新、工作区 version/update/rollback（默认只读、--apply 才写）、受管规则更新范围、冲突与框架根限制、回退只回上次规则受管字节及代码回退顺序，不改比赛资料/数据库/宿主/开关。2026-12-15 追加默认关闭的 pluginControls 与 pluginDefaultsPath：workspace_plugins 管理工具、session/workspace/defaults 三范围、查看/关闭/恢复示例、依赖联动、安全锁定、真人审批、在途停用与 SDK 不自动消费边界；明确片段生成不等于已部署。二轮复核补充：审批后复核原会话/授权/信号/live() 过期拒绝；管理工具输出去掉重复 plugins 别名并展示变更摘要，defaults 展示 future 模板新值且不误报当前会话；观察者只随该会话相关 gate 有效值变化推进代际。首版重写：移除整树冻结、v2 manifest、land/rollback 与未发布落盘入口；只保留「生成片段 → 部署方既有授权装载」两步。新增 kaggleContext/kaggleToolView 两个独立布尔开关（默认关，不新增八组件列表项）；明确 kaggleContext 仅提供工作区局部入口，实际 SDK 不自动消费，需宿主显式调用 workspace-host 服务上的 loadInstructions。
 -->
 
 # Kaggle workspace-host 八组件片段生成
@@ -14,6 +14,21 @@ CUMULATIVE-DELTA: 2026-12-16 补内存试迁按既有现行清单发现规则排
 [gen-profile-patch.mjs](../kernel/hosts/dsh/tools/gen-profile-patch.mjs) 生成八组件配置，
 插件入口为 [workspace-host](../kernel/hosts/dsh/plugins/workspace-host/index.mjs)。
 `kaggleContext`、`kaggleToolView`、`pluginControls` 是默认关闭的可选布尔开关，不是新增组件。
+
+## 维护框架：另开独立会话
+
+用户说“维护框架”时，在框架源码根（本仓库）新开独立 DSH 会话并直接改框架源与测试；原研究 ws 的研究会话继续研究。两者不共用会话，不混用或复制 ws，不切换原研究目标；维护会话不建或接管专题，换工作目录不算换会话，也不能用研究会话代维护。
+
+维护会话在源码根自动运行身份与只读诊断：
+
+```powershell
+python -X utf8 -B research.py maintain --workspace ../ws
+python -X utf8 -B research.py maintain --workspace ../ws --probe
+```
+
+`maintain` 只从 `DSH_SESSION_ID` 读取当前身份，要求实际 cwd 为框架源码根、目标工作区独立于框架且清单归属当前框架、路径不含链接；cwd 只是位置闸，不代表当前会话，也不能证明切换了会话。角色门禁只核对目标工作区（`role_scope:"target_workspace_only"`），不核验宿主全局身份或其他工作区：当前会话已在目标 ws 承担专题（含暂停、未结束）或存在异常未结束/不一致任期行时以 `role_conflict` 拒绝且不改绑定；目标库缺失、损坏、缺表缺列或 WAL 不可判时角色未知，仅诊断（`binding.diagnostic_only:true`、`role_verified:false`），不阻断框架源码检查与隔离探针。它只读报告维护入口、源码版本、规则差异、数据库内存试迁预览和研究状态；`research_state.isolated` 为 `false`、`workspace_isolated` 为 `unverified`，缺库、坏库与旧库如实报告，不写数据库、绑定、清单或插件开关。`--probe` 另跑隔离的真实 DSH Loader 试用（自动发现 SDK，需 Node.js 24 与完整 SDK），失败非零退出，不代表目标研究状态已隔离或真实宿主已加载。
+
+维护入口可用不等于研究验收；旧库缺表或宿主异常时，维护会话仍可直接编辑框架源并运行测试。真实写库、规则更新、插件装载与真实部署仍走既有权限和人工复核；`maintain` 不授权、不执行，也不改变权限。
 
 ## AI 接入：`research.py install`
 
@@ -27,7 +42,7 @@ python -X utf8 -B research.py install
 
 桌面安装包与开发用完整 DSH SDK 不是一回事，即使版本号相同：桌面应用位于 `app.asar` 归档中，不能当作实体 SDK 目录。完整 `--probe` 还需要已构建好的实体 SDK 目录（其 `packages/compaction/compaction-basic/lib/index.js` 导出 `runIncrementalCompaction`，并含 testkit `packages/test-support/agent-loop-testkit`）；请优先显式传入 `--runtime-root` 指向实际 SDK 目录，不要指向 `app.asar` 或其内路径。隔离试用通过不等于真实桌面已安装或宿主已加载。
 
-所有结果输出一行统一 JSON：`ok`、`workspace`、`initialized_workspace`、`status`、`blocker_codes`、`storage`、`host_loaded: "unverified"`、`model_behavior_verified: false`；涉及工作区存储时另附 `database_exists` 与 `storage_detail`（含 `reason`）；异常或阻断以非零退出。`host_loaded` 固定为 `unverified`，不代表已加载、已兼容或能在平台运行。
+所有结果输出一行统一 JSON：`ok`、`workspace`、`initialized_workspace`、`status`、`blocker_codes`、`storage`、`host_loaded: "unverified"`、`model_behavior_verified: false`；涉及工作区存储时另附 `database_exists` 与 `storage_detail`（含 `reason`）；异常或阻断以非零退出。`host_loaded` 固定为 `unverified`，不代表已加载、已兼容或能在平台运行。工作区检查另附 `layout_warnings`、`layout_diagnostics`（含 `skipped_history_documents`）、`layout_validation_scope`、`full_document_validation` 与 `documents_validated`；只有新建的完整校验通过时后两项才为 `true`，运行时校验不能当作完整文档校验通过。
 
 | 用法 | 行为 | 结果 `status` |
 |---|---|---|
@@ -36,7 +51,9 @@ python -X utf8 -B research.py install
 | `install --probe [--runtime-root SDK]` | 额外在隔离夹具中运行既有真实 DSH Loader 试用；不加载到真实桌面、不在目标工作区运行探针、不使用用户凭据；与 `--prepare` 互斥 | `isolated-probe-passed`，附 `probe`（含结果路径与检查计数） |
 | `install --prepare ...` | 额外复用 `tools.kaggle_host.prepare(plugin_controls=True)` 生成正式片段到新输出目录；不加载、不写真实 profile；与 `--probe` 互斥 | `fragment-ready-not-loaded`，附 `fragment` 路径与 `fragment_sha256` |
 
-`--check` 对不存在的目录返回 `ok:true`、`status:"would-initialize"`；对已就绪工作区返回 `status:"workspace-ready"`；对已有目录但未就绪返回 `ok:false`、`status:"blocked"` 并非零退出。只有**工作区目录本身尚不存在**时才按新目录初始化；已有目录即使缺少数据库也必须拒绝重建，不会创建空库，执行后 `database_exists:false`、`storage_detail.reason` 为 `database_missing`；若旧数据库存在但缺少工作轮对象，同样以 `ok:false`、`status:"blocked"`、`blocker_codes` 含 `storage_missing` 非零退出并零写入，但 `database_exists:true`、`storage_detail.reason` 为 `round_objects_missing`。两种阻断都不把旧库替换成空库。若唯一阻断为 `storage_missing` 且旧库已识别、工作轮对象全缺，结果附 `maintenance.database.decision=controlled` 的只读预览：在内存试迁、校验旧表数据与回滚，全部通过后撤销内存事务；原库、旁文件与插件开关零写入。部分库或校验失败一律 `blocked`。内存试迁只检查工作区归属、结构、路由与数据库，不用历史研究文档中的链接判断数据库能否试迁；仅内存试迁按既有现行清单发现规则排除工作区相对 `temp/`、`archive/`、`历史/` 目录中的副本，缺失或重复的活动清单仍拒绝。这项窄检查仅用于试迁预览，完整文档校验语义不变，完整 `layout-check` 与正式安装检查不放宽。
+`--check` 对不存在的目录返回 `ok:true`、`status:"would-initialize"`；对已就绪工作区返回 `status:"workspace-ready"`；对已有目录但未就绪返回 `ok:false`、`status:"blocked"` 并非零退出。只有**工作区目录本身尚不存在**时才按新目录初始化；已有目录即使缺少数据库也必须拒绝重建，不会创建空库，执行后 `database_exists:false`、`storage_detail.reason` 为 `database_missing`；若旧数据库存在但缺少工作轮对象，同样以 `ok:false`、`status:"blocked"`、`blocker_codes` 含 `storage_missing` 非零退出并零写入，但 `database_exists:true`、`storage_detail.reason` 为 `round_objects_missing`。两种阻断都不把旧库替换成空库。若唯一阻断为 `storage_missing` 且旧库已识别、工作轮对象全缺，结果附 `maintenance.database.decision=controlled` 的只读预览：在内存试迁、校验旧表数据与回滚，全部通过后撤销内存事务；原库、旁文件与插件开关零写入。部分库或校验失败一律 `blocked`。内存试迁只检查工作区归属、结构、路由与数据库，不用历史研究文档中的链接判断数据库能否试迁；仅内存试迁按既有现行清单发现规则排除工作区相对 `temp/`、`archive/`、`历史/` 目录中的副本，缺失或重复的活动清单仍拒绝。这项窄检查仅用于试迁预览，不改变完整文档校验或 `layout-check` 的全量口径，完整验收仍单独看 `layout-check`。
+
+**已有工作区的布局校验。** 新建工作区仍走完整校验。已有工作区的 `install`（含 `--check`、`--probe`、`--prepare` 预检）只检查受管运行依赖：现行路由与必读清单各恰好一份、必读材料、布局标记、清单归属、根入口及框架/受管文档链接照旧阻断；非受管、非现行必读/路由依赖的 `temp/`、`archive/`、`历史/` 下 Markdown 快照在读取正文前整篇跳过，不打开旧副本、不解析或访问其链接，跳过份数记入 `layout_warnings` 与 `layout_diagnostics.skipped_history_documents`（新建与完整校验不跳过）。用户专题证据或历史副本中的普通缺失引用只记入 `layout_warnings`/`layout_diagnostics`，跳过旧副本不改变该缺失引用规则、受管/必读/路由依赖及权限规则；并标 `layout_validation_scope:"runtime"`、`full_document_validation:false`、`documents_validated:false`。完整 `layout-check --workspace PATH` 仍单独做全部文档验收，可能继续失败，不能用运行时校验代替。
 
 `--runtime-root PATH`（优先显式传入）或环境变量 `AUTORESEARCH_DSH_ROOT` 提供真实 SDK 实体目录；没有 SDK 不妨碍创建/检查空工作区，但 `--probe`/`--prepare` 需要对应的 Node.js 24 与完整 SDK 依赖（见下文「依赖」）。
 
@@ -55,7 +72,7 @@ python -X utf8 -B research.py install --prepare `
 
 边界：AI 不得自行批准权限、猜测会话、改动旧观察者或真实 profile，也不得把 `--prepare` 生成的片段、片段生成或隔离探针通过当成已装入、已加载、已兼容或平台已运行。已有目录或历史库未就绪时停在阻断，不重建空库覆盖；真实宿主部署必须受控。
 
-**AI 默认动作。** 普通维护不重复问意愿。`maintenance.database` 或 `plugins` 的 `decision=controlled` 只是候选（`authorized`、`executed` 均为 false），`requires_confirmation` 只表示是否还需确认维护意愿，不是授权，也不代替授权。真实写库先按部署方备份与校验并取得受控授权，核实原数据与开关保留，失败不重试；全局、跨工作区、第三方及破坏性变更不能自动，明确确认后仍走既有权限。
+**AI 默认动作。** 已进入安装/更新入口的普通维护不重复问意愿；维护框架按“维护框架：另开独立会话”另开会话。`maintenance.database` 或 `plugins` 的 `decision=controlled` 只是候选（`authorized`、`executed` 均为 false），`requires_confirmation` 只表示是否还需确认维护意愿，不是授权，也不代替授权。真实写库先按部署方备份与校验并取得受控授权，核实原数据与开关保留，失败不重试；全局、跨工作区、第三方及破坏性变更不能自动，明确确认后仍走既有权限。
 
 ## 适用边界
 
@@ -69,8 +86,9 @@ python -X utf8 -B research.py install --prepare `
   本工具不读取、不创建模板文件，且只在新建工作区时接受。
 - 片段生成不等于已加载或已部署：不修改任何现有 profile，不启动宿主，不写加载回执，不继承绑定授权
   （不生成 `installationNonce`），也不验证模型行为或真实插件开关效果。
-- 已有工作区只做只读校验：`research.py layout-check` 与
-  `research.py work-round inspect-storage`，校验前后状态文件摘要必须一致。
+- 已有工作区只做只读校验：`tools/kaggle_host.py` 预检调用 `validate_runtime_layout`，另用
+  `research.py work-round inspect-storage` 检查工作轮存储；完整文档验收另跑 `research.py layout-check`，
+  不能用运行时预检代替。校验前后状态文件摘要必须一致。
 
 ## 依赖
 

@@ -1,10 +1,20 @@
 # GENERATED-BY: project layout installation, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-16 +08:00（`_validate_context_routes` / `_validate_reading_plans` 增
-#            keyword-only `current_only=False`：默认仍用 `_named_documents` 查全树；仅 True 用
-#            现有 `discover_named_documents` 现行面；⛔ 未改默认校验、安装与其它校验）
+# LAST-EDIT: 2026-12-16 +08:00（运行时校验按工作区相对位置跳过非受管、非现行必读/路由依赖的
+#            temp/archive/历史快照 Markdown，完全不打开旧副本也不访问其外链目标，统计
+#            skipped_history_documents 并摘要提示；现行受管/路由/必读依赖必须存在且严格；
+#            完整 validate_layout/layout-check 与新建口径未改）
 # PURPOSE: 从仓库内 project 模板确定性地安装项目目录、重写 Markdown 链接、返回回执并只读校验结果。
 # ORIGIN: 用户要求（模板安装、@FRAMEWORK@ 替换、manifest 回执、只读 validate_layout）
-# CUMULATIVE-DELTA: 2026-12-16 为内存数据库试迁预览增可选 `current_only`：默认 False 继续
+# CUMULATIVE-DELTA: 2026-12-16 运行时历史副本整篇跳过：`_scan_markdown_links` 增加可选
+#   `skip`/`skipped`，在读取正文前按工作区相对路径跳过非受管、非现行必读/路由依赖的
+#   temp/archive/历史快照 Markdown，`validate_runtime_layout` 返回 skipped_history_documents
+#   数并写入摘要 warning；同时校验布局清单登记的受管文件存在且为常规文件；现行路由/必读
+#   依赖即使位于 temp 也纳入检查；完整 validate_layout 与新建仍全量。此前同日：新增
+#   `validate_runtime_layout`：复用同一套 Markdown 扫描与
+#   清单/阅读校验，只对已有工作区放宽「用户实验专题证据/历史副本中的普通缺失引用」为独立
+#   诊断与摘要警告；现行清单按现行面各须恰好一份，布局/归属/根入口/框架与受管文档缺失、
+#   越界、符号链接、无法解析路径、歧义仍报错，返回值明确 full_document_validation=False；
+#   新建仍走完整 validate_layout。此前同日：为内存数据库试迁预览增可选 `current_only`：默认 False 继续
 #   `_named_documents` 全树口径，完整 layout-check / 安装 / `_measure_entries` 不变；仅 True 时
 #   改用现有 `discover_named_documents`（排除工作区相对 `temp/` `archive/` `历史/`，不按绝对
 #   root 自身路径段过滤），原有字段与路径校验（含 `require_local`）全部照旧。
@@ -774,16 +784,52 @@ def validate_layout(root):
                 'reading_manifests': 0, 'reading_paths_checked': 0, 'read_only': True}
     root_path = base.resolve()
     generated = (root_path / STATE_DIRNAME / MANIFEST_NAME).is_file()
-    errors, unresolved, external, patterns = [], [], [], []
+    errors = []
     from .workspace_layout import resolve_layout
     try:
         resolve_layout(root_path)
     except (ValueError, OSError) as exc:
         errors.append('工作区布局标记无效：' + str(exc))
+    documents, checked, references, external, patterns, unresolved, link_errors, _, _ = (
+        _scan_markdown_links(root_path))
+    errors.extend(link_errors)
+    routes = _validate_context_routes(root_path, require_local=generated)
+    reading = _validate_reading_plans(root_path)
+    errors.extend(routes['errors'])
+    errors.extend(reading['errors'])
+    errors.extend(_structure_errors(root_path, generated, routes, reading))
+    truncated = len(errors) > MAX_LINK_ERRORS
+    return {'ok': not errors, 'errors': errors[:MAX_LINK_ERRORS], 'errors_truncated': truncated,
+            'documents': documents, 'links_checked': checked, 'external_links': external,
+            'framework_references': references, 'unresolved': unresolved, 'patterns': patterns,
+            'routes_manifests': routes['manifests'], 'route_paths_checked': routes['paths_checked'],
+            'reading_manifests': reading['manifests'], 'reading_paths_checked': reading['paths_checked'],
+            'read_only': True,
+            'scope': '只检查 Markdown 本地链接、绝对路径、context_routes.json 的布尔与路径、'
+                     'reading_required.json 的路径；不计入工作区本地链接的外部引用单独列出；'
+                     '含尖括号的命名模式（如 <热件>_cold）只登记不判错；未检查宿主是否加载。'}
+
+
+def _scan_markdown_links(root_path, tolerate=None, *, skip=None, skipped=None):
+    """扫描 Markdown 本地链接；``tolerate`` 只决定**普通缺失引用**是否单列。
+
+    返回 ``(documents, checked, references, external, patterns, unresolved, errors,
+    tolerated, warnings)``。``tolerate`` 为 None 时与 ``validate_layout`` 原循环完全一致；
+    非 None 时由回调按结构化结果（来源文档、目标词法路径）判断是否放行，绝不按错误
+    字符串过滤。越界、无法解析、符号链接逃逸与非缺失状态永远进入 ``errors``。
+    ``skip`` 仅用于运行时在**读取正文前**按工作区相对位置跳过历史快照文档，被跳过的路径
+    收集到 ``skipped``（若提供），``documents`` 只统计实际扫描的文档；完整校验不传 ``skip``。
+    """
+    errors, unresolved, external, patterns = [], [], [], []
+    tolerated, warnings = [], []
     documents = checked = references = 0
     for document in _markdown_documents(root_path):
-        documents += 1
         label = document.relative_to(root_path).as_posix()
+        if skip is not None and skip(document, label):
+            if skipped is not None:
+                skipped.append(label)
+            continue
+        documents += 1
         text = document.read_text(encoding='utf-8', errors='replace')
         for raw_target in _link_targets(text):
             target = raw_target[1:-1] if len(raw_target) > 1 and raw_target.startswith('<') and raw_target.endswith('>') else raw_target
@@ -804,23 +850,365 @@ def validate_layout(root):
             elif outcome['status'] == 'unresolved':
                 unresolved.append(outcome['record'])
                 errors.append(outcome['message'])
+            elif outcome['status'] == 'missing' and tolerate is not None:
+                category = tolerate(document, path_part, label)
+                if category:
+                    tolerated.append({'document': label, 'target': path_part,
+                                      'raw_target': raw_target, 'category': category,
+                                      'reason': '用户实验专题证据/历史副本中的普通缺失引用；'
+                                                '仅运行时布局放行，完整文档校验仍会失败'})
+                    warnings.append(outcome['message'] + '（' + category
+                                    + '；仅运行时布局放行，完整文档校验仍失败）')
+                else:
+                    errors.append(outcome['message'])
             else:
                 errors.append(outcome['message'])
-    routes = _validate_context_routes(root_path, require_local=generated)
-    reading = _validate_reading_plans(root_path)
+    return (documents, checked, references, external, patterns, unresolved, errors,
+            tolerated, warnings)
+
+
+def validate_runtime_layout(root):
+    """只读的**运行时**布局校验：用于安装已有工作区与 kaggle_host 预检，不是完整文档校验。
+
+    与 ``validate_layout`` 共用同一套链接/清单/阅读校验实现，但面向已有研究区的现实：
+
+    * 现行清单唯一：``context_routes.json`` 与 ``reading_required.json`` 都按
+      ``discover_named_documents`` 的现行面（排除相对 root 的 ``temp/`` ``archive/``
+      ``历史/``）发现，各必须恰好一份；缺失、重复或路径基准/字段损坏一律阻断。
+    * 保留全部框架必需与受管文档的链接校验：根入口、框架文档、profile、现行清单与
+      阅读登记、以及 manifest 登记的受管文件里的缺失/越界/无法解析链接照旧报错；受管文件本身也必须存在。
+    * 布局标记与清单归属必须通过：布局标记按 ``resolve_layout`` 校验；布局清单必须
+      存在、可解析、format=1/profile=agent-harness，``framework_root`` 指向结构上可用的
+      框架仓库且与当前框架仓库同根（不跨根）；清单 ``files`` 路径必须为不重复的非空
+      相对标签，且登记的受管文件必须存在。
+    * 按工作区相对位置跳过**非受管、非现行必读或路由依赖**的 ``temp/`` ``archive/``
+      ``历史/`` 下 Markdown 快照：在读取正文前跳过，不打开旧副本、不解析或访问其外部
+      目标，只统计 ``skipped_history_documents`` 并写入摘要警告；正式 ``validate_layout``
+      / ``layout-check`` 与新建仍完整检查这些目录。
+    * **仅**当普通缺失引用同时满足下列条件时，才不计入 ``errors``，改列入独立的
+      ``tolerated_missing`` 与 ``warnings``：来源文档是用户的实验专题证据（布局
+      ``topics`` 目录下具体专题内的文档，不含 ``topics/AGENTS.md`` 一类受管入口）或
+      用户研究历史副本（历史/临时目录或布局 ``worktrees`` 下的非受管文档）；目标是
+      工作区内相对路径的普通缺失，不是绝对路径、不是越界/词法越出、不是符号链接，
+      且缺失目标不是根入口/框架/profile/受管文件。越界、无法解析、歧义、必要文档或
+      核心配置损坏仍阻断。
+    * 返回 ``validation_mode='runtime'``、``full_document_validation=False``、
+      ``documents_validated=False`` 与摘要警告，明确不把完整文档校验说成通过；
+      完整 ``validate_layout`` / ``layout-check`` 语义不变。
+    """
+    base = Path(root)
+    if not base.is_dir():
+        return {'ok': False, 'errors': ['根目录不存在：' + str(base)], 'errors_truncated': False,
+                'documents': 0, 'links_checked': 0, 'external_links': [], 'framework_references': 0,
+                'unresolved': [], 'patterns': [], 'routes_manifests': 0, 'route_paths_checked': 0,
+                'reading_manifests': 0, 'reading_paths_checked': 0, 'read_only': True,
+                'validation_mode': 'runtime', 'full_document_validation': False,
+                'documents_validated': False, 'warnings': [], 'warnings_truncated': False,
+                'warning_count': 0, 'tolerated_missing': [], 'tolerated_missing_count': 0,
+                'history_manifests': {}, 'skipped_history_documents': 0,
+                'scope': '运行时布局校验（已有工作区）；不计为完整文档校验通过。'}
+    root_path = base.resolve()
+    errors = _runtime_manifest_errors(root_path)
+    from .workspace_layout import resolve_layout
+    try:
+        layout = resolve_layout(root_path)
+    except (ValueError, OSError) as exc:
+        layout = None
+        errors.append('工作区布局标记无效：' + str(exc))
+    managed = _manifest_managed_paths(root_path)
+    protected = _runtime_current_dependencies(root_path, managed)
+    skipped_history = []
+    if layout is None:
+        tolerate = None
+    else:
+        def tolerate(document, path_part, label):
+            return _runtime_tolerated_missing_category(root_path, document, path_part, layout,
+                                                       managed, protected)
+    (documents, checked, references, external, patterns, unresolved, link_errors,
+     tolerated, link_warnings) = _scan_markdown_links(
+        root_path, tolerate=tolerate, skip=_runtime_history_skip(root_path, protected),
+        skipped=skipped_history)
+    errors.extend(link_errors)
+    warnings = list(link_warnings)
+    if skipped_history:
+        warnings.append('已跳过 ' + str(len(skipped_history))
+                        + ' 份非受管、非现行必读/路由依赖的 temp/archive/历史快照 Markdown'
+                        '（未打开、未解析其链接；正式 layout-check 与新建仍完整校验）：'
+                        + '、'.join(skipped_history[:20])
+                        + (' 等' if len(skipped_history) > 20 else ''))
+    history_manifests = _runtime_history_manifests(root_path)
+    for name, paths in history_manifests.items():
+        warnings.append('已忽略 ' + str(len(paths)) + ' 份历史/临时目录中的 ' + name
+                        + ' 副本（不参与现行清单唯一性，也不作为现行必读契约）：'
+                        + '、'.join(paths))
+    routes = _validate_context_routes(root_path, require_local=True, current_only=True)
+    reading = _validate_reading_plans(root_path, current_only=True)
     errors.extend(routes['errors'])
     errors.extend(reading['errors'])
-    errors.extend(_structure_errors(root_path, generated, routes, reading))
+    errors.extend(_runtime_structure_errors(root_path, routes, reading))
     truncated = len(errors) > MAX_LINK_ERRORS
     return {'ok': not errors, 'errors': errors[:MAX_LINK_ERRORS], 'errors_truncated': truncated,
             'documents': documents, 'links_checked': checked, 'external_links': external,
             'framework_references': references, 'unresolved': unresolved, 'patterns': patterns,
             'routes_manifests': routes['manifests'], 'route_paths_checked': routes['paths_checked'],
             'reading_manifests': reading['manifests'], 'reading_paths_checked': reading['paths_checked'],
-            'read_only': True,
-            'scope': '只检查 Markdown 本地链接、绝对路径、context_routes.json 的布尔与路径、'
-                     'reading_required.json 的路径；不计入工作区本地链接的外部引用单独列出；'
-                     '含尖括号的命名模式（如 <热件>_cold）只登记不判错；未检查宿主是否加载。'}
+            'read_only': True, 'validation_mode': 'runtime',
+            'full_document_validation': False, 'documents_validated': False,
+            'warnings': warnings[:MAX_LINK_ERRORS],
+            'warnings_truncated': len(warnings) > MAX_LINK_ERRORS,
+            'warning_count': len(warnings),
+            'tolerated_missing': tolerated[:MAX_LINK_ERRORS],
+            'tolerated_missing_count': len(tolerated),
+            'history_manifests': history_manifests,
+            'skipped_history_documents': len(skipped_history),
+            'scope': '运行时布局校验（已有工作区）：检查现行 context_routes/reading_required '
+                     '各恰好一份、全部必读材料与占位前缀、布局标记、清单归属、根入口及框架/'
+                     '受管文档链接与存在性；按相对位置跳过非受管、非现行必读/路由依赖的'
+                     ' temp/archive/历史快照 Markdown（不打开旧副本）；仅将用户实验专题证据/'
+                     '历史副本中的普通缺失引用单列为 tolerated_missing 与 warnings，不代表'
+                     '完整文档校验通过（validate_layout/layout-check 仍为全量口径）；'
+                     '未检查宿主是否加载。'}
+
+
+def _runtime_manifest_errors(root):
+    """运行时校验：布局清单是现成工作区的归属来源，缺失/损坏/跨结构一律阻断。"""
+    path = root / STATE_DIRNAME / MANIFEST_NAME
+    if _is_symlink(path) or not path.is_file():
+        return ['缺少布局清单 .autoresearch/layout-manifest.json：运行时校验只接受已安装的现有工作区']
+    data = _load_json(path.read_text(encoding='utf-8', errors='replace'))
+    if not isinstance(data, dict):
+        return ['布局清单不是合法 JSON 对象：.autoresearch/layout-manifest.json']
+    errors = []
+    if data.get('format') != 1 or data.get('profile') != 'agent-harness':
+        errors.append('布局清单格式不受支持：只接受 format=1 的 agent-harness 工作区')
+    declared = data.get('framework_root')
+    if not isinstance(declared, str) or not declared.strip():
+        errors.append('布局清单缺少 framework_root，无法确认归属')
+    else:
+        try:
+            framework = Path(declared).resolve()
+        except (OSError, ValueError):
+            errors.append('布局清单归属无法解析：framework_root')
+        else:
+            if not framework.is_dir() or not _looks_like_framework(framework):
+                errors.append('布局清单归属无效：framework_root 不是可用的框架仓库目录')
+            else:
+                current = Path(__file__).resolve().parents[2]
+                if (os.path.normcase(os.path.realpath(str(framework)))
+                        != os.path.normcase(os.path.realpath(str(current)))):
+                    errors.append('布局清单归属不一致：framework_root 与当前框架仓库不同根（跨根）：'
+                                  + str(framework))
+    files = data.get('files')
+    if not isinstance(files, list):
+        errors.append('布局清单 files 必须是数组')
+    else:
+        seen = set()
+        for entry in files:
+            relative = entry.get('path') if isinstance(entry, dict) else None
+            if not isinstance(relative, str) or not relative or relative in seen:
+                errors.append('布局清单 files 路径无效或重复')
+                break
+            try:
+                rel_path = Path(relative)
+                if rel_path.is_absolute() or '..' in rel_path.parts:
+                    errors.append('布局清单 files 路径必须是工作区内相对路径')
+                    break
+            except (OSError, ValueError):
+                errors.append('布局清单 files 路径无效或重复')
+                break
+            seen.add(relative)
+            try:
+                present = (root / rel_path).is_file() and not _is_symlink(root / rel_path)
+            except OSError:
+                present = False
+            if not present:
+                errors.append('布局清单登记的受管文件缺失或不是常规文件：' + relative)
+    return errors
+
+
+def _manifest_managed_paths(root):
+    """清单登记的受管文件相对路径集合（只读；清单损坏时返回空集，不吞掉清单错误）。"""
+    path = root / STATE_DIRNAME / MANIFEST_NAME
+    if _is_symlink(path) or not path.is_file():
+        return set()
+    try:
+        data = json.loads(path.read_text(encoding='utf-8', errors='replace'))
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(data, dict) or not isinstance(data.get('files'), list):
+        return set()
+    return {entry['path'] for entry in data['files']
+            if isinstance(entry, dict) and isinstance(entry.get('path'), str)}
+
+
+def _runtime_history_manifests(root):
+    """列出被现行面排除的历史/临时清单副本（只登记，不读取/不判错）。"""
+    result = {}
+    for name in (CONTEXT_ROUTES_NAME, READING_PLAN_NAME):
+        current = set(discover_named_documents(root, name))
+        skipped = [path.relative_to(root).as_posix() for path in _named_documents(root, name)
+                   if path not in current]
+        if skipped:
+            result[name] = skipped
+    return result
+
+
+def _is_symlink(path):
+    """路径自身是否为符号链接/junction（只读判断）。"""
+    return path.is_symlink() or bool(getattr(path, 'is_junction', lambda: False)())
+
+
+def _runtime_path_key(relative):
+    """工作区相对路径的比较键（统一斜杠并忽略大小写）。"""
+    return relative.replace('\\', '/').casefold()
+
+
+def _runtime_dependency_path(root, base, value):
+    """把现行清单路径按词法转为工作区相对键；不解析符号链接、不访问目标。"""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    if _SCHEME.match(value) and not _is_absolute_target(value):
+        return None
+    path_part = value.partition('#')[0].split('?', 1)[0]
+    if not path_part or _is_pattern_target(path_part):
+        return None
+    try:
+        candidate = Path(path_part) if _is_absolute_target(path_part) else Path(base) / path_part
+        relative = Path(os.path.normpath(str(candidate))).relative_to(root)
+    except (OSError, ValueError):
+        return None
+    return _runtime_path_key(relative.as_posix())
+
+
+def _runtime_current_dependencies(root, managed):
+    """现行受管文件与现行路由/必读依赖的工作区相对键（只读现行清单，不碰历史副本）。"""
+    protected = {_runtime_path_key(path) for path in managed}
+    protected.update(_runtime_path_key(name) for name in GENERATED_ROOT_DOCUMENTS)
+    for document in discover_named_documents(root, CONTEXT_ROUTES_NAME):
+        data = _load_json(document.read_text(encoding='utf-8', errors='replace'))
+        if not isinstance(data, dict) or not isinstance(data.get('routes'), list):
+            continue
+        for route in data['routes']:
+            if not isinstance(route, dict):
+                continue
+            values = [route.get('entry')]
+            if isinstance(route.get('required'), list):
+                values.extend(route['required'])
+            for value in values:
+                key = _runtime_dependency_path(root, root, value)
+                if key:
+                    protected.add(key)
+    for document in discover_named_documents(root, READING_PLAN_NAME):
+        data = _load_json(document.read_text(encoding='utf-8', errors='replace'))
+        if not isinstance(data, dict) or not isinstance(data.get('entries'), list):
+            continue
+        base_kind = data.get('path_base', 'workspace')
+        if base_kind not in READING_PATH_BASES:
+            continue
+        base = document.parent.parent if base_kind == 'framework' else root
+        for entry in data['entries']:
+            if not isinstance(entry, dict):
+                continue
+            value = entry.get('path')
+            if isinstance(value, str) and r'{topic}' in value:
+                continue
+            key = _runtime_dependency_path(root, base, value)
+            if key:
+                protected.add(key)
+    return protected
+
+
+def _runtime_history_skip(root, protected):
+    """运行时按工作区相对位置跳过非受管、非现行必读/路由依赖的历史快照 Markdown。"""
+    def skip(document, label):
+        relative = document.relative_to(root)
+        if not any(part.casefold() in DISCOVERY_HISTORY_DIR_NAMES
+                   for part in relative.parts[:-1]):
+            return False
+        return _runtime_path_key(relative.as_posix()) not in protected
+    return skip
+
+
+def _runtime_protected_target(target_rel):
+    """缺失目标若属于根入口/框架/平台受管区域，不允许按普通用户研究引用放行。"""
+    parts = [part.casefold() for part in target_rel.split('/')]
+    if len(parts) == 1 and parts[0] in {name.casefold() for name in GENERATED_ROOT_DOCUMENTS}:
+        return True
+    if len(parts) >= 2 and parts[0] == FRAMEWORK_TOP.casefold() and parts[1] == FRAMEWORK_DOC_DIR.casefold():
+        return True
+    profile_parts = PLATFORM_PROFILE_DIR.casefold().split('/')
+    if (len(parts) > len(profile_parts) and parts[0] == PLATFORM_TOP.casefold()
+            and parts[1:1 + len(profile_parts)] == profile_parts):
+        return True
+    return False
+
+
+def _runtime_tolerated_missing_category(root, document, path_part, layout, managed,
+                                        protected=()):
+    """判断一个普通缺失引用是否属于用户专题证据/历史副本；返回类别或 None（阻断）。
+
+    只接受结构化条件：来源文档类别 + 目标为工作区内普通相对路径（非绝对、非越界、
+    非符号链接）+ 缺失目标不是受管/现行路由/必读依赖。绝不按错误字符串过滤。
+    """
+    try:
+        relative = document.relative_to(root)
+    except ValueError:
+        return None
+    if (relative.as_posix() in managed
+            or _runtime_path_key(relative.as_posix()) in protected):
+        return None
+    if _is_absolute_target(path_part):
+        return None
+    try:
+        candidate = Path(os.path.normpath(str(document.parent / path_part)))
+        resolved = (document.parent / path_part).resolve()
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if not candidate.is_relative_to(root) or not resolved.is_relative_to(root):
+        return None
+    if candidate.is_symlink() or _is_symlink(candidate):
+        return None
+    try:
+        target_rel = candidate.relative_to(root).as_posix()
+    except ValueError:
+        return None
+    if (target_rel in managed or _runtime_path_key(target_rel) in protected
+            or _runtime_protected_target(target_rel)):
+        return None
+    history_dirs = {name.casefold() for name in DISCOVERY_HISTORY_DIR_NAMES}
+    if any(part.casefold() in history_dirs for part in relative.parts[:-1]):
+        return 'history-copy'
+    try:
+        under_topics = relative.relative_to(Path(layout.topics))
+    except ValueError:
+        under_topics = None
+    if under_topics is not None and len(under_topics.parts) >= 2:
+        return 'user-topic-evidence'
+    try:
+        relative.relative_to(Path(layout.worktrees))
+    except ValueError:
+        return None
+    return 'user-worktree-copy'
+
+
+def _runtime_structure_errors(root, routes, reading):
+    """运行时结构：现行路由与必读清单各恰好一份、根入口齐全。"""
+    errors = []
+    if routes['manifests'] == 0:
+        errors.append('缺少现行 context_routes.json：运行时校验要求现行面恰好一份机器可读路由清单')
+    elif routes['manifests'] > 1:
+        errors.append('发现多份现行 context_routes.json（' + str(routes['manifests'])
+                      + ' 份）：缺少唯一现行入口')
+    if reading['manifests'] == 0:
+        errors.append('缺少现行 reading_required.json：运行时校验要求现行面恰好一份必读清单')
+    elif reading['manifests'] > 1:
+        errors.append('发现多份现行 reading_required.json（' + str(reading['manifests'])
+                      + ' 份）：必读契约歧义，不挑选一份')
+    for name in GENERATED_ROOT_DOCUMENTS:
+        path = root / name
+        if _is_symlink(path) or not path.is_file():
+            errors.append('生成项目缺少根入口文件：' + name)
+    return errors
 
 
 def _classify_path(root, containing_directory, path_text, label):

@@ -1,8 +1,8 @@
 # GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
-# LAST-EDIT: 2026-12-16 改从生成器 stdout 取权威片段；校验后独占写 out/fragment.yml 并核字节一致。
-# PURPOSE: 用显式输入、research.py init/layout-check、现有工作轮存储检查与 gen-profile-patch.mjs 生成 workspace-host 八组件正式片段；不复制框架整树、不写仓库/现有 profile/用户 .dsh/真实部署路径、不加载宿主。
-# ORIGIN: research.py、kernel/autoresearch/work_round.py、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs。
-# CUMULATIVE-DELTA: --kaggle-context/--kaggle-tool-view/--plugin-controls 默认关；--plugin-defaults-path 仅随 plugin-controls 用于新工作区；清单无效或跨根先拒绝不读后续；生成器只走 stdout，产物仅 fragment.yml。
+# LAST-EDIT: 2026-12-16 已有工作区预检改为按包导入复用 project_layout.validate_runtime_layout（新建仍用全量 validate_layout）；回执附 layout_warnings/layout_diagnostics（含 skipped_history_documents）且不声称完整文档校验通过。
+# PURPOSE: 用显式输入、research.py init、现有工作轮存储检查、运行时布局校验与 gen-profile-patch.mjs 生成 workspace-host 八组件正式片段；不复制框架整树、不写仓库/现有 profile/用户 .dsh/真实部署路径、不加载宿主。
+# ORIGIN: research.py、kernel/autoresearch/project_layout.py、kernel/autoresearch/work_round.py、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs。
+# CUMULATIVE-DELTA: 已有工作区预检复用 validate_runtime_layout（现行清单唯一、必读材料、布局、归属、框架/受管文档链接照旧阻断；仅用户专题证据/历史副本普通缺失引用列 layout_warnings/layout_diagnostics 并透传 skipped_history_documents 跳过计数），新建仍走完整 validate_layout；--kaggle-context/--kaggle-tool-view/--plugin-controls 默认关；--plugin-defaults-path 仅随 plugin-controls 用于新工作区；清单无效或跨根先拒绝不读后续；生成器只走 stdout，产物仅 fragment.yml。
 from __future__ import annotations
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -75,7 +75,14 @@ def _research_json(*args, label):
         raise HostError(f'{label} 输出不是 JSON 对象')
     return data
 
-def _check_workspace(workspace):
+def _project_layout():
+    """按包导入复用 project_layout（避免与 tools 之间循环依赖；不复制校验实现）。"""
+    if str(REPO) not in sys.path:
+        sys.path.insert(0, str(REPO))
+    from kernel.autoresearch import project_layout
+    return project_layout
+
+def _check_workspace(workspace, *, fresh=False):
     database = workspace / '.autoresearch/runtime.sqlite3'
     manifest = workspace / '.autoresearch/layout-manifest.json'
     if not database.is_file() or not manifest.is_file():
@@ -94,7 +101,11 @@ def _check_workspace(workspace):
     if os.path.normcase(os.path.realpath(recorded)) != os.path.normcase(os.path.realpath(REPO)):
         raise HostError('工作区清单 framework_root 跨根，拒绝继续：' + recorded)
     before = (_digest(database), _digest(manifest))
-    layout = _research_json('layout-check', '--workspace', str(workspace), label='research.py layout-check')
+    layout_module = _project_layout()
+    if fresh:
+        layout = layout_module.validate_layout(str(workspace))
+    else:
+        layout = layout_module.validate_runtime_layout(str(workspace))
     if layout.get('ok') is not True:
         raise HostError('layout-check 未通过：' + '；'.join(str(x) for x in (layout.get('errors') or [])[:5]))
     storage = _research_json('work-round', 'inspect-storage', '--workspace', str(workspace), label='work-round inspect-storage')
@@ -102,6 +113,28 @@ def _check_workspace(workspace):
         raise HostError(f"工作轮存储检查未通过：{storage.get('storage') or storage.get('reason') or storage}")
     if before != (_digest(database), _digest(manifest)):
         raise HostError('工作区只读校验期间状态文件发生变化，拒绝继续')
+    passed = layout.get('ok') is True
+    warnings = list(layout.get('warnings') or [])
+    return {
+        'layout_warnings': warnings,
+        'layout_diagnostics': {
+            'mode': 'full' if fresh else 'runtime',
+            'full_document_validation': bool(fresh and passed),
+            'documents_validated': bool(fresh and passed),
+            'warnings': warnings,
+            'warning_count': layout.get('warning_count', len(warnings)),
+            'tolerated_missing': list(layout.get('tolerated_missing') or []),
+            'tolerated_missing_count': layout.get(
+                'tolerated_missing_count', len(layout.get('tolerated_missing') or [])),
+            'history_manifests': dict(layout.get('history_manifests') or {}),
+            'skipped_history_documents': layout.get('skipped_history_documents', 0),
+            'errors_truncated': bool(layout.get('errors_truncated')),
+            'warnings_truncated': bool(layout.get('warnings_truncated')),
+        },
+        'full_document_validation': bool(fresh and passed),
+        'documents_validated': bool(fresh and passed),
+        'layout_validation_scope': 'full' if fresh else 'runtime',
+    }
 
 def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
               kaggle_context=False, kaggle_tool_view=False,
@@ -253,19 +286,21 @@ def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, ses
     workspace = _resolve(project, strict=True)
     if not initialized and plugin_defaults_path is not None:
         raise HostError('--plugin-defaults-path 仅用于新工作区；现有工作区不接受新默认模板（避免污染已存在 ws）')
-    _check_workspace(workspace)
+    layout_info = _check_workspace(workspace, fresh=initialized)
     fragment = _generate(workspace, runtime, sdk_profile, provider, model, session, out_path,
                          kaggle_context=kaggle_context, kaggle_tool_view=kaggle_tool_view,
                          plugin_controls=plugin_controls,
                          plugin_defaults_path=str(defaults_path) if defaults_path is not None else None)
-    return {'ok': True, 'status': 'fragment-ready-not-loaded', 'initialized_workspace': initialized,
-            'framework_root': str(REPO), 'project_root': str(workspace), 'runtime_root': str(runtime),
-            'sdk_profile_dir': str(sdk_profile), 'provider': provider, 'model': model, 'session': session,
-            'fragment': str(fragment), 'fragment_sha256': _digest(fragment), 'components': list(COMPONENTS),
-            'kaggle_context': kaggle_context, 'kaggle_tool_view': kaggle_tool_view,
-            'plugin_controls': plugin_controls,
-            'plugin_defaults_path': str(defaults_path) if defaults_path is not None else None,
-            'host_loaded': False, 'model_behavior_verified': False}
+    result = {'ok': True, 'status': 'fragment-ready-not-loaded', 'initialized_workspace': initialized,
+              'framework_root': str(REPO), 'project_root': str(workspace), 'runtime_root': str(runtime),
+              'sdk_profile_dir': str(sdk_profile), 'provider': provider, 'model': model, 'session': session,
+              'fragment': str(fragment), 'fragment_sha256': _digest(fragment), 'components': list(COMPONENTS),
+              'kaggle_context': kaggle_context, 'kaggle_tool_view': kaggle_tool_view,
+              'plugin_controls': plugin_controls,
+              'plugin_defaults_path': str(defaults_path) if defaults_path is not None else None,
+              'host_loaded': False, 'model_behavior_verified': False}
+    result.update(layout_info)
+    return result
 
 def build_parser():
     parser = argparse.ArgumentParser(

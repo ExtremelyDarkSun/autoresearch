@@ -1,8 +1,8 @@
 # GENERATED-BY: kaggle install lane, 2026-12-16 +08:00
-# LAST-EDIT: 2026-12-16 维护候选精简字段；--prepare 核真实 out 路径、sha256、八件组件与工作区绑定。
+# LAST-EDIT: 2026-12-16 已有工作区检查改用 validate_runtime_layout（新建仍全量 validate_layout）；独立输出 layout_warnings/layout_diagnostics，并透传 skipped_history_documents，full_document_validation 不冒充完整文档校验通过。
 # PURPOSE: 本地安装入口：初始化全新独立工作区，或只读检查已有工作区；显式按需隔离探针或生成 workspace-host 片段；不加载宿主、不改真实配置/数据库。
-# ORIGIN: project_layout 的 initialize_layout/validate_layout、maintenance.inspect_workspace、maintenance_policy、tools.kaggle_host.prepare、install_probe.resolve_runtime/run_probe。
-# CUMULATIVE-DELTA: 单一检查路径；_absolute 接受 PathLike；清单缺失/无效/旧库/非法标记/跨根不递归读文档且不写 out；初始化/检查/探针各扫描一次；host_loaded 固定 unverified；所有结果附 maintenance 只读候选；旧库试迁只走 storage_preview 预览且失败拒绝；prepare 只报告当前工作区已核实片段插件，不授权、不执行、不改开关。
+# ORIGIN: project_layout 的 initialize_layout/validate_layout/validate_runtime_layout、maintenance.inspect_workspace、maintenance_policy、tools.kaggle_host.prepare、install_probe.resolve_runtime/run_probe。
+# CUMULATIVE-DELTA: 已有工作区走运行时布局校验（现行清单唯一、必读材料、布局、归属、框架/受管文档链接照旧阻断，仅用户专题证据/历史副本普通缺失引用列 warnings，不声称完整文档校验通过）；诊断字典透传 skipped_history_documents（跳过非受管、非现行必读/路由依赖的历史快照 Markdown 计数，新建/完整校验/历史缺失/权限规则不变）；新建工作区仍走全量 validate_layout；旧库 storage_missing 仍拒绝 install/prepare 并只读预演；单一检查路径；_absolute 接受 PathLike；清单缺失/无效/旧库/非法标记/跨根不递归读文档且不写 out；初始化/检查/探针各扫描一次；host_loaded 固定 unverified；所有结果附 maintenance 只读候选；旧库试迁只走 storage_preview 预览且失败拒绝；prepare 只报告当前工作区已核实片段插件，不授权、不执行、不改开关。
 from __future__ import annotations
 import argparse, json, os, shutil, sys
 from pathlib import Path
@@ -14,7 +14,7 @@ from . import install_probe
 from .maintenance import inspect_workspace
 from .maintenance_policy import (maintenance_report, plugins_blocked, plugins_controlled,
                                  plugins_not_configured, verify_fragment)
-from .project_layout import initialize_layout, validate_layout
+from .project_layout import initialize_layout, validate_layout, validate_runtime_layout
 from .work_round import inspect_round_storage
 from tools import kaggle_host
 class InstallError(ValueError):
@@ -69,8 +69,13 @@ def _resolve_workspace(raw, runtime):
         raise InstallError('workspace_protected', '工作区不能位于框架仓库/真实配置/DSH/SDK 内或包含它们：' + str(resolved))
     if resolved.exists() and not resolved.is_dir(): raise InstallError('workspace_not_directory', '工作区目标已存在但不是目录：' + str(resolved))
     return resolved
-def _inspect(path):
-    """复用 maintenance 识别受管清单/布局/存储；仅无阻断时才扫描文档链接。"""
+def _inspect(path, *, fresh=False):
+    """复用 maintenance 识别受管清单/布局/存储；仅无阻断时才扫描文档链接。
+
+    ``fresh=True`` 仅用于本次新建工作区，走完整 ``validate_layout``；已有工作区走
+    ``validate_runtime_layout``（现行清单唯一、必读材料、布局、归属与受管文档照旧阻断，
+    仅用户专题证据/历史副本的普通缺失引用独立记录）。运行时口径不冒充完整文档校验通过。
+    """
     diagnosis = inspect_workspace(str(path))
     blockers, storage = list(diagnosis['blockers']), diagnosis.get('storage') or 'missing'
     state, database = path / '.autoresearch', path / '.autoresearch/runtime.sqlite3'
@@ -84,13 +89,40 @@ def _inspect(path):
                 rounds = inspect_round_storage(str(path))
                 detail.update({k: rounds[k] for k in ('expected_objects', 'existing_objects') if k in rounds})
             except (OSError, ValueError, TypeError): pass
-    layout = validate_layout(str(path)) if not blockers else None
-    if layout is not None and not layout.get('ok'): blockers.append('layout_validation_failed')
-    return {'ready': bool(layout and layout.get('ok')) and not blockers, 'blockers': blockers,
+    layout = None
+    if not blockers:
+        layout = (validate_layout(str(path)) if fresh else validate_runtime_layout(str(path)))
+        if not layout.get('ok'): blockers.append('layout_validation_failed')
+    passed = bool(layout and layout.get('ok'))
+    warnings = list((layout or {}).get('warnings') or [])
+    diagnostics = {
+        'mode': 'not_performed' if layout is None else ('full' if fresh else 'runtime'),
+        'full_document_validation': bool(fresh and passed),
+        'documents_validated': bool(fresh and passed),
+        'warnings': warnings,
+        'warning_count': layout.get('warning_count', len(warnings)) if layout else 0,
+        'tolerated_missing': list((layout or {}).get('tolerated_missing') or []),
+        'tolerated_missing_count': (layout.get('tolerated_missing_count',
+                                               len(layout.get('tolerated_missing') or []))
+                                    if layout else 0),
+        'history_manifests': dict((layout or {}).get('history_manifests') or {}),
+        'skipped_history_documents': (layout or {}).get('skipped_history_documents', 0),
+        'errors_truncated': bool((layout or {}).get('errors_truncated')),
+        'warnings_truncated': bool((layout or {}).get('warnings_truncated')),
+    }
+    return {'ready': passed and not blockers, 'blockers': blockers,
             'storage': storage, 'storage_detail': detail, 'database_exists': database_exists,
-            'layout_errors': list((layout or {}).get('errors') or [])[:20]}
+            'layout_errors': list((layout or {}).get('errors') or [])[:20],
+            'layout_warnings': warnings, 'layout_diagnostics': diagnostics,
+            'full_document_validation': bool(fresh and passed),
+            'documents_validated': bool(fresh and passed),
+            'layout_validation_scope': ('not_performed' if layout is None
+                                        else ('full' if fresh else 'runtime'))}
 def _details(info):
-    return {} if not info else {k: info.get(k) for k in ('storage', 'database_exists', 'storage_detail')}
+    keys = ('storage', 'database_exists', 'storage_detail', 'layout_warnings',
+            'layout_diagnostics', 'full_document_validation', 'documents_validated',
+            'layout_validation_scope')
+    return {} if not info else {k: info.get(k) for k in keys if k in info}
 def _result(workspace, *, ok, status, initialized=False, blockers=None, storage=None,
             database_exists=None, storage_detail=None, maintenance_plugins=None, **extra):
     result = {'ok': bool(ok), 'workspace': str(workspace), 'initialized_workspace': bool(initialized),
@@ -130,7 +162,7 @@ def _initialize_info(workspace):
     try: initialize_layout(ROOT, workspace)
     except (ValueError, OSError) as exc:
         raise InstallError('initialize_failed', f'初始化失败：{exc}') from exc
-    return _inspect(workspace)
+    return _inspect(workspace, fresh=True)
 def _local(workspace, check):
     if not workspace.exists():
         if check: return _result(workspace, ok=True, status='would-initialize', blockers=[],
@@ -205,7 +237,7 @@ def _prepare(args, workspace, runtime):
     if not isinstance(info, dict) or info.get('ok') is not True:
         return _failure(workspace, 'prepare_failed', 'kaggle_host.prepare 未返回成功结果',
                         maintenance_plugins=plugins_blocked('prepare 未返回成功结果，未核实片段自带插件'))
-    after, initialized = _inspect(workspace), bool(info.get('initialized_workspace'))
+    after, initialized = _inspect(workspace, fresh=not existed), bool(info.get('initialized_workspace'))
     if not after['ready']:
         return _failure(workspace, 'prepare_verify_failed', 'kaggle_host.prepare 后工作区校验未通过；片段生成不当作成功',
                         initialized=initialized, blockers=after['blockers'],

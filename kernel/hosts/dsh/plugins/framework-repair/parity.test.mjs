@@ -1,10 +1,13 @@
 // GENERATED-BY: 便携移植（DSH agent，2026-12-15）：framework-repair 与本地已验收修复的移植回归。
-// LAST-EDIT: 2026-12-15（qa-fr-final）：补服务面根会话/项目根/会话身份边界、status 归属与续修派工失败落盘 blocked 的回归；
-//   移植批次。夹具全部为合成中性身份与临时目录（os.tmpdir），不写仓库、不联网、不调模型。
+// LAST-EDIT: 2026-12-16（qa-fr-ordered-history-0）：补 0 起点父会话事件（真实宿主）、负例（负数/非整数/重复/乱序/缺 seq）
+//   与交付后新调用 + 真实配对的自动回归；夹具仍全部为合成中性身份与临时目录（os.tmpdir），不写仓库、不联网、不调模型。
+//   2026-12-15（qa-fr-final）：补服务面根会话/项目根/会话身份边界、status 归属与续修派工失败落盘 blocked 的回归；
 // PURPOSE: 定点验证本次从本地修复实现移植到便携宿主的四类行为：
 //   installRepairProjection（danger-full-access 下 repair child 工具不要求审批参数）、FR_ARTIFACT_CHANGED /
 //   FR_NO_READY_CURSOR（复试前复核维修文件指纹与 ready 游标）、严格原 child 续派（禁止换代/换身份）、
 //   测试通过后 ready 状态证据核验（父会话事件无序即降级 blocked）；并保留原复试图配与逐字匹配、父归属、模型路由。
+// ORIGIN: 本地已验收 framework-repair 修复的便携移植回归；Q 实体离线 SDK 复现的 0 起点父会话历史失败。
+// CUMULATIVE-DELTA: 2026-12-16 补 0 起点合法历史、负数/非整数/字符串/重复/缺 seq 负例，以及交付后新调用 + 真实配对回归。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -252,16 +255,36 @@ test('严格原 child 续派：已有 childId 时传 allowReplacement:false + re
   assert.equal(finalRecord.childId, 'child-parity-fixed', '连续失败也不得替换原 childId')
 })
 
-test('ready 状态证据核验：父会话事件无序/缺 seq ⇒ 降级 blocked；空历史记录 0 + emptyAtReady', async () => {
+test('ready 状态证据核验：父会话事件无序/缺 seq/负数/非整数/重复 ⇒ 降级 blocked；0 起点与空历史合法', async () => {
   const unordered = await makeHost({ events: [{ seq: 2, type: 'x' }, { seq: 1, type: 'y' }] })
   unordered.script.push({ reply: readyReply(), events: goodEvents() })
   const blocked = JSON.parse(await submit(unordered))
   assert.equal(blocked.status, 'blocked')
   assert.match(blocked.lastIssues.join('\n'), /无法确定主会话的维修交付位置/)
   assert.equal(blocked.replies.at(-1).status, 'blocked')
+  const negative = await makeHost({ events: [{ seq: -1, type: 'x' }, { seq: 0, type: 'y' }] })
+  negative.script.push({ reply: readyReply(), events: goodEvents() })
+  assert.equal(JSON.parse(await submit(negative)).status, 'blocked', '负数 seq 必须拒绝')
+  const fractional = await makeHost({ events: [{ seq: 0.5, type: 'x' }] })
+  fractional.script.push({ reply: readyReply(), events: goodEvents() })
+  assert.equal(JSON.parse(await submit(fractional)).status, 'blocked', '非整数 seq 必须拒绝')
+  const textSeq = await makeHost({ events: [{ seq: '0', type: 'x' }, { seq: 1, type: 'y' }] })
+  textSeq.script.push({ reply: readyReply(), events: goodEvents() })
+  assert.equal(JSON.parse(await submit(textSeq)).status, 'blocked', '字符串 seq 必须拒绝')
+  const duplicate = await makeHost({ events: [{ seq: 0, type: 'x' }, { seq: 0, type: 'y' }] })
+  duplicate.script.push({ reply: readyReply(), events: goodEvents() })
+  assert.equal(JSON.parse(await submit(duplicate)).status, 'blocked', '重复 seq 不满足严格递增')
   const missingSeq = await makeHost({ events: [{ type: 'x' }] })
   missingSeq.script.push({ reply: readyReply(), events: goodEvents() })
   assert.equal(JSON.parse(await submit(missingSeq)).status, 'blocked')
+  // 真实宿主的父会话事件从 seq=0 起：非空 0 起点有序历史是合法交付位置，cursor 取最后 seq。
+  const zeroStart = await makeHost({ events: [{ seq: 0, type: 'x' }, { seq: 1, type: 'y' }] })
+  zeroStart.script.push({ reply: readyReply(), events: goodEvents() })
+  const zero = JSON.parse(await submit(zeroStart))
+  assert.equal(zero.status, 'ready-for-parent-retry', JSON.stringify(zero.lastIssues))
+  const savedZero = await readRecord(zeroStart, zero.requestId)
+  assert.equal(savedZero.parentSeqAtReady, 1)
+  assert.equal(savedZero.emptyAtReady, false)
   // 空历史（有序）才是合法交付位置：cursor=0 + emptyAtReady=true，且仍只到 ready。
   const empty = await makeHost({ events: [] })
   empty.script.push({ reply: readyReply(), events: goodEvents() })
@@ -278,6 +301,40 @@ test('ready 状态证据核验：父会话事件无序/缺 seq ⇒ 降级 blocke
   const saved2 = await readRecord(ordered, ok2.requestId)
   assert.equal(saved2.parentSeqAtReady, 7)
   assert.equal(saved2.emptyAtReady, false)
+})
+
+test('交付后新调用 + 真实配对：0 起点历史里的旧成功不能证明恢复，错配对不算，交付后新调用且配对成功才 recovered', async () => {
+  const host = await makeHost({
+    events: [
+      call(0, 'c-old', 'pwsh', { command: OPERATION }),
+      result(1, 'c-old', 'ok'),
+    ],
+  })
+  host.script.push({ reply: readyReply(), events: goodEvents() })
+  const submitted = JSON.parse(await submit(host))
+  assert.equal(submitted.status, 'ready-for-parent-retry')
+  const saved = await readRecord(host, submitted.requestId)
+  assert.equal(saved.parentSeqAtReady, 1)
+  const ask = () => execute(host, { action: 'retry_result', request_id: submitted.requestId, outcome: 'succeeded', operation: OPERATION, output: 'ok' })
+  // 交付位置之前的历史成功记录不能证明本轮恢复。
+  const oldOnly = JSON.parse(await ask())
+  assert.equal(oldOnly.status, 'ready-for-parent-retry')
+  assert.equal(oldOnly.verdict, 'insufficient-evidence')
+  // 交付之后有新调用，但结果配对了别的 callId：不算真实配对。
+  host.parent.session.events.push(
+    call(2, 'c-retry', 'pwsh', { command: OPERATION }),
+    result(3, 'c-other', 'ok'),
+  )
+  const wrongPair = JSON.parse(await ask())
+  assert.equal(wrongPair.status, 'ready-for-parent-retry')
+  assert.equal(wrongPair.verdict, 'insufficient-evidence')
+  // 同一交付后新调用的真实配对结果到达，才产生 recovered。
+  host.parent.session.events.push(result(4, 'c-retry', 'ok'))
+  const recovered = JSON.parse(await ask())
+  assert.equal(recovered.status, 'recovered')
+  assert.equal(recovered.verdict, 'recovered')
+  const final = await readRecord(host, submitted.requestId)
+  assert.equal(final.status, 'recovered')
 })
 
 test('父会话归属：其他主会话不能续派或登记复试', async () => {
