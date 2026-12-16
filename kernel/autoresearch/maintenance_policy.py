@@ -1,11 +1,12 @@
 # GENERATED-BY: maintenance policy lane, 2026-12-16 +08:00
-# LAST-EDIT: 2026-12-16 复核：按决策区分确认/备份/受控执行约束；有阻断不得报 current；插件仅收内置 workspace-host；函数分行。
+# LAST-EDIT: 2026-12-16 收紧受控候选：inputs 缺失或含白名单外字段一律 blocked，范围摘要回绑调用 workspace 与当前框架根，预览仅保留白名单字段，摘要字段改名 expected_backup_sha256 避免误当已备份；不授权、不执行、不写库。
 # PURPOSE: 为 install（含 --check）与 update（含 --apply）生成 maintenance.database/plugins；只读预览、不写数据库、不装插件、不改开关。
 # ORIGIN: installation.py、maintenance.py 的维护诊断；storage_preview.preview_upgrade；tools.kaggle_host.prepare 与固定八件 COMPONENTS。
-# CUMULATIVE-DELTA: 仅常规 controlled 候选要求备份且无需再问维护意愿，仍要求受控执行、未授权未执行；blocked 要求确认且不可直接执行；current/not_configured 不要求备份；不同框架根或有阻断不得报 current；全局/第三方/跨根/非内置插件不能成为受控候选；验证路径覆盖未授权、非内置拒绝、开关保留与异常。
+# CUMULATIVE-DELTA: 2026-12-16 本轮：inputs 必须恰好为六个白名单键并回绑调用 workspace/框架根，旧式最小 inputs 不再返回 controlled；preview 只输出白名单字段，未授权附加字段不传播；backup_sha256 改名 expected_backup_sha256，仍只是期望备份 sha 而非已备份证明。首版：受控候选新增 maintenance_scope 摘要：固定 operation=ws-round-storage，复用 preview.inputs 的 workspace/framework/layout_sha256/database_sha256/program_sha256 与 scope_sha256，声明只补全缺失工作轮结构（existing_objects=0、expected_objects=13）、保留现有数据、备份并校验原库 sha256、失败不重试、工作区级非研究级、需受控执行且未授权未执行，不输出命令；摘要仅从已校验试迁预览派生，不接受外部批准或自批；拒绝非法范围值、非法 expected_objects、非法 inputs 部分字段与 scope_sha256 不一致；插件与决策约束不变。
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 from pathlib import Path
@@ -15,6 +16,17 @@ SHA_RE = re.compile(r'^[0-9a-f]{64}$')
 NAME_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,63}$')
 DATABASE_REL = '.autoresearch/runtime.sqlite3'
 BUILTIN_PLUGIN_ID = 'workspace-host'
+SCOPE_OPERATION = 'ws-round-storage'
+SCOPE_INPUT_OPERATION = 'initialize-missing-only/v1'
+EXPECTED_ROUND_OBJECTS = 13
+SCOPE_INPUT_KEYS = (
+    'workspace',
+    'framework',
+    'layout_sha256',
+    'database_sha256',
+    'program_sha256',
+    'operation',
+)
 PREVIEW_KEYS = (
     'scope_sha256',
     'inputs',
@@ -24,6 +36,14 @@ PREVIEW_KEYS = (
     'integrity',
     'rollback_verified',
 )
+PREVIEW_ALLOWED_KEYS = frozenset(PREVIEW_KEYS) | frozenset({
+    'scope',
+    'read_only',
+    'documents_validated',
+    'document_validation',
+    'layout_validation',
+    'note',
+})
 
 
 def _constraints(decision):
@@ -118,6 +138,15 @@ def _check_preview(preview):
         raise ValueError('试迁预览 inputs 为空')
     if preview['integrity'] != 'ok' or preview['rollback_verified'] is not True:
         raise ValueError('试迁预览完整性或回滚核验未通过')
+    if 'scope' in preview and preview['scope'] != 'database_only':
+        raise ValueError('试迁预览范围必须是 database_only')
+    if 'read_only' in preview and preview['read_only'] is not True:
+        raise ValueError('试迁预览必须是只读预览')
+    if (
+        'documents_validated' in preview
+        and preview['documents_validated'] is not False
+    ):
+        raise ValueError('试迁预览不能声称已验证文档')
     existing = preview['existing_objects']
     expected = preview['expected_objects']
     preserved = preview['preserved_tables']
@@ -126,7 +155,7 @@ def _check_preview(preview):
     if (
         isinstance(expected, bool)
         or not isinstance(expected, int)
-        or expected <= 0
+        or expected != EXPECTED_ROUND_OBJECTS
     ):
         raise ValueError('试迁预览期望对象数量非法')
     if (
@@ -135,6 +164,79 @@ def _check_preview(preview):
         or preserved < 1
     ):
         raise ValueError('试迁预览保留表数量非法')
+
+
+def _scope_text(inputs, key):
+    value = inputs.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError('试迁预览 inputs.' + key + ' 非法')
+    return value
+
+
+def _scope_sha(inputs, key):
+    value = inputs.get(key)
+    if not isinstance(value, str) or not SHA_RE.fullmatch(value):
+        raise ValueError('试迁预览 inputs.' + key + ' 非法')
+    return value
+
+
+def _scope_summary(preview, workspace):
+    """从已校验的试迁预览派生维护范围摘要；不接收批准、不执行、不输出命令。"""
+    inputs = preview['inputs']
+    missing = [key for key in SCOPE_INPUT_KEYS if key not in inputs]
+    if missing:
+        raise ValueError('试迁预览 inputs 缺少：' + '、'.join(missing))
+    extra = sorted(str(key) for key in inputs if key not in SCOPE_INPUT_KEYS)
+    if extra:
+        raise ValueError('试迁预览 inputs 含非法字段：' + '、'.join(extra))
+    if inputs.get('operation') != SCOPE_INPUT_OPERATION:
+        raise ValueError('试迁预览操作非法')
+    workspace_text = _scope_text(inputs, 'workspace')
+    framework_text = _scope_text(inputs, 'framework')
+    if not _same_path(workspace_text, workspace):
+        raise ValueError('试迁预览工作区与调用目标不一致')
+    if not _same_path(framework_text, ROOT):
+        raise ValueError('试迁预览框架根不是当前框架')
+    layout_sha = _scope_sha(inputs, 'layout_sha256')
+    database_sha = _scope_sha(inputs, 'database_sha256')
+    program_sha = _scope_sha(inputs, 'program_sha256')
+    scope_sha = preview['scope_sha256']
+    digest = hashlib.sha256(
+        json.dumps(
+            inputs,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(',', ':'),
+        ).encode('utf8')
+    ).hexdigest()
+    if digest != scope_sha:
+        raise ValueError('试迁预览 scope_sha256 与 inputs 不一致')
+    return {
+        'operation': SCOPE_OPERATION,
+        'operation_version': SCOPE_INPUT_OPERATION,
+        'scope': 'workspace',
+        'research_scope': False,
+        'workspace': workspace_text,
+        'framework': framework_text,
+        'source_sha256': program_sha,
+        'program_sha256': program_sha,
+        'database_sha256': database_sha,
+        'layout_sha256': layout_sha,
+        'scope_sha256': scope_sha,
+        'only_missing_round_objects': True,
+        'existing_round_objects': preview['existing_objects'],
+        'expected_round_objects': preview['expected_objects'],
+        'preserve_existing_data': True,
+        'preserved_tables': preview['preserved_tables'],
+        'requires_backup': True,
+        'verify_backup': True,
+        'expected_backup_sha256': database_sha,
+        'retry_on_failure': False,
+        'requires_controlled_execution': True,
+        'authorized': False,
+        'executed': False,
+        'note': '工作区级维护范围摘要，仅供受控执行器审核；不输出命令、不提供授权、不写库。',
+    }
 
 
 def database_report(workspace, *, blockers=None, storage=None, database_exists=None,
@@ -170,6 +272,11 @@ def database_report(workspace, *, blockers=None, storage=None, database_exists=N
         from .storage_preview import preview_upgrade
         preview = preview_upgrade(Path(workspace).resolve())
         _check_preview(preview)
+        preview = {
+            key: value for key, value in preview.items()
+            if key in PREVIEW_ALLOWED_KEYS
+        }
+        summary = _scope_summary(preview, workspace)
     except (ImportError, ValueError, OSError) as exc:
         return _report(
             'blocked',
@@ -177,7 +284,7 @@ def database_report(workspace, *, blockers=None, storage=None, database_exists=N
         )
     if before != _identity(database) or sidecars != _sidecars(database):
         return _report('blocked', reason='试迁预览改动了数据库或生成旁文件，拒绝候选')
-    return _report('controlled', preview=preview)
+    return _report('controlled', preview=preview, maintenance_scope=summary)
 
 
 def _plugin_report(decision, reason=None, **extra):

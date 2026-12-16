@@ -1,13 +1,14 @@
 # GENERATED-BY: DSH subagent（maintenance-session lane，2026-12-16）
-# LAST-EDIT: 2026-12-16 修正角色门禁：异常未结束/暂停/任期与 leader 不一致均拒绝；未知库仅诊断；会话 ID 去一个 session- 并小写归一。
-# PURPOSE: 在框架源码根只读诊断目标工作区：只核对目标工作区绑定与原始任期行，角色未知时保留基本诊断但不宣称隔离，可选复用 install_probe 探针；不写目标工作区、不授权、不代他人执行。
-# ORIGIN: research.py maintain 入口；复用 maintenance._is_link/_same_path、topic_admission.normalize_session/session_key、topic_binding.query_bound_topics/ReadonlyStore、maintenance.inspect_workspace/inspect_framework_git、maintenance_policy.database_report、tools.upgrade_workspace.upgrade(apply=False)、install_probe.run_probe。
-# CUMULATIVE-DELTA: 角色只核对目标工作区（非宿主身份授权，cwd 只作位置闸不能证明切换会话）；库缺失/损坏/缺表缺列/WAL 不可判时 binding.conflict=null、仅诊断/未核验且不阻断源码与探针；历史干净结束行不误拒；探针独立于目标库状态。
-"""`research.py maintain --workspace PATH [--probe]` 的只读维护会话。
-cwd 只是位置闸；身份只来自 ``DSH_SESSION_ID``（完整 UUID，可带一个 ``session-`` 前缀，
-去前缀并小写归一），不接受 CLI 会话参数。角色门禁只核对**目标工作区**数据库，不扩张成
-宿主全局角色授权；目标库缺失/损坏/不可判时角色未核验（binding.conflict=null），仍可做
-基本只读诊断与框架自身隔离探针；不写目标工作区/数据库/绑定/清单，不授权、不代他人执行。
+# LAST-EDIT: 2026-12-16 新增纯源码维修模式：无 --workspace 只需源码根，检查源码/Git/工具入口与可选探针；研究依赖延迟导入，探针失败不阻源码维修。
+# PURPOSE: 在框架源码根提供只读维护：无 --workspace 时检查现有源码、Git 只读状态、可用工具入口并可选复用 install_probe 探针，不要求会话/工作区/专题/计划/工作轮/插件；带 --workspace 时诊断目标工作区并保留角色冲突拒绝与保护。不写目标工作区、不授权、不代他人执行。
+# ORIGIN: research.py maintain 入口；复用 maintenance._is_link/_same_path/inspect_workspace/inspect_framework_git、topic_admission.normalize_session/session_key、topic_binding.query_bound_topics/ReadonlyStore、maintenance_policy.database_report、tools.upgrade_workspace.upgrade(apply=False)、install_probe.run_probe。
+# CUMULATIVE-DELTA: 角色只核对目标工作区（非宿主身份授权，cwd 只作位置闸不能证明切换会话）；库缺失/损坏/缺表缺列/WAL 不可判时 binding.conflict=null、仅诊断/未核验且不阻断源码与探针；历史干净结束行不误拒；探针独立于目标库状态；纯源码模式不加载 topic_binding/topic_admission 等研究依赖、不检查研究库/专题/计划/工作轮/插件，探针失败只报告不影响编辑维修，不授予研究与部署权限。
+"""`research.py maintain [--probe]` 纯源码维修与 `maintain --workspace PATH [--probe]` 目标工作区诊断。
+
+不带 ``--workspace``：在框架源码根检查现有源码、Git 只读状态与工具入口，不要求
+``DSH_SESSION_ID``、目标工作区、专题负责人、研究计划、工作轮或插件；``--probe`` 失败只报告，
+不阻塞源码编辑维修。带 ``--workspace``：保留原身份/位置/独立性/归属校验与角色冲突拒绝。
+两种模式都不写目标工作区/数据库/绑定/清单，不授权研究或部署，也不代他人执行。
 """
 from __future__ import annotations
 import argparse, json, os, sys
@@ -16,8 +17,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from . import maintenance, maintenance_policy, topic_admission, topic_binding  # noqa: E402
-from .topic_binding import TopicBindingError, query_bound_topics  # noqa: E402
 
 SESSION_ENV = 'DSH_SESSION_ID'
 HOST_LOADED = 'unverified'
@@ -30,6 +29,37 @@ DATABASE_REL = f'{STATE_DIR}/{DATABASE_NAME}'
 NEXT_STEPS = [
     '本命令只读诊断；角色只核对目标工作区，不等于宿主全局授权或研究状态已隔离/验收。',
     '规则更新、数据库升级与插件安装仍需另行获得授权并走受控执行。']
+SOURCE_ROLE_SCOPE = 'source_maintenance_only'
+SOURCE_FILES = (
+    'research.py',
+    'kernel/autoresearch/cli.py',
+    'kernel/autoresearch/maintenance_session.py',
+    'tests/test_maintenance_session.py',
+)
+TOOL_SUFFIXES = ('.py', '.mjs', '.js')
+SOURCE_NEXT_STEPS = [
+    '本命令只读检查现有源码、Git 只读状态与工具入口；不检查研究库/专题/计划/工作轮/插件，不授予研究或部署权限。',
+    '探针失败只如实报告，不阻塞源码编辑维修；真实写库、规则更新、插件装载与部署仍按既有权限和受控执行。']
+
+
+def _maintenance():
+    from . import maintenance
+    return maintenance
+
+
+def _topic_admission():
+    from . import topic_admission
+    return topic_admission
+
+
+def _topic_binding():
+    from . import topic_binding
+    return topic_binding
+
+
+def _maintenance_policy():
+    from . import maintenance_policy
+    return maintenance_policy
 
 
 class MaintenanceSessionError(ValueError):
@@ -44,6 +74,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _link_in_chain(path):
+    maintenance = _maintenance()
     for candidate in (Path(path), *Path(path).parents):
         try:
             if (candidate.exists() or candidate.is_symlink()) and maintenance._is_link(candidate):
@@ -89,6 +120,7 @@ def _current_identity():
     raw = os.environ.get(SESSION_ENV)
     if not isinstance(raw, str) or not raw.strip():
         raise MaintenanceSessionError('identity_unknown', '环境变量 DSH_SESSION_ID 为空：无法识别当前会话身份')
+    topic_admission = _topic_admission()
     try:
         return topic_admission.session_key(topic_admission.normalize_session(raw, field=SESSION_ENV))
     except topic_admission.AdmissionDenied as exc:
@@ -101,13 +133,15 @@ def _require_source_root():
         cwd, framework = Path.cwd().resolve(strict=True), ROOT.resolve(strict=True)
     except OSError as exc:
         raise MaintenanceSessionError('cwd_unresolvable', f'无法解析 cwd/框架源码根：{exc}') from exc
-    if not framework.is_dir() or not maintenance._same_path(cwd, framework):
+    same = os.path.normcase(os.path.realpath(str(cwd))) == os.path.normcase(os.path.realpath(str(framework)))
+    if not framework.is_dir() or not same:
         raise MaintenanceSessionError(
             'cwd_not_source_root', '维护入口必须在框架源码根执行（cwd 只是位置闸，不代表会话角色）')
     return framework
 
 
 def _validated_workspace(raw, framework):
+    maintenance = _maintenance()
     path = _absolute(raw)
     link = _link_in_chain(path)
     if link is not None:
@@ -129,7 +163,7 @@ def _validated_workspace(raw, framework):
 
 
 def _manifest_check(workspace, framework):
-    info = maintenance._inspect_manifest(workspace, framework)
+    info = _maintenance()._inspect_manifest(workspace, framework)
     status = info.get('status')
     if status != 'ok':
         codes = {'missing': 'workspace_manifest_missing', 'unsupported': 'workspace_manifest_unsupported',
@@ -157,6 +191,7 @@ def _binding(state, conflict, *, checked=False, topic_ids=None, code=None, reaso
 
 def _raw_session_rows(workspace, database, session):
     """复用 topic_binding 的只读存储与 schema 判据，读当前会话相关的原始任期行。"""
+    topic_binding = _topic_binding()
     root = topic_binding._require_absolute('workspace_root', str(workspace))
     db = topic_binding._require_absolute('database_path', str(database))
     topic_binding._require_inside(root, db)
@@ -191,6 +226,7 @@ def _raw_session_rows(workspace, database, session):
 
 
 def _unclean_topic_ids(rows, session):
+    topic_admission = _topic_admission()
     found = set()
     for row in rows:
         leader = topic_admission.session_key(row.get('leader_session_id'))
@@ -212,16 +248,17 @@ def _unclean_topic_ids(rows, session):
 def _binding_check(workspace, database, session, database_exists):
     if not database_exists:
         return _binding('not_present', None, reason='目标工作区没有 runtime.sqlite3，角色无法核验；仅基本诊断')
+    topic_binding = _topic_binding()
     try:
-        rows = query_bound_topics(str(workspace), str(database), session)
-    except TopicBindingError as exc:
+        rows = topic_binding.query_bound_topics(str(workspace), str(database), session)
+    except topic_binding.TopicBindingError as exc:
         return _binding('unknown', None, code=exc.code, reason=exc.message)
     ids = sorted({row['id'] for row in rows if isinstance(row, dict) and isinstance(row.get('id'), str)})
     if ids:
         return _binding('conflict', True, checked=True, topic_ids=ids)
     try:
         raw = _raw_session_rows(workspace, database, session)
-    except TopicBindingError as exc:
+    except topic_binding.TopicBindingError as exc:
         return _binding('unknown', None, code=exc.code, reason=exc.message)
     except Exception as exc:  # noqa: BLE001 - 不可判断不能当作 clear
         return _binding('unknown', None, code='role_check_failed', reason=f'{type(exc).__name__}: {exc}')
@@ -252,7 +289,7 @@ def _database_preview(workspace, diagnosis, database_exists):
         # 库文件缺失且唯一阻断就是它时，按「无可试迁库」报告，而不是当作旧库阻断。
         if not database_exists and blockers == ['storage_missing']:
             blockers = []
-        return maintenance_policy.database_report(
+        return _maintenance_policy().database_report(
             str(workspace), blockers=blockers, storage=diagnosis.get('storage'),
             database_exists=database_exists, storage_detail=diagnosis.get('storage_detail'))
     except Exception as exc:  # noqa: BLE001 - 预览失败一律阻断，不冒充可用
@@ -297,25 +334,33 @@ def _run_probe():
     return out
 
 
-def _base(ok, *, workspace=None):
-    return {'ok': bool(ok), 'command': 'maintain', 'mode': 'maintenance-session',
-            'host_loaded': HOST_LOADED, 'network_used': False, 'role_scope': ROLE_SCOPE,
+def _base(ok, *, workspace=None, mode='maintenance-session', role_scope=ROLE_SCOPE):
+    return {'ok': bool(ok), 'command': 'maintain', 'mode': mode,
+            'host_loaded': HOST_LOADED, 'network_used': False, 'role_scope': role_scope,
+            'research_authorized': False, 'deployment_authorized': False,
             'host_role_verified': False, 'host_identity_authorized': False,
             'cwd_proves_session': False,
             'workspace': {'path': str(workspace)} if workspace is not None else None}
 
 
 def _entry(available, *, code=None, reason=None, identity_ok=False, cwd_verified=False,
-           independent=None, belongs=None, links_absent=None, binding=None):
+           independent=None, belongs=None, links_absent=None, binding=None,
+           identity_required=True, workspace_required=True, role_scope=ROLE_SCOPE):
     role_verified = bool((binding or {}).get('verified'))
+    identity = ({'source': SESSION_ENV, 'valid': bool(identity_ok), 'format': 'uuid'}
+                if identity_required else
+                {'source': None, 'required': False, 'valid': None, 'format': None})
     return {'available': bool(available), 'code': code, 'reason': reason, 'read_only': True,
             'real_write': False, 'authorized': False, 'applied': False, 'executed': False,
             'arbitrary_commands': False, 'on_behalf_of_others': False, 'network_used': False,
             'cwd_verified': bool(cwd_verified), 'cwd_proves_session': False,
             'role_verified': role_verified, 'diagnostic_only': bool(available) and not role_verified,
-            'role_scope': ROLE_SCOPE, 'host_role_verified': False,
+            'role_scope': role_scope, 'host_role_verified': False,
             'host_identity_authorized': False,
-            'identity': {'source': SESSION_ENV, 'valid': bool(identity_ok), 'format': 'uuid'},
+            'identity_required': bool(identity_required),
+            'workspace_required': bool(workspace_required),
+            'research_authorized': False, 'deployment_authorized': False,
+            'identity': identity,
             'workspace_independent': independent, 'workspace_belongs_to_framework': belongs,
             'workspace_links_absent': links_absent, 'host_loaded': HOST_LOADED,
             'model_behavior_verified': False}
@@ -333,7 +378,78 @@ def _failure(code, reason, *, workspace=None, binding=None, entry=None):
     return result
 
 
+def _source_check(framework):
+    files = {}
+    for rel in SOURCE_FILES:
+        path = framework / rel
+        try:
+            files[rel] = {'exists': path.is_file()}
+        except OSError as exc:
+            files[rel] = {'exists': False, 'error': f'{type(exc).__name__}: {exc}'}
+    entries = []
+    try:
+        entries.append({'name': 'research.py', 'path': 'research.py', 'kind': 'cli',
+                        'exists': (framework / 'research.py').is_file()})
+    except OSError:
+        entries.append({'name': 'research.py', 'path': 'research.py', 'kind': 'cli', 'exists': False})
+    tools_dir = framework / 'tools'
+    try:
+        children = sorted(tools_dir.iterdir(), key=lambda item: item.name) if tools_dir.is_dir() else []
+    except OSError as exc:
+        children, tools_error = [], f'{type(exc).__name__}: {exc}'
+    else:
+        tools_error = None
+    for child in children:
+        try:
+            if not child.is_file() or child.suffix.lower() not in TOOL_SUFFIXES:
+                continue
+        except OSError:
+            continue
+        entries.append({'name': child.name, 'path': f'tools/{child.name}', 'kind': 'tool', 'exists': True})
+    result = {'root': str(framework), 'cwd_is_source_root': True, 'read_only': True,
+              'network_used': False, 'imports_executed': False, 'arbitrary_commands': False,
+              'files': files,
+              'missing_files': sorted(name for name, info in files.items() if not info.get('exists')),
+              'tool_entries': entries, 'tool_entry_count': len(entries)}
+    if tools_error is not None:
+        result['tools_error'] = tools_error
+    return result
+
+
+def _source_git(framework):
+    try:
+        return _maintenance().inspect_framework_git(framework)
+    except Exception as exc:  # noqa: BLE001 - Git 诊断失败不能阻塞源码维修
+        return {'available': False, 'is_git': None, 'commit': None, 'branch': None, 'detached': None,
+                'tags': [], 'dirty': None, 'unborn': None, 'state': 'unavailable',
+                'reason': f'{type(exc).__name__}: {exc}'}
+
+
+def _execute_source(args):
+    framework = _require_source_root()
+    source_check = _source_check(framework)
+    source_version = _source_git(framework)
+    probe, probe_ok = None, True
+    if args.probe:
+        probe = _run_probe()
+        probe_ok = probe.get('ok') is True
+    result = _base(True, mode='source-maintenance', role_scope=SOURCE_ROLE_SCOPE)
+    result.update(
+        source_check=source_check, source_version=source_version,
+        maintenance_entry=_entry(True, cwd_verified=True, identity_required=False,
+                                 workspace_required=False, role_scope=SOURCE_ROLE_SCOPE),
+        research_state={'status': 'not-checked', 'verified': False, 'isolated': False,
+                        'workspace_isolated': 'unverified', 'binding_state': 'not-checked',
+                        'note': '纯源码维修模式不检查研究库、专题绑定、研究计划、工作轮或插件；不授予研究或部署权限'},
+        next_steps=SOURCE_NEXT_STEPS)
+    if probe is not None:
+        result.update(probe=probe, probe_ok=probe_ok, probe_is_research_isolation=False,
+                      probe_does_not_block_source_maintenance=True)
+    return result
+
+
 def _execute(args):
+    maintenance = _maintenance()
     session_uuid = _current_identity()
     framework = _require_source_root()
     workspace = _validated_workspace(args.workspace, framework)
@@ -375,13 +491,13 @@ def _execute(args):
 
 def _parser():
     parser = _Parser(prog='research.py maintain', allow_abbrev=False,
-                     description='框架源码根只读维护会话：校验位置/工作区独立性，'
-                                 '只核对目标工作区角色绑定并诊断源码、规则差异与数据库内存试迁；'
-                                 '角色未知仅诊断，可选隔离探针。')
-    parser.add_argument('--workspace', required=True,
-                        help='目标工作区路径（必须独立于框架、归属本框架、无链接）')
+                     description='框架源码根只读维护：无 --workspace 时检查现有源码、Git 只读状态与工具入口'
+                                 '（可选 --probe），不要求会话/工作区/专题/计划/工作轮/插件；'
+                                 '带 --workspace 时校验并诊断目标工作区，角色冲突拒绝。均不授权研究或部署。')
+    parser.add_argument('--workspace', default=None,
+                        help='可选目标工作区路径（必须独立于框架、归属本框架、无链接）；省略即纯源码维修模式')
     parser.add_argument('--probe', action='store_true',
-                        help='额外运行既有 DSH Loader 隔离探针（自动发现 SDK；不在目标工作区）')
+                        help='额外运行既有 DSH Loader 隔离探针（自动发现 SDK；不在目标工作区）；纯源码模式下失败只报告')
     return parser
 
 
@@ -390,8 +506,8 @@ def main(argv=None):
     workspace_hint = None
     try:
         args = _parser().parse_args(raw)
-        workspace_hint = Path(args.workspace)
-        result = _execute(args)
+        workspace_hint = Path(args.workspace) if args.workspace is not None else None
+        result = _execute_source(args) if args.workspace is None else _execute(args)
     except SystemExit:
         raise
     except MaintenanceSessionError as exc:

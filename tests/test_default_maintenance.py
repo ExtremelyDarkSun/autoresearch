@@ -1,5 +1,5 @@
 # GENERATED-BY: default maintenance controlled-database tests, 2026-12-16 +08:00
-# LAST-EDIT: 2026-12-16 补历史 temp/archive 失效清单下内存试迁受控但完整 validate_layout 失败、非历史重复与第三方未知路径仍阻断子测试。
+# LAST-EDIT: 2026-12-16 策略 controlled 子测试的 mock 预览改用完整六键 inputs 与真实 sha，不再用 fixture:true 最小预览；补历史 temp/archive 失效清单下内存试迁受控但完整 validate_layout 失败、非历史重复与第三方未知路径仍阻断子测试。
 # PURPOSE: 用隔离临时工作区黑盒验证 install、install --check、update --apply 遇已有旧库时只读返回受控数据库预览（decision=controlled、requires_backup:true、requires_confirmation:false、requires_controlled_execution:true、authorized:false、executed:false、数据库无写入、个人开关字节保留），并覆盖部分库、缺库、跨根、插件非内置与异常路径；同时覆盖历史 temp/archive 失效清单下内存试迁受控但完整 validate_layout 失败、旧库与临时件零改写，非历史目录重复任一现行清单及未知第三方路径仍阻断。
 # ORIGIN: 基于 tests/test_installation.py 的本地合成旧库夹具（topics 旧 schema 覆盖 runtime.sqlite3）与既有 install/maintenance CLI。
 # CUMULATIVE-DELTA: 首版；复核补 54 表正常库与 scope_sha256 核对、真实部分结构、sidecar、试迁中断/数据变动无落盘负例；本轮按决策区分 requires_confirmation/requires_backup/requires_controlled_execution，验证 blocked 不放行、current/not_configured 不要求备份、有阻断或跨根不报 current、非内置插件拒绝、已有个人开关字节保留及预览异常路径；后补 database_only/read_only 范围下历史断链仍可内存试迁但完整 layout-check 失败、无效路由拒绝且零改写子测试；再补历史 temp/archive 下失效 context_routes.json/reading_required.json 仍可内存试迁返回 controlled 但完整 validate_layout 失败且旧库与临时件零改写、非历史目录重复任一现行清单仍阻断、未知第三方路径不能排除的子测试；全部使用临时目录、合成 SQLite 夹具与本机 Python，不联网、不调用受控入口、不读写真实配置/数据库/宿主/专题、不启动宿主。
@@ -388,9 +388,10 @@ class DefaultMaintenanceTests(unittest.TestCase):
         from kernel.autoresearch import maintenance_policy, storage_preview
         from tools.kaggle_host import COMPONENTS
 
+        expected_inputs = self.expected_preview_inputs(ws)
         valid_preview = {
-            "scope_sha256": "a" * 64,
-            "inputs": {"fixture": True},
+            "scope_sha256": scope_digest(expected_inputs),
+            "inputs": expected_inputs,
             "existing_objects": 0,
             "expected_objects": EXPECTED_OBJECTS,
             "preserved_tables": 54,

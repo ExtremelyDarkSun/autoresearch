@@ -1,8 +1,8 @@
 # GENERATED-BY: DSH subagent（maintenance-session tests，2026-12-16）
-# LAST-EDIT: 2026-12-16 补负例：异常未结束/暂停/任期与 leader 不一致/大小写前缀归一；未知库仅诊断且探针独立。
-# PURPOSE: 用临时合成工作区黑盒验证 research.py maintain 的只读维护入口：身份只来自 DSH_SESSION_ID（严格 UUID、无冒名参数、去一个 session- 并小写归一）、cwd 只作位置闸、工作区独立/归属本框架/无链接、目标工作区角色冲突/异常任期拒绝、旧库内存试迁、未知库保留基本诊断且不冒充隔离、--probe 复用 run_probe 且不被旧库/坏库阻断。
+# LAST-EDIT: 2026-12-16 补经 research.py maintain 入口、阻断含 profiles 在内研究依赖的隔离进程用例。
+# PURPOSE: 用临时合成工作区与隔离进程黑盒验证 research.py maintain 的两种只读入口：无 --workspace 的纯源码维修（不要求 DSH_SESSION_ID/工作区/专题/计划/工作轮/插件，研究依赖延迟导入，探针失败不影响编辑维修，不授研究或部署权限）；带 --workspace 的原诊断（身份只来自 DSH_SESSION_ID、严格 UUID、无冒名参数、去一个 session- 并小写归一、cwd 只作位置闸、工作区独立/归属本框架/无链接、目标工作区角色冲突/异常任期拒绝、旧库内存试迁、未知库保留基本诊断且不冒充隔离、--probe 复用 run_probe 且不被旧库/坏库阻断）。
 # ORIGIN: kernel/autoresearch/maintenance_session.py；复用 runtime.topics._SCHEMA、work_round._create_round_schema、workspace_layout 默认标记与 project_layout 路由/阅读清单夹具。
-# CUMULATIVE-DELTA: 首版后补角色负例与未知库仅诊断/探针独立断言；全部使用临时目录与合成 SQLite，不联网、不读写真实 profile/SDK/数据库/宿主、不启动宿主；探针只 mock 既有 run_probe，不伪造真实宿主加载。
+# CUMULATIVE-DELTA: 首版后补角色负例与未知库仅诊断/探针独立断言；本轮补纯源码模式：无参数且无 DSH_SESSION_ID 成功、Git/源码/工具入口只读报告、探针失败仍 ok、隔离进程阻断 topic_binding/topic_admission 导入后仍可导入并运行、研究入口不被调用、非法参数仍拒绝；补经 research.py maintain 入口阻断含 profiles 的研究依赖仍成功且被阻断模块未被导入；全部使用临时目录与合成 SQLite，不联网、不读写真实 profile/SDK/数据库/宿主、不启动宿主；探针只 mock 既有 run_probe，不伪造真实宿主加载。
 """``research.py maintain`` 的黑盒/进程内只读测试。"""
 
 from __future__ import annotations
@@ -178,7 +178,7 @@ class MaintainSessionTests(unittest.TestCase):
         self.assertIsInstance(data, dict)
         return code, data
 
-    def run_cli(self, args, *, cwd, session=SESSION):
+    def clean_env(self, *, session=None):
         env = {key: value for key, value in os.environ.items()
                if key.upper() not in {"DSH_SESSION_ID", "DSH_HOME", "DSH_PROFILE_DIR",
                                       "DSH_PROFILE", "PYTHONPATH", "AUTORESEARCH_DSH_ROOT",
@@ -189,9 +189,12 @@ class MaintainSessionTests(unittest.TestCase):
         env["PYTHONIOENCODING"] = "utf-8"
         if session is not None:
             env["DSH_SESSION_ID"] = session
+        return env
+
+    def run_cli(self, args, *, cwd, session=SESSION):
         return subprocess.run(
             [sys.executable, "-X", "utf8", "-B", str(ENTRY), "maintain", *map(str, args)],
-            cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
+            cwd=str(cwd), env=self.clean_env(session=session), stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
 
     # -- 帮助与身份/位置 -----------------------------------------------------
@@ -210,6 +213,175 @@ class MaintainSessionTests(unittest.TestCase):
         self.assertIs(data["ok"], False)
         self.assertIs(data["maintenance_entry"]["available"], False)
         self.assertEqual(data["code"], "invalid_arguments")
+
+    def test_source_mode_runs_without_workspace_or_identity(self):
+        for session in (None, "not-a-uuid"):
+            with self.subTest(session=session):
+                code, data = self.run_inprocess([], session=session)
+                self.assertEqual(code, 0, data)
+                self.assertIs(data["ok"], True)
+                self.assertEqual(data["mode"], "source-maintenance")
+                self.assertIsNone(data["workspace"])
+                self.assertIs(data["research_authorized"], False)
+                self.assertIs(data["deployment_authorized"], False)
+                entry = data["maintenance_entry"]
+                self.assertIs(entry["available"], True)
+                self.assertIs(entry["read_only"], True)
+                self.assertIs(entry["authorized"], False)
+                self.assertIs(entry["diagnostic_only"], True)
+                self.assertIs(entry["identity_required"], False)
+                self.assertIs(entry["workspace_required"], False)
+                self.assertEqual(entry["role_scope"], "source_maintenance_only")
+                self.assertNotIn("binding", data)
+                self.assertNotIn("database_preview", data)
+                self.assertEqual(data["research_state"]["status"], "not-checked")
+                self.assertIs(data["research_state"]["isolated"], False)
+                check = data["source_check"]
+                self.assertEqual(Path(check["root"]), ROOT.resolve())
+                self.assertIs(check["cwd_is_source_root"], True)
+                self.assertIs(check["read_only"], True)
+                self.assertIs(check["network_used"], False)
+                self.assertIs(check["imports_executed"], False)
+                self.assertEqual(check["missing_files"], [])
+                paths = {item["path"] for item in check["tool_entries"]}
+                self.assertIn("research.py", paths)
+                self.assertIn("tools/smoke.py", paths)
+                self.assertGreaterEqual(check["tool_entry_count"], 2)
+                version = data["source_version"]
+                for key in ("available", "is_git", "commit", "branch", "dirty", "state"):
+                    self.assertIn(key, version)
+                if version.get("is_git") is True:
+                    self.assertIsInstance(version.get("commit"), str)
+
+        proc = self.run_cli([], cwd=self.base, session=None)
+        self.assertNotEqual(proc.returncode, 0)
+        data = json.loads(proc.stdout.decode("utf-8", errors="replace"))
+        self.assertIs(data["ok"], False)
+        self.assertEqual(data["code"], "cwd_not_source_root")
+
+    def test_source_mode_probe_failure_does_not_block_editing_maintenance(self):
+        def fail(_runtime):
+            raise RuntimeError("合成探针不可用")
+
+        code, data = self.run_inprocess(["--probe"], session=None, probe=fail)
+        self.assertEqual(code, 0, data)
+        self.assertIs(data["ok"], True)
+        self.assertEqual(data["mode"], "source-maintenance")
+        self.assertIs(data["probe"]["ok"], False)
+        self.assertIs(data["probe_ok"], False)
+        self.assertIs(data["probe_is_research_isolation"], False)
+        self.assertIs(data["probe_does_not_block_source_maintenance"], True)
+        self.assertIs(data["maintenance_entry"]["available"], True)
+        self.assertEqual(data["source_check"]["missing_files"], [])
+
+        passed = mock.Mock(return_value={"ok": True, "status": "isolated-probe-passed"})
+        code, data = self.run_inprocess(["--probe"], session=None, probe=passed)
+        self.assertEqual(code, 0, data)
+        self.assertIs(data["ok"], True)
+        self.assertIs(data["probe"]["ok"], True)
+        self.assertIs(data["probe_ok"], True)
+        passed.assert_called_once_with(None)
+
+    def test_source_mode_ignores_broken_research_modules_and_binding(self):
+        from kernel.autoresearch import maintenance_session
+
+        with mock.patch.object(maintenance_session, "_binding_check",
+                               side_effect=AssertionError("纯源码模式不得检查研究库绑定")), \
+             mock.patch.object(maintenance_session, "_topic_binding",
+                               side_effect=ImportError("broken topic_binding")), \
+             mock.patch.object(maintenance_session, "_topic_admission",
+                               side_effect=ImportError("broken topic_admission")):
+            code, data = self.run_inprocess([], session=None)
+        self.assertEqual(code, 0, data)
+        self.assertIs(data["ok"], True)
+        self.assertEqual(data["mode"], "source-maintenance")
+        self.assertNotIn("binding", data)
+
+    def test_source_mode_isolated_process_blocks_research_module_imports(self):
+        driver = (
+            "import importlib.abc, sys\n"
+            "class Block(importlib.abc.MetaPathFinder):\n"
+            "    def find_spec(self, fullname, path=None, target=None):\n"
+            "        if fullname in {'kernel.autoresearch.topic_binding', "
+            "'kernel.autoresearch.topic_admission'}:\n"
+            "            raise ImportError('blocked ' + fullname)\n"
+            "        return None\n"
+            "sys.meta_path.insert(0, Block())\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from kernel.autoresearch import maintenance_session\n"
+            "raise SystemExit(maintenance_session.main([]))\n")
+        proc = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B", "-c", driver, str(ROOT)],
+            cwd=str(ROOT), env=self.clean_env(session=None), stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+        text = proc.stdout.decode("utf-8", errors="replace")
+        stderr = proc.stderr.decode("utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, text + "\n" + stderr)
+        data = json.loads(text)
+        self.assertIs(data["ok"], True)
+        self.assertEqual(data["mode"], "source-maintenance")
+        self.assertIs(data["maintenance_entry"]["identity_required"], False)
+
+    def test_source_mode_isolated_process_blocks_research_dependencies_including_profiles(self):
+        driver = (
+            "import importlib.abc, runpy, sys\n"
+            "BLOCKED = {\n"
+            "    'kernel.autoresearch.profiles',\n"
+            "    'kernel.autoresearch.context',\n"
+            "    'kernel.autoresearch.project_layout',\n"
+            "    'kernel.autoresearch.workflow',\n"
+            "    'kernel.autoresearch.governance',\n"
+            "    'kernel.autoresearch.decisions',\n"
+            "    'kernel.autoresearch.monitoring',\n"
+            "    'kernel.autoresearch.progress',\n"
+            "    'kernel.autoresearch.reporting',\n"
+            "    'kernel.autoresearch.evaluation_runner',\n"
+            "    'kernel.autoresearch.topic_binding',\n"
+            "    'kernel.autoresearch.topic_admission',\n"
+            "    'kernel.autoresearch.install_probe',\n"
+            "}\n"
+            "class Block(importlib.abc.MetaPathFinder):\n"
+            "    def find_spec(self, fullname, path=None, target=None):\n"
+            "        if fullname in BLOCKED:\n"
+            "            raise ImportError('blocked research module ' + fullname)\n"
+            "        return None\n"
+            "sys.meta_path.insert(0, Block())\n"
+            "entry = sys.argv[1]\n"
+            "sys.argv = [entry, 'maintain']\n"
+            "try:\n"
+            "    runpy.run_path(entry, run_name='__main__')\n"
+            "except SystemExit as exc:\n"
+            "    code = exc.code if isinstance(exc.code, int) else 2\n"
+            "else:\n"
+            "    code = 0\n"
+            "loaded = sorted(name for name in BLOCKED if name in sys.modules)\n"
+            "if loaded:\n"
+            "    raise AssertionError('blocked research modules imported: ' + repr(loaded))\n"
+            "raise SystemExit(code)\n")
+        proc = subprocess.run(
+            [sys.executable, "-X", "utf8", "-B", "-c", driver, str(ENTRY)],
+            cwd=str(ROOT), env=self.clean_env(session=None), stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+        text = proc.stdout.decode("utf-8", errors="replace")
+        stderr = proc.stderr.decode("utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 0, text + "\n" + stderr)
+        data = json.loads(text)
+        self.assertIs(data["ok"], True)
+        self.assertEqual(data["mode"], "source-maintenance")
+        self.assertIsNone(data["workspace"])
+        self.assertIs(data["maintenance_entry"]["available"], True)
+        self.assertIs(data["maintenance_entry"]["identity_required"], False)
+        self.assertIs(data["research_authorized"], False)
+        self.assertIs(data["deployment_authorized"], False)
+        self.assertNotIn("binding", data)
+
+    def test_source_mode_invalid_arguments_still_rejected(self):
+        for args in (["--session-id", SESSION], ["--unknown"], ["--workspace"]):
+            with self.subTest(args=args):
+                code, data = self.run_inprocess(args, session=None)
+                self.assertEqual(code, 2, data)
+                self.assertIs(data["ok"], False)
+                self.assertEqual(data["code"], "invalid_arguments")
 
     def test_unknown_identity_and_wrong_cwd_are_rejected(self):
         ws = self.make_workspace("identity-ws", kind="current")

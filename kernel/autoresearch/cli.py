@@ -1,5 +1,5 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 接入 maintain 子命令分派与顶层 help 列表，2026-12-16 +08:00
+# LAST-EDIT: 2026-12-16 cli 按需导入 .profiles，无参数 maintain 不再触发研究模块加载；其余分派与参数不变。
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: kernel/autoresearch/maintenance.py 的维护命令分派；保留既有 CLI 与 profile bootstrap 行为。
 # CUMULATIVE-DELTA: Independent kernel and target profile integration; 2026-11-09 init默认固定分层模板，bundle显式兼容，layout-check只读验路由。
@@ -9,13 +9,16 @@
 #   顶层 help 增列 install，其余命令与参数保持不变。
 #   2026-12-16 在 main 最前面分派 maintain 到 maintenance_session（只读维护会话，不触发 profile bootstrap/
 #   数据库初始化/研究授权），顶层 help 增列 maintain，其余命令与参数保持不变。
+#   2026-12-16 maintain 无 --workspace 时只做纯源码维修（不要求会话/工作区/专题/计划/工作轮/插件），
+#   有 --workspace 时保留目标工作区诊断；帮助文案同步，其余命令与参数保持不变。
+#   2026-12-16 移除顶层 .profiles 导入，改为 doctor/profile/results/compare 分支内按需导入，
+#   无参数维护等前置分派不再依赖研究模块；既有 CLI 行为与参数保持不变。
 """CLI for source validation, complete instructions and isolated local state."""
 from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
 import sys
-from .profiles import load_profile, validate_profile, evaluation_state, build_command
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROFILE = ROOT / 'profiles/agent-harness'
@@ -91,7 +94,7 @@ def main(argv=None):
         ('version', '只读显示框架本地 Git 版本；可选检查工作区与存储'),
         ('update', '预览或应用受管规则更新（默认只读；不改 Git、数据库或宿主）'),
         ('rollback', '预览或撤销最近一次受管规则同步（不改 Git、数据库或宿主）'),
-        ('maintain', '在框架源码根只读诊断目标工作区；维护入口可用不等同研究状态'),
+        ('maintain', '在框架源码根只读维护：无 --workspace 检查源码/Git/工具入口，带 --workspace 诊断目标工作区；不授权研究或部署'),
         ('install', '创建或只读检查独立工作区；按需隔离探针或生成片段（不加载宿主）')):
         sub.add_parser(name, help=help_text)
     a = sub.add_parser('doctor', help='检查代码、配置和实际部署边界')
@@ -130,6 +133,7 @@ def main(argv=None):
     a = p.parse_args(args)
     try:
         if a.command == 'doctor':
+            from .profiles import load_profile, validate_profile, evaluation_state
             from .context import instruction_manifest, public_manifest
             profile = load_profile(a.profile)
             errors = validate_profile(profile)
@@ -147,6 +151,7 @@ def main(argv=None):
             from .demo import run_demo
             dump(run_demo(a.output)); return 0
         if a.command == 'profile':
+            from .profiles import load_profile, validate_profile, evaluation_state, build_command
             profile = load_profile(a.path)
             if a.tasks or a.output:
                 if not a.tasks or not a.output:
@@ -201,6 +206,7 @@ def main(argv=None):
             dump({'valid':not errors,'errors':errors,'scientific_verdict':None})
             return 2 if errors else 0
         if a.command in {'results','compare'}:
+            from .profiles import load_profile
             from .adapters.agent_harness import read_results, compare_results
             profile = load_profile(a.profile)
             if a.command == 'results': out = read_results(a.path, profile)
