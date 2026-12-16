@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: repository creation, 2026-11-09 +08:00
-LAST-EDIT: 2026-12-15（补充 Git 原生更新与工作区规则 version/update/rollback 路径，默认只读、--apply 才写；补充默认关闭的 pluginControls 插件管理入口说明；二轮复核同步审批过期、工具输出去重与观察者代际边界；不改历史部署/测试证据）
+LAST-EDIT: 2026-12-16（顶部补最短 AI 接入后复核：原第 30 行长段拆为三行人话；2026-12-03 领域配置段改为历史留存，明确不是新用户入口、仅在用户明确要求后使用；保留指定分支尚未并入 main、桌面安装包与开发用完整 DSH SDK 区分及受控部署边界）
 PURPOSE: 给首次查看项目的人说明用途、边界和可执行检查。
 ORIGIN: reusable research mechanisms and target-specific evaluation adapters
-CUMULATIVE-DELTA: 2026-12-15 新增「更新与回退」节：Git 原生更新流程（git status --short / rev-parse HEAD / pull --ff-only）、工作区规则 version/update/rollback（默认只读、--apply 才写，复用 init）、更新范围与冲突/框架根限制、回退只回上次规则受管字节及代码回退的顺序。2026-12-15 补充默认关闭的 pluginControls 插件管理入口、workspace_plugins 三个范围与查看/关闭/恢复说明，统一指向 docs/KAGGLE_HOST.md，并明确未部署；原有 2026-12-15 第一标题改为 AutoResearch · Kaggle 研究框架；第一段说明当前仅用于 Kaggle、从 GitHub 复现本地 Kaggle 组织与八组件真实宿主安装入口见 docs/KAGGLE_HOST.md、新项目空工作区不含研究数据或授权，现有研究内核与领域草稿留存但不要求先做跨领域配置；默认关闭的新上下文和工具展示组件只通过文档提供接口，未挂载不宣称已加载；插件测试目录计数同步为当前 14 个，目录表与插件章节改按实际八组件/随仓库插件表述；历史部署/测试证据未改写。 2026-12-04 顶部导航加宿主更新说明与验收记录，自检前置补 venv 隔离与开发依赖清单，插件测试改为按目录发现（当前 8 个）。2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录、空台账格式与新电脑恢复入口； 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 新增 [怎么跑](<docs/RUNNING.md>)（工作区 / 专题隔离 / 预算 / 执行主链 / 人读页 / 监控 / 审批 / 通道 / 远端 / 进度 / 问题台账的实际命令）；
+CUMULATIVE-DELTA: 2026-12-16 复核 AI 接入说明：将原第 30 行长段拆为三行人话（默认/--check、--probe 的 SDK 条件、--prepare 与受控边界）；旧「2026-12-03：在新研究项目中测试」标题改为历史留存，明确新用户不必先做领域配置对话，仅在用户明确要求后使用；保留指定分支尚未并入 main、历史库拒写不重建等边界。此前：2026-12-16 新增「AI 接入（最短指令）」节：给出指定分支 clone 命令；默认 install 在仓库旁创建/只读检查 kaggle-ws，只需 Python，不需手填模型或凭据；--check 只读，--probe 为额外离线真实 DSH Loader 隔离试用且需已构建并导出 runIncrementalCompaction 的实体 SDK 与 testkit（优先显式 --runtime-root，不可指向 app.asar，不等同真实桌面已安装），--prepare 需完整真实目标参数且只生成片段，真实部署须人工复核并走受控流程；不夸大已加载、兼容性或平台运行，不自行拼环境参数、不猜会话、不自批、不改旧观察者或真实 profile。2026-12-15 新增「更新与回退」节：Git 原生更新流程（git status --short / rev-parse HEAD / pull --ff-only）、工作区规则 version/update/rollback（默认只读、--apply 才写，复用 init）、更新范围与冲突/框架根限制、回退只回上次规则受管字节及代码回退的顺序。2026-12-15 补充默认关闭的 pluginControls 插件管理入口、workspace_plugins 三个范围与查看/关闭/恢复说明，统一指向 docs/KAGGLE_HOST.md，并明确未部署；原有 2026-12-15 第一标题改为 AutoResearch · Kaggle 研究框架；第一段说明当前仅用于 Kaggle、从 GitHub 复现本地 Kaggle 组织与八组件真实宿主安装入口见 docs/KAGGLE_HOST.md、新项目空工作区不含研究数据或授权，现有研究内核与领域草稿留存但不要求先做跨领域配置；默认关闭的新上下文和工具展示组件只通过文档提供接口，未挂载不宣称已加载；插件测试目录计数同步为当前 14 个，目录表与插件章节改按实际八组件/随仓库插件表述；历史部署/测试证据未改写。 2026-12-04 顶部导航加宿主更新说明与验收记录，自检前置补 venv 隔离与开发依赖清单，插件测试改为按目录发现（当前 8 个）。2026-11-13 接入观察者、补足推进器与当前读取导航。 2026-11-09 恢复本地中文目录、空台账格式与新电脑恢复入口； 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 新增 [怎么跑](<docs/RUNNING.md>)（工作区 / 专题隔离 / 预算 / 执行主链 / 人读页 / 监控 / 审批 / 通道 / 远端 / 进度 / 问题台账的实际命令）；
 改写迁移状态段：本地独立环境、完整服务链冷启动（含第二轮共享预算与未复盘阻断）及可信宿主探针已验；真实通道租户、真实 SSH/POSIX 停止/机器空闲、远端上传和平台仍待现场验收；
 把只登记 Topics 的首次隔离改成真实 worktree + 独立环境命令（claim 保留）；明确 demo 只是底层事务合成、不代科研主链；109 编号验收表继续保留。
 依赖口径：Python 内核只用标准库，飞书加密收件另需可选 cryptography（requirements-feishu.txt）；插件 Node 20+，可信 DSH 压缩日志 Node 24+。
@@ -13,9 +13,29 @@ CUMULATIVE-DELTA: 2026-12-15 新增「更新与回退」节：Git 原生更新�
 
 当前仓库仅用于 Kaggle 研究，不要求跨领域泛化。从 GitHub 复现本地 Kaggle 组织、八组件真实宿主安装入口见 [Kaggle 本地组织与八组件安装说明](<docs/KAGGLE_HOST.md>)。新项目空工作区不含研究数据或授权；现有研究内核与领域草稿留存（下方 2026-12-03 领域配置说明为历史留存），但不要求用户先做跨领域配置。默认关闭的插件管理、新上下文和工具展示入口只通过文档提供接口，未挂载不宣称已加载。旧部署与测试证据保持历史原样，不改写。
 
-## 2026-12-03：在新研究项目中测试
+## AI 接入（最短指令）
 
-先用[领域配置对话](<docs/PROFILE_CUSTOMIZATION.md>)，让 AI 解释配置项、提供跨领域例子，再与你确认数据、基线、指标与验收。复制其中的开场 prompt 即可开始。未知可以保留，但不能写成已经配置或验收。
+先在终端克隆当前指定分支（该分支尚未并入 `main`）：
+
+```powershell
+git clone --branch migration/kaggle-461aa67d https://github.com/ExtremelyDarkSun/autoresearch.git
+```
+
+进入仓库根运行（只需 Python 3.11+，默认不需手填模型或凭据）：
+
+```powershell
+python -X utf8 -B research.py install
+```
+
+默认在仓库旁创建或只读检查 `kaggle-ws`；`--check` 只读，不创建也不写入，已有目录或历史库未就绪时停在阻断，不覆盖、不重建。
+
+桌面安装包和开发用完整 DSH SDK 不是一回事（版本相同也一样）：`--probe` 额外跑离线隔离的 DSH Loader 试用，需要已构建的实体 SDK 目录（含导出 `runIncrementalCompaction` 的 compaction-basic 与 testkit），优先用 `--runtime-root` 显式指定，别指向 `app.asar`；试用通过不等于真实桌面已安装。
+
+`--prepare` 需完整真实目标参数，只生成片段，真实部署须人工复核并走受控流程；不要自行拼环境参数、猜会话、自批或改旧观察者。步骤、统一 JSON 与边界见 [Kaggle 本地组织与八组件安装说明](<docs/KAGGLE_HOST.md>)。
+
+## 历史留存（2026-12-03）：跨领域配置对话（非新用户入口）
+
+仅当用户明确要求配置跨领域研究时，再使用[领域配置对话](<docs/PROFILE_CUSTOMIZATION.md>)：让 AI 解释配置项、提供跨领域例子，再与你确认数据、基线、指标与验收。新用户安装框架不需要先做这一步。未知可以保留，但不能写成已经配置或验收。
 
 [通用 core 契约](<kernel/contracts/research_core.md>)规定八项能力与六类工作。领域规则以文本为主，专用实现可以由 AI 生成并测试。权限、预算和证据保护不能只靠文本。配置草稿不启动研究，也不授予外部操作权限。
 

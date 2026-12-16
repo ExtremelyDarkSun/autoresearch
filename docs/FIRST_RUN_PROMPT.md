@@ -1,26 +1,38 @@
 <!--
 GENERATED-BY: repository documentation, 2026-11-09 +08:00
-LAST-EDIT: 2026-11-09 执行接线复核：仓库已有统一 workflow 主链、真实 cwd/venv、宿主核验器与默认关闭的远端/通道适配层；改掉「只有 argv、什么都不执行」的旧说法
-PURPOSE: 用户可直接交给执行型 AI 的首次接入 prompt，直到完成一轮真实研究循环。
+LAST-EDIT: 2026-12-16 首节改为普通新用户安装 Kaggle 框架入口：指定分支 clone 与本地 install（--workspace/--check/--probe），原领域配置与研究流程仅在用户明确要求后使用
+PURPOSE: 新用户克隆仓库后将一句话交给 AI 完成 Kaggle 框架本地接入；明确要求后才进入原有研究执行流程。
 ORIGIN: repository CLI, profile interfaces and deployment documentation
-CUMULATIVE-DELTA: 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；补 workflow 主链与默认关闭适配层的边界、生产计划模板、以及「不要重复实现已有机制」的告诫。
+CUMULATIVE-DELTA: 2026-12-16 首节改为当前只需安装 Kaggle 框架：指定分支 migration/kaggle-461aa67d clone、本地 research.py install 及可选 --probe，禁止自动触发旧竞赛流程/动宿主/迁移/收费/猜参数/申请密钥；原配置领域与真实研究示例保留，仅在用户明确要求后使用。2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；补 workflow 主链与默认关闭适配层的边界、生产计划模板、以及「不要重复实现已有机制」的告诫。
 -->
-# 首次启动：配置领域，再进入研究
+# 首次启动：安装 Kaggle 框架
 
-**2026-12-03 新项目入口**：请先使用[领域配置对话](<PROFILE_CUSTOMIZATION.md>)。它先帮助用户确定领域、数据、基线、指标和验收，不启动模型或外部动作。配置确认后再进入本文件的执行阶段。
+这份 prompt 给有终端、文件和联网工具的 AI 使用，也适用于只想先把 Kaggle 框架接进来的普通新用户。
+你不需要先手工填完配置，也不需要先配置研究领域。
 
-下方保留的是 Kaggle + AutoDL + agent 的执行示例，不是通用领域默认。不要给其他领域预选平台、分母、题单或资源。通用规则见[core 契约](<../kernel/contracts/research_core.md>)。本文件中额外过程交付物和每轮强制报告的旧口径不再适用，实际执行接口的检查仍有效。
+先在终端克隆当前指定分支（该分支尚未并入 main，不要假定 main 已包含）：
 
-这份 prompt 给有终端、文件和联网工具的 AI 使用。
-你不需要先手工填完所有配置。
-在克隆的仓库中启动 AI，然后发送下面这句话：
+```text
+git clone --branch migration/kaggle-461aa67d https://github.com/ExtremelyDarkSun/autoresearch.git
+```
 
-> 请完整读取 docs/FIRST_RUN_PROMPT.md，执行“交给 AI 的 prompt”一节。目标是配置我的 Kaggle 与 AutoDL，并完成一轮真实研究循环。先检查现有环境，再问我缺失的信息。不要只给我安装清单，也不要拿合成演示当成完成。
+然后进入克隆目录启动 AI，发送下面这句话：
 
-AI 会询问比赛地址、研究目标、预算和凭据引用。
+> 请完整读取 docs/FIRST_RUN_PROMPT.md，按首节帮我完成 Kaggle 框架的本地接入。全程仅本地操作，先检查现有环境和工作区，再问我缺失的信息。
+
+普通新用户的默认目标是**本地接入**：
+在仓库根运行 `python -X utf8 -B research.py install`。默认在仓库旁创建 `kaggle-ws`；若用户点名已有的旧工作区，优先用 `--workspace` 指向它，不要重复新建。`--check` 只读，不创建也不写入。只创建/检查本地工作区不需要 SDK；具备 SDK 时再加 `--probe` 在隔离夹具中验证，正式准备见 [KAGGLE_HOST.md](<KAGGLE_HOST.md>)。
+
+未获用户明确要求前，不要自动触发旧的竞赛流程、改动宿主（真实 profile/桌面/会话）、迁移、产生收费，或猜测参数、申请密钥。下面保留的领域配置与真实研究循环是原有示例与规则，只在用户明确要求后才使用。
 不要把密钥贴进聊天。
 如果必须登录网页、接受比赛规则或开通权限，AI 会请你完成该动作。
 本文件不会自动执行，也不是一键部署脚本。
+
+**2026-12-03 新项目入口（仅在用户明确要求配置领域或开展研究后）**：请先使用[领域配置对话](<PROFILE_CUSTOMIZATION.md>)。它先帮助用户确定领域、数据、基线、指标和验收，不启动模型或外部动作。配置确认后再进入本文件的执行阶段。
+
+下方保留的是 Kaggle + AutoDL + agent 的执行示例与原有研究规则，仅在用户明确要求后使用，不是通用领域默认。不要给其他领域预选平台、分母、题单或资源。通用规则见[core 契约](<../kernel/contracts/research_core.md>)。本文件中额外过程交付物和每轮强制报告的旧口径不再适用，实际执行接口的检查仍有效。
+
+以下为原研究流程示例（仅在用户明确要求研究后使用）：
 
 ```mermaid
 flowchart TD
@@ -45,8 +57,8 @@ flowchart TD
 ### 你的任务与完成条件
 
 你是这个新研究项目的执行负责人。
-请带用户配置 Kaggle、AutoDL 和本仓库。
-持续推进，直到完成一轮真实研究循环。
+默认只做首节的 Kaggle 框架本地接入；只有用户明确要求配置研究环境或开展研究后，才按下面继续。
+用户明确要求后，请带用户配置 Kaggle、AutoDL 和本仓库，持续推进，直到完成一轮真实研究循环。
 不要只交安装建议，也不要在只读连接成功后结束。
 
 一轮真实研究循环包含：
@@ -141,7 +153,8 @@ flowchart TD
 
 ### 建立可恢复的本地工作区
 
-用 research.py init 创建独立工作区。
+默认本地接入已由首节的 `research.py install` 建立或检查工作区，先检查并续接，不要重复新建。
+用户明确要求研究并配置领域后，需要按所选 profile 初始化时再用 `research.py init` 创建独立工作区。
 如果工作区已存在，先检查并接续，不要重新初始化。
 默认 init 已按固定模板安装目标 profile 到 Kaggle平台/config/agent-harness，并生成分层目录、规则与索引。先核 layout-check 与来源清单，再填写真实配置；不要另行自由设计目录，也不要复制第二份 profile。
 不要把部署值写回公共模板。

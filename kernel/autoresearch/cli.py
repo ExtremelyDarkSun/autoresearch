@@ -1,10 +1,12 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 维护子命令入口（version/update/rollback），2026-12-15 +08:00
+# LAST-EDIT: 接入 install 子命令分派与顶层 help 列表，2026-12-16 +08:00
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: kernel/autoresearch/maintenance.py 的维护命令分派；保留既有 CLI 与 profile bootstrap 行为。
 # CUMULATIVE-DELTA: Independent kernel and target profile integration; 2026-11-09 init默认固定分层模板，bundle显式兼容，layout-check只读验路由。
 #   2026-12-15 在 main 最前面分派 version/update/rollback 到 maintenance（不触发 profile bootstrap/数据库初始化/研究授权）；
 #   顶层 help 列出三个维护命令，其余命令与参数保持不变。
+#   2026-12-16 在 main 最前面分派 install 到 installation（不触发 profile bootstrap/数据库初始化/研究授权），
+#   顶层 help 增列 install，其余命令与参数保持不变。
 """CLI for source validation, complete instructions and isolated local state."""
 from __future__ import annotations
 import argparse
@@ -34,6 +36,10 @@ def main(argv=None):
     if args and args[0] in ('version', 'update', 'rollback'):
         from .maintenance import main as maintenance_main
         return maintenance_main(args)
+    # 安装命令同样最先分派：只做本地工作区安装/只读检查或显式隔离探针/片段生成，不进入研究主链。
+    if args and args[0] == 'install':
+        from .installation import main as installation_main
+        return installation_main(args[1:])
     modules = {'workflow': '.workflow_cli', 'reporting': '.reporting_cli',
                'monitoring': '.monitoring_cli', 'decisions': '.decisions_cli',
                'progress': '.progress_cli', 'workspace': '.workspace_cli', 'budget': '.budget_cli',
@@ -78,7 +84,8 @@ def main(argv=None):
         ('budget', '真实用户预算授权、共享额度预留、结算和只读状态'),
         ('version', '只读显示框架本地 Git 版本；可选检查工作区与存储'),
         ('update', '预览或应用受管规则更新（默认只读；不改 Git、数据库或宿主）'),
-        ('rollback', '预览或撤销最近一次受管规则同步（不改 Git、数据库或宿主）')):
+        ('rollback', '预览或撤销最近一次受管规则同步（不改 Git、数据库或宿主）'),
+        ('install', '创建或只读检查独立工作区；按需隔离探针或生成片段（不加载宿主）')):
         sub.add_parser(name, help=help_text)
     a = sub.add_parser('doctor', help='检查代码、配置和实际部署边界')
     a.add_argument('--profile', default=str(DEFAULT_PROFILE))

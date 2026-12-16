@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
-LAST-EDIT: 2026-12-15（补充规则更新与回退说明；二轮复核补充管理工具输出去重与变更摘要、defaults 未来模板值、观察者相关 gate 代际与审批后失效复核）。
-PURPOSE: 说明 tools/kaggle_host.py 只创建独立新工作区并生成 workspace-host 八组件正式片段的边界、两步用法、可选开关、无需重启的插件管理入口与真实离线探针验证。
+LAST-EDIT: 2026-12-16（新增统一 AI 接入入口 research.py install；复核修正已有目录缺数据库的处理：必须拒绝重建，并与旧库缺工作轮对象区分；保留桌面安装包与完整 DSH SDK 区分及真实部署边界）。
+PURPOSE: 说明 research.py install 统一 AI 接入步骤、tools/kaggle_host.py 只创建独立新工作区并生成 workspace-host 八组件正式片段的边界、两步用法、可选开关、无需重启的插件管理入口与真实离线探针验证。
 ORIGIN: research.py init/layout-check、kernel/autoresearch/work_round.py inspect-storage、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、controls.mjs、switches.mjs、kaggle-context/kaggle-tool-view 插件。
-CUMULATIVE-DELTA: 2026-12-15 补充规则更新与回退边界：Git 原生更新、工作区 version/update/rollback（默认只读、--apply 才写）、受管规则更新范围、冲突与框架根限制、回退只回上次规则受管字节及代码回退顺序，不改比赛资料/数据库/宿主/开关。2026-12-15 追加默认关闭的 pluginControls 与 pluginDefaultsPath：workspace_plugins 管理工具、session/workspace/defaults 三范围、查看/关闭/恢复示例、依赖联动、安全锁定、真人审批、在途停用与 SDK 不自动消费边界；明确片段生成不等于已部署。二轮复核补充：审批后复核原会话/授权/信号/live() 过期拒绝；管理工具输出去掉重复 plugins 别名并展示变更摘要，defaults 展示 future 模板新值且不误报当前会话；观察者只随该会话相关 gate 有效值变化推进代际。首版重写：移除整树冻结、v2 manifest、land/rollback 与未发布落盘入口；只保留「生成片段 → 部署方既有授权装载」两步。新增 kaggleContext/kaggleToolView 两个独立布尔开关（默认关，不新增八组件列表项）；明确 kaggleContext 仅提供工作区局部入口，实际 SDK 不自动消费，需宿主显式调用 workspace-host 服务上的 loadInstructions。
+CUMULATIVE-DELTA: 2026-12-16 复核修正工作区存储判定表述：只有目录本身尚不存在时才按新目录初始化；已有目录即使缺数据库也必须拒绝，返回 storage_missing / database_exists:false / storage_detail.reason:database_missing，不创建空库；旧库存在但缺工作轮对象返回 storage_missing / database_exists:true / storage_detail.reason:round_objects_missing；两种阻断都零写入。此前：2026-12-16 新增「AI 接入：research.py install」节：默认创建/只读检查本地工作区，--check 只读，--probe 为额外隔离真实 DSH Loader 试用，--prepare 复用 tools.kaggle_host.prepare(plugin_controls=True) 只生成片段；写明统一 JSON、状态与 blocker_codes（含 storage_missing）、真实目标参数、历史库拒写、桌面安装包与开发用完整 DSH SDK 不是一回事（即使版本相同）、完整 --probe 需已构建且导出 runIncrementalCompaction 的实体 SDK 与 testkit（优先显式 --runtime-root，不可指向 app.asar，试用不等于真实桌面已安装）、不猜会话/不自批/不动旧观察者及不夸大加载、兼容性或平台运行。2026-12-15 补充规则更新与回退边界：Git 原生更新、工作区 version/update/rollback（默认只读、--apply 才写）、受管规则更新范围、冲突与框架根限制、回退只回上次规则受管字节及代码回退顺序，不改比赛资料/数据库/宿主/开关。2026-12-15 追加默认关闭的 pluginControls 与 pluginDefaultsPath：workspace_plugins 管理工具、session/workspace/defaults 三范围、查看/关闭/恢复示例、依赖联动、安全锁定、真人审批、在途停用与 SDK 不自动消费边界；明确片段生成不等于已部署。二轮复核补充：审批后复核原会话/授权/信号/live() 过期拒绝；管理工具输出去掉重复 plugins 别名并展示变更摘要，defaults 展示 future 模板新值且不误报当前会话；观察者只随该会话相关 gate 有效值变化推进代际。首版重写：移除整树冻结、v2 manifest、land/rollback 与未发布落盘入口；只保留「生成片段 → 部署方既有授权装载」两步。新增 kaggleContext/kaggleToolView 两个独立布尔开关（默认关，不新增八组件列表项）；明确 kaggleContext 仅提供工作区局部入口，实际 SDK 不自动消费，需宿主显式调用 workspace-host 服务上的 loadInstructions。
 -->
 
 # Kaggle workspace-host 八组件片段生成
@@ -14,6 +14,46 @@ CUMULATIVE-DELTA: 2026-12-15 补充规则更新与回退边界：Git 原生更�
 [gen-profile-patch.mjs](../kernel/hosts/dsh/tools/gen-profile-patch.mjs) 生成八组件配置，
 插件入口为 [workspace-host](../kernel/hosts/dsh/plugins/workspace-host/index.mjs)。
 `kaggleContext`、`kaggleToolView`、`pluginControls` 是默认关闭的可选布尔开关，不是新增组件。
+
+## AI 接入：`research.py install`
+
+给全新用户的最短入口是在仓库根运行（Python 3.11+，只用标准库；仅创建/检查本地工作区不需要手填模型或凭据）：
+
+```powershell
+python -X utf8 -B research.py install
+```
+
+仅在目录尚不存在时，默认在框架仓库旁创建 `kaggle-ws`；目录已存在时只读检查，不覆盖、不重建、不改原数据库，未就绪即阻断。`--workspace PATH` 可改位置，允许相对路径，结果中的 `workspace` 始终为绝对路径。仅创建/检查本地工作区不需要 Node.js 或 SDK。
+
+桌面安装包与开发用完整 DSH SDK 不是一回事，即使版本号相同：桌面应用位于 `app.asar` 归档中，不能当作实体 SDK 目录。完整 `--probe` 还需要已构建好的实体 SDK 目录（其 `packages/compaction/compaction-basic/lib/index.js` 导出 `runIncrementalCompaction`，并含 testkit `packages/test-support/agent-loop-testkit`）；请优先显式传入 `--runtime-root` 指向实际 SDK 目录，不要指向 `app.asar` 或其内路径。隔离试用通过不等于真实桌面已安装或宿主已加载。
+
+所有结果输出一行统一 JSON：`ok`、`workspace`、`initialized_workspace`、`status`、`blocker_codes`、`storage`、`host_loaded: "unverified"`、`model_behavior_verified: false`；涉及工作区存储时另附 `database_exists` 与 `storage_detail`（含 `reason`）；异常或阻断以非零退出。`host_loaded` 固定为 `unverified`，不代表已加载、已兼容或能在平台运行。
+
+| 用法 | 行为 | 结果 `status` |
+|---|---|---|
+| `install [--workspace PATH]` | 仅目录尚不存在时建立空工作区；已有目录只读检查，未就绪则阻断（非零退出） | 新建或已就绪 `workspace-ready` |
+| `install [--workspace PATH] --check` | 只读，不创建、不写入；不能与 `--probe`/`--prepare` 同用 | 目录不存在 `would-initialize`；已就绪 `workspace-ready`；已有目录未就绪 `blocked`（非零退出） |
+| `install --probe [--runtime-root SDK]` | 额外在隔离夹具中运行既有真实 DSH Loader 试用；不加载到真实桌面、不在目标工作区运行探针、不使用用户凭据；与 `--prepare` 互斥 | `isolated-probe-passed`，附 `probe`（含结果路径与检查计数） |
+| `install --prepare ...` | 额外复用 `tools.kaggle_host.prepare(plugin_controls=True)` 生成正式片段到新输出目录；不加载、不写真实 profile；与 `--probe` 互斥 | `fragment-ready-not-loaded`，附 `fragment` 路径与 `fragment_sha256` |
+
+`--check` 对不存在的目录返回 `ok:true`、`status:"would-initialize"`；对已就绪工作区返回 `status:"workspace-ready"`；对已有目录但未就绪返回 `ok:false`、`status:"blocked"` 并非零退出。只有**工作区目录本身尚不存在**时才按新目录初始化；已有目录即使缺少数据库也必须拒绝重建，不会创建空库，执行后 `database_exists:false`、`storage_detail.reason` 为 `database_missing`；若旧数据库存在但缺少工作轮对象，同样以 `ok:false`、`status:"blocked"`、`blocker_codes` 含 `storage_missing` 非零退出并零写入，但 `database_exists:true`、`storage_detail.reason` 为 `round_objects_missing`。两种阻断都不把旧库替换成空库。
+
+`--runtime-root PATH`（优先显式传入）或环境变量 `AUTORESEARCH_DSH_ROOT` 提供真实 SDK 实体目录；没有 SDK 不妨碍创建/检查空工作区，但 `--probe`/`--prepare` 需要对应的 Node.js 24 与完整 SDK 依赖（见下文「依赖」）。
+
+`--prepare` 需要完整且真实的目标参数，缺一不可：
+
+```powershell
+python -X utf8 -B research.py install --prepare `
+  --runtime-root <DSH SDK 根绝对路径> `
+  --provider <模型提供方> --model <模型名> `
+  --session <真实的 session-<uuid> 根会话 id> `
+  --sdk-profile-dir <仅用于解析 SDK 的 profile 目录> `
+  --out <尚不存在的外部新目录>
+```
+
+`--session` 必须是部署方提供的真实目标根会话，不要猜测、伪造或用示例值；`--out` 必须是工作区与 SDK profile 之外尚不存在的新目录。工具只写出片段，不修改真实 profile；真实部署仍须人工复核片段并走部署方既有授权/装载流程（见 [docs/dsh.md](dsh.md) 与下文「两步使用」）。
+
+边界：AI 不得自行批准权限、猜测会话、改动旧观察者或真实 profile，也不得把片段生成或隔离探针通过当成已加载、已兼容或平台已运行。已有目录或历史库未就绪时停在阻断，不重建空库覆盖；真实宿主部署必须受控。
 
 ## 适用边界
 
