@@ -1,9 +1,14 @@
 # GENERATED-BY: project layout installation, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-12 +08:00（链接提取屏蔽围栏/行内代码：新增 `mask_markdown_code()`，
-#            ⛔ 未改 `_documents` / `_named_documents` 集合口径、未改 `MAX_LINK_ERRORS`）
+# LAST-EDIT: 2026-12-16 +08:00（`_validate_context_routes` / `_validate_reading_plans` 增
+#            keyword-only `current_only=False`：默认仍用 `_named_documents` 查全树；仅 True 用
+#            现有 `discover_named_documents` 现行面；⛔ 未改默认校验、安装与其它校验）
 # PURPOSE: 从仓库内 project 模板确定性地安装项目目录、重写 Markdown 链接、返回回执并只读校验结果。
 # ORIGIN: 用户要求（模板安装、@FRAMEWORK@ 替换、manifest 回执、只读 validate_layout）
-# CUMULATIVE-DELTA: 2026-12-12 链接提取先遮掉围栏代码块与行内代码：代码样例里的
+# CUMULATIVE-DELTA: 2026-12-16 为内存数据库试迁预览增可选 `current_only`：默认 False 继续
+#   `_named_documents` 全树口径，完整 layout-check / 安装 / `_measure_entries` 不变；仅 True 时
+#   改用现有 `discover_named_documents`（排除工作区相对 `temp/` `archive/` `历史/`，不按绝对
+#   root 自身路径段过滤），原有字段与路径校验（含 `require_local`）全部照旧。
+#   2026-12-12 链接提取先遮掉围栏代码块与行内代码：代码样例里的
 #   `[&](int)`（C++ lambda）一类不再当成 Markdown 链接（与 tools/check_repository.py 的
 #   `markdown_link_text` 同一判据，运行时侧独立实现、不 import 工具脚本）；遮罩保持原长度
 #   与换行位置，按 match 偏移算行号不错位。围栏外同样的字面仍按链接校验，全树与 `temp/`
@@ -870,10 +875,16 @@ def _structure_errors(root, generated, routes, reading):
     return errors
 
 
-def _validate_context_routes(root, require_local=False):
-    """校验组织路由清单：布尔边界与每条 entry/required 都能打开。"""
+def _validate_context_routes(root, require_local=False, *, current_only=False):
+    """校验组织路由清单：布尔边界与每条 entry/required 都能打开。
+
+    ``current_only=True`` 时改用 ``discover_named_documents`` 的现行文档面（排除相对 root 的
+    ``temp/``、``archive/``、``历史/``）；默认 False 仍用 ``_named_documents`` 查全树。
+    """
     errors, manifests, checked = [], 0, 0
-    for document in _named_documents(root, CONTEXT_ROUTES_NAME):
+    documents = (discover_named_documents(root, CONTEXT_ROUTES_NAME) if current_only
+                 else _named_documents(root, CONTEXT_ROUTES_NAME))
+    for document in documents:
         manifests += 1
         label = document.relative_to(root).as_posix()
         data = _load_json(document.read_text(encoding='utf-8', errors='replace'))
@@ -908,8 +919,11 @@ def _validate_context_routes(root, require_local=False):
     return {'errors': errors, 'manifests': manifests, 'paths_checked': checked}
 
 
-def _validate_reading_plans(root):
+def _validate_reading_plans(root, *, current_only=False):
     """校验阅读登记：``entries[].path`` 按清单声明的 ``path_base`` 解析后必须存在。
+
+    ``current_only=True`` 时改用 ``discover_named_documents`` 的现行文档面（排除相对 root 的
+    ``temp/``、``archive/``、``历史/``）；默认 False 仍用 ``_named_documents`` 查全树。
 
     基准规则（⛔ 不猜 cwd、⛔ 不读 layout-manifest 的 ``framework_root``）：
     ``path_base='workspace'`` ⇒ 相对工作区根；``path_base='framework'`` ⇒ 相对清单文件自己的
@@ -922,7 +936,9 @@ def _validate_reading_plans(root):
     **具体专题 id** 解析后判定（``topic_admission`` 的 ``{topic}`` 替换）。
     """
     errors, manifests, checked = [], 0, 0
-    for document in _named_documents(root, READING_PLAN_NAME):
+    documents = (discover_named_documents(root, READING_PLAN_NAME) if current_only
+                 else _named_documents(root, READING_PLAN_NAME))
+    for document in documents:
         manifests += 1
         label = document.relative_to(root).as_posix()
         data = _load_json(document.read_text(encoding='utf-8', errors='replace'))

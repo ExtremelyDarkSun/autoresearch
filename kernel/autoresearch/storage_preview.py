@@ -1,8 +1,8 @@
 # GENERATED-BY: DSH subagent, 2026-12-15 +08:00
-# LAST-EDIT: 2026-12-16 只做 database_only/read_only 内存试迁：改用布局标记、受管清单、路由/阅读登记与结构校验，不递归扫描 Markdown 链接
+# LAST-EDIT: 2026-12-16 内存试迁结构校验显式启用 current_only=True：只接受 1 份活动路由与 1 份活动阅读清单；原有字段/路径检查与只读预览不变
 # PURPOSE: 只读预览工作轮存储升级：原库不写、不输出表数据、不保存私有副本
 # ORIGIN: 用户要求（同根 maintenance.inspect_workspace、受管清单、布局标记与 project_layout 路由/阅读登记/结构校验；复用 work_round._create_round_schema 做内存升级/回滚预览）
-# CUMULATIVE-DELTA: 首版 scope_sha256/inputs 算法兼容 ws-round-storage.py；复核补快照前后框架根校验、64 MiB 先判后读、临时存储入内存与 trusted_schema=OFF；本轮以 database_only/read_only 范围取代完整 layout 文档链接校验，结构/路由故障仍阻断，结果明确不代表文档校验通过。
+# CUMULATIVE-DELTA: 2026-12-16 `_validate_database_structure` 显式传 `current_only=True`，按现行面排除 temp/archive/历史副本，要求活动路由与活动阅读清单各恰好 1 份（冲突或缺件仍拒绝），require_local 与全部原有字段/路径校验保留；只影响内存试迁，不改完整 layout-check、安装与宿主。此前：首版 scope_sha256/inputs 算法兼容 ws-round-storage.py；复核补快照前后框架根校验、64 MiB 先判后读、临时存储入内存与 trusted_schema=OFF；本轮以 database_only/read_only 范围取代完整 layout 文档链接校验，结构/路由故障仍阻断，结果明确不代表文档校验通过。
 from __future__ import annotations
 
 import hashlib
@@ -130,12 +130,19 @@ def _validate_database_structure(workspace: Path) -> None:
     if not layout.marked or layout.directories() != workspace_layout.CHINESE_LAYOUT_DIRECTORIES:
         raise ValueError('工作区布局标记未通过')
     generated = (workspace / _STATE_DIR / _MANIFEST_NAME).is_file()
-    routes = project_layout._validate_context_routes(workspace, require_local=True)
-    reading = project_layout._validate_reading_plans(workspace)
+    routes = project_layout._validate_context_routes(
+        workspace, require_local=True, current_only=True)
+    reading = project_layout._validate_reading_plans(workspace, current_only=True)
     errors = []
     errors.extend(routes.get('errors') or [])
     errors.extend(reading.get('errors') or [])
     errors.extend(project_layout._structure_errors(workspace, generated, routes, reading))
+    if routes.get('manifests') != 1:
+        errors.append('活动 context_routes.json 必须恰好一份，实际 '
+                      + str(routes.get('manifests')) + ' 份')
+    if reading.get('manifests') != 1:
+        errors.append('活动 reading_required.json 必须恰好一份，实际 '
+                      + str(reading.get('manifests')) + ' 份')
     if errors:
         raise ValueError('工作区结构或路由校验未通过：' + '；'.join(str(item) for item in errors))
 
