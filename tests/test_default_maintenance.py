@@ -1,8 +1,8 @@
 # GENERATED-BY: default maintenance controlled-database tests, 2026-12-16 +08:00
-# LAST-EDIT: 2026-12-16 补历史文档断链仍可内存试迁（完整 layout-check 失败）与无效路由拒绝子测试。
-# PURPOSE: 用隔离临时工作区黑盒验证 install、install --check、update --apply 遇已有旧库时只读返回受控数据库预览（decision=controlled、requires_backup:true、requires_confirmation:false、requires_controlled_execution:true、authorized:false、executed:false、数据库无写入、个人开关字节保留），并覆盖部分库、缺库、跨根、插件非内置与异常路径。
+# LAST-EDIT: 2026-12-16 补历史 temp/archive 失效清单下内存试迁受控但完整 validate_layout 失败、非历史重复与第三方未知路径仍阻断子测试。
+# PURPOSE: 用隔离临时工作区黑盒验证 install、install --check、update --apply 遇已有旧库时只读返回受控数据库预览（decision=controlled、requires_backup:true、requires_confirmation:false、requires_controlled_execution:true、authorized:false、executed:false、数据库无写入、个人开关字节保留），并覆盖部分库、缺库、跨根、插件非内置与异常路径；同时覆盖历史 temp/archive 失效清单下内存试迁受控但完整 validate_layout 失败、旧库与临时件零改写，非历史目录重复任一现行清单及未知第三方路径仍阻断。
 # ORIGIN: 基于 tests/test_installation.py 的本地合成旧库夹具（topics 旧 schema 覆盖 runtime.sqlite3）与既有 install/maintenance CLI。
-# CUMULATIVE-DELTA: 首版；复核补 54 表正常库与 scope_sha256 核对、真实部分结构、sidecar、试迁中断/数据变动无落盘负例；本轮按决策区分 requires_confirmation/requires_backup/requires_controlled_execution，验证 blocked 不放行、current/not_configured 不要求备份、有阻断或跨根不报 current、非内置插件拒绝、已有个人开关字节保留及预览异常路径；后补 database_only/read_only 范围下历史断链仍可内存试迁但完整 layout-check 失败、无效路由拒绝且零改写子测试；全部使用临时目录、合成 SQLite 夹具与本机 Python，不联网、不调用受控入口、不读写真实配置/数据库/宿主/专题、不启动宿主。
+# CUMULATIVE-DELTA: 首版；复核补 54 表正常库与 scope_sha256 核对、真实部分结构、sidecar、试迁中断/数据变动无落盘负例；本轮按决策区分 requires_confirmation/requires_backup/requires_controlled_execution，验证 blocked 不放行、current/not_configured 不要求备份、有阻断或跨根不报 current、非内置插件拒绝、已有个人开关字节保留及预览异常路径；后补 database_only/read_only 范围下历史断链仍可内存试迁但完整 layout-check 失败、无效路由拒绝且零改写子测试；再补历史 temp/archive 下失效 context_routes.json/reading_required.json 仍可内存试迁返回 controlled 但完整 validate_layout 失败且旧库与临时件零改写、非历史目录重复任一现行清单仍阻断、未知第三方路径不能排除的子测试；全部使用临时目录、合成 SQLite 夹具与本机 Python，不联网、不调用受控入口、不读写真实配置/数据库/宿主/专题、不启动宿主。
 
 """默认维护的受控数据库预览黑盒测试。
 
@@ -745,6 +745,132 @@ class DefaultMaintenanceTests(unittest.TestCase):
                              "无效路由预览发生改写")
             self.assertEqual(sha(route_db), database_before,
                              "无效路由预览改写数据库字节")
+
+        from kernel.autoresearch import maintenance_policy
+
+        # -- 历史目录失效清单：内存试迁受控，完整 validate_layout 仍失败且零改写 --
+        history_manifests = (
+            ("context_routes.json", "{ 坏 JSON"),
+            ("reading_required.json", json.dumps({
+                "schema": 1,
+                "path_base": "workspace",
+                "entries": [{"id": "R1",
+                             "path": "missing-history-reading.md"}],
+            }, ensure_ascii=False, indent=2) + "\n"),
+        )
+        for history_dir in ("temp", "archive"):
+            for manifest_name, manifest_text in history_manifests:
+                with self.subTest(preview_case="historical_invalid_manifest",
+                                  history_dir=history_dir,
+                                  manifest=manifest_name):
+                    hist_ws, hist_db = self.make_normal_legacy_workspace(
+                        "history-invalid-" + history_dir + "-"
+                        + manifest_name.split(".")[0])
+                    artifact = hist_ws / history_dir / "nested" / manifest_name
+                    artifact.parent.mkdir(parents=True)
+                    artifact.write_text(manifest_text, encoding="utf-8")
+                    artifact_rel = artifact.relative_to(hist_ws).as_posix()
+                    before = snapshot(hist_ws)
+                    database_before = sha(hist_db)
+                    artifact_before = artifact.read_bytes()
+
+                    layout = project_layout.validate_layout(hist_ws)
+                    self.assertIs(layout.get("ok"), False, layout)
+                    self.assertTrue(
+                        any(artifact_rel in str(error)
+                            for error in layout.get("errors") or []),
+                        f"完整布局未报告历史失效清单 {artifact_rel}: {layout}")
+
+                    result = storage_preview.preview_upgrade(hist_ws)
+                    self.assertEqual(result.get("scope"), "database_only")
+                    self.assertIs(result.get("read_only"), True)
+                    self.assertIs(result.get("documents_validated"), False)
+                    self.assertEqual(result.get("existing_objects"), 0)
+                    self.assertEqual(result.get("expected_objects"),
+                                     EXPECTED_OBJECTS)
+                    self.assertIs(result.get("rollback_verified"), True)
+
+                    report = maintenance_policy.database_report(
+                        hist_ws, blockers=["storage_missing"],
+                        storage="missing", database_exists=True)
+                    self.assert_decision_contract(report, "controlled")
+                    self.assertEqual(
+                        report.get("preview", {}).get("scope_sha256"),
+                        result.get("scope_sha256"))
+
+                    self.assertEqual(snapshot(hist_ws), before,
+                                     "历史失效清单预览发生改写")
+                    self.assertEqual(sha(hist_db), database_before,
+                                     "历史失效清单预览改写数据库字节")
+                    self.assertEqual(artifact.read_bytes(), artifact_before,
+                                     "历史失效清单预览改写临时件")
+
+        # -- 非历史目录重复任一现行清单：仍阻断且零改写 -------------------------
+        for manifest_name in ("context_routes.json", "reading_required.json"):
+            with self.subTest(preview_case="non_history_duplicate_manifest",
+                              manifest=manifest_name):
+                dup_ws, dup_db = self.make_normal_legacy_workspace(
+                    "duplicate-" + manifest_name.split(".")[0] + "-ws")
+                duplicate = (dup_ws / "docs" / "current-copy" / manifest_name)
+                duplicate.parent.mkdir(parents=True)
+                if manifest_name == "context_routes.json":
+                    active = (dup_ws / "AutoDL实验" / "框架"
+                              / "context_routes.json")
+                    duplicate.write_bytes(active.read_bytes())
+                else:
+                    duplicate.write_text(json.dumps({
+                        "schema": 1,
+                        "path_base": "workspace",
+                        "entries": [{"id": "R1", "path": "AGENTS.md"}],
+                    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                before = snapshot(dup_ws)
+                database_before = sha(dup_db)
+
+                with self.assertRaises(ValueError):
+                    storage_preview.preview_upgrade(dup_ws)
+                report = maintenance_policy.database_report(
+                    dup_ws, blockers=["storage_missing"], storage="missing",
+                    database_exists=True)
+                self.assert_decision_contract(report, "blocked")
+
+                self.assertEqual(snapshot(dup_ws), before,
+                                 "非历史重复清单预览发生改写")
+                self.assertEqual(sha(dup_db), database_before,
+                                 "非历史重复清单预览改写数据库字节")
+
+        # -- 未知第三方路径不能排除：其中的同名现行清单仍算活动清单 ---------------
+        for manifest_name in ("context_routes.json", "reading_required.json"):
+            with self.subTest(preview_case="unknown_third_party_not_excluded",
+                              manifest=manifest_name):
+                third_ws, third_db = self.make_normal_legacy_workspace(
+                    "third-party-" + manifest_name.split(".")[0] + "-ws")
+                if manifest_name == "context_routes.json":
+                    payload = (third_ws / "AutoDL实验" / "框架"
+                               / "context_routes.json").read_bytes()
+                else:
+                    payload = (json.dumps({
+                        "schema": 1,
+                        "path_base": "workspace",
+                        "entries": [{"id": "R1", "path": "AGENTS.md"}],
+                    }, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+                artifact = (third_ws / "third_party" / "unknown-vendor"
+                            / manifest_name)
+                artifact.parent.mkdir(parents=True)
+                artifact.write_bytes(payload)
+                before = snapshot(third_ws)
+                database_before = sha(third_db)
+
+                with self.assertRaises(ValueError):
+                    storage_preview.preview_upgrade(third_ws)
+                report = maintenance_policy.database_report(
+                    third_ws, blockers=["storage_missing"], storage="missing",
+                    database_exists=True)
+                self.assert_decision_contract(report, "blocked")
+
+                self.assertEqual(snapshot(third_ws), before,
+                                 "第三方未知路径预览发生改写")
+                self.assertEqual(sha(third_db), database_before,
+                                 "第三方未知路径预览改写数据库字节")
 
     # -- 真实部分结构：拒绝且不误判、不落盘 ------------------------------------
 
