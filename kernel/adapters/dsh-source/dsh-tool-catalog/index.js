@@ -117,7 +117,7 @@ const SYSTEM_PROMPT = [
   '规则正文在 AutoDL实验/框架/TOOL_CATALOG.md；本插件只做强制与提示，冲突时以那份为准。',
 ].join('\n')
 
-export function apply(ctx, config = {}, { catalog, acceptsRoot } = {}) {
+export function apply(ctx, config = {}, { catalog, acceptsRoot, canRegister } = {}) {
   if (config.enabled === false) return
   if (typeof config.projectRoot !== 'string' || !path.isAbsolute(config.projectRoot)) {
     throw new Error('tool-catalog 必须配置项目根绝对路径。')
@@ -309,7 +309,7 @@ export function apply(ctx, config = {}, { catalog, acceptsRoot } = {}) {
 
         // 工具：保存旧 definition，注册失败时尽量还原；失败只记一笔，绝不中断 inject 回调。
         const registerTool = (kind, definition) => {
-          if (!defineTool) return
+          if (!defineTool || (kind === 'scaffoldTool' && canRegister && !canRegister(agent))) return
           const slot = slotFor(id)
           const old = slot[kind]
           const oldDefinition = slot[`${kind}Definition`]
@@ -648,7 +648,7 @@ export function apply(ctx, config = {}, { catalog, acceptsRoot } = {}) {
       if (acceptsRoot && ctx.agents.roots().includes(agent) && !acceptsRoot(agent)) continue
       const state = states.get(agent.session.id)
       await state?.fiber?.await?.()
-      const required = ctx.agents.roots().includes(agent) ? ['guard','gapTool','scaffoldTool'] : ['guard']
+      const required = ctx.agents.roots().includes(agent) ? (canRegister && !canRegister(agent) ? ['guard','gapTool'] : ['guard','gapTool','scaffoldTool']) : ['guard']
       if (state?.agent !== agent || !required.every(k => typeof state.owned?.get(k) === 'function' && state.owned.get(k) === slotOf(state.id)?.[k])) throw new Error('catalog registration incomplete')
     }
   }

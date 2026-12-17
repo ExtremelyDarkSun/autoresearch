@@ -178,13 +178,20 @@ export async function apply(ctx, config = {}) {
   const mountProfile = companion && ctx.get('profileContext', false)
   const mountConfig = companion && digest(JSON.stringify(config))
   const mountTarget = companion && settings.rootSessionIds[0]
+  const identifyPatch = bytes => {
+    // Only support an unmodified, uniquely identifiable generated fragment appended last.
+    const marker = Buffer.from('# GENERATED-BY: gen-profile-patch.mjs')
+    const i = bytes.indexOf(marker)
+    if (i < 0 || i !== bytes.lastIndexOf(marker) || (i && bytes[i-1] !== 10)) throw new Error('companion: ambiguous fragment')
+    return { profile: digest(bytes), fragment: digest(bytes.subarray(i)) }
+  }
   const patchDigest = async () => {
     const file = mountProfile?.patchPath
     if (!file || !path.isAbsolute(file) || file !== path.resolve(mountProfile.dir,'cordis.patch.yml') ||
         await fs.realpath(file) !== file) throw new Error('companion: profile mismatch')
     const stat = await fs.lstat(file)
     if (!stat.isFile() || stat.nlink !== 1) throw new Error('companion: unsafe profile')
-    return digest(await fs.readFile(file))
+    return identifyPatch(await fs.readFile(file))
   }
   // 缺基线时仍允许无 profile 的独立夹具挂载，但不补签事后观察。
   const mountPatch = mountProfile ? await patchDigest().catch(()=>null) : null
@@ -265,12 +272,13 @@ export async function apply(ctx, config = {}) {
   const switchError = (code, message) => Object.assign(new Error(message), { code })
   const disposedError = () => switchError('E_WORKSPACE_HOST_DISPOSED', 'workspace-host: 工作区封装已卸载，旧引用失效。')
   const getAgents = () => scoped.agents ?? ctx.agents
-  const baseAgentAllowed = agent => {
+  const shareRoots = companion && config.shareWorkspaceTools === true
+  const workspaceRootAllowed = agent => {
     if (!hostActive || !agent || typeof agent !== 'object') return false
     const session = agent.session
     const header = session?.header
     if (typeof session?.id !== 'string' || session.id === '') return false
-    if (companion && session.id !== mountTarget) return false
+    if (companion && !shareRoots && session.id !== mountTarget) return false
     let agents
     try { agents = getAgents() } catch { return false }
     let live
@@ -283,6 +291,7 @@ export async function apply(ctx, config = {}) {
     } catch { return false }
     return true
   }
+  const baseAgentAllowed = agent => workspaceRootAllowed(agent) && (!companion || agent.session.id === mountTarget)
   // Session membership is static. Switches may suppress behavior but must not widen membership.
   const inMount = companion ? { acceptsRoot: baseAgentAllowed } : {}
   const resolveGateAgent = value => {
@@ -300,6 +309,7 @@ export async function apply(ctx, config = {}) {
   const gate = (plugin, agentOrSessionId) => {
     try {
       if (!hostActive) return false
+      if (shareRoots && ['plan-author','framework-repair'].includes(plugin) && workspaceRootAllowed(agentOrSessionId)) return controller.enabled(plugin,agentOrSessionId.session.id)
       if (companion && !resolveGateAgent(agentOrSessionId)) return false
       if (!controller) return true
       if (typeof plugin !== 'string') return false
@@ -651,14 +661,14 @@ export async function apply(ctx, config = {}) {
         return {agent, hash:digest(JSON.stringify(schemas))}
       }
       const before = inspect()
-      if (await patchDigest()!==mountPatch) throw new Error('companion: profile changed')
+      if ((await patchDigest().catch(()=>null))?.profile!==mountPatch.profile) throw new Error('companion: profile changed')
       const after = inspect()
       if (before.agent!==after.agent || before.hash!==after.hash) throw new Error('companion: scope changed')
       return {schema:'workspace-host-companion-observation/v1',read_only:true,authorized:false,paired:false,
         model_behavior_verified:false,observed_session_id:after.agent.session.id,target_session:mountTarget,
         project_root:projectRoot,framework_root:frameworkRoot,host_pid:process.pid,components:expected,
         external_observer:{same_service:true,ownership:'unverified',local_question_bridge:false},
-        candidate_sha256:mountPatch,config_sha256:mountConfig,tool_names:names,schema_sha256:after.hash}
+        candidate_sha256:mountPatch.fragment,profile_sha256:mountPatch.profile,config_sha256:mountConfig,tool_names:names,schema_sha256:after.hash}
     },
     async installationObservation(sessionId) {
       // No topic lookup or mutation. A load observation is not an approval or a model test.
@@ -708,9 +718,17 @@ export async function apply(ctx, config = {}) {
       },
       live: () => hostActive,
     })
+    const diagnostics = createControls({controller, statusFor: observedStatus,
+      authorize: a => companion && workspaceRootAllowed(a) && a.session.id !== mountTarget,
+      live: () => hostActive, getApproval: () => undefined}).tool
+    const readonly = {...diagnostics, description:'仅查询本工作区插件状态。不授权执行。',
+      parameters:{type:'object',properties:{action:{type:'string',enum:['status']}},required:['action'],additionalProperties:false},
+      execute(args,exec) {return diagnostics.execute({action:args?.action === 'status' && Object.keys(args).length===1 ? 'status' : 'denied'},exec)}}
     const mountControl = ({ agent } = {}) => {
-      if (!hostActive || controlMounts.has(agent) || !authorizeControlAgent(agent)) return
-      const fiber = agent.ctx.inject(['tools'], scope => scope.tools.register(controls.tool))
+      if (!hostActive || controlMounts.has(agent)) return
+      const tool = authorizeControlAgent(agent) ? controls.tool : companion && workspaceRootAllowed(agent) && agent.session.id !== mountTarget ? readonly : null
+      if (!tool) return
+      const fiber = agent.ctx.inject(['tools'], scope => scope.tools.register(tool))
       controlMounts.set(agent, fiber)
     }
     const stop = ctx.on('agent/created', ({ agent } = {}) => mountControl({ agent }))
@@ -814,7 +832,7 @@ export async function apply(ctx, config = {}) {
       },
     }))
     if (catalog) children.push(scoped.plugin({ ...catalog,
-      apply(childCtx, options) { checkCatalog = catalog.apply(childCtx, options, {catalog:registry,...inMount}) },
+      apply(childCtx, options) { checkCatalog = catalog.apply(childCtx, options, {catalog:registry,...(shareRoots ? {acceptsRoot:workspaceRootAllowed,canRegister:baseAgentAllowed} : inMount)}) },
     }, common))
     if (communication) children.push(scoped.plugin({ ...communication,
       apply(childCtx, options) { communicationState = communication.apply(childCtx, options, { isPluginEnabled: gate }) },
@@ -831,7 +849,7 @@ export async function apply(ctx, config = {}) {
     }, { ...routed.frameworkRepair, ...common, stateDir: path.join(projectRoot, '.autoresearch', 'framework-repair') }))
     if (components.includes('plan-author')) children.push(scoped.plugin({
       ...planAuthor,
-      apply(childCtx, options) { return planAuthor.apply(childCtx, options, { ...inMount, isPluginEnabled: gate, parentRoute,
+      apply(childCtx, options) { return planAuthor.apply(childCtx, options, { ...(shareRoots ? {acceptsRoot:workspaceRootAllowed} : inMount), isPluginEnabled: gate, parentRoute,
         ...((companion || (settings && components.length === COMPONENTS.length + OPTIONAL.length)) ? {
           acceptsAuditRoot: agent => settings.rootSessionIds.includes(agent.session.id) && baseAgentAllowed(agent),
           auditBinding(agent, topic) {

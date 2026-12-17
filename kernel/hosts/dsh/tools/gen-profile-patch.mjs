@@ -320,8 +320,9 @@ function hasIncrementalDeclaration(entry) {
 
 function buildWorkspaceHost(config) {
   const id = 'workspace-host'
-  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot','installationNonce','keepObserver','kaggleContext','kaggleToolView','pluginControls','pluginDefaultsPath']
+  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot','installationNonce','keepObserver','shareWorkspaceTools','kaggleContext','kaggleToolView','pluginControls','pluginDefaultsPath']
   const {installationNonce} = config
+  if (config.shareWorkspaceTools !== undefined && (typeof config.shareWorkspaceTools !== 'boolean' || !config.keepObserver)) problems.push('shareWorkspaceTools requires keepObserver and boolean')
   if (config.keepObserver !== undefined && typeof config.keepObserver !== 'boolean') problems.push('keepObserver: boolean required')
   if (config.keepObserver && (installationNonce !== undefined || config.rootSessionIds?.length !== 1 || config.pluginControls !== true)) problems.push('keepObserver: one target, pluginControls and no installationNonce required')
   if (installationNonce !== undefined && (typeof installationNonce !== 'string' || !/^[a-f0-9]{32}$/.test(installationNonce) ||
@@ -399,6 +400,7 @@ function buildWorkspaceHost(config) {
     ...(config.pluginDefaultsPath !== undefined ? {pluginDefaultsPath:config.pluginDefaultsPath} : {}),
     ...(installationNonce !== undefined ? {installationNonce} : {}),
     ...(incrementalModule ? {workRound:{incrementalModule}} : {}),
+    ...(config.shareWorkspaceTools === true ? {shareWorkspaceTools:true} : {}),
     ...(config.keepObserver ? {externalObserver:{provider,model,rootSessionIds}} : {goalObserver:{provider,model,rootSessionIds}}), frameworkRepair:{agentOptions:{provider,model}} }
 }
 
