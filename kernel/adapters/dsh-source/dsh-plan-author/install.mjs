@@ -1,4 +1,5 @@
-// GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
+// GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 // LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 16:20 +08:00）。
 //   新增 `--upgrade`：只替换 profile 里**唯一一条** plan-author 生产项的 name 行（保留其它全部字节），
 //   CAS 当前原件哈希防并发、归档改前实际字节 + 安装记录、写后回读核验「入口唯一 / 无关字节零改动 / 无 probe」；
@@ -304,7 +305,7 @@ export async function appendEntry(spec) {
   const before = await fs.readFile(spec.patchPath);
   const text = before.toString('utf8');
   if (new RegExp(`^\\s+- id: ${spec.id}\\s*$`, 'm').test(text)) throw new Error(`入口 ${spec.id} 已存在。拒绝重复安装。`);
-  const segment = `\n# GENERATED-BY: session-4a1006c4-db16 (${spec.now().toISOString()})\n# PURPOSE: ${spec.note}。原有配置不变。\n`
+  const segment = `\n# GENERATED-BY: plan-author-export (${spec.now().toISOString()})\n# PURPOSE: ${spec.note}。原有配置不变。\n`
     + `- insert:\n    - id: ${spec.id}\n      name: ${quote(spec.entry)}\n      config:\n        profileDir: ${quote(spec.profile)}\n        enabled: true\n`
     + spec.configLines.map(line => `        ${line}\n`).join('');
   if (!spec.apply) return { preview: true, patchPath: spec.patchPath, plugin: spec.id, entry: spec.entry, beforeBytes: before.length, beforeHash: digest(before) };

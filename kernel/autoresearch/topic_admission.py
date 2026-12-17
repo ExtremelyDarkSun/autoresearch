@@ -1,4 +1,4 @@
-# GENERATED-BY: DSH subagent（session-63bb0ca2，parent session-61297eb7，2026-12-07 11:49 +08:00）
+# GENERATED-BY: DSH subagent（archive-author-12，parent archive-author-13，2026-12-07 11:49 +08:00）
 # LAST-EDIT: 2026-12-12 +08:00（r111 reading-discovery：schema 1 清单发现收窄到**当前文档面**；
 #            schema 2 旧固定位置、歧义/坏契约判据不变）
 # PURPOSE: 专题接手准入的**核心**：内部签发的不可序列化凭据 AdmissionProof（签发 / 摘要 / 只读 / 短期 TTL /
@@ -1412,10 +1412,10 @@ def _native_detail(exc, objective):
         '本入口无预算输入、不替调用方填固定值。',
         '③ 再 `get_goal`：确认 phase=active、activation=armed、轮数有余额、objective 以专题 marker 开头。',
         '④ 紧接同步执行 `claim`（或明确异常结束后用 `recover`），中间不要插入别的工具调用。',
-        '⚠️ 若第 ③ 步看到 activation=disarmed（会话恢复 / 分叉后的常态）⇒ 先由真人在当前回合要求继续，'
-        '再 `update_goal` 走 resume；⛔ 模型自己不 resume，⛔ 绑定入口也不代做。',
-        '⚠️ 若第 ③ 步看到 phase=paused/blocked/complete、或轮数耗尽 ⇒ 停下来交真人决定，'
-        '⛔ 不自动 resume、⛔ 不另建同目标绕额度。',
+        '先检查 phase。phase=paused（即使同时 disarmed）只能由用户在宿主 UI 恢复。主 agent 只提示，不调用 `update_goal(resume)`。'
+        '若 blocked、complete 或轮数耗尽，停止并交真人决定。不得清零轮数或另建同目标。',
+        '只有 phase=active 且 activation=disarmed、额度有余额、真人在当前回合明确要求继续时，才按宿主允许的方式 resume。'
+        '被拒后不重试。绑定入口不代做。',
         '⛔ 绑定入口不会替你建 goal：它没有真人回合，伪造来源等于绕过宿主授权。',
     ]
     return detail

@@ -1,3 +1,4 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
 # 从仓库历史反解可判定任务
 
 > 适用场景：你有仓库、有测试，但**没有判分清单**（不知道哪几条测试该从红变绿）。
@@ -86,7 +87,7 @@ python -X utf8 -B tools/unfix.py run --repo <dir> --commit <sha> --tests tests/x
 ```
 
 `scan` 需要仓库已经能跑测试（依赖装好）。本仓库的 `tools/swe_local_harness.py`（在
-`kaggle_competition` 工作区里）负责把比赛快照变成「能跑测试的仓库」。
+`example-workspace` 工作区里）负责把比赛快照变成「能跑测试的仓库」。
 
 ---
 

@@ -1,6 +1,7 @@
 <!--
 GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-LAST-EDIT: 2026-12-12（0.3.10 候选：显式截断事实经发送器回执、notifier 与 lifecycle 保留至最终分类；不批准、不自动补发。Windows 本地接线使用 ASCII 转义 JSON 回执，解析值不变，严格 UTF-8 校验不放宽。）
+LAST-EDIT: 2026-12-15（二轮复核）：明确注入给观察者的 pluginEpoch 只需在该会话相关 gate（goal-observer/communication/question-handoff）有效值变化时推进；workspace-host 提供该过滤代际 observerEpoch，公共 pluginEpoch 保留兼容。停用/换代不注入、不派修、不直发、不改 goal、不投递等待中迟到结论，重新打开后新代恢复观察；旧式无动态函数的 workspaceScope 保持原行为。仅离线假宿主验证，真实宿主开关接线未验。
+PREVIOUS-LAST-EDIT: 2026-12-12（0.3.10 候选：显式截断事实经发送器回执、notifier 与 lifecycle 保留至最终分类；不批准、不自动补发。Windows 本地接线使用 ASCII 转义 JSON 回执，解析值不变，严格 UTF-8 校验不放宽。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.9 候选：通知回执按原始 Buffer 字节计数；close 后严格 UTF-8 解码。跨 data 事件的中文/表情不损坏消息编号；非法字节拒绝，不替换后认成功。64 KiB 限额、不重发与首个回执结论不变；仅本地测试，不代表真实通道/共享 Host 验收。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.8 本地 H12 最小分类：有效 q 的原始 options 中读不出可靠标签时记 `unparsedOptions`（只按实际 options 复算，不信自报；0 不写），超时结论文本/verdict 记 `unparsed-conservative`（submit 优先，仍 allowed=false / 不重发 / 不改计时去重）。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.7 本地最窄兼容：H15 作废提示 source 省略 `undefined` 可选键（`round` / `goalId` / `revision`），满足真实 SDK lossless JSON 的 strict `session.append`，避免 buildRequest 前 reject；不改 allow=false / 不重发 / 不新增状态，真实 SDK retry 结果待验。）
@@ -8,7 +9,8 @@ PREVIOUS-LAST-EDIT: 2026-12-12（0.3.6 本地集成：H13 注入式 receipt tran
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.5 本地 followup：QUESTION_SPAWN_ERROR 一律保守 unknown；只补分类，不重跑整库/SDK）
 PURPOSE: 说明观察者 Host 插件的分工、行为边界、配置、测试与未验证项。
 ORIGIN: 部署模块 dsh-goal-observer-v013/index.mjs（2026-11-13 读码提取）与 docs/dsh.md 的装载/验收口径
-CUMULATIVE-DELTA: 2026-12-12 0.3.10：显式截断回执的独立分类与原因贯通，非零退出仍失败但不丢标记；不扩大授权、不重发、不改计时与失效保护。只验证本地假后端，不代表真实平台截断自动识别或共享Host部署。
+CUMULATIVE-DELTA: 2026-12-15 逻辑启停门：仅增加可选动态门与代际失效，默认开启/旧调用不变；新增离线 switch-gate 回归覆盖停用、依赖联动、在途撤销、ABA 代际、迟到结果/提问/派修与提问转交路由，⛔ 不代表真实宿主开关接线或真实 SDK 验收。
+  2026-12-12 0.3.10：显式截断回执的独立分类与原因贯通，非零退出仍失败但不丢标记；不扩大授权、不重发、不改计时与失效保护。只验证本地假后端，不代表真实平台截断自动识别或共享Host部署。
   2026-12-12 0.3.5：ask 的 QUESTION_SPAWN_ERROR 不再记 delivery-failed（同码既覆盖 pre-spawn
   抛错也覆盖 post-spawn 收集异常/异步 child error），一律保守 unknown、不重发；TEXT_TOO_LONG/ABORTED/NONZERO 仍 failed。
   真实 card 生成、fallback 通道与三处 deadline（迟到重排）仍 partial，不宣称 H8–H17 全等价，也不抹 0.3.3/0.3.4 历史。
@@ -103,6 +105,15 @@ child，`allow: []` 与 guard/llm-stream 保证观察侧无工具。入口只传
   ⛔ 不「先 dispose 再假装同 child」，也⛔ 不删 identity 文件。
 - 旧父停止未确认 / 换主会话未交接：包装抛 `UNCONFIRMED_STOP` / `HANDOVER_HOLD` ⇒ 本轮一次诊断 + 安全保持，
   ⛔ 不新建 child、不重试、不改用 stateless；人工复核后重载才可能恢复。
+
+## 2.1 逻辑启停门（可选 workspaceScope 动态函数）
+
+`apply(ctx, raw, workspaceScope)` 的第三个参数仍兼容旧式作用域函数；只有当该函数附带动态函数时才启用逻辑门：
+
+- `workspaceScope.isPluginEnabled(id, agentOrSessionId)`：同步布尔。本插件核心按 `goal-observer` **且** `communication` 判定；提问转交入口另要求 `question-handoff`。调用方传真实 agent，提取会话标识由宿主负责。未注入该函数时保持旧行为（全部放行）。
+- `workspaceScope.pluginEpoch(agentOrSessionId)`：同步返回当前代际值。每次进入 pre-step、派修回执与发送/交付前比较；代际变化（含停用后再打开）会中止在途观察、推进 `generation`、清 `cache`、作废等待中提问，旧代迟到结果/失败/通知一律不注入、不派修、不直发、不改 goal，且 `next()` 恰好一次。
+- 停用期间 pre-step 直接 `next()`：不读 goal、不建续接/不调用模型、不写诊断/记录、不 dispatch 任何动作；重新打开后仅新代正常观察，旧的迟到结果不会复活。提问转交的在途/迟到失败提示同样按 scope 与 epoch 取消，不改走其他直发。
+- ⚠️ 要覆盖「停用后立刻重新打开（ABA）」，宿主必须提供 `pluginEpoch`；只有 `isPluginEnabled` 而没有 `pluginEpoch` 时只能在检查点发现当前停用，不能识别停用→打开之间返回的旧代结果。`pluginEpoch` 属于任意开关变化都会推进的会话级代际时，相关代际变化按保守策略作废在途观察；workspace-host 给观察者注入的 `pluginEpoch` 只在该会话的 `goal-observer` / `communication` / `question-handoff` 有效值改变时推进（无关插件、defaults 或被会话覆盖抵消的工作区变更不打断观察）；公共服务的 `pluginEpoch` 保留任意会话/工作区变化推进的兼容行为，并提供只随相关 gate 变化的 `observerEpoch`。
 
 ## 3. 配置
 

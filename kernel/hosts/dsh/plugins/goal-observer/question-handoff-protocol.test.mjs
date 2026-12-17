@@ -1,4 +1,4 @@
-// GENERATED-BY: session-61297eb7-dbbd-4589-bc34-d2a212fbe42d 的子会话（DSH agent，2026-12-10 01:45 +08:00，`Get-Date` 实测）
+// GENERATED-BY: session-<UUID> 的子会话（DSH agent，2026-12-10 01:45 +08:00，`Get-Date` 实测）
 // LAST-EDIT: 2026-12-10 01:45 +08:00，本次**新建**——round48 的离线回归，只覆盖 `question-handoff-protocol.mjs`；
 //            不接宿主、不起 child、不读 DB / profile / 模型 / 网络 / 通知，也不注册任何 schema、不运行模型。
 // PURPOSE: 用真实字符串输入验证提问转交专用协议：输入侧完整保留问题 JSON（多问题 / 多选 / description /

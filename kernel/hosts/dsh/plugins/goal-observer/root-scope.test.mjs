@@ -1,4 +1,4 @@
-// GENERATED-BY: DSH 子会话 session-61297eb7（observer-scope-round32，2026-12-09）
+// GENERATED-BY: DSH 子会话 session-<UUID>（observer-scope-round32，2026-12-09）
 // LAST-EDIT: 2026-12-09（0.3.1 首版）：精确根范围 rootSessionIds + 共存卸载 disarmOnDispose 的离线验收。
 // PURPOSE: 用假宿主 + fake 续接 facade 验证：未配置保全局、显式 [] 零匹配、精确双根/其它根零观察、
 //          child 自己不算根、dispose 默认仅 scope 内 disarm、disarmOnDispose:false 零 disarm、
@@ -222,8 +222,8 @@ test('显式 rootSessionIds: []：零观察、零 goal 读取、零诊断、零�
 
 test('精确双 root：两个授权根各一条指令；其它根零观察且会话不被写', async () => {
   const fake = installFake()
-  const rootA = 'session-123c9ed1-d001-4395-89ed-68b01b98dbb2'
-  const rootB = 'session-b4b386e8-e8be-4e9d-a815-98f423644053'
+  const rootA = 'session-root-a'
+  const rootB = 'session-root-b'
   const h = setup({ config: { rootSessionIds: [rootA, rootB] }, goal: { objective: '[观察者] 专题：santa-2026-improver。目标：甲' } })
   const a = h.host.createAgent({ id: rootA })
   const b = h.host.createAgent({ id: rootB })

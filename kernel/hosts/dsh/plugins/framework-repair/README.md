@@ -176,7 +176,8 @@ $node = (Get-Command node).Source
 node --test kernel/hosts/dsh/plugins/framework-repair/core.test.mjs `
   kernel/hosts/dsh/plugins/framework-repair/plugin.test.mjs `
   kernel/hosts/dsh/plugins/framework-repair/integration.test.mjs `
-  kernel/hosts/dsh/plugins/framework-repair/cli.test.mjs
+  kernel/hosts/dsh/plugins/framework-repair/cli.test.mjs `
+  kernel/hosts/dsh/plugins/framework-repair/parity.test.mjs
 ```
 
 | 文件 | 覆盖 |
@@ -185,6 +186,7 @@ node --test kernel/hosts/dsh/plugins/framework-repair/core.test.mjs `
 | [plugin.test.mjs](plugin.test.mjs) | 默认关闭（三种非 true 都不注册）、服务+工具接线、去重、blocked 不虚报、复试证据、复试失败回同一 child、作用域拒绝、真实 child 工具求交、缺必备工具 vs 缺可选能力、派工失败续同一 child、非空 route 恢复、旧版案不可续 |
 | [integration.test.mjs](integration.test.mjs) | **真实续接池** + 假宿主子会话接口的端到端：submit→`startContinuable`→事件核验→ready→父复试→recovered、后台 job、失败分支、冷恢复事件切片、`'{}'` route 不换 child、池默认只读未被放宽 |
 | [cli.test.mjs](cli.test.mjs) | 与现行 `gen-profile-patch.mjs` 的接口：绝对路径/目录与 `.mjs` 两种 `pluginPath`、默认 `enabled: false`、拒绝相对路径与扩权模式、拒绝写 profile 形态路径 |
+| [parity.test.mjs](parity.test.mjs) | 本地已验收修复的移植回归：`installRepairProjection`、`FR_ARTIFACT_CHANGED` / `FR_NO_READY_CURSOR`、严格原 child 续派、ready 父事件游标核验、父会话归属，以及零取消统计/自报 blocked 原因保留 |
 
 **这些只证明接线与判定逻辑正确，不证明生产可用。** 未验证：
 

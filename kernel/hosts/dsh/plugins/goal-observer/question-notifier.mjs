@@ -10,7 +10,7 @@
 //   只在进程真正 close 后按「exit 0 + 外层 mode/sent/returncode + 内层 ok/data.message_id」严格判定送达；
 //   不截断、不重试、不 kill、不做网络 API。供 goal-observer 提问转交的发送层单独复用。
 // ORIGIN: none（新文件，工程委托）
-// REFERENCE: C:/Program Files/agent/kaggle_competition/install/dsh-goal-observer/releases/a30011fd5abe7278c7de81316ec7688a7ee07dc53da35bdbb0fb3420203c043b/continuable-observer.mjs
+// REFERENCE: <dsh-goal-observer-release>/continuable-observer.mjs
 //   :140–254（真实回执解析与 close 结算）、:1905–1974（完整原文不截断/发送前重核/必须 message_id）。
 //   仅复用口径；⛔ 未复制 PYTHON_BIN / CHAT_ID / 私有固定路径 / env 授权开关，也不猜 profile/cwd/凭据。
 // CUMULATIVE-DELTA: r496：严格外层布尔截断标记仅在明确true时附带payloadTruncated:true；exit0与非零都不认成功，畸形布尔字段拒绝；严格UTF8、64KiB与close结算不变。首版。冻结接口：

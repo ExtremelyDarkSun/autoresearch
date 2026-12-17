@@ -1,6 +1,10 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../../../../docs/QUICKSTART.md>)。
+
 <!--
 GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-LAST-EDIT: session-7621e351（DSH agent，2026-11-27）。新增 §14：首次真机验证链（R402）与本插件的分工 · 判定口径现状与三条非声明 · 装载与注册边界（loaded ≠ hook / handler，旧 root 同名 handler 的精确 disposer 已不可核）；§10 补 0.2.4 → 0.2.5 部署事实与按 scope 读的注册结果。⛔ §3.2 判定权限、§4 自动化边界、§6 明确不做未改。改前件 `install/dsh-tool-catalog/archive/DESIGN_20261127_改前_首次验证与守卫边界.md`（25,270 B · `868BB0C8…`，逐字节一致）。
+LAST-EDIT: archive-author-06（DSH agent，2026-11-27）。新增 §14：首次真机验证链（R402）与本插件的分工 · 判定口径现状与三条非声明 · 装载与注册边界（loaded ≠ hook / handler，旧 root 同名 handler 的精确 disposer 已不可核）；§10 补 0.2.4 → 0.2.5 部署事实与按 scope 读的注册结果。⛔ §3.2 判定权限、§4 自动化边界、§6 明确不做未改。改前件 `install/dsh-tool-catalog/archive/DESIGN_20261127_改前_首次验证与守卫边界.md`（25,270 B · `868BB0C8…`，逐字节一致）。
 PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话 (DSH agent, 2026-11-27)。0.2.0：scaffold 拆 new/adopt 两模式；0.2.1（round2 复核）：adopt 失败闭合 + realpath/链接拒绝、复用模板补必填 `--id`、语义提示改口径、安装器折叠 name / 冻结 release / 并发 hash。见 §12、§13。
 PURPOSE: 设计文档：把「推进专题时主动用工具集、缺口自动补到可验证」做成 DSH 宿主插件，含挂点映射、判定表、自动化边界、首次真机验证链的分工、验收判据与待决事项。
 ORIGIN: none（新文件；需求来自用户 2026-11-26 两次原话，见 §0）
@@ -136,7 +140,7 @@ CUMULATIVE-DELTA: 2026-11-27（共享文档维修）：新增 §14（首次真�
 
 ## 5 验收判据
 
-**离线（node --test，必须全绿）** —— 2026-11-27 round2 读数：`catalog-core.test.mjs` 23 项 + `adopt.test.mjs` 9 项 + `install.test.mjs` 8 项 + `index.wiring.test.mjs` 10 项 + `index.tools.test.mjs` 5 项 = **55/55 通过**（命令与原始输出见 `temp/plugin_tool_catalog_20261127_0b6dabe3/node-test-round2.log`；⛔ 只给目录名在 Node 24 下只跑 1 项，必须点五个文件）。
+**离线（node --test，必须全绿）** —— 2026-11-27 round2 读数：`catalog-core.test.mjs` 23 项 + `adopt.test.mjs` 9 项 + `install.test.mjs` 8 项 + `index.wiring.test.mjs` 10 项 + `index.tools.test.mjs` 5 项 = **55/55 通过**（命令与原始输出见 `temp/plugin_tool_catalog_20261127_archive-scope-17/node-test-round2.log`；⛔ 只给目录名在 Node 24 下只跑 1 项，必须点五个文件）。
 
 1. 判定表逐行：11 类命令（含「正文里说没开机」不误伤）各一组夹具，放行/拒绝与预期一致。✅
 2. 拒绝必须带出口：每条拒绝文案里至少有 `tool_exec` / `tool_catalog_gap` / `launch_preflight` 之一，且先给「复用已有脚本（`register --path`）」。✅
@@ -220,7 +224,7 @@ CUMULATIVE-DELTA: 2026-11-27（共享文档维修）：新增 §14（首次真�
 | `taskkill /?` | `safety-stop` | 放行（命令自身打印帮助） |
 | `python -X utf8 -B AutoDL实验/tool/tool_exec.py` | `controlled` | 放行（命令自身打印 usage） |
 
-台账 `temp/tool_catalog_ledger/session-afc04ad4….jsonl` 四行齐全，类别与判定同表。
+台账 `temp/tool_catalog_ledger/archive-author-11….jsonl` 四行齐全，类别与判定同表。
 
 ## 11 三个必须记住的坑（2026-11-26 踩过）
 
@@ -261,7 +265,7 @@ CUMULATIVE-DELTA: 2026-11-27（共享文档维修）：新增 §14（首次真�
 
 **未做**：未部署、未重装 profile、未重启宿主、未做真机探针；0.2.0 的宿主行为待部署后按 §5「真实会话」跑一遍。
 
-**改前件**：`archive/rootcause_20261127_0b6dabe3/INDEX.md`（六个文件的改前字节与 sha256，归档发生在任何编辑之前）。
+**改前件**：`archive/rootcause_20261127_archive-scope-17/INDEX.md`（六个文件的改前字节与 sha256，归档发生在任何编辑之前）。
 
 ## 13 round2 复核修复（2026-11-27 · 0.2.1）
 
@@ -272,7 +276,7 @@ CUMULATIVE-DELTA: 2026-11-27（共享文档维修）：新增 §14（首次真�
 3. **安装器折叠 name**：新增 `install-lib.mjs`，`applyUpgrade()` 把 `name:` 的**整段引号标量**（可能跨行折叠）换成单行，`config:` 与其它插件条目逐字保留；找不到 name / 引号未闭合 / 未加引号都抛错不猜。真实 profile 第 932–933 行那种 `name: 'C:/Program` + 续行 `Files/...` 的形态已用夹具复刻。
 4. **冻结 release 与并发**：`writeFrozenRelease()` 用 `flag:'wx'`，`EEXIST` 时比字节、不一致即拒绝（绝不用 `flag:'w'` 覆盖冻结件）；`inspectFrozenRelease()` 只读预览 create/reuse/conflict；写配置前 `ensureUnchanged()` 比对本次运行开始时的字节，被别人改过就拒写。夹具含脚本级端到端（把插件代码复制到临时安装根，真实跑 `--upgrade --apply`、复跑、篡改后拒写）。
 
-**归档**：round2 改前件 `archive/rootcause_20261127_0b6dabe3/round2/INDEX.md`（7 个文件，编辑前字节 + sha256）。
+**归档**：round2 改前件 `archive/rootcause_20261127_archive-scope-17/round2/INDEX.md`（7 个文件，编辑前字节 + sha256）。
 ⚠️ round1 的 `install.mjs` 仍是**重建件**（本轮仍然没有可回核的原件），**没有**因为再做了一轮就把它追认成真改前件 —— `round2/` 里的 `install.mjs` 才是这次编辑前的真实字节。
 
 **未做**：仍然未部署、未重装、未重启、未做真机探针；55/55 是离线夹具读数。
@@ -287,12 +291,12 @@ CUMULATIVE-DELTA: 2026-11-27（共享文档维修）：新增 §14（首次真�
 - 前置重定向先剥再看；剥不干净 ⇒ `redirect-unprovable` 拒绝。替换体 fail-closed；`2>&1` 这类不误拆。
 - PowerShell 脚本块 `{…}` 按引号感知提取；块内出现硬拒绝词、嵌套块、圆括号、`$(`、反引号或解释器 ⇒ 拒；纯过滤叶子与空块放行；其余块 fail-closed。
 - 8 处 runtime 提示文案由 0b 那轮统一过一套口径。它们只改字符串，不改判定表。
-- 安全语义基线：冻结版 `catalog-core.mjs` `588040aa…` 独立验收 **78 项**通过，另有 47 条历史命令对照 0 mismatch 与 10 项对照通过（`temp/catalog_r11_freeze_459de28f.md`）。此后只允许纯字符串与最小接线改动。
+- 安全语义基线：冻结版 `catalog-core.mjs` `588040aa…` 独立验收 **78 项**通过，另有 47 条历史命令对照 0 mismatch 与 10 项对照通过（`temp/catalog_r11_freeze_archive-author-07.md`）。此后只允许纯字符串与最小接线改动。
 - ⛔ **三条非声明**：这不是完整 shell parser · 这不是操作系统隔离 · `unknown` 只表示「判不了」，不表示安全。
 
 ### 14.2 首次真机验证（R402）在本插件里的位置
 
-- 许可链在 [tool_first_run.py](<../../AutoDL实验/tool/tool_first_run.py>)：`prepare` 产出不可变请求与完整 `notice_text`；`authorize` 只从宿主日志重放真人批准；`claim` 严格 `O_EXCL`；执行唯一入口仍是 `tool_exec.py --exp … --action … --execute`。规则正文见 [TOOL_CATALOG.md §3.5](<../../AutoDL实验/框架/TOOL_CATALOG.md>)。
+- 许可链在 tool_first_run.py（未收录的原项目材料：`../../AutoDL实验/tool/tool_first_run.py`）：`prepare` 产出不可变请求与完整 `notice_text`；`authorize` 只从宿主日志重放真人批准；`claim` 严格 `O_EXCL`；执行唯一入口仍是 `tool_exec.py --exp … --action … --execute`。规则正文见 TOOL_CATALOG.md §3.5（旧版引用，参见[公开版相关说明](<../../../hosts/dsh/plugins/tool-catalog/README.md>)）。
 - 源码冻结 `tool_first_run.py` `63670eb0…` / `test_tool_first_run.py` `30ae7a03…`，测试 56/56（direct + discover 两条路径）【实测·2026-11-27 离线】。
 - 本插件**不参与**这条链：不产出许可、不核批准、不 claim、不 verify、不改计划。它只把 `tool_exec … --execute` 判成 `controlled` 放行。
 - ⛔ M12（飞书送达 + 2 分钟未否决）通道未接线；`authorize --via m12_timeout` 一律拒。沉默、未送达、超时都不是批准。
@@ -305,7 +309,7 @@ CUMULATIVE-DELTA: 2026-11-27（共享文档维修）：新增 §14（首次真�
 - ⇒ 「热加载成功 / 已 loaded」不能写成「新语义已在当前 root 生效」。行为变化要另有可核证据。
 - **scaffold 的可用性按 scope 区分**：0.2.4 的 scaffold schema 带 `required:false`，被宿主拒收（register 报 unsupported JSON schema）⇒ 在没有旧 handler 的会话里注册失败；主会话 `7621e` 仍是「旧工具 handler + 新 guard」。⛔ 不能用「注册失败」推断「旧工具都消失了」。
 - **真实 hook 证据（最终探针，2026-11-27）**：主会话 `09:49:30.597Z` 在 0.2.5 加载后用 `Write-Output 'tool_exec.py power_on …'`（纯字符串，不开机）触发新 guard 的 `direct-power-on` 拒绝，台账 `temp/tool_catalog_ledger/session-<UUID>.jsonl` **第 16 行**。旧实现会按 payload 放行 ⇒ 可区分新旧 guard。⚠️ 这不是远端或真实开机测试。更早 `09:47:05.524Z` 那次（第 15 行、0.2.4 守卫）只作历史。
-- **注册结果按 scope 读**：0.2.5 apply 后 `schemaFailuresAfterApply=0`，fresh scope（`ee3a8986…` / `685098bb…` / `b16da512…` / `0b6dabe3…`）与部署后新会话 `c0ff5dcb…`（`09:47:47Z`）的 `gap` / `scaffold` 都 `tool-registered`；root 旧 scope（`600eda1c…` / `7621e351…`）是「旧 handler 已注册的 duplicate 保留 + 新 guard」。
+- **注册结果按 scope 读**：0.2.5 apply 后 `schemaFailuresAfterApply=0`，fresh scope（`archive-scope-14…` / `archive-scope-15…` / `archive-scope-16…` / `archive-scope-17…`）与部署后新会话 `archive-scope-18…`（`09:47:47Z`）的 `gap` / `scaffold` 都 `tool-registered`；root 旧 scope（`archive-author-10…` / `archive-author-06…`）是「旧 handler 已注册的 duplicate 保留 + 新 guard」。
 
 **改前件**：`install/dsh-tool-catalog/archive/DESIGN_20261127_改前_首次验证与守卫边界.md`（25,270 B · `868BB0C8…`）。本文件与 [README.md](<README.md>) 由同一文档 owner 维护。
 

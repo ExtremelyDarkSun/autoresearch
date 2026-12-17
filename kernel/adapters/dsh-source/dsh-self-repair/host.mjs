@@ -1,4 +1,4 @@
-// GENERATED-BY: session-1f481e84 的自修链路实现子会话（DSH agent，2026-12-01）
+// GENERATED-BY: archive-author-08 的自修链路实现子会话（DSH agent，2026-12-01）
 // LAST-EDIT: 同会话首版。
 // PURPOSE: 宿主端口层：把「真实的 Loader / profile 配置 / 工具作用域 / 声明测试 / 持久日志」封装成
 //          可注入端口，供 core.mjs 的组合接口驱动。所有能力都走公开接口：

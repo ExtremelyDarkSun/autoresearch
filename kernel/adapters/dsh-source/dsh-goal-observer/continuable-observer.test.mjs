@@ -1,4 +1,4 @@
-// GENERATED-BY: session-d235e57c (2026-11-21)
+// GENERATED-BY: archive-author-02 (2026-11-21)
 // LAST-EDIT: 2026-12-12 r485：取消后重新登记等实际 spawn，不改次数/取消/超时判据。
 // CUMULATIVE-DELTA: r485：整组失败 1!==2 后，确认 pre-step 与持久化后发送不同步；
 //   复用 untilSpawned 的 6 秒上限，超限仍失败；生产实现未改。
@@ -22,7 +22,7 @@
 //   写盘点宿主复核 / 写盘前出现新版本 / hold+盘面健康（同 child、换 child 各正反例）/ 健康行 child 冲突（旧池不跑也不写回）；
 //   （真实池）新实例本轮写回并冷续接；冻结按池隔离（热重载副本能正常写新墓碑）。⛔ 未部署、未跑真实实验；cwd 一律仓库根。
 //   改前件 archive/research_progress_20261129/continuable-observer.test.mjs（逐字节一致，sha256 c1e5dea5…），未覆盖既有用例。
-// PREVIOUS-LAST-EDIT: DSH agent session-d8eb689259a0 的测试子会话（2026-11-29）。按用户新口径改测试，不删用例：
+// PREVIOUS-LAST-EDIT: DSH agent archive-author-22 的测试子会话（2026-11-29）。按用户新口径改测试，不删用例：
 //   **沉默只放权推进，不批准申请；不推进不得作为超时默认。** 所有 ask 超时一律 allowed=false / continueWork=true，
 //   普通送达项 verdict=delegated-progress、selectedOption=null（不再有「按默认处理 / 按第一项执行 / 已允许」）；
 //   线上提交、重启授权、不可解析选项、payload 截断、送达失败/未确认、事件落盘失败只拦各自申请，仍继续权限内工作。
@@ -31,10 +31,10 @@
 //   askDefaultPlan / 卡片与回退文本文案 / 超时 source 形状 / 事件字段等场景；③头部留痕。
 //   ⛔ 未部署、未真发飞书、未跑实验；只跑离线 node --test（本套 77/77；日志 temp/goal_observer_verification/observer-delegated-progress-20261129.log）。
 //   改前件 archive/progress-default-20261129/continuable-observer.test.mjs（逐字节一致，sha256 416ba7d2…），未覆盖。
-// PREVIOUS-LAST-EDIT: session-<UUID> 的维护子会话（DSH agent，2026-11-28 11:2x +08:00）。问人链路联动修复批（离线四套 109/109；log temp/goal_observer_verification/observer-ask-link-20261128_3fc625f2.txt）：更新旧断言（永不代批收窄为重启授权/线上提交，花钱/注册/绑卡/验证码/开关机改为确认送达后可默认；receipt 改 close + 严格外层 JSON/inner.data.message_id；ask 状态改多条并记录 events.jsonl），并新增 18 条回归：跨轮只投一次、自动来源（status-review/plugin:tool-catalog 等）不取消、真人 user 取消为 handled、并发 ask 互不吞、同 q 不同 options 并存、revision 变化不投、回执事件可读、exit0 无 message_id 不默认、持久写失败不静默批准、暂停→同 revision 重 arm 旧 timeout 作废、热重载拒旧实例、终态去重、长问题尾部金额/截断、pendingAsks 传观察者、材料优先声明、暂停/卸载 identity 语义、普通提交/注册工具/安全关机负例、card 失败回退 text 必须带完整有序 options（含第一项金额）、text 超安全上界截断则禁默认。此前（2026-11-27 P2-1 闭合）：
+// PREVIOUS-LAST-EDIT: session-<UUID> 的维护子会话（DSH agent，2026-11-28 11:2x +08:00）。问人链路联动修复批（离线四套 109/109；log temp/goal_observer_verification/observer-ask-link-20261128_archive-author-05.txt）：更新旧断言（永不代批收窄为重启授权/线上提交，花钱/注册/绑卡/验证码/开关机改为确认送达后可默认；receipt 改 close + 严格外层 JSON/inner.data.message_id；ask 状态改多条并记录 events.jsonl），并新增 18 条回归：跨轮只投一次、自动来源（status-review/plugin:tool-catalog 等）不取消、真人 user 取消为 handled、并发 ask 互不吞、同 q 不同 options 并存、revision 变化不投、回执事件可读、exit0 无 message_id 不默认、持久写失败不静默批准、暂停→同 revision 重 arm 旧 timeout 作废、热重载拒旧实例、终态去重、长问题尾部金额/截断、pendingAsks 传观察者、材料优先声明、暂停/卸载 identity 语义、普通提交/注册工具/安全关机负例、card 失败回退 text 必须带完整有序 options（含第一项金额）、text 超安全上界截断则禁默认。此前（2026-11-27 P2-1 闭合）：
 // PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话（DSH agent，2026-11-27 18:1x +08:00）。复核第二轮 P1-1：补三条用例（无=字符串/`{key,label}`/缺 key 的标签都要识别红线且卡片参数不丢标签；读不出标签的选项一律需真人；原始 options 的红线送达成功后仍永不代批且发送参数保留原标签）。⛔ 未改既有用例。改前件 archive/rootcause_20261127_0c6fc9d1_round4/。
 // PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话（DSH agent，2026-11-27 17:1x +08:00）。按独立复核 P1/P2 补七条聚焦用例（金额/关机写法逐字、options-only 红线解析与送达后不代批、金额类送达后不代批、无来源消息时 outcome=null 与 previousInstruction.outcome=null、有来源消息的回归锁）。⛔ 未改既有用例。改前件 archive/rootcause_20261127_0c6fc9d1/。
-// PREVIOUS-LAST-EDIT: session-459de28f（子会话，2026-11-27）。主复核批：维修任务并入 enter decision（不只写 session）、next 只调一次、ask 红线分类（requiresHuman/旧式文本识别）与送达门控（未送达不代批）、已确认送达才默认允许。改前件 archive/rootcause_20261127_459de28f/。
+// PREVIOUS-LAST-EDIT: archive-author-07（子会话，2026-11-27）。主复核批：维修任务并入 enter decision（不只写 session）、next 只调一次、ask 红线分类（requiresHuman/旧式文本识别）与送达门控（未送达不代批）、已确认送达才默认允许。改前件 archive/rootcause_20261127_archive-author-07/。
 // PURPOSE: 观察者续接接线、JSON重试、专题键、问人通道、身份持久化、证据面保真与故障维修路径回归。
 // ORIGIN: 现行观察者generate和parseDecision公开接口。
 // CUMULATIVE-DELTA: 2026-11-29（结果导向的研究进展）：新增 5 条 —— ①实际 observerInput 输入策略（note 的实验优先与阻碍核查、材料 guidance 进入输入、旧默认清单不在）；②实际 pre-step 交付的等待式回退文本；③正反例：具体实验/真实作业等待/指向障碍的准备型指令原样保留，只有原地等待回退；④故障维修任务同步口径；⑤负例：上层强制（真机验证/预算/重启/线上提交/受控入口）没有被新口径放宽。
@@ -332,7 +332,7 @@ test('身份落盘-冷恢复：成功轮后写 identity.json，新实例 restore
  assert.equal(f2.runs[0].key,observerKey(topicGoal));
 });
 
-// ══════════════ 2026-11-27 根因回归（session-459de28f）══════════════
+// ══════════════ 2026-11-27 根因回归（archive-author-07）══════════════
 function eventsAgent(events){
  const runs=[];const entries=new Map();
  const pool={retain:async()=>{},reset:async()=>{},isInternalMessage:()=>false,entries,durable:new Map(),

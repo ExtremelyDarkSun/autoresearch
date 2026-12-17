@@ -1,4 +1,4 @@
-// GENERATED-BY: session-2fabceeb 的修复实现子会话（DSH agent，2026-12-02）
+// GENERATED-BY: archive-author-04 的修复实现子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。真实续接池 + 假宿主子会话接口的端到端回归（主会话可独立重跑）：
 //   工具缺口/框架缺陷 → framework_repair.submit → 真实 `ctx.subagents.startContinuable` 派 child →

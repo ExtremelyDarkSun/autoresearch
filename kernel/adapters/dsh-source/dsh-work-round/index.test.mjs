@@ -1084,19 +1084,31 @@ test('重建 pending 的严格条件：Python status 缺 session / 缺 request /
 test('截短回执：只恢复同一调用的原始证明，压缩仍按替换后的编号判断', async () => {
   const first = await finishedAndAckedScenario()
   for (const mode of ['valid', 'wrong-step', 'wrong-range', 'error', 'conflict']) {
-    const events = structuredClone(first.events)
-    const original = events.find(e => e.seq === 7)
-    original.surfaceOp = 'append'
-    Object.assign(original.data, { turn: 1, step: 2 })
-    const replacement = structuredClone(original)
-    replacement.seq = 9
-    replacement.surfaceOp = { op: 'replace', startSeq: mode === 'wrong-range' ? 5 : 7, endSeq: 7 }
-    const text = original.data.message.content[0].text
-    replacement.data.message.content[0].text = mode === 'conflict' ? '{"ok":false}' : text.slice(0, 128) + '\n[truncated]'
-    if (mode === 'wrong-step') replacement.data.step++
-    if (mode === 'error') replacement.data.message.isError = true
-    events.push(replacement, { seq: 10, type: 'compaction/summary', data: { compactionId: 'overall', shadowedSeqs: [9] } }, {seq:11,type:'user/message',data:{source:{kind:'compact-checkpoint',compactionId:'overall'}},surfaceOp:{op:'replace',startSeq:9,endSeq:9}}, { seq: 12, type: 'compaction/end', data: { compactionId: 'overall' } })
-    const rebuilt = await harness({ events, surfaceSeqs: [0, 11], stateDir: path.join(first.h.dir, mode),
+    const events = []
+    const push = (type, data, surfaceOp) => events.push({ seq: events.length, time: events.length * 1000, type, data, surfaceOp })
+    const text = value => [{ type: 'text', text: value }]
+    const compress = (compactionId, shadowedSeqs) => {
+      const start = shadowedSeqs[0], end = shadowedSeqs.at(-1)
+      const content = text('This is an automatically generated checkpoint condensing an earlier span of the conversation to free up context. ' + compactionId)
+      push('compaction/start', { turn: 1, compactionId })
+      push('compaction/summary', { compactionId, shadowedSeqs, shadowedRange: { start, end }, summary: structuredClone(content) })
+      push('user/message', { source: { kind: 'compact-checkpoint', compactionId }, content }, { op: 'replace', startSeq: start, endSeq: end })
+      push('compaction/end', { turn: 1, compactionId })
+    }
+    push('user/message', {}, 'append')
+    compress('prior', [0])
+    push('assistant/message', { toolCalls: [{ id: 'call-finish' }] }, 'append')
+    push('tool/call', { turn: 1, step: 1, callId: 'call-finish', name: 'work_round', arguments: JSON.stringify(finishArgs) })
+    const result = value => ({ turn: 1, step: 1, message: { toolCallId: 'call-finish', source: { callId: 'call-finish' }, isError: false, content: text(value) } })
+    const raw = first.receipt
+    push('tool/result', result(raw), 'append')
+    push('user/message', {}, 'append')
+    const replacement = { ...result(mode === 'conflict' ? '{"ok":false}' : raw.slice(0, 128) + '\n[truncated]') }
+    if (mode === 'wrong-step') replacement.step++
+    if (mode === 'error') replacement.message.isError = true
+    push('tool/result', replacement, { op: 'replace', startSeq: mode === 'wrong-range' ? 5 : 7, endSeq: 7 })
+    compress('current', [3, 5, 9])
+    const rebuilt = await harness({ events, surfaceSeqs: [0, 12], stateDir: path.join(first.h.dir, mode),
       responses: (cmd, spec) => cmd === 'status' ? pendingStatusResponse() : cmd === 'ack-compaction' ? { ok: true, acked: ['r1'], scope: 'overall', trust: 'hmac', hmac_verified: true } : baseResponses(cmd, spec) })
     const status = JSON.parse(await rebuilt.tool().execute({ action: 'status', exp: 'e1' }, rebuilt.exec('call-status')))
     assert.equal(status.host_recovery.adopted_from_history, mode === 'valid', mode)

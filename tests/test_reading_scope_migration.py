@@ -1,4 +1,4 @@
-# GENERATED-BY: DSH subagent（parent session-61297eb7，align-r281-clean-repro 干净复现 lane）
+# GENERATED-BY: DSH subagent（parent archive-author-13，align-r281-clean-repro 干净复现 lane）
 # LAST-EDIT: 2026-12-12（开/接会话读取义务的适用语义迁移：专题目标/现状＋计划作者/机制进入 open 集）
 # PURPOSE: 定点测试「安装件里**实际读到的 target 与 sha**」与「schema1 现行 open 义务集合」：
 #          R10/R11 专题占位条目按 `{topic}` 换成具体专题路径并在文件缺失时拒绝；安装/布局校验在

@@ -7,7 +7,7 @@
 //   不改 install.mjs 的安装语义，只把这几段抽出来做成可测函数。
 // 2026-11-27 round3（实机部署时发现）：`replaceNameScalar` 现在把 `name:` 路径里的反斜杠归一成正斜杠 ——
 //   第一次 `--upgrade --apply` 把 `<LOCAL_ROOT> 原样写进单引号 YAML（虽然宿主能加载），
-//   但和旧条目写法不一致；归一后第二次 apply 纠正。见 archive/rootcause_20261127_0b6dabe3/round3/。
+//   但和旧条目写法不一致；归一后第二次 apply 纠正。见 archive/rootcause_20261127_archive-scope-17/round3/。
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'

@@ -5,8 +5,8 @@
 // PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话（DSH agent, 2026-11-27 15:5x +08:00）。同一页面统一同一安全读取上限：readProjectFile 把本次所用 maxBytes 记进记录，unchanged 按同一条记录的上限复核，任何字节变化仍拒发布。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-24 18:36 +08:00）。每轮短返回契约；来源省略与类型错误分别诊断，真实读取核验不放宽。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-24 15:5x +08:00）。按用户逐字「不要去进行字数或者行数超了之后的入history这种了，影响人的观看」：取消现状页 200 行 / 24 KiB 上限与超限拒收，只留 2 MiB 读取安全上限；删 STATUS_SIZE_GUIDANCE。
-// PREVIOUS-LAST-EDIT: session-7785612c（2026-11-22 17:40 +08:00）。首轮和增量均检查用户关注并在既有 suggestions 必回意见，不新增机械阻断。
-// PREVIOUS-LAST-EDIT: session-2a86b77b 主会话（2026-11-22 00:19 +08:00）。现状页字节上限恢复为用户已批准的24KiB；超限报错区分派审前程序检查与审阅意见，并给一次性整理指引。
+// PREVIOUS-LAST-EDIT: archive-author-09（2026-11-22 17:40 +08:00）。首轮和增量均检查用户关注并在既有 suggestions 必回意见，不新增机械阻断。
+// PREVIOUS-LAST-EDIT: archive-author-01 主会话（2026-11-22 00:19 +08:00）。现状页字节上限恢复为用户已批准的24KiB；超限报错区分派审前程序检查与审阅意见，并给一次性整理指引。
 // PURPOSE: 专题报告提交的版本绑定、来源包、审阅、增量并入整页、页面精简、改动留痕和不可覆盖快照。
 // ORIGIN: none
 // CUMULATIVE-DELTA: 2026-11-29（事件式提交的去重与不重试）：用户批准「默认继续研究不默认发报告」。

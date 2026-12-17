@@ -1,4 +1,4 @@
-// GENERATED-BY: session-2a86b77b 主会话（2026-11-22 10:3x +08:00）
+// GENERATED-BY: archive-author-01 主会话（2026-11-22 10:3x +08:00）
 // LAST-EDIT: 2026-12-10，安装器和 profile 均放独立临时仓库，核发行字节、回执/备份哈希与 install 入口兼容。
 // PREVIOUS-LAST-EDIT: DSH agent 的框架维护子会话（2026-11-29）。release 打包扩到 3 个模块（加 framework-input.mjs），
 //   新增一条回归：真实 import release 副本，验证相对导入生效、guidance 是本轮新值、projectRoot 仍是仓库根、

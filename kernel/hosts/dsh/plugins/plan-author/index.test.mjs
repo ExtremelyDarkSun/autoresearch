@@ -1,12 +1,13 @@
 // GENERATED-BY: 上游生成会话（身份已脱敏） (DSH agent, 2026-11-28)
-// LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
+// LAST-EDIT: 2026-12-16 独立派工跟随父请求。此前： 2026-12-16 追加独立只读首审派工。此前： DSH agent（2026-12-15 +08:00）。追加动态门 isPluginEnabled 用例：停用拒绝/提示为空/不派子会话，重新启用同实例同身份续接。
+// PREVIOUS-LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
 //   新增两条针对性回归：①分工口径落到工具说明/父会话提示/loaded.json；②【职责边界】每轮都发（第二轮也带，
 //   覆盖旧首轮要求）。既有身份、续接、只读空工具表、落盘、投影测试一律不改。
 // PURPOSE: 离线验证插件接线：工具挂载、首轮独立会话、同工作流续接、只读空工具表、
 //          并发拒绝、失败保留身份、热重载冷恢复同一 childId、恢复不了直接拒、落盘失败不当成功。
 //          不联网、不调用真实模型、不写研究文件（只在 temp/plan-author-tests 下建夹具目录）。
 // ORIGIN: install/dsh-plan-author/index.mjs 的真实工具与续接池接线。
-// CUMULATIVE-DELTA: 本版 +2 例（分工口径、每轮边界覆盖旧要求）；初版 19 例保留。
+// CUMULATIVE-DELTA: 工作区派工按父会话实时路由，保持角色隔离。此前： 审计只派工，独立池及任期复核，不登记。此前： 本版 +2 例（分工口径、每轮边界覆盖旧要求）；初版 19 例保留。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -29,7 +30,8 @@ async function harness(options = {}) {
   const host = createHost({ ...options, root });
   // 夹具的 profileDir 是临时目录、本机也不保证有宿主 profile：离线基线**一律**用 defineTool 替身，
   // 不探测本机 profile（否则「离线」会隐含依赖某台机器装了 @deepseek-ai/dsh-tools）。
-  const dependencies = { continuationSdk: host.sdk, defineTool: options.defineTool ?? defineToolStandIn };
+  const dependencies = { parentRoute: options.parentRoute, auditBinding: options.auditBinding, continuationSdk: host.sdk, defineTool: options.defineTool ?? defineToolStandIn,
+    ...(typeof options.isPluginEnabled === 'function' ? { isPluginEnabled: options.isPluginEnabled } : {}) };
   await apply(host.ctx, {
     // 本插件出厂关闭（移植差异）：测试必须显式打开，否则什么都不挂。
     enabled: true,
@@ -633,6 +635,40 @@ test('投影失败不假完整：sha 与正文不符时只给警告，不投全�
   assert.ok(!text.includes(body), 'sha 不符时不得把正文当完整方案投放');
 });
 
+test('动态开关｜停用方案作者：工具挂载但明确拒绝、提示为空、不派子会话；重新启用同实例同身份续接', async () => {
+  let enabled = false;
+  const calls = [];
+  const h = await harness({ isPluginEnabled: (id, agent) => { calls.push({ id, sessionId: agent?.session?.id }); return enabled; } });
+  assert.ok(h.tool, '停用是逻辑门，不卸载已挂载工具');
+  assert.equal(h.sectionText('plan-author'), '', '停用时方案作者提示投影为空');
+  assert.equal(h.sectionText('plan-author-current-plan'), '', '停用时当前方案投影也为空');
+  await assert.rejects(() => h.invoke(h.host.args()), /方案作者已被当前作用域停用|PLAN_AUTHOR_DISABLED/);
+  assert.equal(h.host.starts.length, 0, '停用不得派作者子会话');
+  assert.ok(calls.some(call => call.id === 'plan-author' && call.sessionId === 'root-plan'));
+  // 重新启用：同一实例直接可用，无需重载或重新 apply。
+  enabled = true;
+  assert.match(h.sectionText('plan-author'), /研究框架/);
+  const first = JSON.parse(await h.invoke(h.host.args()));
+  assert.equal(first.ok, true);
+  assert.equal(first.plan_version, 'v1');
+  assert.equal(h.host.starts.length, 1);
+  assert.match(h.sectionText('plan-author-current-plan'), /版本：v1/);
+  // 再次停用：已有工作流身份保留且不能派发；重新启用后仍续接同一 childId 到 v2。
+  enabled = false;
+  const args2 = h.host.args();
+  args2.design.baseline_version = 'v1';
+  await assert.rejects(() => h.invoke(args2), /方案作者已被当前作用域停用|PLAN_AUTHOR_DISABLED/);
+  assert.equal(h.host.starts.length, 1, '停用时不得新建或派发子会话');
+  assert.equal(h.sectionText('plan-author-current-plan'), '');
+  enabled = true;
+  const args3 = h.host.args();
+  args3.design.baseline_version = 'v1';
+  const second = JSON.parse(await h.invoke(args3));
+  assert.equal(second.plan_version, 'v2');
+  assert.equal(second.conversation.sessionId, first.conversation.sessionId, '重新启用后仍是同一续接身份');
+  assert.equal(h.host.starts.length, 1);
+});
+
 /** 可选对照用例的跳过原因：默认不探测本机 profile，必须显式打开并且本机能解析到官方包才跑。 */
 function realDefineToolSkip() {
   if (!REAL_DEFINE_TOOL) return '默认跳过：这是可选对照，设 PLAN_AUTHOR_REAL_DEFINE_TOOL=1 才跑（不参与离线基线）';
@@ -654,4 +690,48 @@ test('可选对照：用本机真实 @deepseek-ai/dsh-tools 再跑一轮（默�
   const payload = JSON.parse(await h.invoke(h.host.args()));
   assert.equal(payload.ok, true);
   assert.deepEqual(payload.conversation.tools, []);
+});
+
+
+test('作者、审计按当前主请求派工，切换 API 不复用旧路由或静默换作者', async t=>{
+  const {parentRoute}=await import('../workspace-host/index.mjs');
+  const h=await harness({agentOptions:{provider:'fixed',model:'stale'},parentRoute,auditBinding:()=>1});
+  t.after(h.dispose);
+  const parent=h.host.parent;
+  parent.options={provider:'created',model:'old'};
+  assert.deepEqual(parentRoute(parent),parent.options);
+  let config={provider:'one',model:'alpha',maxTokens:123};
+  parent.session.requestHeader=()=>({config});
+  await h.invoke(h.host.args());
+  assert.deepEqual(h.host.startSpecs.at(-1).agentOptions,{provider:'one',model:'alpha'});
+  config={provider:'two',model:'beta'};
+  await assert.rejects(h.invoke(h.host.args()),/模型路由已变化/);
+  const audit=h.host.definitions.get('request_plan_audit');
+  await audit.execute({topic:'demo',plan_id:'line',materials:'离线测试'},{agent:parent,signal:new AbortController().signal});
+  assert.deepEqual(h.host.startSpecs.at(-1).agentOptions,config);
+  config={provider:'three',model:'gamma'};
+  await assert.rejects(audit.execute({topic:'demo',plan_id:'line',materials:'同案复审'},{agent:parent,signal:new AbortController().signal}),/路由已变化/);
+  assert.equal(h.host.starts.length,2);
+  config={model:'partial'};
+  assert.throws(()=>parentRoute(parent),/不派工/);
+  assert.equal(h.host.starts.length,2);
+});
+
+test('独立首审不继承作者上下文，同案续接，拒绝无绑定及子会话',async t=>{
+  const h=await harness({auditBinding:(_agent,topic)=>topic==='demo'?1:null});
+  t.after(h.dispose);
+  const audit=h.host.definitions.get('request_plan_audit');
+  const input={topic:'demo',plan_id:'design-1',materials:'离线派工夹具'};
+  const exec={agent:h.host.parent,signal:new AbortController().signal};
+  await assert.rejects(audit.execute({...input,topic:'other'},exec),/未绑定/);
+  await assert.rejects(audit.execute(input,{...exec,agent:h.host.submit}),/作用域/);
+  await h.invoke(h.host.args());
+  const first=JSON.parse(await audit.execute(input,exec));
+  const again=JSON.parse(await audit.execute(input,exec));
+  assert.equal(h.host.starts.length,2);
+  assert.notEqual(first.child_session,h.host.starts[0]);
+  assert.equal(first.child_session,again.child_session);
+  assert.equal(again.registered,false);
+  assert.equal(again.authorized,false);
+  assert.deepEqual(h.host.modelTools.at(-1).tools,['glob','grep','read']);
 });

@@ -14,7 +14,7 @@ import { continuationKey } from './observer-continuation.mjs'
 import { createQuestionHandoffProvider } from './question-handoff-provider.mjs'
 
 const PREFIX = '[观察者]'
-const WS = 'C:\\Program Files\\agent\\kaggle_competition\\temp\\observer-handoff-wiring-round49\\ws'
+const WS = 'C:\\workspace\\observer-handoff-wiring-round49\\ws'
 const SESSION = 'session-a'
 const TOPIC = 't1'
 

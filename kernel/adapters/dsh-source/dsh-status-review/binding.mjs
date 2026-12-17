@@ -1,5 +1,5 @@
-// GENERATED-BY: session-d235e57c (2026-11-21)
-// LAST-EDIT: session-d235e57c（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
+// GENERATED-BY: archive-author-02 (2026-11-21)
+// LAST-EDIT: archive-author-02（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
 // PURPOSE: 只读查询当前会话有效专题绑定，不扫描其它专题。
 // ORIGIN: topics.py 的 topics/topic_sessions 模式。
 // CUMULATIVE-DELTA: 初版，精确会话ID、当前代际、open任期，缺库为空。

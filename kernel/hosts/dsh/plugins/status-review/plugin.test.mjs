@@ -1,5 +1,6 @@
 // GENERATED-BY: DSH agent（r98-status-publication，2026-12-10 +08:00）
-// LAST-EDIT: DSH agent（r105-status-write-fix，2026-12-11 +08:00）。假宿主改成「**真的在执行工具前先问 guard**」：
+// LAST-EDIT: 2026-12-16 主请求路由切换与续接回归。此前： DSH agent（2026-12-15 +08:00）。追加动态门 isPluginEnabled 用例：停用提交/提示/催审但保留安全守卫，审阅中途停用不写面不发布，关注核对在途停用不投递迟到提示，重新启用可恢复。
+// PREVIOUS-LAST-EDIT: DSH agent（r105-status-write-fix，2026-12-11 +08:00）。假宿主改成「**真的在执行工具前先问 guard**」：
 //   scribe 的每一次 write/edit 都先走子会话 scope 的 guard，返回文案就不落盘（宿主语义），并记下这次调用。
 //   因此这里的「越界写」不再靠事后目录比对才被发现 —— 越界写目标在执行前就被拒、字节不变；
 //   绕过工具层的直接落盘只作为**检测**层的边界探针（不声称隔离了所有 Node/脚本）。
@@ -280,7 +281,7 @@ async function makeHost(project, options = {}) {
     logger: { info() {}, warn() {} },
     subagents: {
       async startContinuable(spec) {
-        starts.push({ childId: spec.childId, allow: spec.request?.toolFilter?.allow ?? [], toolFilterPresent: spec.request?.toolFilter !== undefined, prompt: spec.request?.prompt?.[0]?.text ?? '' })
+        starts.push({ route:spec.request.agentOptions, childId: spec.childId, allow: spec.request?.toolFilter?.allow ?? [], toolFilterPresent: spec.request?.toolFilter !== undefined, prompt: spec.request?.prompt?.[0]?.text ?? '' })
         const child = await materialize(spec.childId, spec.request?.toolFilter?.allow ?? [])
         child.work = Promise.resolve().then(() => drive(child, spec.request.prompt[0].text))
         child.work.catch(() => {})
@@ -301,7 +302,7 @@ async function makeHost(project, options = {}) {
   await apply(
     ctx,
     { enabled: true, projectRoot: project.root, profileDir: path.join(project.root, 'profile'), ...options.config },
-    { defineTool: definition => definition, continuationSdk: sdk },
+    { parentRoute:options.parentRoute, defineTool: definition => definition, continuationSdk: sdk, ...(typeof options.isPluginEnabled === 'function' ? { isPluginEnabled: options.isPluginEnabled } : {}) },
   )
   const tool = definitions.get(TOOL)
   assert.ok(tool, 'submit_topic_report 必须真的注册到宿主工具面')
@@ -679,4 +680,125 @@ test('安全｜审阅中途取消 ⇒ 不发布、不缓存失败', async () => 
   await assert.rejects(() => running, /取消|abort|中断/i)
   assert.deepEqual((await fs.readdir(path.join(project.root, STORE)).catch(() => [])).filter(n => !n.endsWith('.tmp')), [], '取消不得发布任何快照')
   assert.ok(host.interrupts.length >= 1, '取消要真的发停止信号')
+})
+
+// ───────────────────────── 动态开关 ─────────────────────────
+test('动态开关｜停用报告自动化：提交明确拒绝、提示停用、催审停止，但安全守卫仍挂载；重新启用可提交', async () => {
+  const project = await makeProject()
+  const before = await fs.readFile(path.join(project.root, project.pagePath), 'utf8')
+  const edited = before.replace('- 本轮未改：等下一轮主实验', '- 停用后重新启用：本轮增量已审并发布')
+  let enabled = false
+  const gateCalls = []
+  const host = await makeHost(project, {
+    scripts: [{ reads: [project.evidence], page: edited, edits: [{ action: 'compress', location: '§5', reason: '并入本轮增量', infoLoss: '不丢读数与条件' }] }],
+    isPluginEnabled: (id, agent) => { gateCalls.push({ id, sessionId: agent?.session?.id }); return enabled },
+  })
+  // 安全守卫必须仍然挂载：停用报告自动化不能变成无审发布。
+  assert.equal(host.guards.length, 1, '停用时仍须挂载 present/写面安全 guard')
+  const denied = await host.guards[0]({ agent: host.parent, name: 'present', arguments: { files: [{ path: project.pagePath }] } })
+  assert.match(denied, /未审页面本体不能通过present发布/)
+  // 提交被明确拒绝，不派 scribe、不生成快照。
+  await assert.rejects(() => host.submit(baseArgs(project)), /报告自动化已停用|不能提交报告/)
+  assert.equal(host.starts.length, 0)
+  assert.deepEqual((await fs.readdir(path.join(project.root, STORE)).catch(() => [])).filter(name => !name.endsWith('.tmp')), [])
+  // 系统提示明确告知不可提交、仍需审阅。
+  const section = host.sections.find(item => item.name === 'status-review')
+  assert.ok(section, 'status-review 系统提示仍挂载')
+  assert.match(section.text(), /已停用.*不能提交报告.*仍需审阅/s)
+  // 停用时轮末不跑关注核对、不催审。
+  await fs.writeFile(path.join(project.root, project.pagePath), edited)
+  for (const stop of host.handlers.get('agent/turn-stopping') ?? []) await stop({ agent: host.parent, signal: new AbortController().signal })
+  assert.equal(host.steered.length, 0)
+  assert.equal(host.starts.length, 0)
+  assert.ok(gateCalls.some(call => call.id === 'status-review' && call.sessionId === 'root-a'))
+  // 重新启用：同一插件实例直接恢复提交与发布，无需重载或重新 apply。
+  enabled = true
+  const text = await host.submit(baseArgs(project))
+  assert.equal(host.starts.length, 1)
+  assert.match(text, /审阅会话/)
+  const entries = (await fs.readdir(path.join(project.root, STORE))).filter(name => !name.endsWith('.tmp'))
+  assert.equal(entries.length, 1)
+})
+
+test('动态开关｜关注核对在途停用：迟到关注提示与轮末催审都不再投递', async () => {
+  const project = await makeProject()
+  const human = '请核对本批关注的页面来源'
+  const answer = '已核对本批关注'
+  let enabled = true
+  const focus = data => {
+    const [m] = data.messages
+    return {
+      batch_id: data.batchId, status_sha256: data.status.sha256, reply_sha256: data.reply.sha256,
+      decisions: [{
+        kind: 'new', item_id: null, message_ids: [m.id], summary: m.text,
+        quotes: [{ message_id: m.id, quote: m.text }],
+        page_quote: '分母 10 题，可复算命令', response_quote: answer, missing: '核实页面是否补上来源',
+      }],
+    }
+  }
+  const host = await makeHost(project, {
+    isPluginEnabled: (id, agent) => { assert.equal(id, 'status-review'); return enabled },
+    scripts: [{ afterReads() { enabled = false }, focus }],
+  })
+  const events = host.parent.session.events
+  const push = (type, data) => events.push({ type, data, time: Date.now(), seq: events.length + 1 })
+  const content = text => [{ type: 'text', text }]
+  push('user/message', { role: 'user', id: randomUUID(), source: { kind: 'user' }, content: content(human) })
+  push('assistant/message', { message: { content: content(answer) } })
+  for (const stop of host.handlers.get('agent/turn-stopping')) await stop({ agent: host.parent, signal: new AbortController().signal })
+  assert.equal(host.starts.length, 1, '停用前已开始的关注检查不得重派')
+  assert.equal(host.steered.length, 0, '停用后迟到的关注提示与催审都不得注入')
+  await assert.rejects(fs.stat(path.join(project.root, 'AutoDL实验/框架/state/status_review_focus', project.topic, 'state.json')), { code: 'ENOENT' }, '停用后不得写关注状态')
+})
+
+test('动态开关｜审阅中途停用：写面被拒、发布前复检失败，不产生快照', async () => {
+  const project = await makeProject()
+  const before = await fs.readFile(path.join(project.root, project.pagePath), 'utf8')
+  let enabled = true
+  const host = await makeHost(project, {
+    scripts: [{ reads: [project.evidence], page: before.replace('装置已通', '装置已通（动态门停用）'), afterReads() { enabled = false }, edits: [{ action: 'compress', location: '§2', reason: '更新结果', infoLoss: '不丢' }] }],
+    isPluginEnabled: () => enabled,
+  })
+  await assert.rejects(() => host.submit(baseArgs(project)), /报告自动化已停用|绑定|交接|换代/)
+  assert.equal(host.starts.length, 1)
+  assert.equal(host.writes.length, 1)
+  assert.equal(host.writes[0].denied, true, '停用后审阅者不得再写现状页')
+  assert.match(host.writes[0].denial, /原会话|专题|绑定/)
+  assert.equal(await fs.readFile(path.join(project.root, project.pagePath), 'utf8'), before, '页面字节不得改变')
+  assert.deepEqual((await fs.readdir(path.join(project.root, STORE)).catch(() => [])).filter(name => !name.endsWith('.tmp')), [], '停用后不得发布任何快照')
+})
+
+
+test('父路由：scribe 和关注检查不换人、不缓存未派工的路由拒绝',async t=>{
+  const {parentRoute}=await import('../workspace-host/index.mjs')
+  const project=await makeProject()
+  const page=await fs.readFile(path.join(project.root,project.pagePath),'utf8')
+  const scribe=n=>({reads:[project.evidence],page:page.replace('装置已通',`装置已通（${n}）`),
+    edits:[{action:'compress',location:'§2',reason:'更新结果',infoLoss:'不丢'}]})
+  const answer='结论只限单臂样本，不推断跨机效果。'
+  const focus=data=>({batch_id:data.batchId,status_sha256:data.status.sha256,reply_sha256:data.reply.sha256,
+    decisions:data.messages.map(m=>({kind:'new',item_id:null,message_ids:[m.id],summary:m.text,quotes:[{message_id:m.id,quote:m.text}],page_quote:'分母 10 题，可复算命令',response_quote:answer,missing:''}))})
+  const host=await makeHost(project,{parentRoute,config:{agentOptions:{provider:'fixed',model:'stale'}},scripts:[scribe(1),{focus},scribe(2)]})
+  const a={provider:'A',model:'a'}, b={provider:'B',model:'b'}
+  let config=a
+  host.parent.options={provider:'created',model:'initial'}
+  host.parent.session.requestHeader=()=>({config})
+  const turn=async text=>{
+    const events=host.parent.session.events
+    const push=(type,data)=>events.push({type,data,time:Date.now(),seq:events.length+1})
+    push('user/message',{role:'user',id:randomUUID(),source:{kind:'user'},content:[{type:'text',text}]})
+    push('assistant/message',{message:{content:[{type:'text',text:answer}]}})
+    for(const stop of host.handlers.get('agent/turn-stopping')) await stop({agent:host.parent,signal:new AbortController().signal})
+    push('turn/end',{reason:{kind:'completed'}})
+  }
+  await host.submit(baseArgs(project)); await turn('请只比较单臂样本的结果')
+  assert.deepEqual(host.starts.map(s=>s.route),[a,a]);config=b
+  const next={...baseArgs(project),summary:'更新样本说明，仍限单臂'}
+  await assert.rejects(host.submit(next),error=>{t.diagnostic('scribe '+error.message);return error.code==='REVIEW_ROUTE_MISMATCH'})
+  await turn('请再次核对样本条件')
+  const {readFocusState}=await import('./focus.mjs')
+  const errors=Object.values((await readFocusState(project.root,project.topic)).hooks).map(x=>x.error).filter(Boolean)
+  t.diagnostic('focus '+JSON.stringify(errors));assert.match(errors.join(' '),/模型路由已变化/)
+  assert.equal(host.starts.length,2);assert.equal(host.messages.length,0);assert.equal(host.interrupts.length,0)
+  config=a;await host.submit(next);assert.equal(host.messages[0].id,host.starts[0].childId)
 })

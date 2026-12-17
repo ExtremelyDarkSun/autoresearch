@@ -1,4 +1,4 @@
-// GENERATED-BY: session-1f481e84 的自修链路实现子会话（DSH agent，2026-12-01）
+// GENERATED-BY: archive-author-08 的自修链路实现子会话（DSH agent，2026-12-01）
 // LAST-EDIT: 同会话首版。
 // PURPOSE: 纯逻辑层正反例：条目定位/定点改写（含引号 id 与折行 name）、归属分类、条件指纹、
 //          探针比较（nonce 不等于新实现）、可区分性、结论判定、适配器声明白名单、请求归一化、权限闸。

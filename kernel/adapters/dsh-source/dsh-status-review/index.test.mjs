@@ -4,9 +4,9 @@
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-25 +08:00）。增加未改页面、失败后新原话及只读关注检查的接线回归。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-24 18:36 +08:00）。三次省字段不发布不自动重试，同身份显式重提恢复。
 // PREVIOUS-LAST-EDIT: DSH agent (2026-11-22)。新增未绑定写入和交接后拒绝的工具接线回归。
-// PREVIOUS-LAST-EDIT: session-d235e57c (2026-11-21 19:46 +08:00)。跨代停止未确认、提示抑制与恢复的接线回归。
-// PREVIOUS-LAST-EDIT: session-d235e57c (2026-11-21)。原生续接接线、预算重建和历史read反例。
-// PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
+// PREVIOUS-LAST-EDIT: archive-author-02 (2026-11-21 19:46 +08:00)。跨代停止未确认、提示抑制与恢复的接线回归。
+// PREVIOUS-LAST-EDIT: archive-author-02 (2026-11-21)。原生续接接线、预算重建和历史read反例。
+// PREVIOUS-LAST-EDIT: archive-author-02（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
 // LAST-EDIT: DSH agent（2026-11-29 14:32 +08:00）。事件式提交的接线回归：相同已通过请求复用原回执与链接（不派scribe、不新建快照、force_full 不破例）、scribe 改页后用改后页面 key 命中、快照 source.md 被改后必须重派、相同失败不因摘要措辞/force_full/删证据重派而真实补证据可再审、scribe 改页后失败同参数重提不重派、热重载后从持久回执恢复（同 root 重新 apply；换主会话或改 source 不恢复）、取消与停止未确认不被去重抢先、轮末一次软提示、present 拒绝文案不催重交。三条「同输入立刻重提成功」的旧用例改成「先真实修复再提」，未削弱既有安全断言。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。新增「旧页未手改、只交 summary 增量」接线回归：提示必须带增量、并入后直接发布、回执无 ack 字段；既有改页留痕/无留痕/越界三条不放宽。此前关注检查固定身份接线回归：多轮同 childId、同批补写回核、超时/未确认停止后恢复、换代与双专题隔离。主补196000字符页面覆盖预算，并修复原有blocked-links断言的异步落盘竞态；不减弱断言。
 // PURPOSE: 使用真实DSH工具schema与替身服务验证插件接线、隔离及发布约束。

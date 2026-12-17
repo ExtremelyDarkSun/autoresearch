@@ -1,4 +1,4 @@
-// GENERATED-BY: session-2fabceeb 的修复实现子会话（DSH agent，2026-12-02）
+// GENERATED-BY: archive-author-04 的修复实现子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。安装接口回归：prepare 只读、release 按内容哈希冻结、apply 复用既有 appendEntry
 //   （归档 + CAS + 记录）写 profile、重复安装被拒、写后入口唯一。全部在 temp 副本里做，不碰真实 profile。

@@ -1,5 +1,6 @@
 // GENERATED-BY: DSH subagent, 2026-12-11（r153 安装包形态回归）
-// LAST-EDIT: 2026-12-11：首版。按 package.json.files 复制到独立夹具目录后真实 import 入口并 apply；
+// LAST-EDIT: 2026-12-15：按入口 index.mjs 实际相对依赖（静态 from 与动态 import()）核对 files，覆盖新增 repair-dispatch.mjs。
+// PREVIOUS-LAST-EDIT: 2026-12-11：首版。按 package.json.files 复制到独立夹具目录后真实 import 入口并 apply；
 //            负控在第二份夹具里删掉 ask-lifecycle.mjs 再 import，必须报 ERR_MODULE_NOT_FOUND。
 // PURPOSE: 挡住「源码测试全绿、安装包少文件」这类缺口——本插件 index.mjs 静态 import 的每个相对模块
 //          都必须在 files 清单里（r153 之前 ask-lifecycle.mjs 缺失，复制后 import 直接 ERR_MODULE_NOT_FOUND）。
@@ -25,6 +26,15 @@ const PKG = join(HERE, 'package.json')
 const TEST_FILE = 'packaging.test.mjs'
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
+/** 入口 index.mjs 的所有相对依赖（静态 from 与动态 import()）；每个都必须在 files 里。 */
+function entryRelativeImports(source) {
+  const specs = new Set()
+  for (const match of source.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.\/[^'"]+)['"]/g)) {
+    specs.add(match[1].slice(2))
+  }
+  return [...specs].sort()
+}
 
 /** 绝对路径包含判定：删除/清理夹具前用它自证目标在自建目录内（不靠字符串前缀）。 */
 function assertInside(root, target, label) {
@@ -74,7 +84,11 @@ test('安装包形态：按 files 清单复制后可真实 import 入口并 appl
   try {
     // ① 清单自证：入口静态依赖必须都在包里；测试文件不在包里。
     assert.ok(fix.entries.includes('index.mjs'), 'files 必须含入口 index.mjs')
-    assert.ok(fix.entries.includes('ask-lifecycle.mjs'), 'files 必须含 index.mjs 静态 import 的 ask-lifecycle.mjs')
+    const imported = entryRelativeImports(readFileSync(join(HERE, 'index.mjs'), 'utf8'))
+    assert.ok(imported.includes('repair-dispatch.mjs'), '入口必须静态 import repair-dispatch.mjs（清单断言不得脱离源码）')
+    for (const file of imported) {
+      assert.ok(fix.entries.includes(file), `files 必须含 index.mjs 的相对依赖 ${file}`)
+    }
     assert.ok(!fix.entries.includes(TEST_FILE), '测试文件不得进入包清单')
     assert.deepEqual(
       readdirSync(fix.dir).filter((name) => name.endsWith('.test.mjs')),

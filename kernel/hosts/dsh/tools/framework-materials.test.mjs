@@ -1,3 +1,4 @@
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 // GENERATED-BY: DSH subagent（材料来源适配器回归，2026-12-06）
 // LAST-EDIT: 2026-12-06 收尾修正（父会话复核）：补「双逻辑来源映射同一真实文件 ⇒ 仍只读一次」「映射后元数据把选材推出 30000 ⇒ unavailable」
 //          两条回归；再补「非法 UTF-8（段头仍合法）⇒ unavailable」「BOM/普通 UTF-8 的 sha == 文件字节 sha」
@@ -14,7 +15,7 @@
 // CUMULATIVE-DELTA: 首版 14 条（映射/行号/sha/scope/缺配置/章节/B10/1MiB/30000/越界/symlink/缓存/instruction）；
 //   收尾修正 +2 条（combined 双映射读次数、映射后 30000），编码/字节轮 +3 条（非法 UTF-8、BOM 与普通 UTF-8 的字节 sha、
 //   stat 报小但 bytes 超 1 MiB）。共 19 条。⛔ 无研究/审批语义变更。
-// PORT-NOTE（2026-12-10 迁入 autoresearch-final 副本）：本文件从 `C:\Program Files\agent\autoresearch` 逐字迁入；
+// PORT-NOTE（2026-12-10 迁入 autoresearch-final 副本）：本文件从 `D:\example-framework` 逐字迁入；
 //   唯一适配是「B10 缺行/重复」两格的**错误文案期望**（该格注释已写明原因：现行上游 row() 措辞变了）。
 //   期望仍要求错误原文同时含 `B10` 与「不唯一或缺失」⇒ 仍是同一条负例断言，⛔ 未弱化、⛔ 未删除；
 //   其余 18 条断言与原文件逐字相同。

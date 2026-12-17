@@ -1,3 +1,4 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 # GENERATED-BY: DSH subagent（native-engine-round9 有界本地移植，2026-12-07 01:48 +08:00；本轮 Get-Date 实测）
 # LAST-EDIT: 2026-12-07 01:59 +08:00（**只改文件头时间戳，判据一行未动**；时间取自 `Get-Date` 实测）。
 #            首版 01:48 +08:00。从原仓库 `AutoDL实验/框架/code/runtime/native_goal_evidence.py`
@@ -14,7 +15,7 @@
 #          ⛔ 不写 SQLite；⛔ 不部署/安装/改 profile。**本轮测试不读真实 `~/.dsh`**（只用临时
 #          可信根替身）；生产核验会**只读**默认可信根下的会话日志，且本模块**尚未接线**
 #          （没有入口/profile/安装模板调用它，也没有 `__main__`/CLI）。
-# ORIGIN: 原仓库（`kaggle_competition` 工作树的 `AutoDL实验`）里的
+# ORIGIN: 原仓库（`example-workspace` 工作树的 `AutoDL实验`）里的
 #          `框架/code/runtime/native_goal_evidence.py`，923 行 / 41694 bytes /
 #          sha256 `9D7FE1D5C6C9F516CA4308C0D8793BC777473DBCFD0D157770FE699164E50251`
 #          （本轮 `read_bytes` 实测，与 round8 mapping 记录一致，无源漂移）

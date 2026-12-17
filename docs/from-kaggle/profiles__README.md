@@ -3,8 +3,8 @@
      由 tools/publish_from_kaggle.py 发布；凭证扫描已通过 -->
 
 <!--
-GENERATED-BY: session-f6062ef1abdf (DSH agent, 2026-11-08 21:0x +08:00)
-LAST-EDIT: session-f6062ef1abdf (DSH agent, 2026-11-08 21:5x +08:00)（§3 修正 AutoDL 归属：9 个后端工具从配置包移进内核，新增「本机配置」第三类；§3.1 记 run_eval 要拆不能搬）
+GENERATED-BY: archive-author-21 (DSH agent, 2026-11-08 21:0x +08:00)
+LAST-EDIT: archive-author-21 (DSH agent, 2026-11-08 21:5x +08:00)（§3 修正 AutoDL 归属：9 个后端工具从配置包移进内核，新增「本机配置」第三类；§3.1 记 run_eval 要拆不能搬）
 PURPOSE: 「内核 / 配置包」这一层的唯一契约 —— 一条判据 · 全量归位表 · 工具脚本划分 · 已定决策 · 接线清单 · 改名策略
 ORIGIN: none（新文件）。依据：用户 2026-11-08 选定「一个仓库，内核 + 两个配置包」并逐条确认灰区；规模数字来自同日盘查
 CUMULATIVE-DELTA: 首版只有判据与四份配置；第二版补 §2 全量归位表、§3 工具脚本划分、§4 五条已定决策；第三版加第 6/7 条（证据全量进仓库 · 执行器先只支持 DSH）与 §4.1/§4.2；本版按用户 2026-11-08 的裁定修正 §3 —— AutoDL 后端属内核（换比赛不用改），只有凭证单列第三类，并记 run_eval.py 是要拆不能搬的文件。

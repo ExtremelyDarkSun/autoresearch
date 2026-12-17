@@ -5,7 +5,7 @@
 // PURPOSE: 只测 question-notifier.mjs 的离线适配语义：工厂直接可 call、配置校验、完整原文 argv、
 //   exe/前缀创建时快照、close 后严格回执、失败分类、超时/取消/error 的 once-only 收尾；全假 EventEmitter，不启动真实发送进程。
 // ORIGIN: none（新文件，工程委托）
-// REFERENCE: C:/Program Files/agent/kaggle_competition/install/dsh-goal-observer/releases/a30011fd5abe7278c7de81316ec7688a7ee07dc53da35bdbb0fb3420203c043b/continuable-observer.mjs
+// REFERENCE: <dsh-goal-observer-release>/continuable-observer.mjs
 //   :140–254（真实回执解析与 close 结算）、:1905–1974（完整原文不截断/发送前重核/必须 message_id）；仅复用口径，不含凭据/真实路径。
 // CUMULATIVE-DELTA: r496新增3项截断正反回归；首版冻结接口回归。
 import test from 'node:test'

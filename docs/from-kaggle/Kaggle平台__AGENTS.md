@@ -1,10 +1,14 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../QUICKSTART.md>)。
+
 <!-- 来源：Kaggle 工作区 `Kaggle平台/AGENTS.md`
      sha256=1442bfc572f98729…  24917 字节
      由 tools/publish_from_kaggle.py 发布；凭证扫描已通过 -->
 
 <!--
-GENERATED-BY: session-e7651e51-1d05-497a-9679-f0d4fa48511b (DSH agent, 2026-10-07 14:11 +08:00)
-LAST-EDIT: session-832e8017-0841-4059-9d9e-b09e06bc456f (DSH agent, 2026-10-31 19:25 +0800)。恢复分阶段审批与大规模测试飞书 HTML 申请。
+GENERATED-BY: archived-session-07 (DSH agent, 2026-10-07 14:11 +08:00)
+LAST-EDIT: archived-session-08 (DSH agent, 2026-10-31 19:25 +0800)。恢复分阶段审批与大规模测试飞书 HTML 申请。
 PREVIOUS-LAST-EDIT: DSH agent (2026-10-30)（① 头部变更史逐字搬进 archive/HEADERS_20261030/kaggle_AGENTS.header.md；② §2.8 红线 1 的审批通道改成「任何通道，只要用户对这一轮明确同意」——飞书停用）
 PURPOSE: Kaggle 线的说明性内容 —— 数据源、信息源、取数方法、提交包、本线硬约束与本线的坑
 ORIGIN: AGENTS.md（2026-10-07 按线拆出为根上的 `KAGGLE.md`）→ 2026-10-07 搬进 `Kaggle平台/` 改名 `AGENTS.md`，内容逐字未改

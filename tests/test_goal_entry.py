@@ -1,5 +1,6 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 # MIGRATED-R88: 2026-12-10 22:2x +08:00（r88 admission lane，本地，不推送）
-#         从源参考仓 `C:\Program Files\agent\autoresearch\tests\test_goal_entry.py` 按字节复制：
+#         从源参考仓 `D:\example-framework\tests\test_goal_entry.py` 按字节复制：
 #         源 sha256 = 7EC9CC95ABEB964EDD2A1FAE43DDE1E3B2C43939F4B38A752E16DF125866DE11；⛔ 未删改任何判据。
 #         ⚠️ 本 lane 实测状态（如实记录，⛔ 不是已通过）：12 passed / 26 failed。全部失败断言都指向
 #         **不归本 lane 的文件**——入口模板与主会话指令（`project/AGENTS.md`、
@@ -395,7 +396,7 @@ class GoalEntryContractTests(unittest.TestCase):
     def test_contract_topic_objective_prefix_and_capability_gap(self):
         """源模板须写清：已知专题用专题数据库生成的 objective + 逐字前缀；未知专题不伪造；缺运行能力报缺口。
 
-        依据：C:\\Program Files\\agent\\kaggle_competition\\AutoDL实验\\框架\\FRAMEWORK_EXPECTATIONS_2026-10-10.md
+        依据：D:\\example-workspace\\AutoDL实验\\框架\\FRAMEWORK_EXPECTATIONS_2026-10-10.md
         L492 H1（逐字前缀 + 当前回合真实返回）、L493 H2（同专题身份复用）、L523 H20（四步顺序、不代建不 resume）。
         公开 `kernel/contracts/framework_expectations.md` 已于 2026-12-07 按上述修正并新增 H20。
         校验是**分层**的（2026-12-07 实现状态）：native 层只强校 marker 与 native 返回是否一致，

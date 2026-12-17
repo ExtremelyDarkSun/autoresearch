@@ -17,8 +17,11 @@
 //      ⛔ 装了插件不等于启用；要启用必须在 profile 里显式写 enabled: true。
 // ⛔ 未验证：本文件只在隔离假宿主上验过；真实 Host 加载、真实模型 scribe 与授权 ws 一律另验。
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-20 17:03 +08:00)
-// FINAL-DELTA: session-2a86b77b 主会话 (2026-11-22 00:19 +08:00)：主会话系统提示与加载标记同步 24KiB 页长上限及一次性整理口径。
-// LAST-EDIT: 2026-12-13 显式 databasePath + pythonExecutable 接入便携权威库；每次只读查询，不缓存任期。
+// FINAL-DELTA: archive-author-01 主会话 (2026-11-22 00:19 +08:00)：主会话系统提示与加载标记同步 24KiB 页长上限及一次性整理口径。
+// LAST-EDIT: 2026-12-17 六组件目标隔离及受控查询。此前：2026-12-16 独立派工跟随父请求。此前： 2026-12-15 增加可选动态门 isPluginEnabled(id, agentOrSessionId)（仅从第三参数依赖注入）：
+//   停用时 submit_topic_report 明确拒绝、prompt/催审/关注核对停止，但 stream/present/写面绑定与 TopicOperation 安全守卫继续挂载；
+//   发布前改用 bindingAlive() 复检门、绑定、代际；轮末关注核对的每个异步回调返回后再次复检动态门，停用后不投递迟到提示。未注入时行为与原版一致。
+// PREVIOUS-LAST-EDIT: 2026-12-13 显式 databasePath + pythonExecutable 接入便携权威库；每次只读查询，不缓存任期。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-12-11 +08:00）r105-status-write-fix。**把 scribe 写面从「事后比对」改成「执行前限制」**：
 //   派 scribe 前解析本次绑定的唯一 STATUS.md 真实绝对路径（目录/页面是链接或解析不到就不派），把它作为
 //   本次 run 的 writeScope 传进池；scribe 子会话 scope 在 agent/created（首队列释放之前）挂执行前路径约束，
@@ -35,13 +38,13 @@
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-24 18:36 +08:00）。来源格式失败日志附专题、稳定错误码、字段与原因，不存审阅正文。
 // PREVIOUS-LAST-EDIT: DSH agent (2026-11-24 15:5x +08:00)。主会话提示与加载标记改为「现状页不设行数/字节上限、不搬 STATUS_HISTORY」（用户 2026-11-24 裁定）。
 // PREVIOUS-LAST-EDIT: DSH agent (2026-11-22)。专题文件与启动操作增加执行前绑定检查。
-// PREVIOUS-LAST-EDIT: session-2a86b77b 主会话 (2026-11-22 00:19 +08:00)。提示与加载标记同步 24KiB，禁止逐字节反复删补。
-// PREVIOUS-LAST-EDIT: session-d235e57c (2026-11-21 19:46 +08:00)。停止未确认时阻断换代提交，失败仍抑制自动提示。
-// PREVIOUS-LAST-EDIT: session-d235e57c (2026-11-21)。按专题任期原生续接，模型工具白名单与逐轮read核验。
-// PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
+// PREVIOUS-LAST-EDIT: archive-author-01 主会话 (2026-11-22 00:19 +08:00)。提示与加载标记同步 24KiB，禁止逐字节反复删补。
+// PREVIOUS-LAST-EDIT: archive-author-02 (2026-11-21 19:46 +08:00)。停止未确认时阻断换代提交，失败仍抑制自动提示。
+// PREVIOUS-LAST-EDIT: archive-author-02 (2026-11-21)。按专题任期原生续接，模型工具白名单与逐轮read核验。
+// PREVIOUS-LAST-EDIT: archive-author-02（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
 // PURPOSE: DSH项目限定的报告提交工具，自动审阅并直接精简现状页（可写面只有这一份页面），发布前过滤未审页面链接。
 // ORIGIN: none
-// CUMULATIVE-DELTA: 2026-11-29（事件式提交与去重）：用户批准「默认继续研究不默认发报告」——① 系统提示与工具描述改成事件式（重要结果、结论/方向/解释边界改变、实验实际启动/阶段完成/停跑/替代/结束、真人目标/判据/资源边界改变才提交；普通排错、读日志、轮数、等待、措辞不单独报，同阶段合并）；② 轮末正文变化最多一次软提示，要求先判断实质变化、无实变继续工作并沿用旧快照；③ 完全相同已通过请求返回原回执与链接，不派 scribe、不新建 UUID 快照（复用前核来源字节、快照字节、代际与取消；热重载后用持久回执匹配，见 core.matchPublishedReceipt）；④ 相同失败输入返回原失败，不因摘要措辞、force_full 或减少证据绕过，证据/规则/页面正文实际修复或工具修复版本变化才允许再审；⑤ present/stream 拒绝文案不再催重交。⛔ 未审正文仍禁止发布、stream 与 present 拦截、真实 read 核验、四类阻断与安全停机不等待审阅全部保留。 此前：2026-11-29（增量并入整页）：用户裁定主agent只提供本轮新增研究事实、实际设置、结果、科学判断、下一步及证据，scribe 负责把增量并入现状/实验/结论/下一步各节并维护整页一致性；减字只删同事实重复、流程与编辑说明及长句，不设行数/字数门槛。实现：工具描述与系统提示改口径（summary=科学判断增量、evidence_paths=事实来源、不必先手改整页），加载标记加 scribeIncrementPolicy；固定规则与 delta 提示的并入要求见 core.mjs。⛔ 写面仍只有 STATUS.md、edits 必填、目录比对、四类阻断、真实 read 核验与快照不可覆盖均未放宽。 此前：2026-11-29（scribe 可写精简，用户逐字「scribe应该从只读变成可写，写的目标是精简status.md的表达」「验收不用验收，scribe自己改完就好」「改完不用申了，可以又改又发」「改动要留痕」）：池工具面加 write/edit、沙箱改 workspace-write；执行后读回页面，若被改则①比对专题目录，STATUS.md 以外有改动即拒发布②无 edits 留痕即拒发布③用改后字节发布并记 before/after 与行级增删；回执新增 reviewedStatusSha256 / edits；工具返回与诊断都报改动；作者验收环节取消。⛔ 未放宽四类阻断、证据逐行核验与快照不可覆盖。 此前：2026-11-28：关注检查改 sticky 固定身份，预算只提示；与报告审阅分池，零工具及停止隔离保持。此前：2026-11-27：催审（`agent/turn-stopping`）读现状页改用 `STATUS_READ_SAFETY_BYTES`，与 `buildSubmission` 同一个上限 —— 之前用 `readProjectFile` 默认 256 KiB，页面到 300 KB 级就抛 `SOURCE_TOO_LARGE` 被吞成 `binding-page-unreadable` ⇒ 既不建基准也不催审。 此前： 2026-11-26：未审链接只在链接级移除、正文保留（stream 层）；present 拒绝分已审/未审两种并给出快照路径；轮末催审只看正文是否相对已发布版本变化，不再把「拦过链接」当成「没发布」；被拦目标写入 `blocked-links` 诊断。 此前： 2026-11-25：每轮独立核对真实用户关注，接入有限补写和持久状态，不依赖页面变化。 此前： 2026-11-24 sources_read修复：来源格式失败日志附专题、稳定错误码、字段与原因，不存审阅正文。 此前：2026-11-24：现状页取消页长限制后，主会话提示改成「不设行数或字节上限、旧轮次留在本页」，loaded.json 标记改 statusReadSafetyBytes + statusPageLimit='none'。此前：2026-11-22 操作检查：工具执行前核对专题写入与已知启动路径的有效绑定，阻断时给接手步骤，只读与独立停机放行。2026-11-22：主会话提示写明 200行/24KiB（24576字节）与超限一次性整理口径；loaded.json 增加 statusMaxBytes 字段供部署后核对（本条由 2026-11-24 取代）。2026-11-21：按专题任期原生续接，模型工具白名单与逐轮read核验。 四版。mount 的 scanStatus/inject 全量包进 try/finally：失败写 mount-unavailable 诊断并保留一个 blocked 的 state（stream 仍拦），不再抛给 agent/created；inject 后按 Cordis 公开 fiber.state 确认（2=ACTIVE，3/4=失败/释放），异步失败另用不 await 的短定时器复查；present guard 对每个 file.path 单独包 Markdown，其余参数递归取字符串直接判，不走 JSON.stringify。
+// CUMULATIVE-DELTA: 六组件按目标限定挂载与查询。此前：同任期固定报告/关注身份路由冲突在派工前拒绝，不缓存为材料失败。 工作区派工按父会话实时路由，保持角色隔离。此前： 2026-11-29（事件式提交与去重）：用户批准「默认继续研究不默认发报告」——① 系统提示与工具描述改成事件式（重要结果、结论/方向/解释边界改变、实验实际启动/阶段完成/停跑/替代/结束、真人目标/判据/资源边界改变才提交；普通排错、读日志、轮数、等待、措辞不单独报，同阶段合并）；② 轮末正文变化最多一次软提示，要求先判断实质变化、无实变继续工作并沿用旧快照；③ 完全相同已通过请求返回原回执与链接，不派 scribe、不新建 UUID 快照（复用前核来源字节、快照字节、代际与取消；热重载后用持久回执匹配，见 core.matchPublishedReceipt）；④ 相同失败输入返回原失败，不因摘要措辞、force_full 或减少证据绕过，证据/规则/页面正文实际修复或工具修复版本变化才允许再审；⑤ present/stream 拒绝文案不再催重交。⛔ 未审正文仍禁止发布、stream 与 present 拦截、真实 read 核验、四类阻断与安全停机不等待审阅全部保留。 此前：2026-11-29（增量并入整页）：用户裁定主agent只提供本轮新增研究事实、实际设置、结果、科学判断、下一步及证据，scribe 负责把增量并入现状/实验/结论/下一步各节并维护整页一致性；减字只删同事实重复、流程与编辑说明及长句，不设行数/字数门槛。实现：工具描述与系统提示改口径（summary=科学判断增量、evidence_paths=事实来源、不必先手改整页），加载标记加 scribeIncrementPolicy；固定规则与 delta 提示的并入要求见 core.mjs。⛔ 写面仍只有 STATUS.md、edits 必填、目录比对、四类阻断、真实 read 核验与快照不可覆盖均未放宽。 此前：2026-11-29（scribe 可写精简，用户逐字「scribe应该从只读变成可写，写的目标是精简status.md的表达」「验收不用验收，scribe自己改完就好」「改完不用申了，可以又改又发」「改动要留痕」）：池工具面加 write/edit、沙箱改 workspace-write；执行后读回页面，若被改则①比对专题目录，STATUS.md 以外有改动即拒发布②无 edits 留痕即拒发布③用改后字节发布并记 before/after 与行级增删；回执新增 reviewedStatusSha256 / edits；工具返回与诊断都报改动；作者验收环节取消。⛔ 未放宽四类阻断、证据逐行核验与快照不可覆盖。 此前：2026-11-28：关注检查改 sticky 固定身份，预算只提示；与报告审阅分池，零工具及停止隔离保持。此前：2026-11-27：催审（`agent/turn-stopping`）读现状页改用 `STATUS_READ_SAFETY_BYTES`，与 `buildSubmission` 同一个上限 —— 之前用 `readProjectFile` 默认 256 KiB，页面到 300 KB 级就抛 `SOURCE_TOO_LARGE` 被吞成 `binding-page-unreadable` ⇒ 既不建基准也不催审。 此前： 2026-11-26：未审链接只在链接级移除、正文保留（stream 层）；present 拒绝分已审/未审两种并给出快照路径；轮末催审只看正文是否相对已发布版本变化，不再把「拦过链接」当成「没发布」；被拦目标写入 `blocked-links` 诊断。 此前： 2026-11-25：每轮独立核对真实用户关注，接入有限补写和持久状态，不依赖页面变化。 此前： 2026-11-24 sources_read修复：来源格式失败日志附专题、稳定错误码、字段与原因，不存审阅正文。 此前：2026-11-24：现状页取消页长限制后，主会话提示改成「不设行数或字节上限、旧轮次留在本页」，loaded.json 标记改 statusReadSafetyBytes + statusPageLimit='none'。此前：2026-11-22 操作检查：工具执行前核对专题写入与已知启动路径的有效绑定，阻断时给接手步骤，只读与独立停机放行。2026-11-22：主会话提示写明 200行/24KiB（24576字节）与超限一次性整理口径；loaded.json 增加 statusMaxBytes 字段供部署后核对（本条由 2026-11-24 取代）。2026-11-21：按专题任期原生续接，模型工具白名单与逐轮read核验。 四版。mount 的 scanStatus/inject 全量包进 try/finally：失败写 mount-unavailable 诊断并保留一个 blocked 的 state（stream 仍拦），不再抛给 agent/created；inject 后按 Cordis 公开 fiber.state 确认（2=ACTIVE，3/4=失败/释放），异步失败另用不 await 的短定时器复查；present guard 对每个 file.path 单独包 Markdown，其余参数递归取字符串直接判，不走 JSON.stringify。
 //   三版。profile 目录不再只认 env：config.profileDir（绝对）> ctx.get('profileContext').patchPath
 //   的目录 > DSH_PROFILE_DIR，三者都缺才报错；loadTools 用解析出的 profileDir，并把同一个值传给
 //   registerReadonlyScribeProvider（provider 不再重复解析）。用 ctx.get 而不是 ctx.profileContext：
@@ -408,10 +411,31 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   // 2026-11-29 用户裁定：scribe 从只读改为可写，写面只有专题现状页（章节整理 + 按人读原则删内容 + 表达精简）。
   // 2026-12-11（r105）：写面不再只靠事后目录比对 —— scribe 子会话 scope 上挂执行前路径约束
   // （guardExec ↓），只放行本次绑定的那一份 STATUS.md 真实绝对路径；装不上就不启动该子会话。
+  // 动态门只来自第三参数（非序列化依赖），不写进 config/profile；未注入时保持原有判定。
+  const isPluginEnabled = typeof dependencies?.isPluginEnabled === 'function' ? dependencies.isPluginEnabled : undefined;
+  const pluginOn = agent => {
+    if (isPluginEnabled === undefined) return true;
+    try { return isPluginEnabled('status-review', agent) === true; } catch { return false; }
+  };
   // 公开宿主版池默认要求只读，故 scribe 池显式 requireReadOnly:false；focus 池保持默认只读 + 零模型工具。
   const scribePool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:SCRIBE_TOOLS,sandboxMode:'workspace-write',requireReadOnly:false,guardExec:scribeWriteGuard,label:'专题报告审阅与精简',maxTurns:8,maxHistoryChars:180000,advisoryBudget:true}));
   const focusPool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:[],label:'用户关注只读检查',maxTurns:1,maxHistoryChars:180000,advisoryBudget:true}));
-  const focusHook = createFocusHook({root,pool:focusPool,diagnostic:safeDiagnostic,timeoutMs:config.focusTimeoutMs ?? 120000,agentOptions:config.agentOptions ?? {}});
+  if (dependencies.parentRoute) {
+    for (const pool of [scribePool,focusPool]) {
+      const run = pool.run;
+      pool.run = args => {
+        let agentOptions;
+        try { agentOptions = dependencies.parentRoute(args.parent); }
+        catch (cause) { throw Object.assign(new Error('主会话路由不可核，未派工。',{cause}),{code:'REVIEW_ROUTE_UNKNOWN'}); }
+        const prior = pool.entries.get(args.key);
+        if (prior && prior.route !== JSON.stringify(agentOptions)) {
+          throw Object.assign(new Error('主会话模型路由已变化，不能换人或继续使用旧 API，未派工。'),{code:'REVIEW_ROUTE_MISMATCH'});
+        }
+        return run({...args, agentOptions, ...(prior ? {allowReplacement:false,requireExistingSessionId:prior.id} : {})});
+      };
+    }
+  }
+  const focusHook = createFocusHook({root,pool:focusPool,diagnostic:safeDiagnostic,timeoutMs:config.focusTimeoutMs ?? 120000,agentOptions:config.agentOptions ?? {},isEnabled:agent=>pluginOn(agent)});
   const scribeKey=(topic,generation,parent)=>JSON.stringify([parent.session.id,topic,generation]);
   const syncScribes=(parent)=>scribePool.retain(parent,boundTopics(root,parent.session.id).map(b=>scribeKey(b.id,b.generation,parent)));
   const states = new Map();
@@ -419,13 +443,15 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   const mounting = new Set();
   const verifyTimers = new Set();
   let disposed = false;
-  const eligible = async agent => {
+  const inScope = async agent => {
+    if (dependencies.acceptsRoot && !dependencies.acceptsRoot(agent)) return false;
     const header = agent?.session?.header;
     if (!header || header.origin === 'subagent' || header.delegationDepth > 0) return false;
     // 公开宿主：`agents.roots()` 不一定有；有就以它为准（更严），没有不因此放宽 header 判据。
     if (typeof ctx.agents?.roots === 'function' && !ctx.agents.roots().includes(agent)) return false;
     return await projectMatch(root, header.cwd);
   };
+  const eligible = async agent => (await inScope(agent)) && pluginOn(agent);
   /**
    * 只停工具、不停 stream：把该会话标成 guard-unavailable 并保持 blocked。
    * state 不删除——删掉 state 会让 llm/stream 监听器直接放行（比没有工具更糟）。
@@ -479,7 +505,9 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     if (previous !== undefined && previous.unavailable !== true && previous.toolUnavailable !== true) return;
     mounting.add(id);
     try {
-      if (!await eligible(agent)) return;
+      // 安全守卫（present/stream/写面绑定/TopicOperation）不随报告自动化开关卸载：
+      // 停用时仍为作用域内会话挂载，只把提交、提示与催审交给 eligible/pluginOn 门控。
+      if (!await inScope(agent)) return;
       const state = { agent, baseline: new Map(), published: new Map(), publishedPath: new Map(), reviewed: new Map(), approved: new Map(), failedInputs: new Map(), unreadEvidence: new Map(), completed: new Map(), delivered: new Map(), verifiedEvidence: new Map(), verifiedRules: new Map(), failed: new Map(), allowed: new Map(), blocked: false, reminders: 0, busy: false };
       state.bindings = () => boundTopics(root, id);
       state.allowReportPath = candidate => {
@@ -592,8 +620,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       focusHook.register(agent);
       try {
         const fiber = agent.ctx.inject(['tools', 'systemPrompt'], scoped => {
-          scoped.systemPrompt.section({ name: 'status-review', order: 950, text:
-            `修改专题文件或启动专题实验前，先检查当前会话是否有效绑定该专题。未绑定时先读取专题状态，再按 TOPICS_RUNBOOK.md §3 完成接手。不得用普通文件工具或 shell 绕过接手。只读查看和安全停机不要求绑定。仅当前会话在专题库中有效绑定的专题适用报告审阅。未绑定不提交、不催审，不接管其它会话的专题。${TOOL} 是事件式提交，不是每轮必交：只在出现下列五类事件时提交——${REPORT_EVENTS}。普通排错、读日志、轮数推进、等待与措辞调整不单独提交；同一阶段的多次变化合并成一次提交。默认继续研究，不默认发报告；没有实质变化就继续工作，聊天里沿用上次已审快照即可。提交时 summary 交本轮科学判断增量（新增事实、设置、结果要点 + 判断 + 下一步 + 未决），evidence_paths 交事实来源，不用先手改整页。scribe 会把增量并入现状、实验、结论、下一步各节并整页精简（同一事实一个主要落点、删同轮重复与编辑说明、不设字数门槛、不删必要读数与条件），改完即发布，你不用二次提交、也不用做作者验收。通过后聊天里的文件卡与链接一律用工具返回的已审快照路径，⛔ 页面本体只写文件名、不要给链接（未审链接会被就地移除）。本轮用户的关心、疑问、强调与纠正应写入现状页第1.1节表格。同一需求的多次补充更新原项并保留来源，不重复列项。轮末会独立核对尚未处理的真实用户消息，不以页面已修改为前提。关注不等于操作授权。现状页不设行数或字节上限（2026-11-24 用户裁定），旧轮次留在本页，不要为了页长搬进 STATUS_HISTORY.md；只在同一轮内删重复话，不删必要研究条件。工具同步等待，只审新增或实质变更；完全相同的已通过请求直接复用原回执与链接，相同失败请求返回原失败，都不会重复派scribe、不会新建快照。未通过不得发布。安全停机不等待审阅。` });
+          scoped.systemPrompt.section({ name: 'status-review', order: 950, text: () => pluginOn(agent) ?
+            `修改专题文件或启动专题实验前，先检查当前会话是否有效绑定该专题。未绑定时先读取专题状态，再按 TOPICS_RUNBOOK.md §3 完成接手。不得用普通文件工具或 shell 绕过接手。只读查看和安全停机不要求绑定。仅当前会话在专题库中有效绑定的专题适用报告审阅。未绑定不提交、不催审，不接管其它会话的专题。${TOOL} 是事件式提交，不是每轮必交：只在出现下列五类事件时提交——${REPORT_EVENTS}。普通排错、读日志、轮数推进、等待与措辞调整不单独提交；同一阶段的多次变化合并成一次提交。默认继续研究，不默认发报告；没有实质变化就继续工作，聊天里沿用上次已审快照即可。提交时 summary 交本轮科学判断增量（新增事实、设置、结果要点 + 判断 + 下一步 + 未决），evidence_paths 交事实来源，不用先手改整页。scribe 会把增量并入现状、实验、结论、下一步各节并整页精简（同一事实一个主要落点、删同轮重复与编辑说明、不设字数门槛、不删必要读数与条件），改完即发布，你不用二次提交、也不用做作者验收。通过后聊天里的文件卡与链接一律用工具返回的已审快照路径，⛔ 页面本体只写文件名、不要给链接（未审链接会被就地移除）。本轮用户的关心、疑问、强调与纠正应写入现状页第1.1节表格。同一需求的多次补充更新原项并保留来源，不重复列项。轮末会独立核对尚未处理的真实用户消息，不以页面已修改为前提。关注不等于操作授权。现状页不设行数或字节上限（2026-11-24 用户裁定），旧轮次留在本页，不要为了页长搬进 STATUS_HISTORY.md；只在同一轮内删重复话，不删必要研究条件。工具同步等待，只审新增或实质变更；完全相同的已通过请求直接复用原回执与链接，相同失败请求返回原失败，都不会重复派scribe、不会新建快照。未通过不得发布。安全停机不等待审阅。` : '现状报告自动化当前已停用：submit_topic_report 会被拒绝，不能提交报告；现状页发布仍需审阅，未审页面与链接仍会被拦截。安全停机立即执行，不等待审阅。' });
           scoped.tools.register(defineTool({
             name: TOOL,
             description: `事件式提交绑定专题的现状页增量：仅在下列五类事件时调用——${REPORT_EVENTS}。普通排错、读日志、轮数或措辞调整不单独提交，同一阶段合并一次。自动派scribe把增量并入整页并精简；通过后返回该版本的已审快照链接。相同的已通过请求直接返回原回执与链接，相同失败请求返回原失败，二者都不重复派scribe、不新建快照。`,
@@ -607,7 +635,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
             isConcurrencySafe: () => false,
             timeoutMs: config.timeoutMs ?? 600000,
             async execute(args, exec) {
-              if (exec.agent !== agent || !await eligible(agent)) throw new Error('只允许目标项目的主会话提交报告。');
+              if (exec.agent !== agent || !await inScope(agent)) throw new Error('只允许目标项目的主会话提交报告。');
+              if (!await eligible(agent)) throw new Error('status-review 报告自动化已停用：本会话不能提交报告；现状页发布仍需审阅，未审页面与链接不会被放行。');
               const binding = state.bindings().find(row => row.id === args.topic);
               if (!binding) throw new Error('当前会话未有效绑定该专题，不提交也不催审。');
               if (state.busy) throw new Error('本会话已有报告正在审阅。请等待结果。');
@@ -647,7 +676,10 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 // ① 完全相同的已通过请求：先复核来源字节、快照字节（report 与 source 两份）、代际与取消信号，再复用原回执。
                 //    ⛔ 去重不能代替核验：任何一项不成立就照常走审阅。
                 //    await 期间可能交接：返回前必须重读当前绑定，不能只比较最初的 binding 与回执。
-                const bindingAlive = () => { try { return state.bindings().some(row => row.id === args.topic && row.generation === binding.generation); } catch { return false; } };
+                const bindingAlive = () => {
+                  if (!pluginOn(agent)) return false;
+                  try { return state.bindings().some(row => row.id === args.topic && row.generation === binding.generation); } catch { return false; }
+                };
                 const approvedEntry = state.approved.get(args.topic) ?? await recoverApproved(submission, binding);
                 if (approvedEntry && approvalStillValid(approvedEntry, submission, binding) && bindingAlive()) {
                   exec.signal.throwIfAborted();
@@ -776,7 +808,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 requireEvidenceReads(root, {...submission,reviewEvidence:changedRules.map(rule=>rule.file)}, reviewer.readObservations);
                 await diagnostic('review-passed', { session: id, topic: args.topic, reviewer: reviewer.sessionId,conversationTurn:reviewer.turn??null,conversationFresh:reviewer.fresh??null,reviewMode:mode,
                   reads: reviewer.readObservations.map(({ filePath, startLine, endLine, derivedFrom }) => ({ filePath, startLine, endLine, derivedFrom })) });
-                if (!state.bindings().some(row => row.id === args.topic && row.generation === binding.generation)) throw new Error('审阅期间专题绑定已释放、交接或换代，报告未发布。');
+                if (!bindingAlive()) throw new Error('审阅期间专题绑定已释放、交接、换代或报告自动化已停用，报告未发布。');
                 const record = await publishSnapshot(root, store, submission, review, reviewer);
                 state.reviewed.set(args.topic, { submission, record, reviewer, review });
                 state.failed.delete(args.topic);
@@ -803,7 +835,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 state.failed.set(args.topic,binding.generation);
                 // 只缓存真正派过 scribe 的失败：相同输入返回原失败，不自动重试、不换人。
                 // 绑定释放、取消、上一代停止未确认这类在派审前就抛出的错误不缓存，也不阻止下一次显式提交。
-                if (dispatched && submission && !exec.signal.aborted) {
+                if (dispatched && submission && !exec.signal.aborted && !['REVIEW_ROUTE_UNKNOWN','REVIEW_ROUTE_MISMATCH'].includes(error?.code)) {
                   // scribe 可能已经改过页面才失败（edits 缺失、必读没读完、证据核验失败…）。
                   // 失败指纹必须按「磁盘上现在的页面」算，否则主agent原参数重提会被当成新输入、反复派审。
                   // ⛔ 这只用于去重：没有通过审阅的改后页不会进 state.approved、不会被当成已发布。
@@ -891,12 +923,21 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   ctx.on('agent/turn-stopping', async ({ agent, signal }) => {
     const state = states.get(agent?.session?.id);
     if (!state || state.busy || signal?.aborted) return;
+    // 报告自动化停用时不跑关注核对、不催审；安全守卫与已发布快照放行保持原样。
+    if (!pluginOn(agent)) return;
     // 工具没挂上的会话不催提交（催了也调不到工具）；stream 仍在拦。
     if (state.toolUnavailable === true || state.unavailable !== undefined) return;
     let bindings;
-    try { bindings = state.bindings(); await scribePool.retain(agent,bindings.map(b=>scribeKey(b.id,b.generation,agent))); } catch (error) { await safeDiagnostic('binding-read-failed',{session:agent.session.id,reason:reasonOf(error)}); return; }
+    try {
+      bindings = state.bindings();
+      if (!pluginOn(agent)) return;
+      await scribePool.retain(agent,bindings.map(b=>scribeKey(b.id,b.generation,agent)));
+      // retain 等待期间可能被停用：迟到的轮末自动化不得继续跑关注核对或催审。
+      if (!pluginOn(agent)) return;
+    } catch (error) { await safeDiagnostic('binding-read-failed',{session:agent.session.id,reason:reasonOf(error)}); return; }
     if (!bindings.length) {
       await focusPool.retain(agent,[]).catch(error=>safeDiagnostic('focus-retain-failed',{session:agent.session.id,reason:reasonOf(error)}));
+      if (!pluginOn(agent)) return;
       state.blocked=false; state.reminders=0; state.baseline.clear(); return;
     }
     // 关注核对独立于页面变化和上次失败，只作有限补写提示，不改原发布/实验判据。
@@ -904,18 +945,22 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     state.focusBusy=true;let focusSteered=false;
     try {
       const focus=await focusHook.run({agent,bindings:state.bindings,signal});
+      if (!pluginOn(agent)) return;
       focusSteered=Boolean(focus.steered);state.focusErrorNotified=false;
     } catch(error) {
+      if (!pluginOn(agent)) return;
       await safeDiagnostic('focus-hook-failed',{session:agent.session.id,reason:reasonOf(error)});
+      if (!pluginOn(agent)) return;
       let canNudge=false;
       try{canNudge=state.bindings().length>0;}catch(bindingError){await safeDiagnostic('binding-read-failed',{session:agent.session.id,reason:reasonOf(bindingError)});}
-      if(!state.focusErrorNotified&&!signal?.aborted&&canNudge) {
+      if(!state.focusErrorNotified&&!signal?.aborted&&canNudge&&pluginOn(agent)) {
         state.focusErrorNotified=true;focusSteered=true;
         agent.steer(nudge('用户关注检查未完成：'+reasonOf(error)+'。请核对本轮用户原话与现状页，不要宣称已完成检查。此项不新增发布或实验阻断。安全停机立即执行。'));
       }
     } finally {state.focusBusy=false;}
     // 模型等待期间可能发生交接，不能拿旧绑定继续催审。
     try {bindings=state.bindings();}catch(error){await safeDiagnostic('binding-read-failed',{session:agent.session.id,reason:reasonOf(error)});return;}
+    if (!pluginOn(agent)) return;
     if(signal?.aborted||!bindings.length||focusSteered)return;
     if(bindings.every(row=>state.failed.get(row.id)===row.generation)) { state.blocked=false; return; }
     const pending = [];
@@ -936,6 +981,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     }
     // 催审只看「正文有没有相对已发布版本变化」；被拦过的链接由 stream 就地移除，
     // 不再据此催审（2026-11-26：旧口径把「拦过链接」当成「没发布」，导致同一版本反复重提）。
+    // 读文件/等待期间也可能已停用：迟到的催审与诊断一律不再触发。
+    if (!pluginOn(agent)) return;
     if (!pending.length) { state.reminders=0; return; }
     const nudgeKey=JSON.stringify([bindings.map(row=>[row.id,row.generation]),pending]);
     if(state.lastNudge===nudgeKey) return;

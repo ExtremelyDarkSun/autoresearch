@@ -1,4 +1,5 @@
-// GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
+// GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 // LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 15:58 +08:00）。
 //   新增针对性回归：只交研究框架（无 implementation / 文件清单 / 执行参数）也必须完整通过；
 //   反向多写了实现清单同样不拒（validator 不做实现泄漏判定，句子与关键词一律不拦）。

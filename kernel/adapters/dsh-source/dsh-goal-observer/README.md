@@ -1,16 +1,20 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../../../../docs/QUICKSTART.md>)。
+
 <!--
 GENERATED-BY: session-<UUID> (DSH agent, 2026-11-10 12:16 +08:00)
 LAST-EDIT: DSH agent（2026-12-04）。补提问即时转交服务、冻结测试与公开加载结果；真实送达未验证。
 PREVIOUS-LAST-EDIT: DSH agent session-<UUID>（2026-11-29）。**修跨主会话接手**：宿主只认 child 持久 header 的 `parentSession`，换主会话后旧 childId 不能续接。现在按三条可证路径处理（旧 child 已回收 ⇒ 另建且预算累计；可停 ⇒ 先 interrupt+drain 后另建；都不成立 ⇒ `HANDOVER_HOLD`、0 start、只说明一次）。现场是 finetune 连续 11 轮 `belongs to another parent session`。同时记：本批本地回归 47/47（池）+ 115/115（观察者）+ 22/22（审阅续接），**⛔ 真实跨主会话交接仍未在真机复验**。此前同批记录实验优先、可证恢复、三模块冻结、180/180 与正式热加载（0.2.9，PID 112808，11:22:30.365Z）。改前件 archive/session_handover_20261129/README.md。
 PREVIOUS-LAST-EDIT: DSH agent session-<UUID>（2026-11-29）。按用户最新裁定改为沉默放权推进，不批准任何申请。不推进不得作为默认。旧批次读数保留为历史。
-PREVIOUS-LAST-EDIT: session-3fc625f2 的部署/验收子会话（DSH agent，2026-11-28 12:2x +08:00）。新增最前「现行机制概述〔2026-11-28〕」与末尾「2026-11-28：询问联动修复」两节：多 ask 独立（每条 askId/独立 timer/回执）、跨普通 goal 轮回传一次（r313）、`source.kind=status-review` 等自动来源不再算人（r319）、回执只认 `feishu_send.py` 真实结构（外层 `mode/sent/returncode` + 内层 `ok`/`data.message_id`，不认文本/argv/note/顶层 mid）、永不代批收窄为重启授权与线上提交、`events.jsonl` 留痕、不补批旧 ask、不 resume blocked；并填**实测**：冻结 hash（observer `5150E34A…` / test `416BA7D2…`）、独立四套 109/109、18 条端到端夹具 + 旧版负对照、部署 release `f14193cd…`（`03:24:01.351Z` loaded、pid 112808、配置逐行不变）、goal 快照未变（finetune 仍 blocked 110/320）；如实记 trace-waste `stopUnconfirmed:true` 安全保持。改前件 `install/dsh-goal-observer/archive/ask_link_fix_20261128_docs/`（38,408 B · `88106D55…`，逐字节 + SHA256SUMS）。
-PREVIOUS-LAST-EDIT: session-7621e351（DSH agent，2026-11-27）。新增「第六批：busy 卸载身份合并 / 首轮身份 / UNCONFIRMED_STOP 安全保持」一节：四份最终 freeze 指纹（`40d4d5b4…` / `85e85b4b…` / `503b38c2…` / `2b01ced0…`）、作者 90/90 与独立验收 90/90 + 两处决定性负对照、P2-1 闭合后独立复跑 91/91、**已实际部署**（release `6519350d…`、`09:44:10.645Z` loaded、profile `a0c119ed…` 只改 id/name、身份未变）、三处修复语义，以及四条不许写成事实的边界（加载≠回收≠真实回合 · 版本串未变按 release hash 辨识 · 重载不清未确认记录 · P2-2 未接线）。改前件 `install/dsh-goal-observer/archive/README_20261127_改前_第六批身份语义.md`（31,419 B · `C1F53759…`，逐字节一致）。
+PREVIOUS-LAST-EDIT: archive-author-05 的部署/验收子会话（DSH agent，2026-11-28 12:2x +08:00）。新增最前「现行机制概述〔2026-11-28〕」与末尾「2026-11-28：询问联动修复」两节：多 ask 独立（每条 askId/独立 timer/回执）、跨普通 goal 轮回传一次（r313）、`source.kind=status-review` 等自动来源不再算人（r319）、回执只认 `feishu_send.py` 真实结构（外层 `mode/sent/returncode` + 内层 `ok`/`data.message_id`，不认文本/argv/note/顶层 mid）、永不代批收窄为重启授权与线上提交、`events.jsonl` 留痕、不补批旧 ask、不 resume blocked；并填**实测**：冻结 hash（observer `5150E34A…` / test `416BA7D2…`）、独立四套 109/109、18 条端到端夹具 + 旧版负对照、部署 release `f14193cd…`（`03:24:01.351Z` loaded、pid 112808、配置逐行不变）、goal 快照未变（finetune 仍 blocked 110/320）；如实记 trace-waste `stopUnconfirmed:true` 安全保持。改前件 `install/dsh-goal-observer/archive/ask_link_fix_20261128_docs/`（38,408 B · `88106D55…`，逐字节 + SHA256SUMS）。
+PREVIOUS-LAST-EDIT: archive-author-06（DSH agent，2026-11-27）。新增「第六批：busy 卸载身份合并 / 首轮身份 / UNCONFIRMED_STOP 安全保持」一节：四份最终 freeze 指纹（`40d4d5b4…` / `85e85b4b…` / `503b38c2…` / `2b01ced0…`）、作者 90/90 与独立验收 90/90 + 两处决定性负对照、P2-1 闭合后独立复跑 91/91、**已实际部署**（release `6519350d…`、`09:44:10.645Z` loaded、profile `a0c119ed…` 只改 id/name、身份未变）、三处修复语义，以及四条不许写成事实的边界（加载≠回收≠真实回合 · 版本串未变按 release hash 辨识 · 重载不清未确认记录 · P2-2 未接线）。改前件 `install/dsh-goal-observer/archive/README_20261127_改前_第六批身份语义.md`（31,419 B · `C1F53759…`，逐字节一致）。
 PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话（DSH agent，2026-11-27 17:5x +08:00）。新增「独立复核批」小节：只同步已复核事实（旧式 ask 红线扫 q+options、无来源消息时 outcome=null、暂停期间身份可在后续恢复中复用、C1 只读契约核对），四组 67/67 离线读数，并写明**源码已修、未部署、未做真实 goal 暂停/恢复实测**。改前件 temp/rootcause_framework_checks_20261127/archive_pre_change_round3/（28,275 B · sha256 `c437637e…`，逐字节一致）。
 PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话（DSH agent，2026-11-27 16:1x +08:00）。新增「证据面 + 维修任务 + 问人红线版」一节，按当前源码（`0.2.5-headtail-evidence`）同步四点语义，并把「源码版本」与「已加载」分开写清、给出加载判据；⛔ 不写部署成功。改前件 temp/rootcause_framework_checks_20261127/archive_pre_change/（22,249 B · sha256 `fae55c34…`，逐字节一致）。
-PREVIOUS-LAST-EDIT: session-2a86b77b 主会话（2026-11-23 10:1x +08:00）。新增「挂起 + 身份落盘」一节（0.2.2-park-durable）：goal 暂停/解除 armed 只挂起不释放；专题身份每轮落盘 identity.json，插件热重载/宿主重启后冷续接同一观察者；安装器升级模式改连条目 ID 换（同 ID 换 name 实测不触发宿主装载）。改前件 `AutoDL实验/框架/archive/observer_park_before_20261123_0955/README-observer.md`（18,490 B）。
-PREVIOUS-LAST-EDIT: session-2a86b77b 主会话（2026-11-22 11:2x +08:00）。超时语义按用户当日晚改：除线上提交类（`submit=true`，超时按未批）外，问人 2 分钟无回复一律**自动允许**（有选项按第一项执行）。⚠️ 该批改前件**未落盘本体**，只有哈希清单 [observer_timeout_allow_before_20261122_1115/manifest.json](<../../AutoDL实验/框架/archive/observer_timeout_allow_before_20261122_1115/manifest.json>)（README 16,966 B · sha A2754D69…），登记见 R399。
-PREVIOUS-LAST-EDIT: session-2a86b77b 主会话（2026-11-22 10:5x +08:00）。新增「按专题固定 + 问人版」一节：身份键按专题（跨 goal/交接复用）、死结经飞书 card/text 问人且默认 2 分钟超时自动下一步、上下文见底派收尾；含部署事故（安装器缩进入口漏配）的如实记录。
-PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21）。增加原生续接版。保留本项目逐轮实验预期输入、不暂停、重试与通知语义。固定tgz仍是历史发布物。
+PREVIOUS-LAST-EDIT: archive-author-01 主会话（2026-11-23 10:1x +08:00）。新增「挂起 + 身份落盘」一节（0.2.2-park-durable）：goal 暂停/解除 armed 只挂起不释放；专题身份每轮落盘 identity.json，插件热重载/宿主重启后冷续接同一观察者；安装器升级模式改连条目 ID 换（同 ID 换 name 实测不触发宿主装载）。改前件 `AutoDL实验/框架/archive/observer_park_before_20261123_0955/README-observer.md`（18,490 B）。
+PREVIOUS-LAST-EDIT: archive-author-01 主会话（2026-11-22 11:2x +08:00）。超时语义按用户当日晚改：除线上提交类（`submit=true`，超时按未批）外，问人 2 分钟无回复一律**自动允许**（有选项按第一项执行）。⚠️ 该批改前件**未落盘本体**，只有哈希清单 observer_timeout_allow_before_20261122_1115/manifest.json（未收录的原项目材料：`../../AutoDL实验/框架/archive/observer_timeout_allow_before_20261122_1115/manifest.json`）（README 16,966 B · sha A2754D69…），登记见 R399。
+PREVIOUS-LAST-EDIT: archive-author-01 主会话（2026-11-22 10:5x +08:00）。新增「按专题固定 + 问人版」一节：身份键按专题（跨 goal/交接复用）、死结经飞书 card/text 问人且默认 2 分钟超时自动下一步、上下文见底派收尾；含部署事故（安装器缩进入口漏配）的如实记录。
+PREVIOUS-LAST-EDIT: archive-author-02（2026-11-21）。增加原生续接版。保留本项目逐轮实验预期输入、不暂停、重试与通知语义。固定tgz仍是历史发布物。
 PREVIOUS-LAST-EDIT: DSH agent（2026-11-21 11:30 +08:00）。增加本项目实验预期输入、离线验收和待运行时激活说明。
 PREVIOUS-LAST-EDIT: session-<UUID> (DSH agent, 2026-11-10 12:21 +08:00)
 PURPOSE: 记录观察者 goal 插件安装包及测试证据的来源、完整性和改前文档落点
@@ -31,17 +35,17 @@ CUMULATIVE-DELTA-PREV: 2026-11-28（询问联动修复）：新增最前「现�
 
 受理回执不等于通知送达。真人回答会取消未发通知；故障反馈投递给主会话并走既有修复服务，派修不等于恢复。队列和去重在内存，重载取消、不补发旧事件。转交占原观察者一个额外计费回合，沿用已有轮次和历史预算。
 
-主会话 `self_repair prepare` 对冻结源码核验：观察者 137/137、池 53/53、材料 14/14 全部通过；安装器 7 项在本轮独立联合回归中通过。沟通插件 46/46 独立通过，真实桥与真实服务的离线联调通过（池、模型、发送器为替身）。实际加载旁证：[loaded.json](<../../temp/goal_observer_runtime/loaded.json>)。真实绑定会话正常发问后的全链行为仍待取证。
+主会话 `self_repair prepare` 对冻结源码核验：观察者 137/137、池 53/53、材料 14/14 全部通过；安装器 7 项在本轮独立联合回归中通过。沟通插件 46/46 独立通过，真实桥与真实服务的离线联调通过（池、模型、发送器为替身）。实际加载旁证：loaded.json（未收录的原项目材料：`../../temp/goal_observer_runtime/loaded.json`）。真实绑定会话正常发问后的全链行为仍待取证。
 
 
-变更说明：将已通过验收的插件包纳入本项目。安装步骤在[根安装说明第10节](<../../INSTALL.md#10-可选观察者接入原生-goal>)维护。本文件记录发布物来源与当前本机维护版。当前运行机制以最前的「现行机制概述〔2026-11-29〕」为准；历史各节保留原样，只在文末追加新批。
+变更说明：将已通过验收的插件包纳入本项目。安装步骤在[根安装说明第10节](<../../../../docs/from-kaggle/INSTALL.md>)维护。本文件记录发布物来源与当前本机维护版。当前运行机制以最前的「现行机制概述〔2026-11-29〕」为准；历史各节保留原样，只在文末追加新批。
 
 | 文件 | 来源与用途 |
 |---|---|
-| [固定版本安装包](<dsh-goal-observer-v013-0.1.3.tgz>) | `dsh-goal-observer-v013@0.1.3`，从本机已部署的发布物复制；无修改、无重新打包 |
-| [集成测试结果](<integration-test-results.json>) | 由收藏夹工作区 `goal-watch_v1/integration.test.mjs` 生成，真实宿主模块、确定性模型 adapter，16项通过〔2026-11-10 · DSH 0.2.0-rc.2〕 |
-| [真实模型验收结果](<live-probe-v3.json>) | 由安装包内 `live-probe-v3.mjs` 在原桌面宿主生成，无工具会话，实际加载版本0.1.3；三轮执行后完成〔2026-11-10 · gpt/gpt-6.1-sol〕 |
-| [改前安装说明](<../../archive/INSTALL_20261110_改前_加goal观察者插件.md>) | 修改根安装说明前的快照，旧版正文保留 |
+| 固定版本安装包（未收录的原项目材料：`dsh-goal-observer-v013-0.1.3.tgz`） | `dsh-goal-observer-v013@0.1.3`，从本机已部署的发布物复制；无修改、无重新打包 |
+| 集成测试结果（未收录的原项目材料：`integration-test-results.json`） | 由收藏夹工作区 `goal-watch_v1/integration.test.mjs` 生成，真实宿主模块、确定性模型 adapter，16项通过〔2026-11-10 · DSH 0.2.0-rc.2〕 |
+| 真实模型验收结果（未收录的原项目材料：`live-probe-v3.json`） | 由安装包内 `live-probe-v3.mjs` 在原桌面宿主生成，无工具会话，实际加载版本0.1.3；三轮执行后完成〔2026-11-10 · gpt/gpt-6.1-sol〕 |
+| 改前安装说明（未收录的原项目材料：`../../archive/INSTALL_20261110_改前_加goal观察者插件.md`） | 修改根安装说明前的快照，旧版正文保留 |
 
 两份 JSON 是原测试脚本的生成型报告副本。按项目规则不向其增加注释或字段。复制原有结果不代表在本 Kaggle 工作目录重新跑过模型验收。
 
@@ -64,7 +68,7 @@ CUMULATIVE-DELTA-PREV: 2026-11-28（询问联动修复）：新增最前「现�
 
 现行默认版本为 **`0.2.9-research-progress`**，已实现实验优先与可证恢复。联合离线回归为 **180/180**。同宿主隔离域的真实原生轮验证已完成：正常续接、人工注入停止保护后的恢复，均保留同一观察者 ID。
 
-**用户要求正式热加载后，默认服务于 `2026-11-29T11:22:30.365Z` 切换至新版。** 宿主回读确认实际服务为 `0.2.9`，原 PID `112808` 未变。切换前没有 armed 观察者目标，未暂停或恢复其它目标，未使用 `--allow-armed`。原配置、既有 childId 与三模块指纹核验均通过。[正式热加载回执](<../../temp/goal_observer_verification/research-progress-live-deployment-20261129.json>)。以下新增行为已进入默认服务。真实续接证据仍来自此前[隔离验证及持久历史补证](<../../temp/goal_observer_verification/isolated-research-progress-v3-20261129/persisted-session-supplement.json>)，不冒称正式业务下一轮已另行验证。
+**用户要求正式热加载后，默认服务于 `2026-11-29T11:22:30.365Z` 切换至新版。** 宿主回读确认实际服务为 `0.2.9`，原 PID `112808` 未变。切换前没有 armed 观察者目标，未暂停或恢复其它目标，未使用 `--allow-armed`。原配置、既有 childId 与三模块指纹核验均通过。正式热加载回执（未收录的原项目材料：`../../temp/goal_observer_verification/research-progress-live-deployment-20261129.json`）。以下新增行为已进入默认服务。真实续接证据仍来自此前隔离验证及持久历史补证（未收录的原项目材料：`../../temp/goal_observer_verification/isolated-research-progress-v3-20261129/persisted-session-supplement.json`），不冒称正式业务下一轮已另行验证。
 
 - **沉默表示放权推进**。超时不选择任何申请按钮。不自动选 hold，也不自动选 yes。
 - **不生成批准**。超时消息和事件使用 `allowed=false`、`continueWork=true`、`selectedOption=null`。正常超时的 `verdict` 为 `delegated-progress`。`allowed` 只表示申请是否获批，不表示目标是否继续。
@@ -91,25 +95,25 @@ CUMULATIVE-DELTA-PREV: 2026-11-28（询问联动修复）：新增最前「现�
 
 ### 本批版本的验收与正式加载〔实测·2026-11-29〕
 
-- **冻结三个模块。** 安装器把观察者、续接池和框架输入模块一并冻结。发行指纹为 `a9bbd86ed8cc7c951f3f28f7b397ef82ae1f55f1d6477decbf6afff7b0e187e2`。框架输入使用相对导入，不从发行目录跳回可变源码。[源码与回归索引](<archive/research_progress_20261129/INDEX.md>)。
-- **最终离线回归为 180/180，0 失败。** 其中观察者 115、续接池 44、框架输入 14、安装器 7。[独立联合日志](<../../temp/goal_observer_verification/observer-recovery-joint-utf8-v4-20261129.log>)。
-- **正常续接与恢复均有真实原生轮证据。** 两条路径各执行三轮观察者调用。原父会话释放后，探针重开同一持久父会话。第三轮仍使用原观察者 ID。父会话由模型实际写入产物，后续模型实际读取产物。[原始回执](<../../temp/goal_observer_verification/isolated-research-progress-v3-20261129/result.json>)。
-- **恢复试验明确使用人工故障注入。** 探针只对自有身份行注入停止保护。恢复事件确认同宿主双注册表均无旧实例，并以 `confirmed-absent` 成功写回。随后同 ID 冷续接。此项不证明跨宿主恢复，也不证明所有仍活旧实例的停止分支。[恢复事件](<../../temp/goal_observer_verification/isolated-research-progress-v3-20261129/events.jsonl>)。
-- **原始探针是 42/45，不改写成全部通过。** 两项未通过是检查时活注册表没有子会话。只读持久历史补证确认两子会话各有三条模型回复、零工具调用。补证没有重跑模型。另一项要求所有业务目标轮数不变，但既有任务在期间从 22 推进到 23，其 ID、版本、阶段与 armed 状态均未变。[补证与前后快照](<../../temp/goal_observer_verification/isolated-research-progress-v3-20261129/persisted-session-supplement.json>)。
-- **正式热加载已完成。** 用户随后要求现在更新。`2026-11-29T11:22:30.365Z`，原宿主 PID `112808` 正式加载 `0.2.9`。`11:22:40.511Z` 的服务回读再次确认新版。八项部署检查全通过：同宿主、实际版本、实验优先策略、原配置、无 armed 强切、三模块指纹、既有观察者身份、源码未变。[正式回执](<../../temp/goal_observer_verification/research-progress-live-deployment-20261129.json>)。此前隔离探针没有切生产、没有外发尝试，自有父子均停止，隔离入口已卸下。正式业务的下一轮未另行验收，不声称身份文件前后字节完全不变。
+- **冻结三个模块。** 安装器把观察者、续接池和框架输入模块一并冻结。发行指纹为 `a9bbd86ed8cc7c951f3f28f7b397ef82ae1f55f1d6477decbf6afff7b0e187e2`。框架输入使用相对导入，不从发行目录跳回可变源码。源码与回归索引（未收录的原项目材料：`archive/research_progress_20261129/INDEX.md`）。
+- **最终离线回归为 180/180，0 失败。** 其中观察者 115、续接池 44、框架输入 14、安装器 7。独立联合日志（未收录的原项目材料：`../../temp/goal_observer_verification/observer-recovery-joint-utf8-v4-20261129.log`）。
+- **正常续接与恢复均有真实原生轮证据。** 两条路径各执行三轮观察者调用。原父会话释放后，探针重开同一持久父会话。第三轮仍使用原观察者 ID。父会话由模型实际写入产物，后续模型实际读取产物。原始回执（未收录的原项目材料：`../../temp/goal_observer_verification/isolated-research-progress-v3-20261129/result.json`）。
+- **恢复试验明确使用人工故障注入。** 探针只对自有身份行注入停止保护。恢复事件确认同宿主双注册表均无旧实例，并以 `confirmed-absent` 成功写回。随后同 ID 冷续接。此项不证明跨宿主恢复，也不证明所有仍活旧实例的停止分支。恢复事件（未收录的原项目材料：`../../temp/goal_observer_verification/isolated-research-progress-v3-20261129/events.jsonl`）。
+- **原始探针是 42/45，不改写成全部通过。** 两项未通过是检查时活注册表没有子会话。只读持久历史补证确认两子会话各有三条模型回复、零工具调用。补证没有重跑模型。另一项要求所有业务目标轮数不变，但既有任务在期间从 22 推进到 23，其 ID、版本、阶段与 armed 状态均未变。补证与前后快照（未收录的原项目材料：`../../temp/goal_observer_verification/isolated-research-progress-v3-20261129/persisted-session-supplement.json`）。
+- **正式热加载已完成。** 用户随后要求现在更新。`2026-11-29T11:22:30.365Z`，原宿主 PID `112808` 正式加载 `0.2.9`。`11:22:40.511Z` 的服务回读再次确认新版。八项部署检查全通过：同宿主、实际版本、实验优先策略、原配置、无 armed 强切、三模块指纹、既有观察者身份、源码未变。正式回执（未收录的原项目材料：`../../temp/goal_observer_verification/research-progress-live-deployment-20261129.json`）。此前隔离探针没有切生产、没有外发尝试，自有父子均停止，隔离入口已卸下。正式业务的下一轮未另行验收，不声称身份文件前后字节完全不变。
 
-以下按日期保留旧批次。旧批次的双模块打包、人工解除保护、旧测试总数与加载版本，不覆盖本批候选的三模块冻结及可证恢复。范围授权与真机重试等尚未生效的目标仍以[预期表 §15.1](<../../AutoDL实验/框架/FRAMEWORK_EXPECTATIONS_2026-10-10.md#151-授权范围内自主研究批准目标与生效状态>)为准。
+以下按日期保留旧批次。旧批次的双模块打包、人工解除保护、旧测试总数与加载版本，不覆盖本批候选的三模块冻结及可证恢复。范围授权与真机重试等尚未生效的目标仍以预期表 §15.1（旧版引用，参见[公开版相关说明](<../../../contracts/framework_expectations.md>)）为准。
 
 ### 上一批验收与加载〔0.2.7·实测·2026-11-29〕
 
-- **最终四套联合离线回归：119/119 通过、0 失败**（观察者 77、池 24、框架材料 12、安装器 6；9.438 秒）。保留原观察者 67 条，新增 10 条；覆盖 hold 首项、全 hold、空选项、yes 不代批、真人叫停、暂停/解除 armed、送达未知、写盘失败、等待式指令回退与有效作业等待保留。[完整日志](<../../temp/goal_observer_verification/delegated-progress-final-20261129.log#L120-L127>)。
+- **最终四套联合离线回归：119/119 通过、0 失败**（观察者 77、池 24、框架材料 12、安装器 6；9.438 秒）。保留原观察者 67 条，新增 10 条；覆盖 hold 首项、全 hold、空选项、yes 不代批、真人叫停、暂停/解除 armed、送达未知、写盘失败、等待式指令回退与有效作业等待保留。完整日志（未收录的原项目材料：`../../temp/goal_observer_verification/delegated-progress-final-20261129.log#L120-L127`）。
 - **独立只读复核通过**。复核发现的「等你确认 / 等真人回复」漏判已修；最终解析器另核 19 条空转指令回退、8 条具体步骤原样保留。此项只验证指令接线，不证明真实模型始终选择正确步骤。
-- **已由当前宿主实际加载**：`0.2.7-delegated-progress`，`2026-11-29T03:17:25.446Z`，pid `112808`；未重启宿主，现有 GUI 端口 `19387` 仍属同一进程。[加载标记](<../../temp/goal_observer_runtime/loaded.json#L2-L10>)与[宿主侧服务版本回读](<../../temp/goal_observer_runtime/progress-default-final-post-audit.json#L1-L5>)一致。两模块拼接 sha256 为 `b000bb0a11e02f201b830dd94684ba5deb7c2eb84f82ad5f570f84a45cfdb509`，等于已加载发行目录指纹；两份发行副本与源码逐字节相同。[部署证据](<../../temp/goal_observer_verification/delegated-progress-deployment-20261129.json>)。
-- **部署未恢复任何实验目标**：升级前后活动观察者目标清单均为空，未使用 `--allow-armed`，未调用 pause/resume。两条既有 childId 未换。配置由既有安装器保留，备份与并发检查见[安装记录](<../../temp/status_review_verification/observer_continuable_install_2026-11-29T03-17-23-328Z.json>)。
-- **重载副作用如实保留**：部署前磁盘中 trace-waste 的 `stopUnconfirmed=false`；本次旧实例卸载无法找到父 agent，于 `03:17:25.449Z` 写为 `true` 并保留 `缺少父 agent 实例`。不是本轮前就已为 true，也没有自动清除。该专题的观察者续接会受安全限制；本轮不代替负责人确认停止或恢复实验。前后身份材料见同一份[部署证据](<../../temp/goal_observer_verification/delegated-progress-deployment-20261129.json>)。
+- **已由当前宿主实际加载**：`0.2.7-delegated-progress`，`2026-11-29T03:17:25.446Z`，pid `112808`；未重启宿主，现有 GUI 端口 `19387` 仍属同一进程。加载标记（未收录的原项目材料：`../../temp/goal_observer_runtime/loaded.json#L2-L10`）与宿主侧服务版本回读（未收录的原项目材料：`../../temp/goal_observer_runtime/progress-default-final-post-audit.json#L1-L5`）一致。两模块拼接 sha256 为 `b000bb0a11e02f201b830dd94684ba5deb7c2eb84f82ad5f570f84a45cfdb509`，等于已加载发行目录指纹；两份发行副本与源码逐字节相同。部署证据（未收录的原项目材料：`../../temp/goal_observer_verification/delegated-progress-deployment-20261129.json`）。
+- **部署未恢复任何实验目标**：升级前后活动观察者目标清单均为空，未使用 `--allow-armed`，未调用 pause/resume。两条既有 childId 未换。配置由既有安装器保留，备份与并发检查见安装记录（未收录的原项目材料：`../../temp/status_review_verification/observer_continuable_install_2026-11-29T03-17-23-328Z.json`）。
+- **重载副作用如实保留**：部署前磁盘中 trace-waste 的 `stopUnconfirmed=false`；本次旧实例卸载无法找到父 agent，于 `03:17:25.449Z` 写为 `true` 并保留 `缺少父 agent 实例`。不是本轮前就已为 true，也没有自动清除。该专题的观察者续接会受安全限制；本轮不代替负责人确认停止或恢复实验。前后身份材料见同一份部署证据（未收录的原项目材料：`../../temp/goal_observer_verification/delegated-progress-deployment-20261129.json`）。
 - **未验边界**：未真发飞书、未启动 GPU/远端实验、未跑真实研究目标完成链。现有 GUI 未认证 GET 返回 401，本轮未绕认证或做视觉验收。四份入口文档的路径引用与测值口径检查通过（`verify_agents_links/data` 只核四份入口上下文；links 只保证一级路径 A 类断链为 0，不宣称整仓完全合规）；章节检查报 4 处断引用、目录检查报 38 处问题，均为当时批次结果、均不在本轮修改位置，未跨范围修复。未做历史文档滚动。
 
-本轮改前件与现行入口见[归档索引](<archive/progress-default-20261129/INDEX.md>)。
+本轮改前件与现行入口见归档索引（未收录的原项目材料：`archive/progress-default-20261129/INDEX.md`）。
 
 ## 本项目的实验预期输入〔2026-11-21〕
 
@@ -121,10 +125,10 @@ CUMULATIVE-DELTA-PREV: 2026-11-28（询问联动修复）：新增最前「现�
 
 材料直接取当前源文件原文，不维护第二份规则摘要：
 
-- [框架预期表](<../../AutoDL实验/框架/FRAMEWORK_EXPECTATIONS_2026-10-10.md#L162-L180>) §0.6：跨轮节奏与安全并行。
-- [实验规则](<../../AutoDL实验/实验记录/EXPERIMENT_RULES.md#L90-L171>) §1.2.3、§1.2.4：小步验证、可能的改进、组合验收与小样本单腿。
-- [实验规则](<../../AutoDL实验/实验记录/EXPERIMENT_RULES.md#L822-L873>) §1.14.1：阶段授权、HTML 附件与选项卡、明确批准。
-- [框架预期表](<../../AutoDL实验/框架/FRAMEWORK_EXPECTATIONS_2026-10-10.md#L217>) B10：申请两小时超时取消，不自动选推荐项。
+- 框架预期表（旧版引用，参见[公开版相关说明](<../../../contracts/framework_expectations.md>)） §0.6：跨轮节奏与安全并行。
+- 实验规则（旧版引用，参见[公开版相关说明](<../../../../project/AutoDL实验/实验记录/EXPERIMENT_RULES.md>)） §1.2.3、§1.2.4：小步验证、可能的改进、组合验收与小样本单腿。
+- 实验规则（旧版引用，参见[公开版相关说明](<../../../../project/AutoDL实验/实验记录/EXPERIMENT_RULES.md>)） §1.14.1：阶段授权、HTML 附件与选项卡、明确批准。
+- 框架预期表（旧版引用，参见[公开版相关说明](<../../../contracts/framework_expectations.md>)） B10：申请两小时超时取消，不自动选推荐项。
 
 每份材料附源文件 SHA256 和行号。每轮重新读取，同一轮每个文件只读一次。材料与最近会话事件分开，不消耗原有 `contextChars` 历史额度。源章节缺失、重复或选入内容超过 30000 字符时，显式返回材料不可用，不静默截断。参考材料不代替主 agent 的现行全文读取义务，也不代表本轮实验或授权证据。
 
@@ -143,8 +147,8 @@ node --test install/dsh-goal-observer/framework-input.test.mjs
 
 【实测，离线】[测试源码](<framework-input.test.mjs>)覆盖 12 项：项目内外隔离、子目录、无 cwd、选入范围、章节缺失/重复、逐次读取、原字段保留，以及实际 `agent/pre-step` 到 `ctx.llm.stream` 请求的接线。模型服务使用确定性假实现，验证请求中确有完整材料，工具表仍为空，并保留不暂停要求。**不证明真实模型一定遵守规则。**
 
-- [已安装模块测试输出](<../../temp/observer_framework_verification/installed-tests.txt>)：12/12 通过。
-- [从原始改前副本新装的测试输出](<../../temp/observer_framework_verification/fixture-tests.txt>)：12/12 通过。隔离副本中复跑了安装，未重装正式插件。
+- 已安装模块测试输出（未收录的原项目材料：`../../temp/observer_framework_verification/installed-tests.txt`）：12/12 通过。
+- 从原始改前副本新装的测试输出（未收录的原项目材料：`../../temp/observer_framework_verification/fixture-tests.txt`）：12/12 通过。隔离副本中复跑了安装，未重装正式插件。
 
 ### 原部署生效边界与回滚（历史）
 
@@ -152,14 +156,14 @@ node --test install/dsh-goal-observer/framework-input.test.mjs
 
 当前运行中的 ESM 可能仍保留旧模块，不能用新会话或浏览器刷新替代宿主加载验证。原插件卸载回调会对活动观察者目标调用 `disarm`，因此本轮未强制重载。实际生效须在用户安排的安全加载后，看到对应会话的 `goal-observer framework-input` 日志，并核一次真实观察请求或结果。此步骤待完成，不承诺热更新，不擅自恢复任何 goal。
 
-本轮正式模块的[改前副本](<<LOCAL_ROOT>/.dsh/profiles/desktop/node_modules/dsh-goal-observer-v013/archive/index-v013_before_framework_20261121_112001.mjs>)为逐字节归档，SHA256 `7f4a147011a847e401c40e287e91ef70387667dd5d6272223ed42991c3bab1c8`。本轮手动部署的[安装记录](<../../temp/observer_framework_verification/deployment.json>)可交给上述脚本回滚。回滚同样只改磁盘，不能冒充已改变运行中模块。
+本轮正式模块的[改前副本](<<LOCAL_ROOT>/.dsh/profiles/desktop/node_modules/dsh-goal-observer-v013/archive/index-v013_before_framework_20261121_112001.mjs>)为逐字节归档，SHA256 `7f4a147011a847e401c40e287e91ef70387667dd5d6272223ed42991c3bab1c8`。本轮手动部署的安装记录（未收录的原项目材料：`../../temp/observer_framework_verification/deployment.json`）可交给上述脚本回滚。回滚同样只改磁盘，不能冒充已改变运行中模块。
 
-本说明的[改前副本](<archive/README_before_framework_20261121_1130.md>)保留原始字节。未改研究页、专题数据库或实验规则，没有启动研究实验、发飞书或线上提交。
+本说明的改前副本（未收录的原项目材料：`archive/README_before_framework_20261121_1130.md`）保留原始字节。未改研究页、专题数据库或实验规则，没有启动研究实验、发飞书或线上提交。
 
 
 ## 原生续接版〔2026-11-21〕
 
-**当前状态【实测】**：原PID 8840在05:38:23Z加载 `0.1.4-continuable`。升级前没有armed观察者目标。升级后的只读核验确认原目标ID、revision、轮数和disarmed状态未变，没有替用户resume。完整离线回归[输出](<../../temp/status_review_verification/continuable-final-tests.txt>)为98/98通过。
+**当前状态【实测】**：原PID 8840在05:38:23Z加载 `0.1.4-continuable`。升级前没有armed观察者目标。升级后的只读核验确认原目标ID、revision、轮数和disarmed状态未变，没有替用户resume。完整离线回归输出（未收录的原项目材料：`../../temp/status_review_verification/continuable-final-tests.txt`）为98/98通过。
 
 [当前实现](<continuable-observer.mjs>)使用真正独立的原生子会话。它不再直接把每轮观察发给无状态模型。身份键为父会话、goal ID和revision。原生 `startContinuable` 创建身份，`sendMessage` 续接任务。原生管理器可以释放空闲运行对象，冷恢复仍用同一个持久子会话ID，不承诺一直占内存。
 
@@ -171,7 +175,7 @@ node --test install/dsh-goal-observer/framework-input.test.mjs
 
 [安装器](<install-continuable.mjs>)默认预览，`--apply` 才写入。它把源码复制到内容指纹版本目录，禁用旧实例，插入新版本ID，并保留原来的启用范围、模型、超时与输出预算。备份保存配置实际改前字节，写入前核对指纹，拒绝并发覆盖。需要绝对 `DSH_PROFILE_DIR`。
 
-旧插件卸载会disarm观察者目标。安装器要求最近两分钟的宿主只读核验没有armed观察者目标，否则拒绝升级。不得为部署而擅自恢复目标。安装后必须回读[加载标记](<../../temp/goal_observer_runtime/loaded.json>)，核对PID、模块版本与 `conversationPolicy=parent-goal-revision`。配置写入成功不等于运行中已生效。
+旧插件卸载会disarm观察者目标。安装器要求最近两分钟的宿主只读核验没有armed观察者目标，否则拒绝升级。不得为部署而擅自恢复目标。安装后必须回读加载标记（未收录的原项目材料：`../../temp/goal_observer_runtime/loaded.json`），核对PID、模块版本与 `conversationPolicy=parent-goal-revision`。配置写入成功不等于运行中已生效。
 
 ```powershell
 node --test install/dsh-goal-observer/continuable-observer.test.mjs install/dsh-status-review/continuable.test.mjs
@@ -179,15 +183,15 @@ node install/dsh-goal-observer/install-continuable.mjs
 # 完成安全维护核验后，才加 --apply。
 ```
 
-原生宿主[隔离夹具](<../../temp/status_review_verification/continuable-native-probe-v4-result.json>)证明空模型工具表、两轮同ID与第二轮保留记忆。[离线接线测试](<continuable-observer.test.mjs>)覆盖目标版本隔离、重试、逐轮项目原文、实际pre-step独立来源指令及轮数更新不重建。此次未创建或推进真实研究goal，没有重跑完整真实goal完成链，也未测延迟或总token改善。
+原生宿主隔离夹具（未收录的原项目材料：`../../temp/status_review_verification/continuable-native-probe-v4-result.json`）证明空模型工具表、两轮同ID与第二轮保留记忆。[离线接线测试](<continuable-observer.test.mjs>)覆盖目标版本隔离、重试、逐轮项目原文、实际pre-step独立来源指令及轮数更新不重建。此次未创建或推进真实研究goal，没有重跑完整真实goal完成链，也未测延迟或总token改善。
 
 停用当前版时，禁用加载标记对应的 `goal-observer-continuable-<版本>` 项。若要回到旧版，须另启用旧 `goal-observer`，不能让两版同时处理目标。停用前先核目标状态。不要整份恢复旧profile，以免覆盖其它会话配置。
 
-[本轮改前说明](<archive/README_before_continuable_20261121.md>)保存原始内容。固定tgz没有重新打包，不能用它覆盖本机后续修复。
+本轮改前说明（未收录的原项目材料：`archive/README_before_continuable_20261121.md`）保存原始内容。固定tgz没有重新打包，不能用它覆盖本机后续修复。
 
 ## 按专题固定 + 问人版〔2026-11-22〕
 
-**当前状态【实测】**：原进程 `19996` 未重启。0.2.0 首版 `02:16:22Z` 热重载；**现行为 0.2.1 超时自动允许版，`07:57:02Z` 生效**——[加载标记](<../../temp/goal_observer_runtime/loaded.json>)含 `version: 0.2.1-timeout-allow`、`timeoutDefault: allow-except-submit`、`conversationPolicy: observer-per-topic`、`askTimeoutMs: 120000`、`maxTurns: 48`、`maxHistoryChars: 3600000`、`adoptOnParentChange/detachOnParentGone: true`；宿主侧只读核验[回读](<../../temp/goal_observer_runtime/audit-final-021.json>) `observerVersion: 0.2.1-timeout-allow`。
+**当前状态【实测】**：原进程 `19996` 未重启。0.2.0 首版 `02:16:22Z` 热重载；**现行为 0.2.1 超时自动允许版，`07:57:02Z` 生效**——加载标记（未收录的原项目材料：`../../temp/goal_observer_runtime/loaded.json`）含 `version: 0.2.1-timeout-allow`、`timeoutDefault: allow-except-submit`、`conversationPolicy: observer-per-topic`、`askTimeoutMs: 120000`、`maxTurns: 48`、`maxHistoryChars: 3600000`、`adoptOnParentChange/detachOnParentGone: true`；宿主侧只读核验回读（未收录的原项目材料：`../../temp/goal_observer_runtime/audit-final-021.json`） `observerVersion: 0.2.1-timeout-allow`。
 
 [当前实现](<continuable-observer.mjs>)按用户 2026-11-22 三项裁定：
 
@@ -197,7 +201,7 @@ node install/dsh-goal-observer/install-continuable.mjs
 
 ### 验收与边界
 
-- 离线回归四组 **33/33**（观察者 13 · 池 5 · 安装器 5 · 框架材料 12），[完整输出](<../../temp/goal_observer_verification/observer-ask-tests.txt>)。安装器升级模式新增夹具回归：缩进入口、禁用标记不误判、全新安装、双活入口拒绝、陈旧审计拒绝。
+- 离线回归四组 **33/33**（观察者 13 · 池 5 · 安装器 5 · 框架材料 12），完整输出（未收录的原项目材料：`../../temp/goal_observer_verification/observer-ask-tests.txt`）。安装器升级模式新增夹具回归：缩进入口、禁用标记不误判、全新安装、双活入口拒绝、陈旧审计拒绝。
 - **部署事故（已修复，如实登记）**：本次安装器升级正则只锚行首、漏掉 insert 块内 4 空格缩进的入口行 ⇒ 误走全新安装，新旧两个 goal-observer 入口短暂并存（旧实例未卸载；升级前只读宿主核验确认无 armed 观察者目标受影响）。随后撤重复入口、按 status-review 既有模式**同 ID 原位换模块路径**热重载成功。修复脚本与备份：`temp/goal_observer_verification/redirect_entry.mjs` 及 `manual-backup-*-observer-redirect` 等。
 - 未证明：真实飞书卡片送达与人的回复到达（依赖通道监听器在跑）；跨会话交接复用同一观察者只在离线夹具与挂起-收养路径实测、真实 handoff 正例未跑；观察者「问什么、问得对不对」的质量脚本判不了；用户提到的 HTML 附件动作本轮未接（问人卡内容短；复杂审批页仍由主会话按 `AutoDL实验/框架/contracts/approval.md` §12 流程发）。
 - 升级 / 回滚：`install-continuable.mjs` 现自动识别升级（同 ID 换 name）；仍要求 2 分钟内只读宿主核验；有 armed 观察者目标时默认拒绝，用户明确授权后可用 `--allow-armed`（armed 清单随安装记录留档）。
@@ -205,22 +209,22 @@ node install/dsh-goal-observer/install-continuable.mjs
 
 ## 挂起 + 身份落盘版〔2026-11-23〕
 
-**当前状态【实测】**：现行为 `0.2.2-park-durable`，宿主 `68340` 于 `2026-11-23T01:48:01.438Z` 加载（进程未重启）；[加载标记](<../../temp/goal_observer_runtime/loaded.json>) 含 `identityPath: …/temp/goal_observer_runtime/identity.json`；宿主侧只读核验回读 `observerVersion: 0.2.2-park-durable`（`temp/goal_observer_runtime/audit-observer-postdeploy2.json`）。
+**当前状态【实测】**：现行为 `0.2.2-park-durable`，宿主 `68340` 于 `2026-11-23T01:48:01.438Z` 加载（进程未重启）；加载标记（未收录的原项目材料：`../../temp/goal_observer_runtime/loaded.json`） 含 `identityPath: …/temp/goal_observer_runtime/identity.json`；宿主侧只读核验回读 `observerVersion: 0.2.2-park-durable`（`temp/goal_observer_runtime/audit-observer-postdeploy2.json`）。
 
 **起因【实测】**（「微调新会话」逐轮还原）：20 轮只用 3 个观察者——两次换人全部对上**插件热重载**（22:12 该会话自己把子会话模型路由 opendesign→opencode-go；00:25 部署 0.2.1），热重载的 dispose 解除 armed goal 并清掉内存身份；goal 两次「非会话内暂停」也是重载所为。scribe 换 3 人的真因：22:04 模型服务商 **402 insufficient_balance（Coding Plan 配额耗尽）** 三连挂 + 热重载——**不是** scribe 预算（status-review 的 sticky 模式预算只是计数提示、不轮换；早前「放大 scribe 预算」的建议据此撤销）。
 
-**改动**：①goal 暂停/解除 armed 时插件只**挂起**（`park`）观察者、不释放，恢复后收养同一 childId；②每轮成功后与卸载前把专题→childId 身份写入 [identity.json](<../../temp/goal_observer_runtime/identity.json>)（合并语义：本实例按 key 覆盖、其他宿主条目保留），apply() 启动时逐条 `restore` 冷恢复——插件热重载、宿主重启后仍续接同一观察者；只有模型路由变化或子会话失效才由既有错误路径退休重建；③安装器升级模式**连条目 ID 一起换**（同 ID 换 name 实测不触发宿主增量装载、卡 2 分钟；换 ID 后 2 秒生效——夹具断言同步）。
+**改动**：①goal 暂停/解除 armed 时插件只**挂起**（`park`）观察者、不释放，恢复后收养同一 childId；②每轮成功后与卸载前把专题→childId 身份写入 identity.json（未收录的原项目材料：`../../temp/goal_observer_runtime/identity.json`）（合并语义：本实例按 key 覆盖、其他宿主条目保留），apply() 启动时逐条 `restore` 冷恢复——插件热重载、宿主重启后仍续接同一观察者；只有模型路由变化或子会话失效才由既有错误路径退休重建；③安装器升级模式**连条目 ID 一起换**（同 ID 换 name 实测不触发宿主增量装载、卡 2 分钟；换 ID 后 2 秒生效——夹具断言同步）。
 
 ### 验收与边界
 
-- 离线回归四组 **38/38**（观察者 15 · 池 7 · 安装器 5 · 框架材料 12），[完整输出](<../../temp/goal_observer_verification/observer-park-tests.txt>)。新增：暂停/解除 armed 走 park 不释放、identity 落盘-新实例冷恢复回路、池 park/restore（sendMessage 冷续接模拟）。
+- 离线回归四组 **38/38**（观察者 15 · 池 7 · 安装器 5 · 框架材料 12），完整输出（未收录的原项目材料：`../../temp/goal_observer_verification/observer-park-tests.txt`）。新增：暂停/解除 armed 走 park 不释放、identity 落盘-新实例冷恢复回路、池 park/restore（sendMessage 冷续接模拟）。
 - **部署（如实登记）**：升级时 trace-waste 会话有一个 armed goal（`goal-22e92cc1`，已 203 轮、上限被反复抬高、该会话正盯 exp-248 大实验）——按用户明确授权 `--allow-armed` 强插，goal 解除后按既有机制等待恢复，armed 清单随安装记录留档。
 - **已知边界**：identity.json 自本次部署才生效，现有专题（trace-waste / finetune）下一轮活动会**换最后一批人**，此后不再因暂停/重载换人；goal 解除后的恢复入口日志不可见（finetune 案例数分钟内自行恢复）；GUI 宿主（19996）的 yml 增量装载静默、内存仍跑旧版观察者（无 armed 目标在案，重启后自会装载新版）。
 - 升级 / 回滚：`install-continuable.mjs` 升级模式自动识别并**连 ID 换新 release**；仍要求 2 分钟内只读宿主核验；有 armed 观察者目标默认拒绝，用户明确授权后 `--allow-armed`。
 
 ## 证据面 + 维修任务 + 问人红线版〔2026-11-27〕（源码 `0.2.5-headtail-evidence`）
 
-**先把「源码版本」和「已加载」分开**：这一节描述的是[当前源码](<continuable-observer.mjs>)，版本串 `0.2.5-headtail-evidence`。**源码改了不等于宿主在跑它**。是否生效只认[加载标记](<../../temp/goal_observer_runtime/loaded.json>)三样同时成立：`version` 等于该版本串、`module` 指向当前 release 里的 `continuable-observer.mjs`、`pid` 是**当前**宿主进程（旧时间或旧 pid 的历史标记不算）；再核宿主侧只读核验回读的 `observerVersion` 一致。⛔ 本文件不改插件、不部署、不宣称验收完成——部署窗口与验收由观察者维护方执行。
+**先把「源码版本」和「已加载」分开**：这一节描述的是[当前源码](<continuable-observer.mjs>)，版本串 `0.2.5-headtail-evidence`。**源码改了不等于宿主在跑它**。是否生效只认加载标记（未收录的原项目材料：`../../temp/goal_observer_runtime/loaded.json`）三样同时成立：`version` 等于该版本串、`module` 指向当前 release 里的 `continuable-observer.mjs`、`pid` 是**当前**宿主进程（旧时间或旧 pid 的历史标记不算）；再核宿主侧只读核验回读的 `observerVersion` 一致。⛔ 本文件不改插件、不部署、不宣称验收完成——部署窗口与验收由观察者维护方执行。
 ⚠️ 标记里的 `timeoutDefault: allow-except-submit` 是**旧字段**，别按字面读成「其余一律自动允许」；实际口径按下面第 4 点逐项判。
 
 四点改动（其余语义——身份键、park/restore、fail-open、暂停拦截——一字未动）：
@@ -239,11 +243,11 @@ node --test install/dsh-goal-observer/continuable-observer.test.mjs install/dsh-
 
 （2026-11-29 注：此前从 `install/dsh-goal-observer` 目录启动，测试夹具按 cwd 相对路径写进了 `install/dsh-goal-observer/temp`；该目录已只移动不删除地归档到 `archive/test-cwd-fixtures-20261129/`，见其 `INDEX.md`/`manifest.json`。后续一律从工作区根目录运行。）
 
-【实测】四组 **57/57 通过**（观察者 30 · 池 9 · 框架材料 12 · 安装器 6，各 exit 0），完整输出 `temp/goal_observer_verification/observer-repair-20261127_459de28f.txt`。该读数只证明这批源码，后续改码要重跑。〔2026-11-27 · 四组离线 · 依据见同一行日志路径〕
+【实测】四组 **57/57 通过**（观察者 30 · 池 9 · 框架材料 12 · 安装器 6，各 exit 0），完整输出 `temp/goal_observer_verification/observer-repair-20261127_archive-author-07.txt`。该读数只证明这批源码，后续改码要重跑。〔2026-11-27 · 四组离线 · 依据见同一行日志路径〕
 
 **仍未证（如实）**：真实飞书卡片送达/失败回退只在离线假宿主里跑过，真实通道的 exit code 语义按 `feishu_send.py` 既有约定推断；超时 `followup` 已在夹具里断言「只投一次、不 append、paused 不投」，真实宿主上投递与原生 goal 轮的节拍未在真机观察；维修任务注入后主 agent 是否按维修边界执行（先自修、不越权问人）属行为质量，脚本判不了。
 
-**改前件**：[install/dsh-goal-observer/archive/rootcause_20261127_459de28f/](<archive/rootcause_20261127_459de28f/>)（四份原件逐字节 + `manifest.json`，该目录 README 记改因与读数）。
+**改前件**：install/dsh-goal-observer/archive/rootcause_20261127_archive-author-07/（未收录的原项目材料：`archive/rootcause_20261127_archive-author-07/`）（四份原件逐字节 + `manifest.json`，该目录 README 记改因与读数）。
 
 ### 独立复核批（2026-11-27；源码已修、⛔ 未部署）
 
@@ -311,7 +315,7 @@ node --test install/dsh-goal-observer/continuable-observer.test.mjs install/dsh-
 | 项 | 读数 |
 |---|---|
 | 冻结源码 / 测试 | `continuable-observer.mjs` **140,213 B** · `5150E34A85494CF42850159C898BB3830FC4A037BCC2504B3BD63CF8FEA2985F`；`continuable-observer.test.mjs` **107,242 B** · `416BA7D29D3D9B2E3F81DA34ED547DCFB9DEF767C2FF6BF51AD52ECF75B9B0FB`；`continuable.mjs` `40D4D5B4…` 未改 |
-| 四套离线回归（独立复跑） | **109/109 pass · 0 fail**（observer 67 · pool 24 · framework 12 · installer 6，各 exit 0；时长 7.49 s / 0.13 s / 0.08 s / 0.39 s）。UTF-8 日志 `temp/observer_link_fix_20261128/final_*_suite.utf8.txt`（原件为 pwsh 重定向的 UTF-16，已保留；作者日志 `temp/goal_observer_verification/observer-ask-link-20261128_3fc625f2.utf8.txt` 为同源 UTF-8 副本） |
+| 四套离线回归（独立复跑） | **109/109 pass · 0 fail**（observer 67 · pool 24 · framework 12 · installer 6，各 exit 0；时长 7.49 s / 0.13 s / 0.08 s / 0.39 s）。UTF-8 日志 `temp/observer_link_fix_20261128/final_*_suite.utf8.txt`（原件为 pwsh 重定向的 UTF-16，已保留；作者日志 `temp/goal_observer_verification/observer-ask-link-20261128_archive-author-05.utf8.txt` 为同源 UTF-8 副本） |
 | 独立端到端夹具（18 条场景） | 严格回执 `good` → delivered/allowed；伪回执 `textOnly`/`topLevelMid`/`outerRc1`/`argvFake`/`dryRun`/`notOk`/`emptyMid` → **delivery-unknown**（不是 failed）且 `allowed=false`、`emptyMid` 只 spawn card 1 次不补发 text；`exit1`/`spawnError` → delivery-failed 且只回退一次；`flow:crossRound` 跨轮仍投递一次；`flow:statusReview` 插 status-review + plugin:tool-catalog 仍投递；`flow:human` 取消为 handled；`flow:sameQDiffOptions` 两条独立；`flow:resolvedDedupe` 同题不重发；`flow:pauseRearm`/`flow:reloadConsume` 旧 allowed 队列作废并留提示；`flow:cardFailText` text 含 q 与「批准40元」选项。逐条 JSON 在 `temp/observer_link_fix_20261128/matrix_final_*.json` |
 | 旧版负对照（release `6519350d…` 同字节） | 同一夹具加载旧源码：`textOnly` 旧版写「已确认送达，按默认处理」（把 `exit 0` 当送达）；`flow:crossRound` 与 `flow:statusReview` 旧版 `followupCount=0`（跨轮丢弃 / 计时被自动来源取消）⇒ 三条均在其他方面失败、新版通过 |
 | 最终 release / 加载 | release **`f14193cd09ee915d5376f534225021b28e7c78fb1146b862ca06742a9888b192`**（目录内两份与源 2/2 同字节）；profile 条目 `goal-observer-continuable-f14193cd09ee`（由 `…6519350d28aa` 换 ID，配置逐行不变）；loaded `2026-11-28T03:24:01.351Z` · `pid 112808` · `version 0.2.6-ask-link-durable` · `timeoutDefault=confirmed-default-except-restart-submit` · `askPolicy=per-ask-id/timer/receipt; default-only-after-confirmed-delivery; restart-auth+online-submit-never` · `replySource=source.kind=user only` · `eventsPath=…/temp/goal_observer_runtime/events.jsonl`；安装记录 `temp/status_review_verification/observer_continuable_install_2026-11-28T03-23-58-966Z.json`（before `852ff5e1…` → after `f2f67272…`，`configPreserved=true`，`allowArmed=false`） |
@@ -324,7 +328,7 @@ node --test install/dsh-goal-observer/continuable-observer.test.mjs install/dsh-
 
 ### 改前件
 
-[install/dsh-goal-observer/archive/ask_link_fix_20261128_docs/](<archive/ask_link_fix_20261128_docs/>)（README 38,408 B · `88106D55…`，逐字节 + SHA256SUMS）。
+install/dsh-goal-observer/archive/ask_link_fix_20261128_docs/（未收录的原项目材料：`archive/ask_link_fix_20261128_docs/`）（README 38,408 B · `88106D55…`，逐字节 + SHA256SUMS）。
 
 ## 2026-11-29：0.2.8-delegated-progress-sticky-stop（已部署并加载，2026-11-29T04:08:33Z）
 

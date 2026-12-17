@@ -1,4 +1,4 @@
-// GENERATED-BY: session-1f481e84 的自修链路实现子会话（DSH agent，2026-12-01）
+// GENERATED-BY: archive-author-08 的自修链路实现子会话（DSH agent，2026-12-01）
 // LAST-EDIT: 同会话首版。
 // PURPOSE: 目标适配器注册表。一条自修链只能修「明确归属的本地 Host 插件」，归属、入口形状、
 //          源码模块、可跑测试、探针形态都由适配器声明；扩展只能通过 defineAdapter 声明式追加，

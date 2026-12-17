@@ -1,5 +1,6 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 # MIGRATED-R88: 2026-12-10 22:2x +08:00（r88 admission lane，本地，不推送）
-#         从源参考仓 `C:\Program Files\agent\autoresearch\tests\test_topic_goal_pipeline.py` 按字节复制：
+#         从源参考仓 `D:\example-framework\tests\test_topic_goal_pipeline.py` 按字节复制：
 #         源 sha256 = 03303BFA20269F7FFDEE255B2DE7EDC4D04A11BAE74409F1D12ECA23337CFD9A。
 #         ⛔ 未删改原 12 条判据（原头注整段保留）；本 lane 只**新增**文末「准入集成验收（r88）」一节，
 #         并为此加两条 import（真实准入模块 + 已迁准入测试的 Node/Zstandard 纯 helper）。

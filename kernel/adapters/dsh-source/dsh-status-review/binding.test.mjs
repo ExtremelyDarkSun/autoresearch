@@ -1,5 +1,5 @@
-// GENERATED-BY: session-d235e57c (2026-11-21)
-// LAST-EDIT: session-d235e57c（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
+// GENERATED-BY: archive-author-02 (2026-11-21)
+// LAST-EDIT: archive-author-02（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
 // PURPOSE: 精确会话绑定与代际查询的真实SQLite回归。
 // ORIGIN: topics.py 模式。
 // CUMULATIVE-DELTA: 初版。

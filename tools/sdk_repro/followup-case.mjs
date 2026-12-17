@@ -1,4 +1,4 @@
-// GENERATED-BY: r396 ask-followup SDK case（父 session-61297eb7 指派，2026-12-12）
+// GENERATED-BY: r396 ask-followup SDK case（父 archive-author-13 指派，2026-12-12）
 // LAST-EDIT: 首版
 // PURPOSE: 复用现有 sdk_repro runner 的 `--case ask-followup`：真实 followup→inbox spliced→pre-step→
 //          父 provider request 的资格戳链；固定 scripted provider + fake sender，无网络/真实发送。

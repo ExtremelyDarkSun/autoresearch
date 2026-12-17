@@ -1,3 +1,4 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 # GENERATED-BY: agent implementation, 2026-11-24 +08:00
 # LAST-EDIT: 2026-12-11（r214）`_run_gate` 的 3 秒预算只留给故意挂起的回归文件；题目 phase 与
 #   正常回归都真实运行、预算给足（原先统一 3 秒会把题目 phase 自己判成 124、回归闸没进）；
@@ -1362,7 +1363,7 @@ class TestPublishSecretGate(unittest.TestCase):
 
     def test_private_key_is_caught(self):
         self.assertTrue(publish_from_kaggle.find_secrets(
-            "-----BEGIN RSA PRIVATE KEY-----\nabc"))
+            "-----BEGIN {} PRIVATE KEY-----\nabc".format("RSA")))
 
     def test_plain_prose_is_clean(self):
         self.assertFalse(publish_from_kaggle.find_secrets(

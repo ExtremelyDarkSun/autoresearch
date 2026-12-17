@@ -1,4 +1,4 @@
-// GENERATED-BY: session-bfa85481-1793-4618-9384-1582967d573d（DSH agent，2026-12-10 01:19 +08:00，`Get-Date` 实测）
+// GENERATED-BY: session-<UUID>（DSH agent，2026-12-10 01:19 +08:00，`Get-Date` 实测）
 // LAST-EDIT: 2026-12-10 01:24 +08:00，文件头 ORIGIN 来源路径校正（只改注释，实现逻辑未变）。
 //            本次**新建**——只落这一对小文件，未接 index、未改任何既有源码；
 //            round46：为「普通观察轮」与「提问转交轮」提供同一按 key 的 FIFO，供之后 index 接线。
@@ -10,7 +10,7 @@
 //          但不读 DB、不缓存绑定、不建持久账，也不调用任何工具 / 模型 / profile。
 // ORIGIN: 主agent本地组件委托（验收依据为用户要求）：范围是 `plugins/goal-observer/` 本文件与同名 `.test.mjs`；
 //          证据只进 `temp/observer-turn-queue-round46/`。语义来源：`FRAMEWORK_EXPECTATIONS_2026-10-10.md §15.10`
-//          （`C:/Program Files/agent/kaggle_competition/AutoDL实验/框架/`）：同专题同一个原观察者、忙只是排队不派修/不换人、
+//          （`<workspace>/AutoDL实验/框架/`）：同专题同一个原观察者、忙只是排队不派修/不换人、
 //          普通轮与提问轮共享 FIFO、回答只取消尚未发送的通知、卸载取消未完成内存任务不重放、排到后需重核当前绑定（不能旧快照继续）。
 //          参考（仅参考实现写法，不移植其私有逻辑）：`kernel/adapters/dsh-source/dsh-goal-observer/continuable-observer.mjs`
 //          的按 key Promise 链（`previous.then(run, run)` + 空 key 清理）。

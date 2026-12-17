@@ -1,3 +1,4 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 # GENERATED-BY: 本地 Kaggle 工作区配置文档发布器（首版，沿用既有实现）
 # LAST-EDIT: 2026-12-12（r321）修 JSON 发布坏件：`.json` 目标**不再**前置 HTML 来源头（改为源字节原样写入），
 #            并在任何写之前用标准库 `json.loads` 预检白名单里的每个 JSON（不合格 ⇒ 整批零写）；
@@ -27,7 +28,7 @@
 
 ## 用法
 
-    python tools/publish_from_kaggle.py --src "C:\\Program Files\\agent\\kaggle_competition" \
+    python tools/publish_from_kaggle.py --src "D:\\example-workspace" \
         --dest docs/from-kaggle
 
 默认白名单见 `DEFAULT_FILES`。想加文件就显式加 —— **不加整个目录**。
@@ -144,6 +145,18 @@ def publish(src: pathlib.Path, dest: pathlib.Path, files=DEFAULT_FILES,
                 f"（JSON 目标必须保持可解析数据；工具不会把文件内容打出来。"
                 f"请修好源文件，或把它从白名单里去掉）")
 
+    # Inspect both serialized text and decoded JSON strings before writing any file.
+    if __package__:
+        from .check_repository import PRIVATE
+    else:
+        from check_repository import PRIVATE
+    for item in payload:
+        values = [str(item['rel']), item['text']]
+        if item['json']:
+            values.append(str(json.loads(item['raw'].decode('utf-8-sig'))))
+        if any(pattern.search(value) for _, pattern in PRIVATE for value in values):
+            raise SystemExit('拒绝发布：文件名或内容包含私人标识。请先脱敏。')
+
     # 扁平化必须保持一一对应；大小写碰撞按可移植 Windows 目标保守拒绝。
     # MANIFEST.json 是生成物，不能同时作为源文件的输出名。
     names = {'manifest.json': 'MANIFEST.json（生成的清单）'}
@@ -155,7 +168,7 @@ def publish(src: pathlib.Path, dest: pathlib.Path, files=DEFAULT_FILES,
         names[key] = item['rel']
         item['target_name'] = name
 
-    manifest = {"source_root": str(src), "files": []}
+    manifest = {"source_root": "<source-workspace>", "files": []}
     if dry_run:
         for item in payload:
             manifest["files"].append({"from": item["rel"], "sha256": item["sha256"],

@@ -11,7 +11,7 @@
     "pass_rate_scored": 1.0,
     "pass_rate_all": 1.0,
     "note": "两个口径都给了：scored 是「真评过」的分母，all 是「全部可用题」的分母；只报其中一个等于替读者做决定",
-    "repo": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\swel\\mut-rich_4079",
+    "repo": "D:\\example-user\\AppData\\Local\\Temp\\swel\\mut-rich_4079",
     "patched": true
   },
   "tasks": [

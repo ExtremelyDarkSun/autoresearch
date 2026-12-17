@@ -22,6 +22,7 @@
     "question-notifier.mjs",
     "question-handoff-provider.mjs",
     "question-handoff-scope.mjs",
+    "repair-dispatch.mjs",
     "cordis.patch.yml",
     "README.md",
     "package.json.README.md"

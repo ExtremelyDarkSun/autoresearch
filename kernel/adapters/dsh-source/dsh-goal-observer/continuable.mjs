@@ -1,4 +1,4 @@
-// GENERATED-BY: session-d235e57c (2026-11-21)
+// GENERATED-BY: archive-author-02 (2026-11-21)
 // CUMULATIVE-DELTA: 2026-12-02（framework_repair 本批，仅此一处）：`createContinuationPool` 新增显式
 //   `sandboxMode`（默认 'read-only'）、`requireReadOnly`（默认 true）与可选 `resolveAllow(agent)`。
 //   另修「冷恢复事件游标」：restore 时 child 未物化，原 `from=0` 会把恢复出的完整旧历史算进本轮证据；
@@ -11,12 +11,12 @@
 // LAST-EDIT: session-<UUID> 的子会话（DSH agent，2026-11-29 18:1x +08:00，research_recovery）。修「观察者永久缺席」：墓碑不再只等「精确活祖先对象回来」，改按宿主权威状态解除 —— 两份注册表（`ctx.agents`+`sessions`）都查不到该 child ⇒ 清墓碑并复用同一 childId 冷续接；仍 `live` 时只有调用方是该会话的精确活 agent 且宿主真 `interrupt`+`drain` 成功才换代。`absent`/`unknown` 分开、命中路径与安全边界见正文注释与 `probe()`/`recover()`。⛔ 未伪造 ancestor、未用 `kind:'user'`、未放宽同 key 墓碑拦截、未部署（线上 release f623de9ee925）。改前件 `install/dsh-goal-observer/archive/research_recovery_20261129/`（逐字节 + sha256）。
 // PREVIOUS-LAST-EDIT: session-<UUID> 的接管子会话（DSH agent，2026-11-27 17:1x +08:00）。按主会话批准的最小方案做两处：①「停止未确认」不再只是普通 Error —— 同 key 墓碑 / 换代未确认统一抛 `UNCONFIRMED_STOP`（带 code/type/reason/sessionId/dispose/key），observer 才能按类型改成「一次诊断 + 安全保持」，不再每轮当故障维修、到阈值发飞书；②`dispose()` 返回 `confirmed[{key,childId}]`，把「真实 drain 成功」的结论明确交给调用方，卸载后的第二次身份落盘按它合并（不再靠 abort 后的瞬时 busy 猜）。⛔ 未改 liveAncestor/ancestry 判据、未用 kind:user/system 伪造授权、未放宽同 key 墓碑拦截（不采纳「同 key 换新 child」建议）、stopPromise 去重 / 逐 hook 清理 / 换代 0 新 start 全部保留。改前件 archive/rootcause_20261127_0c6fc9d1_round7/（复用既有归档，未新建、未覆盖）。
 // PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话（DSH agent，2026-11-27 17:3x +08:00）。按独立复核 C2 定点修：暂停/解除 armed 是「先 abort 再 park」，而 park 遇 busy 原来直接返回未挂起、abort 的 catch 又无条件 retire ⇒ 身份离开 durable、下次恢复换人。现在 park 在 busy 时记 `entry.parkRequested` 并返回 `{parked:false,reason:'busy',deferred:true}`；run 的 catch 见该标记则转 durable（dispose:'parked'，不 retire），成功收尾的 finally 同样把挂起请求落地。⛔ 非暂停请求的失败仍 retire（不把失败当挂起保留）；并发拒绝、park/restore 其余语义未变；⛔ 未部署（线上仍是 release f4e9410e / 0.2.5-headtail-evidence）。改前件 archive/rootcause_20261127_0c6fc9d1_round2/。
-// PREVIOUS-LAST-EDIT: session-459de28f（子会话，2026-11-27）。view() 白名单校验按「实际可调用」核验：白名单外的 schema 声明只记 unexpectedTools + warn 一次，不再令观察者整轮崩；执行面保护（restrict/guard/llm-stream）一字未放宽。改前件 archive/rootcause_20261127_459de28f/。
+// PREVIOUS-LAST-EDIT: archive-author-07（子会话，2026-11-27）。view() 白名单校验按「实际可调用」核验：白名单外的 schema 声明只记 unexpectedTools + warn 一次，不再令观察者整轮崩；执行面保护（restrict/guard/llm-stream）一字未放宽。改前件 archive/rootcause_20261127_archive-author-07/。
 // PURPOSE: 使用DSH原生continuable接口管理有界、权限隔离的子会话。
 // ORIGIN: <LOCAL_ROOT>/packages/subagent/subagent/src/{types,index,continuation,continuation-activation,list-children}.ts
 // CUMULATIVE-DELTA: 2026-11-29（research_recovery）：墓碑可按可证结论解除 —— 宿主 `ctx.agents`+`sessions` 都没有该 child 时算已停（清墓碑、复用同一 childId 冷续接），仍 `live` 时只有精确活父真 `interrupt`+`drain` 成功才换代；新增 `probeResidency`/`probe(key)`/`recover(key,{parent})`，`pendingStops` 多带 `residency`、`confirmed` 多带 `confirmedBy`。⛔ 不改 liveAncestor 判据、不伪造 ancestor、不用 `kind:'user'`、不放宽同 key 墓碑拦截。细节见正文与 `archive/research_recovery_20261129/`。
 // CUMULATIVE-DELTA-PREV: 2026-11-27（第六批，接管）：停止未确认带类型 + dispose 交 confirmed 账 —— ①`assertNoPending`/`stopForReplace` 抛 `UNCONFIRMED_STOP`（`code`/`type` 同为该值，`reason='unconfirmed-stop'`，带旧 `sessionId`、`dispose:'unconfirmed'`），同 key 仍禁止重建/恢复，只有精确活祖先回来才可能重试；②`dispose()` 的返回值新增 `confirmed:[{key,childId}]`，只把 `retire()` 真实返回 `dispose:'ok'` 的条目算确认，未确认项照旧并入 `unconfirmed`；③新增本地 `poolError()` 统一错误形状。⛔ 不改 liveAncestor 的「精确活祖先」判据、不改祖先/父会话授权通道、不改 stopPromise 去重、不改逐 hook 清理与 `bounded` 宽限语义。
-// CUMULATIVE-DELTA-PREV: 2026-11-27（复核 C2）：`park()` 在 busy 时不再只是返回 `{parked:false,reason:'busy'}`，而是记 `entry.parkRequested` 并返回 `deferred:true`；`run()` 的 catch 见到该标记就把条目转 durable（`dispose:'parked'`、不 retire、不 interrupt），成功收尾的 finally 也把挂起请求落地 ⇒ 「暂停打断正在运行的观察」不再让下次恢复换人。⛔ 没有挂起请求的普通失败/超时仍 retire；并发拒绝（`同一子会话已有任务运行`）、park/restore/retain/dispose 其余语义未改。 此前：2026-11-27（session-459de28f）：view() 由「未知名即抛错」改为「按实际可调用核验」——unexpectedTools 记漂移并只 warn 一次，allow 内缺 read 仍硬错、模型请求含 allow 外工具仍硬错（offStream 未改）。⛔ 未改其余条目、pool 语义与 park/restore。
+// CUMULATIVE-DELTA-PREV: 2026-11-27（复核 C2）：`park()` 在 busy 时不再只是返回 `{parked:false,reason:'busy'}`，而是记 `entry.parkRequested` 并返回 `deferred:true`；`run()` 的 catch 见到该标记就把条目转 durable（`dispose:'parked'`、不 retire、不 interrupt），成功收尾的 finally 也把挂起请求落地 ⇒ 「暂停打断正在运行的观察」不再让下次恢复换人。⛔ 没有挂起请求的普通失败/超时仍 retire；并发拒绝（`同一子会话已有任务运行`）、park/restore/retain/dispose 其余语义未改。 此前：2026-11-27（archive-author-07）：view() 由「未知名即抛错」改为「按实际可调用核验」——unexpectedTools 记漂移并只 warn 一次，allow 内缺 read 仍硬错、模型请求含 allow 外工具仍硬错（offStream 未改）。⛔ 未改其余条目、pool 语义与 park/restore。
 // CUMULATIVE-DELTA-PREV: 2026-11-22（二批）：收养/挂起版上新增 park/restore —— ①park(key)：entries→durable 挂起（不 interrupt 不 drain；busy 时返回未挂起），观察者暂停/解除 armed 时不再销毁身份，恢复后收养同一 childId；②restore(key,{childId,turns,historyChars,route})：从盘面身份文件冷恢复条目（known 同步登记，run 走 sendMessage 冷续接；route 不匹配或 child 失效由既有错误路径退休重建）；③retire 同步清 durable。此前（同日一批）：①run() 同 key 换父会话且 adoptOnParentChange 时不退休，改记 entry.parent；②disposeParent 在 detachOnParentGone 下挂起到 durable，下个父会话收养同一 childId，预算跨收养累计；③retire 同步清 durable。
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
@@ -68,7 +68,7 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
     const child=entry.child;
     if(!child)throw new Error('原生续接没有提供可核查的本地子会话。');
     const names=child.ctx.tools.schemas(child).map(x=>x.name).sort();
-    // 2026-11-27 修（session-459de28f）：白名单按「实际可调用」核验，不再按 schema 名字面量硬判。
+    // 2026-11-27 修（archive-author-07）：白名单按「实际可调用」核验，不再按 schema 名字面量硬判。
     // 起因：工具集类插件给所有会话注入 tool_catalog_* 后观察者一启动就判「超出白名单」整轮崩掉；
     // 再冒出一个插件就等于再把观察者打死一次。真正的执行面保护不在这张名字表上 —— tools.restrict(allow)
     // 过滤声明、tools.guard 对非 allow 工具的执行一律拒绝，system-prompt/assemble 与 llm/stream 又都按 allow

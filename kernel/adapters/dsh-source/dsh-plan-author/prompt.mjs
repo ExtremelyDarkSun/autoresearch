@@ -1,4 +1,5 @@
-// GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
+// GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 // LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 15:58 +08:00）。
 //   按用户 2026-11-28 裁定「方案只负责研究框架，具体实现交主 agent 用任意工具」收窄作者职责：
 //   ① PLAN_RULES 不再要求判据指到「哪份实现、哪个函数/字段」，也不再要求写实现文件清单与执行参数；
@@ -7,7 +8,7 @@
 //   ③ PLAN_CONTRACT 的 plan 要求改成研究框架正文（研究问题/假设/对照/变量/样本/指标定义/判定边界/
 //      结果分支/证据需求/研究约束/1 题冒烟），⛔ 不写实现；
 //   ④ 主 agent 不得代改研究正文，工程实现由主 agent 补全。
-// PREVIOUS-LAST-EDIT: session-4a1006c4-db16 (DSH agent, 2026-11-28)。按主会话补充要求改输入契约：
+// PREVIOUS-LAST-EDIT: plan-author-export (DSH agent, 2026-11-28)。按主会话补充要求改输入契约：
 //   ① user_intent 不再是实验类型，而是人的 hard_requirements / preferences / exploratory_questions /
 //      main_interpretation 四类，每项带 source+quote；实验类型另立 experiment_kind（只决定判据写法）；
 //   ② 设计事实必须声明 claim_kind（fact/inference/unknown），并可 corrects / retracts 其它事实，

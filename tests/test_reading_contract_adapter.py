@@ -1,8 +1,9 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 # MIGRATED-R88: 2026-12-10 22:2x +08:00（r88 admission lane，本地，不推送）
-#         从源参考仓 `C:\Program Files\agent\autoresearch\tests\test_reading_contract_adapter.py` 按字节复制：
+#         从源参考仓 `D:\example-framework\tests\test_reading_contract_adapter.py` 按字节复制：
 #         源 sha256 = F84B98E3F4EDCE179EC2417FBB28FDEC9DA10AF815D96DDB964EAEA2F04C8F5E；⛔ 未删改任何判据。
 #         只读临时工作区 / 合成清单；不读真实 ws、⛔ 不部署、⛔ 不声明与源 schema 2 的 8 条等价。
-# GENERATED-BY: DSH subagent（session-63bb0ca2，parent session-61297eb7，2026-12-07 12:2x +08:00）
+# GENERATED-BY: DSH subagent（archive-author-12，parent archive-author-13，2026-12-07 12:2x +08:00）
 # LAST-EDIT: 2026-12-12（r315）open 义务补上实验规则 R12；只按 required set 的**实际变更**改，未动适配逻辑
 # PURPOSE: 只测 `kernel/autoresearch/topic_admission.py` 的**契约适配层**：
 #          schema 1（researcher/open/full_document + 显式 path_base）与 schema 2（旧 main/open/full|tail）

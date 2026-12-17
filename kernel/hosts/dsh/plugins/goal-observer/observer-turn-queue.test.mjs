@@ -1,4 +1,4 @@
-// GENERATED-BY: session-bfa85481-1793-4618-9384-1582967d573d（DSH agent，2026-12-10 01:24 +08:00，`Get-Date` 实测）
+// GENERATED-BY: session-<UUID>（DSH agent，2026-12-10 01:24 +08:00，`Get-Date` 实测）
 // LAST-EDIT: 2026-12-10 01:24 +08:00，本次**新建**——round46 的离线回归，只覆盖 `observer-turn-queue.mjs`；
 //            不接宿主、不起 child、不读 DB / profile / 模型 / 网络 / 通知，也不改任何既有源码。
 // LAST-EDIT: 2026-12-10（主agent本地组件委托）补 3 条回归：同 key 同步 throw 深链不爆栈；

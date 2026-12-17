@@ -1,3 +1,7 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../../../../docs/QUICKSTART.md>)。
+
 <!--
 GENERATED-BY: session-<UUID>（DSH agent，2026-12-02 17:28 +08:00）
 LAST-EDIT: DSH 子 agent，2026-12-04 +08:00：0.3.0 **离线实现、未部署** —— 新增提问转交薄桥（§15.10）；新增 entry-0.3.0.mjs、补丁 id 改 communication-question-bridge、包版本 0.3.0；沟通提示词与用量计量不变。未热加载、未真实取证，不写成已生效。
@@ -7,7 +11,7 @@ CUMULATIVE-DELTA: 2026-12-04（0.3.0）：新增 question-bridge.mjs —— 当�
 -->
 # 主 agent 沟通插件
 
-本插件让主 agent 使用当前会话背景决定何时沟通、先讲什么、需要补哪些背景。批准的行为要求以[框架预期 §15.7](<../../AutoDL实验/框架/FRAMEWORK_EXPECTATIONS_2026-10-10.md#157-对人的沟通把-ai-工作视角换成人的理解视角--插件-token-用量显示2026-12-02-用户裁定>)为准。这里仅维护实现与验收。
+本插件让主 agent 使用当前会话背景决定何时沟通、先讲什么、需要补哪些背景。批准的行为要求以框架预期 §15.7（旧版引用，参见[公开版相关说明](<../../../contracts/framework_expectations.md>)）为准。这里仅维护实现与验收。
 
 ## 实现与范围
 
@@ -91,28 +95,28 @@ node --test install/dsh-communication/*.test.mjs
 
 **离线证据**：[测试文件](<question-bridge.test.mjs>) 19 项 + 本目录既有 27 项，共 46/46 通过、0 失败、0 取消（命令 `node --test install/dsh-communication/*.test.mjs`，2026-12-04 实测）。覆盖：未绑定/读库失败/子会话/其它项目完全 `next()`；服务缺失/API 不符/同步抛错/异步拒绝的可见反馈与 `wait:false` 派修；修复服务挂住时先反馈「正在提交」不被阻塞；GUI 在 notify 未返回前已 `next()` 且只一次；答复先于/后于 receipt 都只 settle 一次；timed 的 `ASK_TIMED_OUT`/`{pending:true}` 都不当取消，等宿主原生 `source.kind='user-question-reply'`+`callId`+`outcome='answered'` 的迟到答复再 settle；`ASK_ABORTED`/`ASK_CANCELLED` 才 cancel；同 callId 去重、legacy 重问区分、跨会话同 callId 隔离；goal 暂停不 followup。**这些只证明离线接线与错误路径，不能证明真实转交成功**；真实验收要等观察者接口落地后按 §15.10.3 用真实事件取证。
 
-**改前件**：[archive/README_20261204_改前_提问转交桥.md](<archive/README_20261204_改前_提问转交桥.md>)（改前 6 个文件的逐字副本与 sha256；本轮起点的 0.2.0 字节）。
+**改前件**：archive/README_20261204_改前_提问转交桥.md（未收录的原项目材料：`archive/README_20261204_改前_提问转交桥.md`）（改前 6 个文件的逐字副本与 sha256；本轮起点的 0.2.0 字节）。
 
 ### 0.2.0 作用域收紧（主会话 + 当前有效绑定专题）
 
 【实测·2026-12-02】0.2.0 已实现并部署验证；结果与限制如下，唯一证据来源是下面链接的原始产物，本节不复述过程。
 
-- **离线**：5 个 0.2.0 测试文件 **27/27 通过 · 0 失败 · 0 取消**，exit 0；客户端显式要求 wire `schema=2` 且 `topicBound=true`，旧 v1 / 缺标记一律不显示（[TAP 输出](<../../temp/communication_topic_binding_tests.tap>) · [测试证据 JSON](<../../temp/communication_topic_binding_test_evidence.json>)，含源码逐文件 sha 与改前件 manifest）。
-- **部署**：官方 `setBundleEnabled` **一次**返回 `application=applied`；Host 实际 active 入口为 `include:communication-topic-gate`，旧 `include:communication` 已被 reconcile 删除（`oldRow=null`）；`package.json` 版本 `0.2.0`，wire `schema=2`，持久检查点 `ver=2` / `state v=2`（[manager 返回](<../../temp/communication_binding_verify_stageA_deploy_manager.json>) · [阶段 B 明细](<../../temp/communication_binding_verify_stageB_final.json>)）。
+- **离线**：5 个 0.2.0 测试文件 **27/27 通过 · 0 失败 · 0 取消**，exit 0；客户端显式要求 wire `schema=2` 且 `topicBound=true`，旧 v1 / 缺标记一律不显示（TAP 输出（未收录的原项目材料：`../../temp/communication_topic_binding_tests.tap`） · 测试证据 JSON（未收录的原项目材料：`../../temp/communication_topic_binding_test_evidence.json`），含源码逐文件 sha 与改前件 manifest）。
+- **部署**：官方 `setBundleEnabled` **一次**返回 `application=applied`；Host 实际 active 入口为 `include:communication-topic-gate`，旧 `include:communication` 已被 reconcile 删除（`oldRow=null`）；`package.json` 版本 `0.2.0`，wire `schema=2`，持久检查点 `ver=2` / `state v=2`（manager 返回（未收录的原项目材料：`../../temp/communication_binding_verify_stageA_deploy_manager.json`） · 阶段 B 明细（未收录的原项目材料：`../../temp/communication_binding_verify_stageB_final.json`））。
 - **本会话真实结果**：阶段 B **57/57 通过 · 0 失败 · 0 pending**；真实本主会话 `boundTopics=[]`，`wire.topicBound=false` / `eligible=false`。重载后 `seq 2386` 当前模型上下文的 `system/message`（8,924 字）**不含**插件完整正文或指令块；历史 `seq 1217`（turn 18）逐字 932 字正文仍在日志，旧 turn 18 / 19 计数保留（现为 18–22）。`injected=false` / `injectedEvidenceSeq=null` 是当前证据被 `replace` 后的正确结果，不能据此否认历史。
 - **界面**：本轮无绑定，真实既有 GUI 刷新前后 `usage` 根容器都为 0，原生 turn-tail 与按钮各 1，`console error` / `pageError` / `slot entry crashed` 均为 0；服务端 wire 已是 v2，不是客户端拒绝旧 v1 造成的假阳性。
-- **口径与限制**：绑定正例、解绑 / 重绑、子会话与其它项目排除来自**临时 SQLite 离线夹具**（夹具在系统临时目录、真实 `topics.sqlite` 字节未动），⛔ 不写成「全部真机正例实测」；本轮未给其它会话造请求、未改任何绑定。实际客户端响应已核实包含新显示条件（`schema=2` 且 `topicBound=true`），响应正文与磁盘 `client.js` 一致，仅多 Loader 追加的尾行，详见[客户端响应证据](<../../temp/communication_client_served_verify.json>)。manager 返回里另有**既有** `remote-agent` 的 `remote_write` output schema 警告，原样留档、未处理 —— 不能笼统说整个 profile 健康。
+- **口径与限制**：绑定正例、解绑 / 重绑、子会话与其它项目排除来自**临时 SQLite 离线夹具**（夹具在系统临时目录、真实 `topics.sqlite` 字节未动），⛔ 不写成「全部真机正例实测」；本轮未给其它会话造请求、未改任何绑定。实际客户端响应已核实包含新显示条件（`schema=2` 且 `topicBound=true`），响应正文与磁盘 `client.js` 一致，仅多 Loader 追加的尾行，详见客户端响应证据（未收录的原项目材料：`../../temp/communication_client_served_verify.json`）。manager 返回里另有**既有** `remote-agent` 的 `remote_write` output schema 警告，原样留档、未处理 —— 不能笼统说整个 profile 健康。
 - **提示词与计量**：正文仍 `policyVersion 1.0.0`、932 字、按启发式估算 233 token/次，`extraModelCalls=0`；代码版本 `0.2.0`。
 - **入口**：宿主入口 id `communication-topic-gate`，模块入口 `entry-0.2.0.mjs`（导入带 `?v=0.2.0`，避开 ESM 旧模块缓存）；旧 `include:communication` 只留在 0.1.1 历史证据里，不改写。
-- 不因本节新增审批、台账或研究设计；绑定只决定「要不要注入」。改前件（本轮起点）：[archive/README_20261202_1825_改前_作用域限绑定专题.md](<archive/README_20261202_1825_改前_作用域限绑定专题.md>)（7,115 B · sha256 `30CD074688A6B3297A34128D7FC20E71351502CF4AA08B110643BBDC06B41B3C`，逐字副本，末尾只加一行 `SUPERSEDED-BY`）。
+- 不因本节新增审批、台账或研究设计；绑定只决定「要不要注入」。改前件（本轮起点）：archive/README_20261202_1825_改前_作用域限绑定专题.md（未收录的原项目材料：`archive/README_20261202_1825_改前_作用域限绑定专题.md`）（7,115 B · sha256 `30CD074688A6B3297A34128D7FC20E71351502CF4AA08B110643BBDC06B41B3C`，逐字副本，末尾只加一行 `SUPERSEDED-BY`）。
 
 ### 0.1.1（限制收紧之前）的验收 —— 此前版本证据
 
 ⚠️ 下面三条是**旧范围（本项目所有主会话）下的真实历史**：它们证明注入、用量块与页面交互确实发生过，不能被本轮收紧倒写成从未触发；它们也不是 0.2.0 的验收结论。
 
-【实测·2026-12-02】官方管理器安装返回 `application=applied`，Host 项 `include:communication` 为 active；[真实 Host 检查](<../../temp/communication_host_verify.json>)确认本主会话已出现完整指令的注入证据，文本 932 字符、按上述方法估算每次 233 token。最终离线回归 6/6 通过，覆盖固定贡献项与停用、主会话和项目范围、事件去重与轮次隔离、未知和零值、原生子插槽，以及真实 Turn 对象传参。
+【实测·2026-12-02】官方管理器安装返回 `application=applied`，Host 项 `include:communication` 为 active；真实 Host 检查（未收录的原项目材料：`../../temp/communication_host_verify.json`）确认本主会话已出现完整指令的注入证据，文本 932 字符、按上述方法估算每次 233 token。最终离线回归 6/6 通过，覆盖固定贡献项与停用、主会话和项目范围、事件去重与轮次隔离、未知和零值、原生子插槽，以及真实 Turn 对象传参。
 
-【实测·2026-12-02 18:02 +08:00】[完整页面验收](<../../temp/communication_gui_verify_full.json>)通过：现有 GUI 加载客户端 rev `a5413a639896`，已完成轮次的用量块默认收起、可展开和再次收起，刷新并重新打开本会话后仍在且保持收起。原生回合尾部与按钮保留，`console error`、`pageError`、`slot entry crashed` 均为 0。客户端使用原生子插槽，并正确读取其传入的 Turn 对象中的轮号。
+【实测·2026-12-02 18:02 +08:00】完整页面验收（未收录的原项目材料：`../../temp/communication_gui_verify_full.json`）通过：现有 GUI 加载客户端 rev `a5413a639896`，已完成轮次的用量块默认收起、可展开和再次收起，刷新并重新打开本会话后仍在且保持收起。原生回合尾部与按钮保留，`console error`、`pageError`、`slot entry crashed` 均为 0。客户端使用原生子插槽，并正确读取其传入的 Turn 对象中的轮号。
 
 同次页面实测显示每次注入约 233 token 的启发式估算，原生本轮未缓存输入为 2,041,508、输出为 53,996；这两个数是整轮原生计量，不是插件增量。该轮原生聚合未提供缓存读、缓存写和推理项，界面均显示“未知”，没有根据其它总量补数。原生回合尾部在 `turn/end` 后生成；正在运行的轮次尚无该尾部时，不提前造用量块。
 

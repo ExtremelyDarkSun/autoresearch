@@ -1,11 +1,12 @@
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-// LAST-EDIT: session-<UUID> 的框架子会话 (DSH agent, 2026-11-27)
+// LAST-EDIT: 2026-12-17 六组件目标隔离及受控查询。此前：2026-12-15，catalog 维护（DSH agent）
 // PURPOSE: DSH 宿主插件 —— 让项目根会话推进专题时只能经工具集执行高风险动作，并提供缺口查询、复用登记（adopt）与新建骨架（scaffold）。
 // ORIGIN: none（设计见 install/dsh-tool-catalog/DESIGN.md）
-// CUMULATIVE-DELTA: 首版。挂在 systemPrompt.section / tools.guard / agent/turn-stopping，注册两个工具；台账写 temp/tool_catalog_ledger。
+// CUMULATIVE-DELTA: 六组件按目标限定挂载与查询。此前：2026-12-15（catalog）：轮末 unknown 计数用原始完整 command 排除常规单条只读查询（isRoutineUnknownCommand；classify/放行/ledger 不变）；同次拒绝只保留原始 ledger 一行，去掉重复 mark('denied')（失败诊断保留）。
+// 首版。挂在 systemPrompt.section / tools.guard / agent/turn-stopping，注册两个工具；台账写 temp/tool_catalog_ledger。
 // 2026-11-26 22:02：轮末提醒的 source 由 v3 写法 `{kind:'plugin',plugin:'tool-catalog'}` 改为 v4 生产者自有写法 `{kind:'plugin:tool-catalog'}`。
 //   原因（实测）：v4 会话格式在 encodeEvent 阶段就拒收字面量 kind='plugin'，该 steer 会让整轮以
-//   「format v4 message requires a producer-owned source kind」失败；会话 600eda1c 2026-11-26 21:19 即此。
+//   「format v4 message requires a producer-owned source kind」失败；会话 archive-author-10 2026-11-26 21:19 即此。
 // 2026-11-27（0.2.0，本会话）：
 //   · `tool_catalog_scaffold` 新增 `mode`（new 默认 / adopt）与 `source`；adopt 只登记仓库内已有脚本，一个文件都不写、不覆盖同名文件。
 //   · 系统提示、拒绝文案、缺口 next、轮末提醒统一为「先在仓库里找已有脚本复用（register --path），确实没有才 scaffold 新建」。
@@ -52,6 +53,7 @@ import {
   classify,
   commandOf,
   gapReport,
+  isRoutineUnknownCommand,
   ledgerLine,
   resolveScaffoldMode,
   turnReminderText,
@@ -115,7 +117,7 @@ const SYSTEM_PROMPT = [
   '规则正文在 AutoDL实验/框架/TOOL_CATALOG.md；本插件只做强制与提示，冲突时以那份为准。',
 ].join('\n')
 
-export function apply(ctx, config = {}, { catalog } = {}) {
+export function apply(ctx, config = {}, { catalog, acceptsRoot } = {}) {
   if (config.enabled === false) return
   if (typeof config.projectRoot !== 'string' || !path.isAbsolute(config.projectRoot)) {
     throw new Error('tool-catalog 必须配置项目根绝对路径。')
@@ -214,6 +216,7 @@ export function apply(ctx, config = {}, { catalog } = {}) {
     if (!id || states.has(id)) return
     const header = agent?.session?.header
     if (!insideProject(root, header?.cwd)) return
+    if (acceptsRoot && ctx.agents.roots().includes(agent) && !acceptsRoot(agent)) return
     const state = { agent, id, isRoot: false, denied: 0, deniedClasses: {}, unknown: 0, controlled: 0, reminded: false }
     states.set(id, state)
     try {
@@ -270,14 +273,15 @@ export function apply(ctx, config = {}, { catalog } = {}) {
               ledger(line)
               if (verdict.allow) {
                 if (verdict.klass === 'controlled') state.controlled += 1
-                if (verdict.klass === 'unknown') state.unknown += 1
+                // 2026-12-15：用原始完整 command 判定（不是 ledger 里截断的字段）；只影响 unknown 计数。
+                if (verdict.klass === 'unknown' && !isRoutineUnknownCommand(command)) state.unknown += 1
                 return
               }
               state.denied += 1
               // 2026-12-02：按真实分类计数 —— 只有 direct-power-on/direct-remote/... 才算确认高风险；
               // composite-unlisted 是格式/白名单拒绝，不能写成「高风险动作被拒」。
+              // 2026-12-15：同次拒绝已由上面的 ledger 记一行，不再重复 mark('denied')；失败诊断仍保留。
               state.deniedClasses[verdict.klass] = (state.deniedClasses[verdict.klass] ?? 0) + 1
-              mark('denied', { session: id, class: verdict.klass, why: verdict.why })
               return verdict.message
             } catch (error) {
               // 守卫自己坏了：放行并留痕，不能把会话卡死。
@@ -641,6 +645,7 @@ export function apply(ctx, config = {}, { catalog } = {}) {
     if (!await boot || disposed || !defineToolRef) throw new Error('catalog unavailable')
     for (const agent of ctx.agents.list()) {
       if (!insideProject(root, agent?.session?.header?.cwd)) continue
+      if (acceptsRoot && ctx.agents.roots().includes(agent) && !acceptsRoot(agent)) continue
       const state = states.get(agent.session.id)
       await state?.fiber?.await?.()
       const required = ctx.agents.roots().includes(agent) ? ['guard','gapTool','scaffoldTool'] : ['guard']

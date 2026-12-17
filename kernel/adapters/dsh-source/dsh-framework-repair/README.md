@@ -1,7 +1,11 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../../../../docs/QUICKSTART.md>)。
+
 # dsh-framework-repair：框架遇阻后的可执行修复闭环
 
 > 预期来源：`AutoDL实验/框架/FRAMEWORK_EXPECTATIONS_2026-10-10.md` §15.6（2026-12-02 用户裁定）。
-> 实现状态（2026-12-02）：**新修复入口已部署，本地命令型故障真实闭环已验证**。独立子会话先搜索复用，证据通过后主 agent 逐字复试原命令，3 项检查通过，案件才记 `recovered`。固定测试与复用模块未改。证据：[主会话独立验收](../../temp/framework_repair_20261202/live-acceptance.json)、[原始案件副本](../../temp/framework_repair_20261202/live-case-final.json)。
+> 实现状态（2026-12-02）：**新修复入口已部署，本地命令型故障真实闭环已验证**。独立子会话先搜索复用，证据通过后主 agent 逐字复试原命令，3 项检查通过，案件才记 `recovered`。固定测试与复用模块未改。证据：主会话独立验收（未收录的原项目材料：`../../temp/framework_repair_20261202/live-acceptance.json`）、原始案件副本（未收录的原项目材料：`../../temp/framework_repair_20261202/live-case-final.json`）。
 >
 > 本机最终验收使用部署配置显式指定的 `danger-full-access`（当前会话已授权）；`workspace-write` 下进程初始化曾失败，原因未诊断，未修改 Windows 文件权限。观察者自动故障派工与工具缺口提示的源码已通过离线测试，生产观察者及工具守卫未升级。尚未验证 finetune 原研究任务或远端训练、评测的恢复。
 

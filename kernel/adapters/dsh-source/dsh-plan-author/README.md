@@ -1,5 +1,9 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../../../../docs/QUICKSTART.md>)。
+
 <!--
-GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 16:25 +08:00）。
           按用户 2026-11-28 裁定「方案只负责研究框架，具体实现交主 agent 用任意工具」改分工：
           新增 §1.1 职责分工（研究框架 vs 工程实现、每轮边界、审阅分工含 deferred_to_main、研究对象例外、防退化例外）；
@@ -15,7 +19,7 @@ CUMULATIVE-DELTA: 本版收窄作者职责为研究框架、明确实现由主 a
 
 > 状态（2026-11-28）：**代码 + 离线回归完成（59/59），已用 `--upgrade` 安全升级并被执行中的宿主 HMR 重挂**（release `964a29e0d4d4…`，同 pid、未重启）。`temp/plan_author/loaded.json` 已指向新 release；本会话里已缓存的旧工具 schema 需下一次重挂/新会话才换。历史真机两轮验收只对**旧** release `bb0c7a4c441e` 成立（§10），⛔ 不借它声称新规则已过模型实测。
 > 隔离结论只说证据能支撑的：**无父聊天种子、子会话工具表为空**；不承诺"宿主系统注入/其它运行时上下文完全为零"。
-> 只加一个目录 `install/dsh-plan-author/`；**插件本身不自动改框架文档**（框架文档由主 agent 按其维护流程更新）。作者正文仍以 [`PLAN_AUTHORING.md`](<../../AutoDL实验/框架/PLAN_AUTHORING.md>) 为准。
+> 只加一个目录 `install/dsh-plan-author/`；**插件本身不自动改框架文档**（框架文档由主 agent 按其维护流程更新）。作者正文仍以 `PLAN_AUTHORING.md`（旧版引用，参见[公开版相关说明](<../../../instructions/plan_authoring.md>)） 为准。
 
 ## 1. 它解决什么
 
@@ -119,7 +123,7 @@ node install/dsh-plan-author/install.mjs --rollback --record=<记录> --apply   
 node --test install/dsh-plan-author/prompt.test.mjs install/dsh-plan-author/result.test.mjs install/dsh-plan-author/index.test.mjs install/dsh-plan-author/install.test.mjs
 ```
 
-**常驻证据**：[verification/offline-tests_20261128_research-scope.txt](verification/offline-tests_20261128_research-scope.txt)（UTF-8，59 tests / 59 pass / 0 fail / 0 skip，来自 `temp/plan_author_verification/plan-author-offline-tests_20261128_research-scope.v5.txt`，逐字节复制）。中途失败件 v3（58 项 5 失败：折行 `name` 解析与旧断言）保留在 temp，不作通过证据。
+**常驻证据**：verification/offline-tests_20261128_research-scope.txt（未收录的原项目材料：`verification/offline-tests_20261128_research-scope.txt`）（UTF-8，59 tests / 59 pass / 0 fail / 0 skip，来自 `temp/plan_author_verification/plan-author-offline-tests_20261128_research-scope.v5.txt`，逐字节复制）。中途失败件 v3（58 项 5 失败：折行 `name` 解析与旧断言）保留在 temp，不作通过证据。
 覆盖增量：职责边界每轮随发且覆盖旧首轮要求、研究框架与实现分工、`deferred_to_main` 审阅处置及其绑定、研究框架无 `implementation` 仍完整交付、安装器升级（唯一入口/多入口拒/无关字节保留/并发拒/折行 name/记录与 loaded 查验）。
 
 ## 10. 真实 native 验收（只对旧 release 成立）
@@ -129,8 +133,8 @@ node --test install/dsh-plan-author/prompt.test.mjs install/dsh-plan-author/resu
 探针：`temp/plan_author_verification/plan-author-native-probe-v4.mjs`（`ctx.agents.create` + `composeFrom` 父预设 + 真实模型两轮；路由继承源会话，不硬编码；调用后 `systemPrompt.assemble({scope})` 核父会话全文/sha 与子会话隔离）。
 
 **常驻验收件（随插件目录保存，按原字节从 temp 复制，sha256 已核对）**：
-- 两轮原始结果：[verification/probe-result_v4-bb0c7a4c_20261128_041504.json](verification/probe-result_v4-bb0c7a4c_20261128_041504.json)（sha256 `55a5228bba8c9313…`）。
-- 逐项只读取证、事实更正与未核项：[verification/postvalidation-v4.json](verification/postvalidation-v4.json)（revision 2，sha256 `ba9041f9e46822a5…`）。
+- 两轮原始结果：verification/probe-result_v4-bb0c7a4c_20261128_041504.json（未收录的原项目材料：`verification/probe-result_v4-bb0c7a4c_20261128_041504.json`）（sha256 `55a5228bba8c9313…`）。
+- 逐项只读取证、事实更正与未核项：verification/postvalidation-v4.json（未收录的原项目材料：`verification/postvalidation-v4.json`）（revision 2，sha256 `ba9041f9e46822a5…`）。
 
 失败历史（只在 temp，供追溯，不作通过证据）：
 - `probe-result_20261128_035427_surface-fail.json`：v1 想 `session.append('user/message')` 被宿主 surface 校验拒绝（需 `surfaceOp`）——此后不再伪造客户端消息。

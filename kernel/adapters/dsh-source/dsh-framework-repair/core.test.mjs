@@ -1,4 +1,4 @@
-// GENERATED-BY: session-2fabceeb 的修复实现子会话（DSH agent，2026-12-02）
+// GENERATED-BY: archive-author-04 的修复实现子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。夹具按宿主真实事件形状；覆盖匹配语义、指纹/冲突、证据核验（伪装/后台 job/先测后改/缺文件/sha）、
 //   状态机与复试游标等 26 条正反例。

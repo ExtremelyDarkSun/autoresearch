@@ -1,4 +1,4 @@
-// GENERATED-BY: session-2fabceeb 的修复实现子会话（DSH agent，2026-12-02）
+// GENERATED-BY: archive-author-04 的修复实现子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。为 framework-repair 提供**可 import** 的 prepare()/apply()：
 //   冻结 release（池字节 + core.mjs + index.mjs，按内容 sha256 定目录）+ 复用 install/dsh-plan-author/install.mjs 的

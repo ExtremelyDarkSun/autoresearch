@@ -1,5 +1,5 @@
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-20 17:03 +08:00)
-// FINAL-DELTA: session-2a86b77b 主会话 (2026-11-22 00:19 +08:00)：主会话系统提示与加载标记同步 24KiB 页长上限及一次性整理口径。
+// FINAL-DELTA: archive-author-01 主会话 (2026-11-22 00:19 +08:00)：主会话系统提示与加载标记同步 24KiB 页长上限及一次性整理口径。
 // LAST-EDIT: DSH agent（2026-11-29 13:52 +08:00）。事件式提交：系统提示与工具描述只列事件点（默认继续研究、不默认发报告），轮末提示改为「先判断实质变化、无实变沿用旧快照」的软提示；完全相同已通过请求复用原回执与快照（先核来源字节、快照字节、代际与取消，热重载后回落到持久回执匹配）；相同失败输入返回原失败、不自动重试、不换人；上次没读完的必读证据跨轮重列；present/stream 拒绝文案不再催重交。⛔ 未放宽：真实 read 核验、来源格式校验、四类阻断、快照不可覆盖、未审链接拦截与安全停机不等待。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。summary 明确为「本轮科学判断增量」、evidence_paths 为事实来源；系统提示改成 scribe 把增量并入各节并整页精简，主agent不必先手改整页；加载标记新增 scribeIncrementPolicy=summary-increment-merge。可写面、edits 必填、目录比对、发布后无作者验收均不变。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。scribe 从只读改为可写精简：池放开 write/edit + 工作区可写沙箱；执行后按专题目录比对保证「只改了 STATUS.md」；改了页面但无 edits 留痕即拒发布；回执/诊断/返回文本都记改动；验收环节取消。
@@ -10,10 +10,10 @@
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-24 18:36 +08:00）。来源格式失败日志附专题、稳定错误码、字段与原因，不存审阅正文。
 // PREVIOUS-LAST-EDIT: DSH agent (2026-11-24 15:5x +08:00)。主会话提示与加载标记改为「现状页不设行数/字节上限、不搬 STATUS_HISTORY」（用户 2026-11-24 裁定）。
 // PREVIOUS-LAST-EDIT: DSH agent (2026-11-22)。专题文件与启动操作增加执行前绑定检查。
-// PREVIOUS-LAST-EDIT: session-2a86b77b 主会话 (2026-11-22 00:19 +08:00)。提示与加载标记同步 24KiB，禁止逐字节反复删补。
-// PREVIOUS-LAST-EDIT: session-d235e57c (2026-11-21 19:46 +08:00)。停止未确认时阻断换代提交，失败仍抑制自动提示。
-// PREVIOUS-LAST-EDIT: session-d235e57c (2026-11-21)。按专题任期原生续接，模型工具白名单与逐轮read核验。
-// PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
+// PREVIOUS-LAST-EDIT: archive-author-01 主会话 (2026-11-22 00:19 +08:00)。提示与加载标记同步 24KiB，禁止逐字节反复删补。
+// PREVIOUS-LAST-EDIT: archive-author-02 (2026-11-21 19:46 +08:00)。停止未确认时阻断换代提交，失败仍抑制自动提示。
+// PREVIOUS-LAST-EDIT: archive-author-02 (2026-11-21)。按专题任期原生续接，模型工具白名单与逐轮read核验。
+// PREVIOUS-LAST-EDIT: archive-author-02（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
 // PURPOSE: DSH项目限定的报告提交工具，自动审阅并直接精简现状页（可写面只有这一份页面），发布前过滤未审页面链接。
 // ORIGIN: none
 // CUMULATIVE-DELTA: 2026-11-29（事件式提交与去重）：用户批准「默认继续研究不默认发报告」——① 系统提示与工具描述改成事件式（重要结果、结论/方向/解释边界改变、实验实际启动/阶段完成/停跑/替代/结束、真人目标/判据/资源边界改变才提交；普通排错、读日志、轮数、等待、措辞不单独报，同阶段合并）；② 轮末正文变化最多一次软提示，要求先判断实质变化、无实变继续工作并沿用旧快照；③ 完全相同已通过请求返回原回执与链接，不派 scribe、不新建 UUID 快照（复用前核来源字节、快照字节、代际与取消；热重载后用持久回执匹配，见 core.matchPublishedReceipt）；④ 相同失败输入返回原失败，不因摘要措辞、force_full 或减少证据绕过，证据/规则/页面正文实际修复或工具修复版本变化才允许再审；⑤ present/stream 拒绝文案不再催重交。⛔ 未审正文仍禁止发布、stream 与 present 拦截、真实 read 核验、四类阻断与安全停机不等待审阅全部保留。 此前：2026-11-29（增量并入整页）：用户裁定主agent只提供本轮新增研究事实、实际设置、结果、科学判断、下一步及证据，scribe 负责把增量并入现状/实验/结论/下一步各节并维护整页一致性；减字只删同事实重复、流程与编辑说明及长句，不设行数/字数门槛。实现：工具描述与系统提示改口径（summary=科学判断增量、evidence_paths=事实来源、不必先手改整页），加载标记加 scribeIncrementPolicy；固定规则与 delta 提示的并入要求见 core.mjs。⛔ 写面仍只有 STATUS.md、edits 必填、目录比对、四类阻断、真实 read 核验与快照不可覆盖均未放宽。 此前：2026-11-29（scribe 可写精简，用户逐字「scribe应该从只读变成可写，写的目标是精简status.md的表达」「验收不用验收，scribe自己改完就好」「改完不用申了，可以又改又发」「改动要留痕」）：池工具面加 write/edit、沙箱改 workspace-write；执行后读回页面，若被改则①比对专题目录，STATUS.md 以外有改动即拒发布②无 edits 留痕即拒发布③用改后字节发布并记 before/after 与行级增删；回执新增 reviewedStatusSha256 / edits；工具返回与诊断都报改动；作者验收环节取消。⛔ 未放宽四类阻断、证据逐行核验与快照不可覆盖。 此前：2026-11-28：关注检查改 sticky 固定身份，预算只提示；与报告审阅分池，零工具及停止隔离保持。此前：2026-11-27：催审（`agent/turn-stopping`）读现状页改用 `STATUS_READ_SAFETY_BYTES`，与 `buildSubmission` 同一个上限 —— 之前用 `readProjectFile` 默认 256 KiB，页面到 300 KB 级就抛 `SOURCE_TOO_LARGE` 被吞成 `binding-page-unreadable` ⇒ 既不建基准也不催审。 此前： 2026-11-26：未审链接只在链接级移除、正文保留（stream 层）；present 拒绝分已审/未审两种并给出快照路径；轮末催审只看正文是否相对已发布版本变化，不再把「拦过链接」当成「没发布」；被拦目标写入 `blocked-links` 诊断。 此前： 2026-11-25：每轮独立核对真实用户关注，接入有限补写和持久状态，不依赖页面变化。 此前： 2026-11-24 sources_read修复：来源格式失败日志附专题、稳定错误码、字段与原因，不存审阅正文。 此前：2026-11-24：现状页取消页长限制后，主会话提示改成「不设行数或字节上限、旧轮次留在本页」，loaded.json 标记改 statusReadSafetyBytes + statusPageLimit='none'。此前：2026-11-22 操作检查：工具执行前核对专题写入与已知启动路径的有效绑定，阻断时给接手步骤，只读与独立停机放行。2026-11-22：主会话提示写明 200行/24KiB（24576字节）与超限一次性整理口径；loaded.json 增加 statusMaxBytes 字段供部署后核对（本条由 2026-11-24 取代）。2026-11-21：按专题任期原生续接，模型工具白名单与逐轮read核验。 四版。mount 的 scanStatus/inject 全量包进 try/finally：失败写 mount-unavailable 诊断并保留一个 blocked 的 state（stream 仍拦），不再抛给 agent/created；inject 后按 Cordis 公开 fiber.state 确认（2=ACTIVE，3/4=失败/释放），异步失败另用不 await 的短定时器复查；present guard 对每个 file.path 单独包 Markdown，其余参数递归取字符串直接判，不走 JSON.stringify。

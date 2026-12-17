@@ -1,4 +1,9 @@
 // GENERATED-BY: DSH 子 agent（observer-handoff-wiring-round49，2026-12-10 +08:00，`Get-Date` 实测）
+// LAST-EDIT: 2026-12-15（逻辑启停门）：新增可选 epoch 动态函数与入口/在途/迟到回执复核；停用或换代时
+//           静默取消，不观察、不通知、不派修、不投递迟到失败提示；原 scope/绑定/child/会话路由判定不变。
+// PREVIOUS-LAST-EDIT: 2026-12-15（repair 共用派修接线）：失败收口改走 repair-dispatch.mjs 的短有界提交回执（frameworkRepair.submit
+//            wait:false 一次，失败/未确认不报成功不重派；有真实 requestId 只给 status 查询口径，ready 非 recovered）；
+//            回执期间卸载/跨作用域/绑定代际或 goal 代际变化不再投递迟到失败提示；保留原 error、continue_at 与未送达措辞。
 // LAST-EDIT: 2026-12-11（R101 handoff-lifecycle lane）：回执生命周期收口 ——
 //   ① 通知阶段有界：notifierFactory / notifier 两次 await 各自受 notifyTimeoutMs 上界（默认取 config.timeoutMs，
 //      provider 选项可显式覆盖），超时按 transport-timeout / notifier-factory-timeout 可见失败并 abort 发送信号；
@@ -15,6 +20,9 @@
 //          ACK 通过才通知；失败对主 agent 可见并尝试 frameworkRepair.submit(wait:false)，不假装送达/修复。
 // ORIGIN: 父 2026-12-10 任务（observer-handoff-wiring-round49）；FRAMEWORK_EXPECTATIONS §15.10；question-handoff-protocol.mjs；
 //          observer-turn-queue.mjs；observer-continuation.mjs 的 canonicalTopicOf/continuationKey/pool entries。
+// CUMULATIVE-DELTA-3（2026-12-15 逻辑启停门）：入口、revalidate/syncGuard、observe 返回后、notifier 前后与
+//          repair 回执/迟到提示前复核 scope 与 epoch；停用/换代一律合理取消，不发送、不派修、不写迟到提示。
+//          不改变原绑定条件、原 child 与会话路由，也不改变未注入 epoch 时的旧行为。
 // CUMULATIVE-DELTA: 首版。无持久账；通知走注入的 notifierFactory（实际 transport 由 2cb 的 question-notifier.mjs 提供）。
 // CUMULATIVE-DELTA-2（R101）：见 LAST-EDIT ①②③④；只改回执生命周期与通知阶段的上界，不改 scope/绑定/child/ACK 判定，
 //          也不改出厂 enabled:false 与静默取消分类（后者仍由 owner 排期，本文件不假装已修）。
@@ -42,6 +50,7 @@ import {
   normalizeProjectRoots,
   sessionIdOf,
 } from './question-handoff-scope.mjs'
+import { createRepairDispatch, repairAutoLog, repairDispatchText } from './repair-dispatch.mjs'
 
 export const QUESTION_HANDOFF_API = '1'
 export const SERVICE_NAME = 'goalObserver'
@@ -146,8 +155,18 @@ function bounded(promise, timeoutMs, signal) {
 export function createQuestionHandoffProvider(options) {
   const { ctx, config, queue } = options
   const log = options.log ?? { info() {}, warn() {} }
+  const repairDispatch = createRepairDispatch({
+    ctx, log, label: 'goal-observer/question-handoff',
+    receiptWaitMs: options.repairReceiptWaitMs,
+    version: 'goal-observer/question-handoff 0.1.0',
+  })
   const agentOptionsFor = options.agentOptionsFor ?? (() => ({ provider: config.provider, model: config.model, maxTokens: config.maxTokens }))
   const inScope = options.scope ?? (() => true)
+  const epochOf = typeof options.epoch === 'function'
+    ? (agent) => {
+        try { return options.epoch(agent) } catch { return null }
+      }
+    : () => 0
   const clock = options.clock ?? Date.now
   /** `${sessionId}\0${forwardingRequestId}` -> **在途** receipt。只在本进程内存；终态即 release。 */
   const active = new Map()
@@ -190,17 +209,53 @@ export function createQuestionHandoffProvider(options) {
     try { return typeof ctx?.get === 'function' ? ctx.get(name, false) : undefined } catch { return undefined }
   }
 
-  function repairService() {
-    const service = safeGet('frameworkRepair')
-    return service && typeof service.submit === 'function' ? service : null
-  }
-
   /**
-   * 失败可见：写一条 goal-observer-error + followup（有则用），并尝试 frameworkRepair.submit(wait:false)。
-   * ⛔ 不写「已送达」；repair 缺失也如实说明。delivery 只换「未送达 / 未确认送达」这类事实措辞。
+   * 失败可见：经共用 repair-dispatch 提交一次（wait:false，短有界回执）后写一条 goal-observer-error + followup（有则用）。
+   * ⛔ 不写「已送达」；repair 缺失/失败/未确认都如实说明，不报成功、不重派。delivery 只换「未送达 / 未确认送达」事实措辞。
+   * 回执期间卸载/代际失效不再投递迟到提示；原 error 与 continue_at 原样进入派修输入。
    */
   async function reportFailure(agent, receipt, step, reason, { repair = true, delivery = '未送达' } = {}) {
-    const textLine = `【提问转交失败 · ${delivery}】步骤=${step}；原因=${reason}；专题=${receipt.topicId || '(无)'}；观察者 child=${receipt.childId || '(无)'}；转交标识=${receipt.id || '(无)'}。\nGUI 弹窗照常显示，请直接在 GUI 回答。⛔ 没有代答、没有直发兜底；这条不是批准。`
+    let requestEpoch = null
+    try { requestEpoch = epochOf(agent) } catch { requestEpoch = null }
+    const eligible = typeof receipt?.eligibleNow === 'function' ? receipt.eligibleNow : async () => {
+      try {
+        return !closed && epochOf(agent) === requestEpoch && scopeAllowed(agent) && ctx.agents?.get?.(agent.id) === agent
+      } catch {
+        return false
+      }
+    }
+    let auto
+    if (repair) {
+      auto = await repairDispatch.dispatch({
+        agent,
+        eligible,
+        input: {
+          scope: `goal-observer:question-handoff:session-${text(receipt.sessionId).slice(0, 64)}`,
+          capability: 'framework-defect',
+          original_operation: `ask_user_question 转交原观察者（session=${receipt.sessionId}，topic=${receipt.topicId}，step=${step}）`,
+          error_output: `${step}: ${reason}`,
+          continue_at: '同一条提问事件重新触发并真实收到完整问题与选项',
+          version: 'goal-observer/question-handoff 0.1.0',
+          problem_key: `goal-observer-question-handoff:${step}:${receipt.sessionId}`,
+        },
+      })
+    } else {
+      let ok = false
+      try { ok = (await eligible()) === true } catch { ok = false }
+      if (!ok) return
+    }
+    if (auto && auto.current !== true) {
+      log.warn?.(`question-handoff 派修回执到达时归属/代际已变化，不投递迟到失败提示 step=${step} auto=${repairAutoLog(auto)}`)
+      return
+    }
+    // 回执/eligible 任何 await 返回后、真正 followup 前再同步核一次：停用或代际变化不投递迟到提示。
+    try {
+      if (closed || epochOf(agent) !== requestEpoch || !scopeAllowed(agent) || ctx.agents?.get?.(agent.id) !== agent) return
+    } catch {
+      return
+    }
+    const autoText = auto ? repairDispatchText(auto) : ''
+    const textLine = `【提问转交失败 · ${delivery}】步骤=${step}；原因=${reason}；专题=${receipt.topicId || '(无)'}；观察者 child=${receipt.childId || '(无)'}；转交标识=${receipt.id || '(无)'}。\nGUI 弹窗照常显示，请直接在 GUI 回答。⛔ 没有代答、没有直发兜底；这条不是批准。${autoText ? `\n${autoText}` : ''}`
     const message = Object.freeze({
       id: randomUUID(), role: 'user',
       source: Object.freeze({ kind: FAILURE_SOURCE, sessionId: receipt.sessionId, topicId: receipt.topicId, forwardingRequestId: receipt.id, step }),
@@ -212,29 +267,7 @@ export function createQuestionHandoffProvider(options) {
     } catch (error) {
       log.warn?.(`question-handoff 失败提示投递失败：${safeError(error)}`)
     }
-    if (!repair) return
-    const service = repairService()
-    if (!service) {
-      log.warn?.('question-handoff 内部失败：宿主没有 frameworkRepair 服务，未派修（闭环仍未恢复）')
-      return
-    }
-    try {
-      await service.submit({
-        parent: agent,
-        input: {
-          scope: `goal-observer:question-handoff:session-${text(receipt.sessionId).slice(0, 64)}`,
-          capability: 'framework-defect',
-          original_operation: `ask_user_question 转交原观察者（session=${receipt.sessionId}，topic=${receipt.topicId}，step=${step}）`,
-          error_output: `${step}: ${reason}`,
-          continue_at: '同一条提问事件重新触发并真实收到完整问题与选项',
-          version: 'goal-observer/question-handoff 0.1.0',
-          problem_key: `goal-observer-question-handoff:${step}:${receipt.sessionId}`,
-        },
-        wait: false,
-      })
-    } catch (error) {
-      log.warn?.(`question-handoff frameworkRepair 提交失败（未宣称已修复）：${safeError(error)}`)
-    }
+    if (auto) log.warn?.(`question-handoff 内部失败 step=${step} auto=${repairAutoLog(auto)}`)
   }
 
   function finishFailure(receipt, step, reason) {
@@ -293,6 +326,13 @@ export function createQuestionHandoffProvider(options) {
       if (known) return duplicateReceiptOf(known)
     }
     if (closed) throw new Error('question-handoff provider 已关闭')
+    // 失败收口/派修用的实时快照（在后续 await 过程中逐项填充）：用于证明回执到达时仍属同一作用域/代际/child。
+    let snapshot
+    let topicId = ''
+    let bindingGeneration = null
+    let key = ''
+    let childId = ''
+    let pool
     const base = {
       api: QUESTION_HANDOFF_API, ok: false, id: forwardingRequestId, duplicate: false,
       sessionId, topicId: '', generation: null, childId: '', state: 'new', at: clock(),
@@ -313,11 +353,13 @@ export function createQuestionHandoffProvider(options) {
 
     if (!sessionId) { silentCancel(receipt, 'session-unavailable'); return receipt }
     if (!scopeAllowed(agent)) { silentCancel(receipt, 'scope-denied'); return receipt }
+    const requestEpoch = epochOf(agent)
+    if (requestEpoch === null) { silentCancel(receipt, 'scope-denied'); return receipt }
     let goal
     try { goal = ctx.goals.get(agent) } catch { goal = undefined }
     if (!goal) { silentCancel(receipt, 'goal-unavailable'); return receipt }
-    const snapshot = { id: goal.id, revision: goal.revision, phase: goal.phase, activation: goal.activation }
-    const topicId = canonicalTopicOf(goal.objective, config.objectivePrefix) ?? ''
+    snapshot = { id: goal.id, revision: goal.revision, phase: goal.phase, activation: goal.activation }
+    topicId = canonicalTopicOf(goal.objective, config.objectivePrefix) ?? ''
     if (!topicId) { silentCancel(receipt, 'topic-unavailable'); return receipt }
     if (!path.isAbsolute(workspaceRoot)) { silentCancel(receipt, 'workspace-root-invalid'); return receipt }
     const binding = safeGet(bindingServiceName)
@@ -334,24 +376,92 @@ export function createQuestionHandoffProvider(options) {
       if (generation === null) return { code: 'generation-invalid' }
       return { code: '', row: matched[0], generation }
     }
+    /** 派修/迟到失败提示的实时门槛：同一精确活 agent、同作用域/代际、同 goal/topic/绑定代际/child；卸载后一律拒绝。 */
+    const receiptEligible = async () => {
+      if (closed) return false
+      if (epochOf(agent) !== requestEpoch) return false
+      if (!scopeAllowed(agent)) return false
+      try {
+        if (ctx.agents?.get?.(agent.id) !== agent) return false
+      } catch {
+        return false
+      }
+      if (snapshot) {
+        let nowGoal
+        try { nowGoal = ctx.goals.get(agent) } catch { return false }
+        if (!nowGoal || nowGoal.id !== snapshot.id || nowGoal.revision !== snapshot.revision
+          || nowGoal.phase !== snapshot.phase || nowGoal.activation !== snapshot.activation) return false
+        if (topicId && canonicalTopicOf(nowGoal.objective, config.objectivePrefix) !== topicId) return false
+      }
+      if (topicId && bindingGeneration !== null) {
+        const again = await unique()
+        if (again.code || again.generation !== bindingGeneration) return false
+        // await 回来后重新核：期间可能已停用/换代/换 goal/换绑定/换 agent。
+        if (closed || epochOf(agent) !== requestEpoch || !scopeAllowed(agent)) return false
+        try {
+          if (ctx.agents?.get?.(agent.id) !== agent) return false
+          if (snapshot) {
+            const nowGoal = ctx.goals.get(agent)
+            if (!nowGoal || nowGoal.id !== snapshot.id || nowGoal.revision !== snapshot.revision
+              || nowGoal.phase !== snapshot.phase || nowGoal.activation !== snapshot.activation) return false
+            if (topicId && canonicalTopicOf(nowGoal.objective, config.objectivePrefix) !== topicId) return false
+          }
+        } catch {
+          return false
+        }
+      }
+      if (key && pool && childId) {
+        const live = pool.entries?.get?.(key) ?? pool.durable?.get?.(key)
+        if (text(live?.id) !== childId) return false
+      }
+      return true
+    }
+    Object.defineProperty(receipt, 'eligibleNow', { value: receiptEligible, enumerable: false })
+    // 只查作用域/代际/精确活实例：停用、关闭或换代后一律合理取消，不进入失败/派修/迟到提示。
+    const scopeStop = () => {
+      if (closed) return 'closed'
+      if (epochOf(agent) !== requestEpoch) return 'plugin-changed'
+      try {
+        if (!scopeAllowed(agent)) return 'scope-denied'
+        if (ctx.agents?.get?.(agent.id) !== agent) return 'agent-gone'
+      } catch {
+        return 'agent-gone'
+      }
+      return ''
+    }
     const accepted = await unique()
     // await 窗口里可能已被真人答复或取消：不再入队、不再观察、不再发送。
     if (terminal(receipt)) return receipt
     if (accepted.code) { silentCancel(receipt, accepted.code, accepted.detail); return receipt }
+    {
+      const stop = scopeStop()
+      if (stop) { stopFor(stop); return receipt }
+    }
     const { generation } = accepted
+    bindingGeneration = generation
     let continuation
     try { continuation = await options.ensureContinuation() } catch (error) {
       if (terminal(receipt)) return receipt
+      {
+        const stop = scopeStop()
+        if (stop) { stopFor(stop); return receipt }
+      }
       finishFailure(receipt, 'continuation-unavailable', safeError(error))
       await reportFailure(agent, receipt, 'continuation-unavailable', safeError(error))
       return receipt
     }
     if (terminal(receipt)) return receipt
-    const pool = continuation?.pool
-    const key = continuationKey(goal, config.objectivePrefix)
+    {
+      const stop = scopeStop()
+      if (stop) { stopFor(stop); return receipt }
+    }
+    pool = continuation?.pool
+    key = continuationKey(goal, config.objectivePrefix)
     const original = pool?.entries?.get?.(key) ?? pool?.durable?.get?.(key)
-    const childId = text(original?.id)
+    childId = text(original?.id)
     if (!childId) {
+      const stop = scopeStop()
+      if (stop) { stopFor(stop); return receipt }
       finishFailure(receipt, 'observer-child-missing', '该专题没有在案观察者 child；按要求不新建/不换人')
       await reportFailure(agent, receipt, 'observer-child-missing', '该专题没有在案观察者 child')
       return receipt
@@ -363,6 +473,7 @@ export function createQuestionHandoffProvider(options) {
     async function revalidate() {
       if (closed) return { code: 'closed' }
       if (receipt.state === 'answered' || receipt.state === 'cancelled' || receipt.state === 'failed' || receipt.state === 'notified') return { code: receipt.state }
+      if (epochOf(agent) !== requestEpoch) return { code: 'plugin-changed' }
       if (!inScope(agent) || ctx.agents.get(agent.id) !== agent) return { code: 'agent-gone' }
       let nowGoal
       try { nowGoal = ctx.goals.get(agent) } catch { return { code: 'goal-unreadable' } }
@@ -386,6 +497,7 @@ export function createQuestionHandoffProvider(options) {
       if (receipt.state === 'answered') return 'answered'
       if (receipt.state === 'cancelled') return 'cancelled'
       if (receipt.state === 'failed' || receipt.state === 'notified') return receipt.state
+      if (epochOf(agent) !== requestEpoch) return 'plugin-changed'
       if (!scopeAllowed(agent) || ctx.agents.get(agent.id) !== agent) return 'agent-gone'
       let nowGoal
       try { nowGoal = ctx.goals.get(agent) } catch { return 'goal-unreadable' }
@@ -431,26 +543,36 @@ export function createQuestionHandoffProvider(options) {
         })
       } catch (error) {
         if (receipt.state === 'answered' || receipt.state === 'cancelled') return
+        const stop = scopeStop()
+        if (stop) { stopFor(stop); return }
         finishFailure(receipt, 'observe-failed', safeError(error))
         await reportFailure(agent, receipt, 'observe-failed', safeError(error))
         return
       }
       if (receipt.state === 'answered' || receipt.state === 'cancelled') return
       if (!out || out.status !== 'completed') {
+        const stop = scopeStop()
+        if (stop) { stopFor(stop); return }
         finishFailure(receipt, 'observe-not-completed', out?.code ?? out?.reason ?? 'not-completed')
         await reportFailure(agent, receipt, 'observe-not-completed', out?.code ?? out?.reason ?? 'not-completed')
         return
       }
+      // observe 返回后先同步核：停用/换代/作用域或 goal/child 变化时不得再解析/通知/派修。
+      const afterObserve = syncGuard()
+      if (afterObserve) { stopFor(afterObserve); return }
       let ack
       try {
         ack = parseQuestionHandoffAck(String(out.output ?? ''), { forwardingRequestId, questions })
       } catch (error) {
+        const stop = scopeStop()
+        if (stop) { stopFor(stop); return }
         finishFailure(receipt, 'ack-invalid', safeError(error))
         await reportFailure(agent, receipt, 'ack-invalid', safeError(error))
         return
       }
-      // 窗口 A：notifierFactory 可能悬挂；等它之前先同步核 closed/已答/取消。
-      if (closed || receipt.state === 'answered' || receipt.state === 'cancelled') return
+      // 窗口 A：notifierFactory 可能悬挂；等它之前先同步核 closed/已答/取消/开关/作用域。
+      const beforeFactory = syncGuard()
+      if (beforeFactory) { stopFor(beforeFactory); return }
       let notifier = null
       if (typeof options.notifierFactory === 'function') {
         // factory 同步抛错沿用原语义：按 transport 不可用处理（visible），不升格成队列任务失败。
@@ -459,6 +581,8 @@ export function createQuestionHandoffProvider(options) {
         const factoryOut = await bounded(pendingFactory, notifyTimeoutMs, receipt.sendController.signal)
         if (factoryOut.kind === 'aborted') return // 已答/取消/卸载：不再发送
         if (factoryOut.kind === 'timeout') {
+          const stop = scopeStop()
+          if (stop) { stopFor(stop); return }
           const reason = `notifierFactory 等待超过 notifyTimeoutMs=${notifyTimeoutMs}；没有发送、结果未知（不重试、不写已送达）`
           finishFailure(receipt, 'notifier-factory-timeout', reason)
           await reportFailure(agent, receipt, 'notifier-factory-timeout', reason, { delivery: '未确认送达' })
@@ -486,6 +610,8 @@ export function createQuestionHandoffProvider(options) {
         pendingSent = notifier({ text: notifyText, signal: receipt.sendController.signal })
       } catch (error) {
         if (receipt.state === 'answered' || receipt.state === 'cancelled') { receipt.sendAttempted = true; return }
+        const stop = scopeStop()
+        if (stop) { receipt.sendAttempted = true; stopFor(stop); return }
         finishFailure(receipt, 'transport-threw', safeError(error))
         await reportFailure(agent, receipt, 'transport-threw', safeError(error))
         return
@@ -498,6 +624,8 @@ export function createQuestionHandoffProvider(options) {
       }
       if (sentOut.kind === 'timeout') {
         receipt.sendAttempted = true
+        const stop = scopeStop()
+        if (stop) { stopFor(stop); return }
         const reason = `notifier 等待超过 notifyTimeoutMs=${notifyTimeoutMs}；结果未知（不重试、不写已送达）`
         finishFailure(receipt, 'transport-timeout', reason)
         await reportFailure(agent, receipt, 'transport-timeout', reason, { delivery: '未确认送达' })
@@ -505,6 +633,8 @@ export function createQuestionHandoffProvider(options) {
       }
       if (sentOut.kind === 'error') {
         if (receipt.state === 'answered' || receipt.state === 'cancelled') { receipt.sendAttempted = true; return }
+        const stop = scopeStop()
+        if (stop) { receipt.sendAttempted = true; stopFor(stop); return }
         finishFailure(receipt, 'transport-threw', safeError(sentOut.error))
         await reportFailure(agent, receipt, 'transport-threw', safeError(sentOut.error))
         return
@@ -517,6 +647,8 @@ export function createQuestionHandoffProvider(options) {
         return
       }
       if (!sent || sent.ok !== true || !text(sent.messageId)) {
+        const stop = scopeStop()
+        if (stop) { stopFor(stop); return }
         finishFailure(receipt, 'transport-failed', sent?.reason || 'transport 未确认送达')
         await reportFailure(agent, receipt, 'transport-failed', sent?.reason || 'transport 未确认送达')
         return
@@ -532,6 +664,8 @@ export function createQuestionHandoffProvider(options) {
       if (result.status === 'cancelled' || result.status === 'closed') cancelReceipt(receipt, result.reason || result.status)
       else if (result.status === 'failed') {
         if (receipt.state !== 'failed') {
+          const stop = scopeStop()
+          if (stop) { cancelReceipt(receipt, stop); return }
           finishFailure(receipt, 'queue-task-failed', safeError(result.error))
           void reportFailure(agent, receipt, 'queue-task-failed', safeError(result.error))
         }

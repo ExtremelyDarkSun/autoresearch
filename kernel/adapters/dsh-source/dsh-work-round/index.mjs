@@ -1,5 +1,5 @@
-// LAST-EDIT: 2026-12-14；区分历史覆盖与正式确认。
-// CUMULATIVE-DELTA: 2026-12-14；整体压缩后复核检查点、证据与当前状态，未绑定仍不确认。
+// LAST-EDIT: 2026-12-17 六组件目标隔离及受控查询。此前：2026-12-14；区分历史覆盖与正式确认。
+// CUMULATIVE-DELTA: 六组件按目标限定挂载与查询。此前：2026-12-14；整体压缩后复核检查点、证据与当前状态，未绑定仍不确认。
 // GENERATED-BY: session-<UUID> 的工作轮 Host 插件子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。宿主接线（注册 / 安装口径照 install/dsh-plan-author 与 install/dsh-framework-repair）：
@@ -40,9 +40,106 @@ import {
   locateFinishBoundary, makePending, makeStatFile, normalizeIncrementalOutcome, normalizeRequest,
   pendingFromStatus, pythonArgv, readFacts, reasonOf, reconcileRoundFromStatus, requireFinishPending, requireRoundId,
   resolveWithin, sha256Bytes, sha256Text, signHostAttestedEntry, surfaceNodesOf, verifyEvidence,
-  verifyIncrementalCoverage,
+  verifyIncrementalCoverage, toolResultText,
 } from './core.mjs'
+import { isDeepStrictEqual } from 'node:util'
 import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, defaultScriptPath, hostEntryArgv, resolvePythonExe, runFixedCommand } from './runner.mjs'
+
+// 移植 desktop-host/history-range.ts 的 locate / coverage / replayBoundary。
+// 两次检查点共用一次 surface 重放；不以摘要文本或前缀单独认定覆盖。
+function checkpointSpan(rows, cp, before) {
+  const id = cp?.data?.source?.compactionId
+  if (cp?.type !== 'user/message' || cp.data.source?.kind !== 'compact-checkpoint'
+    || typeof id !== 'string' || !id || cp.surfaceOp?.op !== 'replace') return
+  const related = rows.filter(e => e.data?.compactionId === id || e.data?.source?.compactionId === id)
+  const [start, sum, node, end] = related
+  if (related.length !== 4 || start.type !== 'compaction/start' || sum.type !== 'compaction/summary'
+    || node !== cp || end.type !== 'compaction/end' || end.seq >= before
+    || !Number.isSafeInteger(start.data.turn) || start.data.turn !== end.data.turn
+    || related.some(e => e.data.error !== undefined)
+    || rows.slice(start.seq, end.seq + 1).some(e => e !== cp && e.surfaceOp !== undefined)) return
+  const { summary, shadowedRange, shadowedSeqs } = sum.data
+  const text = summary?.[0]?.text
+  if (!Array.isArray(summary) || summary.length !== 1 || summary[0]?.type !== 'text'
+    || typeof text !== 'string' || !text || !Array.isArray(cp.data.content)
+    || cp.data.content.filter(b => b?.type === 'text' && b.text === text).length !== 1
+    || shadowedRange?.start !== cp.surfaceOp.startSeq || shadowedRange?.end !== cp.surfaceOp.endSeq
+    || !Array.isArray(shadowedSeqs)) return
+  return { start, sum, shadowedSeqs }
+}
+
+function coveredReplacement(rows, shown, call) {
+  const summaries = rows.filter(e => e.type === 'compaction/summary'
+    && Array.isArray(e.data?.shadowedSeqs) && e.data.shadowedSeqs.includes(shown.seq))
+  if (summaries.length !== 1) return false
+  const cp = rows.find(e => e.type === 'user/message' && e.data?.source?.compactionId === summaries[0].data.compactionId)
+  const span = checkpointSpan(rows, cp, rows.length)
+  if (!span || span.sum !== summaries[0] || shown.seq >= span.start.seq
+    || !cp.data.content[0]?.text?.startsWith('This is an automatically generated checkpoint condensing an earlier span of the conversation to free up context.')) return false
+  const visible = [], replaced = new Map()
+  let covered = false
+  for (const row of rows) {
+    const op = row.surfaceOp
+    if (op === undefined) continue
+    if (op === 'append') { visible.push(row); continue }
+    if (op?.op !== 'replace') return false
+    const i = visible.findIndex(e => e.seq === op.startSeq), j = visible.findIndex(e => e.seq === op.endSeq)
+    if (i < 0 || j < i) return false
+    const selected = visible.slice(i, j + 1)
+    if (row === cp) {
+      const prior = selected[0], previous = checkpointSpan(rows, prior, span.start.seq)
+      if (!previous || !isDeepStrictEqual(replaced.get(prior), previous.shadowedSeqs)
+        || i !== (visible[0]?.type === 'system/message' ? 1 : 0) || j + 1 >= visible.length
+        || !selected.includes(shown) || !isDeepStrictEqual(selected.map(e => e.seq), span.shadowedSeqs)) return false
+      const assistants = selected.filter(e => e.type === 'assistant/message' && JSON.stringify(e.data).includes(JSON.stringify(call.callId)))
+      if (assistants.length !== 1 || assistants[0].seq >= call.seq || selected.indexOf(assistants[0]) >= selected.indexOf(shown)) return false
+      covered = true
+    }
+    if (row.data?.source?.kind === 'compact-checkpoint') replaced.set(row, selected.map(e => e.seq))
+    visible.splice(i, j - i + 1, row)
+  }
+  return covered && !visible.includes(shown)
+}
+
+/** 只读历史候选；不改 facts.results，压缩边界仍为最后一次结果。 */
+export function replacedFinishReceipt(rows, call, result, sessionId, status) {
+  const key = call.callId, args = call.argumentsParsed
+  if (!key || call.name !== TOOL || args?.action !== 'finish' || result.isError
+    || !Number.isSafeInteger(call.turn) || !Number.isSafeInteger(call.step)
+    || rows.some((e, i) => e?.seq !== i)
+    || rows.filter(e => e.type === 'tool/call' && e.data?.callId === key).length !== 1) return
+  const pair = rows.filter(e => e.type === 'tool/result' && (e.data?.message?.toolCallId === key || e.data?.message?.source?.callId === key))
+  const [first, shown] = pair
+  if (pair.length !== 2 || first.surfaceOp !== 'append' || first.seq <= call.seq || shown.seq !== result.seq
+    || shown.surfaceOp?.op !== 'replace' || shown.surfaceOp.startSeq !== first.seq || shown.surfaceOp.endSeq !== first.seq) return
+  for (const { data } of pair) {
+    const m = data.message
+    if (data.error !== undefined || data.turn !== call.turn || data.step !== call.step || m.isError !== false
+      || m.toolCallId !== key || (m.source?.callId ?? key) !== key || !Array.isArray(m.content)
+      || m.content.length !== 1 || m.content[0]?.type !== 'text' || typeof m.content[0].text !== 'string') return
+  }
+  const raw = first.data.message.content[0].text
+  if (result.text.length < 128 || result.text.slice(0, 128) !== raw.slice(0, 128)) return
+  try { JSON.parse(result.text); return } catch { /* 仅允许非 JSON 替换 */ }
+  let receipt
+  try { receipt = JSON.parse(raw) } catch { return }
+  const p = receipt?.pending
+  if (receipt?.tool !== TOOL || receipt.ok !== true || receipt.action !== 'finish' || receipt.status !== 'finished_awaiting_compaction'
+    || !p || !args.exp || !args.round_id || receipt.session !== sessionId || p.session_id !== sessionId
+    || receipt.exp !== args.exp || (p.exp ?? p.exp_id) !== args.exp || receipt.round_id !== args.round_id || p.round_id !== args.round_id
+    || typeof p.request_id !== 'string' || !p.request_id || typeof p.summary !== 'string' || typeof p.evidence_path !== 'string') return
+  if (reconcileRoundFromStatus(status, { sessionId, exp: args.exp, roundId: p.round_id, requestId: p.request_id, requireRequestId: true }).verdict !== 'python-pending') return
+  for (const e of rows) {
+    if (e === first || e.type !== 'tool/result') continue
+    const text = toolResultText(e.data?.message)
+    if (!text.includes('finished_awaiting_compaction')) continue
+    let other
+    try { other = JSON.parse(text) } catch { continue }
+    if (other?.tool === TOOL && other.status === 'finished_awaiting_compaction'
+      && (other.pending?.request_id === p.request_id || other.pending?.round_id === p.round_id)) return
+  }
+  if (coveredReplacement(rows, shown, call)) return p
+}
 
 export const name = 'work-round'
 /** 需要宿主服务：agents（根会话判定与注册表）、tools（根级守卫注册）。
@@ -1421,7 +1518,14 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         })
         return false
       }
-      const facts = readFacts(sessionEventsOf(state.agent))
+      const events = sessionEventsOf(state.agent)
+      const facts = readFacts(events)
+      const replaced = new Set()
+      for (const e of events) {
+        if (e?.type !== 'tool/result' || e.surfaceOp?.op !== 'replace') continue
+        replaced.add(e.data?.message?.toolCallId)
+        replaced.add(e.data?.message?.source?.callId)
+      }
       const calls = [...facts.calls.values()].sort((a, b) => b.seq - a.seq)
       for (const call of calls) {
         if (call.name !== TOOL) continue
@@ -1429,25 +1533,9 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         if (action !== 'finish' && action !== 'pause') continue
         const result = facts.results.get(call.callId)
         if (result === undefined) continue
-        let receipt = finishReceiptFromResult({ data: { message: { content: [{ type: 'text', text: result.text }] } } })
-        // 宿主可能截短已显示的工具结果。原文只用于恢复回执，覆盖判断仍使用最新结果。
-        if (receipt === undefined && action === 'finish' && !result.isError) {
-          const pair = facts.events.filter(e => e.type === 'tool/result' &&
-            (e.data?.message?.source?.callId ?? e.data?.message?.toolCallId) === call.callId)
-          if (pair.length !== 2) continue
-          const [original, shown] = pair
-          const op = shown.surfaceOp
-          if (original.surfaceOp !== 'append' || op?.op !== 'replace' || op.startSeq !== original.seq || op.endSeq !== original.seq ||
-              !(call.seq < original.seq && original.seq < shown.seq && shown.seq === result.seq) ||
-              !Number.isSafeInteger(original.data.turn) || !Number.isSafeInteger(original.data.step) ||
-              original.data.turn !== shown.data.turn || original.data.step !== shown.data.step ||
-              original.data.error !== undefined || original.data.message.isError === true) continue
-          const raw = original.data.message.content?.[0]?.text
-          if (typeof raw !== 'string' || result.text.length < 128 || !raw.startsWith(result.text.slice(0, 128))) continue
-          try { JSON.parse(result.text); continue } catch { /* 仅处理无法完整解析的显示副本 */ }
-          receipt = finishReceiptFromResult(original)
-          if (receipt?.round_id !== call.argumentsParsed.round_id) continue
-        }
+        const receipt = replaced.has(call.callId)
+          ? replacedFinishReceipt(events, call, result, sessionId, statusResponse)
+          : finishReceiptFromResult({ data: { message: { content: [{ type: 'text', text: result.text }] } } })
         if (receipt === undefined || receipt.session_id !== sessionId) continue
         // ② 已确认的轮：⛔ 绝不重建（重建后再 ack 只会换来「covers 里的轮次不在待压缩状态」的无限失败）。
         const acked = ackedRecordOf(sessionId, receipt.round_id)
@@ -2202,6 +2290,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
    * @returns {boolean} 是否合格。
    */
   function eligible(agent) {
+    if (dependencies.acceptsRoot && !dependencies.acceptsRoot(agent)) return false
     const header = agent?.session?.header
     if (header === undefined || header === null) return false
     if (header.origin === 'subagent') return false

@@ -1,4 +1,12 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
+// LAST-EDIT: 2026-12-15（逻辑启停门）：通过 workspaceScope.isPluginEnabled 动态检查 goal-observer/communication；
+//            在途结果按 pluginEpoch 作废，停用时中止观察、推进 generation、清 cache、作废等待中提问；
+//            可选 workspaceScope.onPluginChange 在开关变化/撤销时立即复核在途状态（未注入则等检查点）；
+//            不注入/不派修/不直发/不改 goal，next 仅一次，重新打开后新代恢复观察；旧式无动态函数的 workspaceScope 保持原行为。
+// PREVIOUS-LAST-EDIT: 2026-12-15（repair 共用派修接线）：观察者内部故障仅在归属/作用域/active+armed/代际仍确认、非暂停/解绑/取消/关闭/空答/授权时，
+//            经 repair-dispatch.mjs 调 frameworkRepair.submit({parent,input,wait:false}) 一次并短有界等提交回执；失败/未确认不报成功不重派，
+//            有真实 requestId 只给 framework_repair action=status 查询口径（ready 不等于 recovered）；回执期间卸载/换代会话不再投递迟到记录；
+//            next 仍恰好一次、fail-open、原 host 契约与人类控制不变，⛔ 不扩展权限/不恢复 goal。
 // LAST-EDIT: 2026-12-12（r404 H12）：lifecycle 自按实际 options 复算 unparsed 分类并贯通 record/view/
 //            事件/notice；askNotice 新增 unparsed-conservative 文本分支与 source.unparsedOptions（仅 >0）；
 //            ⛔ 不做 payloadTruncated / card / text fallback，⛔ 不改发送器协议、submit 优先与 allowed=false，
@@ -47,7 +55,10 @@
 //          不改 goal 轮正文、不改消息原件、不暂停/不 block、不冒充用户授权。
 // ORIGIN: 部署模块 dsh-goal-observer-v013/index.mjs（2026-11-13 读码提取；飞书发送器、私有路径、聊天 ID、话题、
 //          Python 解释器探测、ctx.get('notifier') 通道全部移除）
-// CUMULATIVE-DELTA: 0.3.3 相对 0.3.2：DEFAULT_POLICY 代答边界按 2026-11-30 / 11-28 现行裁定收窄 ——
+// CUMULATIVE-DELTA: 2026-12-15 逻辑启停门：仅新增可选 workspaceScope.isPluginEnabled / pluginEpoch 动态检查，
+//   默认开启与旧调用行为不变；停用/换代时不注入、不派修、不直发、不改 goal、不投递等待中迟到结论；
+//   提问转交另查 question-handoff 并沿用同一 epoch。⛔ 仅离线假宿主验证，真实宿主开关接线未验。
+// 0.3.3 相对 0.3.2：DEFAULT_POLICY 代答边界按 2026-11-30 / 11-28 现行裁定收窄 ——
 //   已获当前用户明确委托且在既有预算/边界内的继续做、不再逐项问人；缺权限只隔离该动作；只剩平台线上提交不能代答；
 //   沉默不产生许可、不解除原生提问等待。⛔ 不改控制面、不新增授权机制、不解析代答前缀、不开 ask 渠道。
 // 0.3.2。相对 0.3.1：
@@ -102,6 +113,7 @@ import {
 import { createAskLifecycle } from './ask-lifecycle.mjs'
 import { createQuestionNotifier } from './question-notifier.mjs'
 import { createQuestionHandoffProvider } from './question-handoff-provider.mjs'
+import { createRepairDispatch, repairAutoLog, repairDispatchText } from './repair-dispatch.mjs'
 import { createTurnQueue } from './observer-turn-queue.mjs'
 import { continuationKey } from './observer-continuation.mjs'
 
@@ -307,7 +319,7 @@ function recentEventsOf(agent) {
 }
 
 /** stateless 兼容路径：显式 mode:'stateless' 才走这里，行为与 0.2.0 一致。 */
-async function generateStateless(ctx, agent, goal, source, messages, config, signal, log, pendingAsks = []) {
+async function generateStateless(ctx, agent, goal, source, messages, config, signal, log, pendingAsks = [], stillValid = undefined) {
   const { provider, model } = modelSelection(agent, config, log)
   const system = systemFor(config)
   const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars, pendingAsks })
@@ -316,6 +328,7 @@ async function generateStateless(ctx, agent, goal, source, messages, config, sig
   // 最多两次：第一次失败（max-tokens 截断 / JSON 不完整）就把失败原因与上次输出喂回去重问一次。
   for (let attempt = 1; attempt <= 2; attempt++) {
     signal.throwIfAborted()
+    if (stillValid && !stillValid()) throw Object.assign(new Error('观察者已被停用，丢弃本次结果'), { code: 'GATE_CHANGED' })
     const { result, finish } = await observeOnce(
       ctx,
       provider,
@@ -360,11 +373,29 @@ function continuationHold(error) {
 }
 
 /**
+ * 观察者内部故障是否属于可派修范围：取消/保持/未确认停止/空答/授权/关闭/解绑类都不派修。
+ * 暂停/解绑/用户操作/作用域变化另由调用时的 active+armed、精确活 agent、generation 复核排除。
+ */
+function repairableObserverFailure(error, signal) {
+  if (signal?.aborted) return false
+  if (!error) return false
+  if (error?.continuationUnavailable === true) return false
+  if (continuationHold(error)) return false
+  const code = typeof error?.code === 'string' ? error.code : ''
+  if (['TURN_CANCELLED', 'ABORTED', 'NO_REPLACEMENT', 'plugin-closed', 'OBSERVER_EMPTY_OUTPUT',
+    'UNCONFIRMED_STOP', 'HANDOVER_HOLD', 'DELIVERY_UNKNOWN'].includes(code)) return false
+  const message = reasonOf(error)
+  if (/观察者输出为空|子会话没有本轮最终回答|OBSERVER_EMPTY_OUTPUT/.test(message)) return false
+  if (/\bunauthorized\b|\bforbidden\b|\b401\b|\b403\b|未授权|授权失败|权限不足|认证失败/i.test(message)) return false
+  return true
+}
+
+/**
  * continuable 主链：一次 observe 就是同一个独立 child 的一轮；prompt 里带既有 system 策略与权威输入，
  * agentOptions 只传 provider/model/maxTokens（工具隔离由池的 allow:[] + guard/llm-stream 兜底）。
  * 只有包装返回 status:'completed' 才解析 output；unavailable 一律不再发第二次无状态请求。
  */
-async function generateContinuable(ctx, agent, goal, source, messages, config, signal, continuation, log, pendingAsks = []) {
+async function generateContinuable(ctx, agent, goal, source, messages, config, signal, continuation, log, pendingAsks = [], stillValid = undefined) {
   const { provider, model } = modelSelection(agent, config, log)
   const system = systemFor(config)
   const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars, pendingAsks })
@@ -372,6 +403,7 @@ async function generateContinuable(ctx, agent, goal, source, messages, config, s
   let lastError
   for (let attempt = 1; attempt <= 2; attempt++) {
     signal.throwIfAborted()
+    if (stillValid && !stillValid()) throw Object.assign(new Error('观察者已被停用，丢弃本次结果'), { code: 'GATE_CHANGED' })
     const prompt = `${system}\n\n本轮权威输入（以当前goal和新消息为准，旧历史不赋予授权）：\n${feedback ? `${input}\n\n${feedback}` : input}`
     let out
     try {
@@ -484,6 +516,25 @@ export function apply(ctx, raw, workspaceScope = undefined) {
   const config = normalizeSettings(raw)
   if (!config.enabled) return
   const log = makeLogger(ctx)
+  // 逻辑启停门：workspaceScope 仍是原有的作用域谓词；宿主提供 isPluginEnabled / pluginEpoch 时才参与判断。
+  // 未注入这两个动态函数时保持旧行为（全部放行、代际恒为 0）。
+  const pluginGate = typeof workspaceScope?.isPluginEnabled === 'function'
+    ? workspaceScope.isPluginEnabled.bind(workspaceScope)
+    : null
+  const pluginEpoch = typeof workspaceScope?.pluginEpoch === 'function'
+    ? workspaceScope.pluginEpoch.bind(workspaceScope)
+    : null
+  const pluginEnabled = (id, agent) => {
+    if (!pluginGate) return true
+    try { return pluginGate(id, agent) === true } catch { return false }
+  }
+  const pluginEpochOf = (agent) => {
+    if (!pluginEpoch) return 0
+    try { return pluginEpoch(agent) } catch { return null }
+  }
+  // 观察者依赖 communication（依赖表 goal-observer → communication），关掉通信时观察者一并失效。
+  const goalGateEnabled = (agent) => pluginEnabled('goal-observer', agent) && pluginEnabled('communication', agent)
+  const repairDispatch = createRepairDispatch({ ctx, log, label: 'goal-observer', version: PLUGIN_VERSION })
   // 同一 apply 内唯一 turnQueue：普通观察轮与提问转交轮共用同一 FIFO（按专题 key）。
   const turnQueue = createTurnQueue()
   const handoffEnabled = config.questionHandoff.enabled && !config.observeOnly && config.mode === 'continuable'
@@ -493,7 +544,8 @@ export function apply(ctx, raw, workspaceScope = undefined) {
     queue: turnQueue,
     ensureContinuation: () => ensureContinuation(),
     agentOptionsFor: (agent) => ({ ...modelSelection(agent, config, log), maxTokens: config.maxTokens }),
-    scope: (agent) => scoped(agent),
+    scope: (agent) => handoffGate(agent),
+    epoch: (agent) => pluginEpochOf(agent),
     notifierFactory: async () => {
       if (config.notification.enabled !== true) return null
       try {
@@ -545,7 +597,63 @@ export function apply(ctx, raw, workspaceScope = undefined) {
   const states = new Map()
   let closed = false
   // 未配置 rootSessionIds ⇒ 全部放行（原全局行为）；显式 [] ⇒ 全部拒绝；否则逐字比 agent.id / agent.session.id。
-  const scoped = (agent) => rootScopeAllows(config.rootSessionIds, agent) && (workspaceScope === undefined || workspaceScope(agent) === true)
+  // baseScoped 只保留原有宿主作用域；插件开关与代际另由 gateStatus 统一收口。
+  const baseScoped = (agent) => rootScopeAllows(config.rootSessionIds, agent) && (workspaceScope === undefined || workspaceScope(agent) === true)
+  // 门状态第一手检查：插件启停/代际变化会中止在途观察、推进 generation、清 cache、作废等待中提问；
+  // 返回 changed=true 的那一次调用让调用方知道“这一代已变”，不能把旧代结果当本轮结果。
+  function gateStatus(agent) {
+    let enabled = goalGateEnabled(agent)
+    const epoch = pluginEpochOf(agent)
+    if (epoch === null) enabled = false
+    const state = states.get(agent)
+    let changed = false
+    if (state) {
+      if (state.gateEpoch !== epoch || state.gateEnabled !== enabled) {
+        changed = true
+        state.gateEpoch = epoch
+        state.gateEnabled = enabled
+        state.generation++
+        state.cache = undefined
+        state.run?.abort()
+        // 作废等待中的提问：即使随后重新打开，也不得投递旧代的迟到结论。
+        state.gateInvalidating = true
+        try { state.asks?.invalidate(enabled ? 'plugin-enabled' : 'plugin-disabled') } finally { state.gateInvalidating = false }
+      }
+    }
+    return { enabled, epoch, changed }
+  }
+  const scoped = (agent) => {
+    const gate = gateStatus(agent)
+    if (!gate.enabled) return false
+    return baseScoped(agent)
+  }
+  // 当前代是否仍可用于本次调用：插件开启、代际未变、原宿主作用域仍命中。
+  const gateActive = (agent, expectedEpoch) => {
+    const gate = gateStatus(agent)
+    if (!gate.enabled || gate.epoch !== expectedEpoch) return false
+    return baseScoped(agent)
+  }
+  // 提问转交另受 question-handoff 开关约束；goal-observer / communication 已由 scoped 覆盖。
+  const handoffGate = (agent) => {
+    if (!scoped(agent)) return false
+    return pluginEnabled('question-handoff', agent)
+  }
+  // 宿主可选的即时通知通道：开关变化/撤销时立刻复核在途观察（中止 run、推进 generation、清缓存、作废等待提问），
+  // 不等下一次 pre-step。未注入时保持旧行为（由各检查点自行发现变化）。
+  const stopPluginWatch = typeof workspaceScope?.onPluginChange === 'function'
+    ? (() => {
+        try {
+          const off = workspaceScope.onPluginChange(() => {
+            for (const agent of [...states.keys()]) {
+              try { gateStatus(agent) } catch { /* 单个会话异常不影响其它会话 */ }
+            }
+          })
+          return typeof off === 'function' ? off : null
+        } catch {
+          return null
+        }
+      })()
+    : null
   // 续接单例：同一个插件实例只建一个包装（按专题在包装内部固定同一 child），跨 goal/revision 沿用。
   let continuation
   let continuationCreation
@@ -562,7 +670,10 @@ export function apply(ctx, raw, workspaceScope = undefined) {
   function stateFor(agent) {
     let state = states.get(agent)
     if (!state) {
-      state = { generation: 0, run: undefined, cache: undefined, failures: 0 }
+      state = {
+        generation: 0, run: undefined, cache: undefined, failures: 0,
+        gateEpoch: pluginEpochOf(agent), gateEnabled: goalGateEnabled(agent), gateInvalidating: false,
+      }
       states.set(agent, state)
     }
     return state
@@ -621,6 +732,7 @@ export function apply(ctx, raw, workspaceScope = undefined) {
    */
   function ownAsks(agent, goal, questions) {
     if (closed || config.observeOnly || !config.notification.enabled || !Array.isArray(questions) || !questions.length) return
+    if (!scoped(agent)) return
     const state = stateFor(agent)
     try {
       if (!state.asks) {
@@ -630,7 +742,11 @@ export function apply(ctx, raw, workspaceScope = undefined) {
           setTimer: askTimers.setTimer,
           clearTimer: askTimers.clearTimer,
           isCurrent: record => {
-            if (closed || !scoped(agent) || ctx.agents.get(agent.id) !== agent) return false
+            if (closed) return false
+            const gate = gateStatus(agent)
+            const state = states.get(agent)
+            if (!gate.enabled || gate.changed || state?.gateInvalidating === true
+              || !baseScoped(agent) || ctx.agents.get(agent.id) !== agent) return false
             const current = ctx.goals.get(agent)
             return current?.id === record.goalId && current?.revision === record.revision && current.phase === 'active' && current.activation === 'armed'
           },
@@ -641,6 +757,11 @@ export function apply(ctx, raw, workspaceScope = undefined) {
           }),
           persist: async event => { await agent.session.append('goal-observer/ask-event', event) },
           deliver: async record => {
+            if (closed || record?.invalidated === true) return
+            const gate = gateStatus(agent)
+            const state = states.get(agent)
+            if (!gate.enabled || gate.changed || state?.gateInvalidating === true
+              || !baseScoped(agent) || ctx.agents.get(agent.id) !== agent) return
             const notice = askNotice(record)
             const message = {
               id: randomUUID(), role: 'user',
@@ -800,11 +921,15 @@ export function apply(ctx, raw, workspaceScope = undefined) {
    *  - unknown：插件已关闭 / signal 中断 / agent 不再 live / 读 goal 抛错 —— 只能 fail-open，保持已消费的
    *    decision 原样返回，⛔ 不能 restore+reject（外层 driver 会把同一 active revision 判成 blocked）。
    */
-  function inspect(agent, source, signal) {
+  function inspect(agent, source, signal, expectedEpoch) {
     if (closed) return { state: 'unknown', why: 'plugin closed' }
     if (signal?.aborted) return { state: 'unknown', why: 'signal aborted' }
     try {
-      if (!scoped(agent) || ctx.agents.get(agent.id) !== agent) return { state: 'unknown', why: 'agent not live' }
+      const gate = gateStatus(agent)
+      if (!gate.enabled || (expectedEpoch !== undefined && gate.epoch !== expectedEpoch) || !baseScoped(agent)) {
+        return { state: 'unknown', why: 'plugin gate changed' }
+      }
+      if (ctx.agents.get(agent.id) !== agent) return { state: 'unknown', why: 'agent not live' }
       const goal = ctx.goals.get(agent)
       if (!goal) return { state: 'changed', why: 'no current goal' }
       if (goal.id !== source.goalId || goal.revision !== source.revision) {
@@ -830,10 +955,10 @@ export function apply(ctx, raw, workspaceScope = undefined) {
    * 当前 goal / revision / active+armed / round 后才真正 dispatch（⛔ 旧快照直接跑）。
    * 取消/关闭只结束尚未开始的任务；返回结构化错误，由 pre-step 按既有 fail-open 处理。
    */
-  async function runQueuedGoalTurn(agent, goal, source, signal, run) {
+  async function runQueuedGoalTurn(agent, goal, source, signal, run, expectedEpoch) {
     const key = continuationKey(goal, config.objectivePrefix)
     const handle = turnQueue.enqueue(key, async () => {
-      const verdict = inspect(agent, source, signal)
+      const verdict = inspect(agent, source, signal, expectedEpoch)
       if (verdict.state !== 'active') return { cancelled: true, why: verdict.why }
       return { value: await run() }
     }, { signal })
@@ -1165,6 +1290,7 @@ export function apply(ctx, raw, workspaceScope = undefined) {
   ctx.on('agent/pre-step', async ({ agent, messages, signal }, next) => {
     // 未授权根在这里就返回：不读 goal、不建池、不写诊断、不读绑定。
     if (!scoped(agent)) return next()
+    const runEpoch = pluginEpochOf(agent)
     const list = Array.isArray(messages) ? messages : []
     const submitted = list.find((message) => message?.source?.kind === 'goal' && message.source.round > 0)
     if (!submitted) return next()
@@ -1177,7 +1303,7 @@ export function apply(ctx, raw, workspaceScope = undefined) {
       return next()
     }
     if (!goal || typeof goal.objective !== 'string' || !goal.objective.startsWith(config.objectivePrefix)) return next()
-    const preflight = inspect(agent, submitted.source, signal)
+    const preflight = inspect(agent, submitted.source, signal, runEpoch)
     if (preflight.state !== 'active') return next()
 
     const state = stateFor(agent)
@@ -1190,6 +1316,8 @@ export function apply(ctx, raw, workspaceScope = undefined) {
     // AbortSignal.any 从 Node 20.3 才有；package.json 的 engines 因此是 >=20.3，20.0/20.1/20.2 不可用。
     const fused = AbortSignal.any([signal, controller.signal, timeout])
     let entered = false
+    // 只有观察阶段（尚未把控制权交给下游 next）的故障才可能派修；下游自己的异常不是观察者内部故障。
+    let awaitingDownstream = false
     let decision
 
     try {
@@ -1198,12 +1326,23 @@ export function apply(ctx, raw, workspaceScope = undefined) {
         answer = state.cache.answer
       } else if (config.mode === 'stateless') {
         // 显式 stateless：只在这里保留旧直调路径；续接失败绝不落到这里。
-        answer = await generateStateless(ctx, agent, goal, source, list, config, fused, log, state.asks?.pending() ?? [])
+        answer = await generateStateless(ctx, agent, goal, source, list, config, fused, log, state.asks?.pending() ?? [], () => gateActive(agent, runEpoch))
         state.cache = { key, generation, answer }
       } else {
         const activeContinuation = await ensureContinuation()
-        answer = await runQueuedGoalTurn(agent, goal, source, fused, () => generateContinuable(ctx, agent, goal, source, list, config, fused, activeContinuation, log, state.asks?.pending() ?? []))
+        if (!gateActive(agent, runEpoch)) {
+          state.cache = undefined
+          entered = true
+          return await next()
+        }
+        answer = await runQueuedGoalTurn(agent, goal, source, fused, () => generateContinuable(ctx, agent, goal, source, list, config, fused, activeContinuation, log, state.asks?.pending() ?? [], () => gateActive(agent, runEpoch)), runEpoch)
         state.cache = { key, generation, answer }
+      }
+      if (signal?.aborted) fused.throwIfAborted()
+      if (!gateActive(agent, runEpoch)) {
+        state.cache = undefined
+        entered = true
+        return await next()
       }
       state.failures = 0
       fused.throwIfAborted()
@@ -1212,6 +1351,7 @@ export function apply(ctx, raw, workspaceScope = undefined) {
       // next 只调一次；下游返回对象/异常原样传播（⛔ 不注入、不 complete、不 reject、不 restoreClaimed）。
       if (config.observeOnly) {
         entered = true
+        awaitingDownstream = true
         return await next()
       }
 
@@ -1226,14 +1366,16 @@ export function apply(ctx, raw, workspaceScope = undefined) {
           `【观察者原本想暂停，已被拦下】按部署方规定观察侧无权暂停 goal，本轮照常继续。观察者给出的理由：${why}\n（这条是给真人看的提示，不是新的授权，也不改变本轮工作内容；要你拍板的事请直接回复。）`,
         )
         entered = true // 控制权已交给下游，catch 里不能再调一次 next()
+        awaitingDownstream = true
         return next()
       }
 
       // 此后不再等待 I/O；下游 driver 因插话/改目标拒绝时保持其原有恢复输入逻辑。
       entered = true
+      awaitingDownstream = true
       decision = await next()
       if (decision?.kind !== 'enter') return decision
-      const verdict = inspect(agent, source, signal)
+      const verdict = inspect(agent, source, signal, runEpoch)
       if (verdict.state === 'changed') {
         restoreClaimed(agent, decision.messages)
         return { kind: 'reject' }
@@ -1292,6 +1434,17 @@ export function apply(ctx, raw, workspaceScope = undefined) {
       return { kind: 'reject' }
     } catch (error) {
       if (signal?.aborted) throw error
+      // 插件被停用或代际已变：迟到结果/迟到失败一律不注入、不派修、不改 goal；next 只补一次。
+      if (!gateActive(agent, runEpoch)) {
+        state.cache = undefined
+        log.warn(`goal-observer 已停用或代际变化，丢弃本次观察结果（不注入、不派修、不改 goal）session=${agent.id} round=${source.round}`)
+        if (decision) return decision
+        if (!entered) {
+          entered = true
+          return next()
+        }
+        throw error
+      }
       // 队列取消（排到前已答/绑定或 goal 变化/卸载）：没有 dispatch 就不补发、不派修，按原生轮继续。
       if (error?.code === 'TURN_CANCELLED') {
         if (entered && decision) return decision
@@ -1343,15 +1496,62 @@ export function apply(ctx, raw, workspaceScope = undefined) {
       const reason = `观察者调用失败：${reasonOf(error)}`
       let stillMine = false
       try {
-        stillMine = !closed && ctx.agents.get(agent.id) === agent
+        stillMine = !closed && gateActive(agent, runEpoch) && ctx.agents.get(agent.id) === agent
       } catch {
         stillMine = false
       }
-      const verdict = inspect(agent, source, signal)
+      const verdict = inspect(agent, source, signal, runEpoch)
       if (!closed && verdict.state === 'active') {
-        state.failures = (state.failures ?? 0) + 1
-        if (stillMine) appendRecord(agent, source, `${reason}（本轮没有观察者指令，照常执行；此记录不是新的授权。）`)
-        log.warn(`goal-observer failed session=${agent.id} round=${source.round} 连续失败=${state.failures}（按部署方规定不因失败暂停 goal）: ${reasonOf(error)}`)
+        // 派修回执/迟到提示只对同一精确活 agent、同一 generation、仍 active+armed 的同一轮有效；
+        // 卸载、换目标、暂停/解绑或真人插话推进代际后绝不投递迟到记录（⛔ 不恢复 goal、不扩权）。
+        const failureGeneration = state.generation
+        const stillActive = () => {
+          if (closed || signal?.aborted) return false
+          if (state.generation !== failureGeneration) return false
+          try {
+            if (!gateActive(agent, runEpoch) || ctx.agents.get(agent.id) !== agent) return false
+            const now = ctx.goals.get(agent)
+            return !!now && now.id === source.goalId && now.revision === source.revision
+              && now.phase === 'active' && now.activation === 'armed'
+              && now.roundsStarted + 1 === source.round
+          } catch {
+            return false
+          }
+        }
+        let auto
+        if (stillMine && !awaitingDownstream && repairableObserverFailure(error, signal)) {
+          try {
+            auto = await repairDispatch.dispatch({
+              agent,
+              eligible: stillActive,
+              input: {
+                scope: `goal-observer:session-${String(agent.session?.id ?? agent.id ?? '').slice(0, 64)}`,
+                capability: 'framework-defect',
+                original_operation: `goal-observer 第 ${String(source.round)} 轮观察调用（goal ${String(source.goalId)} revision ${String(source.revision)}）`,
+                error_output: reason,
+                continue_at: '观察者下一轮调用（同一 goal/revision，active+armed）',
+                version: PLUGIN_VERSION,
+              },
+            })
+          } catch (dispatchError) {
+            auto = {
+              attempted: true, confirmedNotDispatched: false, ok: false, current: false,
+              requestId: '', status: '',
+              reason: `派修异常（未确认是否已派工）：${reasonOf(dispatchError)}`,
+            }
+          }
+        }
+        const current = !closed && (auto ? auto.current === true : stillActive())
+        if (current) {
+          state.failures = (state.failures ?? 0) + 1
+          const autoText = auto ? repairDispatchText(auto) : ''
+          if (stillMine) {
+            appendRecord(agent, source, `${reason}${autoText ? `\n${autoText}` : ''}（本轮没有观察者指令，照常执行；此记录不是新的授权。）`)
+          }
+          log.warn(`goal-observer failed session=${agent.id} round=${source.round} 连续失败=${state.failures}（按部署方规定不因失败暂停 goal） repairAuto=${repairAutoLog(auto)}: ${reasonOf(error)}`)
+        } else {
+          log.warn(`goal-observer failed session=${agent.id} round=${source.round}；代际/归属/状态在派修回执期间已变化（不投递迟到记录） repairAuto=${repairAutoLog(auto)}: ${reasonOf(error)}`)
+        }
         // 任何失败都 fail-open：这一轮没有观察者指令照常跑，只记 warn。
         // ⛔ 不能 return {kind:'reject'}：goal 仍是同一 active revision 时 driver 会 block 掉它。
         if (!entered) return next()
@@ -1385,6 +1585,7 @@ export function apply(ctx, raw, workspaceScope = undefined) {
   const skipDisarm = config.observeOnly || !config.disarmOnDispose
   const dispose = () => {
     closed = true
+    try { stopPluginWatch?.() } catch { /* 退订失败不改变卸载事实 */ }
     for (const state of states.values()) state.asks?.dispose('plugin-dispose')
     // 先取消提问转交的在途/等待项并关闭共用队列（只取消 waiting；running 由下面的 abort 收尾）。
     // ⛔ 不 await drained：不能把卸载挂死；随后仍必须 closeContinuation 真停原 child。

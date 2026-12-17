@@ -1,4 +1,4 @@
-// GENERATED-BY: session-2fabceeb 的修复实现子会话（DSH agent，2026-12-02）
+// GENERATED-BY: archive-author-04 的修复实现子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。接线回归覆盖：服务+工具注册、submit 成功/失败/去重、同 key 不同原操作拒绝合并、
 //   ready 游标前后复试证据、复试失败回同一 child、子会话/越界目录/释放后拒绝。池为注入假池。

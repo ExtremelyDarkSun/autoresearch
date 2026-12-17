@@ -1,8 +1,8 @@
 // GENERATED-BY: session-<UUID> (2026-11-20 17:16 +08:00)
 // LAST-EDIT: DSH agent（2026-11-25 +08:00）。内容版本包含关注检查核心、消息适配和轮末控制器。
 // PREVIOUS-LAST-EDIT: DSH agent (2026-11-22)。内容版本纳入 operation-guard 运行模块。
-// PREVIOUS-LAST-EDIT: session-d235e57c (2026-11-21)。2026-11-21：内容版本发布纳入continuable运行模块。
-// PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
+// PREVIOUS-LAST-EDIT: archive-author-02 (2026-11-21)。2026-11-21：内容版本发布纳入continuable运行模块。
+// PREVIOUS-LAST-EDIT: archive-author-02（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
 // PURPOSE: 为当前DSH profile追加独立插件项，先保存实际字节，支持不覆盖并发配置的回滚。
 // ORIGIN: none
 // CUMULATIVE-DELTA: 2026-11-25：内容版本包含关注检查核心、消息适配和轮末控制器。 此前： 2026-11-22：发布纳入 operation-guard.mjs。2026-11-21：内容版本发布纳入continuable运行模块。 默认预览，归档实际配置字节后追加独立项；运行模块按内容指纹部署，显式传profileDir；探针支持独立ID、入口与完整作业书和角色夹具；安全回滚不覆盖并发配置；不重启宿主。

@@ -1,3 +1,4 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 """造一个用于「真实 agent 尝试 → 补丁 → 判分」闭环的最小夹具仓库。
 
 为什么需要它：整条链路里最容易被跳过的一环是**判分器本身对不对**。
@@ -73,7 +74,7 @@ README = """这是一道最小题：`tests/test_double.py` 里 `test_double_nega
 题面（可以直接当 agent 的 prompt）：
     仓库里 tests/test_double.py 有一个用例失败。请只修改 mod.py 让它通过，不要动测试文件。
 
-判分（在 C:\\Program Files\\agent\\autoresearch 下）：
+判分（在 D:\\example-framework 下）：
     python -X utf8 -B tools/unfix.py run --repo <dest> --commit <c2> \\
         --tests tests/test_double.py --out <dest>\\score \\
         --patch <候选补丁> --python <能跑 pytest 的解释器> --src-prefixes mod.py
@@ -121,9 +122,10 @@ def build(dest: pathlib.Path) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dest", default=r"C:\Users\Administrator\AppData\Local\Temp\loop-task")
+    import tempfile
+    ap.add_argument("--dest", default=None)
     args = ap.parse_args(argv)
-    info = build(pathlib.Path(args.dest))
+    info = build(pathlib.Path(args.dest if args.dest is not None else tempfile.mkdtemp(prefix="loop-task-")))
     print(f"夹具已生成：{info['dest']}")
     print(f"  c1（有 bug）= {info['c1']}")
     print(f"  c2（gold）  = {info['c2']}")

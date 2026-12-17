@@ -1,4 +1,5 @@
-// GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
+// GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 // LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 15:58 +08:00）。
 //   按用户 2026-11-28 裁定「方案只负责研究框架，具体实现交主 agent 用任意工具」改分工口径：
 //   ① 工具说明与 `deliverable` 默认值不再要求「实现文件清单」，改成研究框架正文；
@@ -6,7 +7,7 @@
 //      但主 agent 不得代改研究正文；高风险动作仍走既有授权入口（实现自由 ≠ 绕过受控入口）；
 //   ③ `loaded.json` 记录分工（authorScope / implementationOwner / scopeBoundaryEveryTurn）。
 //   身份、续接、只读空工具表、完整回传、版本与落盘行为一律不变。
-// PREVIOUS-LAST-EDIT: session-4a1006c4-db16 (DSH agent, 2026-11-28)。补齐 LAST-EDIT；真实解析入口改为
+// PREVIOUS-LAST-EDIT: plan-author-export (DSH agent, 2026-11-28)。补齐 LAST-EDIT；真实解析入口改为
 //          <LOCAL_ROOT> 实际解析到的源码），app.asar/dsh 不是可读路径（归档内）。
 // PURPOSE: 宿主模型工具 propose_experiment_plan —— 派一个**持续、独立、只读、无工具**的方案作者子会话，
 //          按「设计委托（实验类型 + 用户四类意图与主 agent 完整理解）· 设计事实（事实/推断/未知，含纠正撤回）·

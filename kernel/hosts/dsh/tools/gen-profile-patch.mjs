@@ -1,5 +1,6 @@
 // GENERATED-BY: portable extraction (agent, 2026-11-09 01:20 +08:00)
-// LAST-EDIT: 2026-12-13 增加 status-review 配置入口。默认关闭，显式字段严格校验，不写 profile。
+// LAST-EDIT: 2026-12-16 增加保留外部观察者的显式兼容模式。此前： 2026-12-15 21:00 +08:00，workspace-host 增加 pluginControls 严格布尔（缺省不写、保持旧输出兼容）与显式可选 pluginDefaultsPath（仅 pluginControls=true）。
+// PREVIOUS-LAST-EDIT: 2026-12-13 增加 status-review 配置入口。默认关闭，显式字段严格校验，不写 profile。
 // PREVIOUS-LAST-EDIT: 2026-12-10 23:5x（r104-generated-identity）：buildObserver 不再丢掉续接/身份字段 ——
 //            `identityPath`/`profileDir`/`maxTurns`/`maxHistoryChars`/`rootSessionIds`/`disarmOnDispose`
 //            六项显式透传（逐项校验：相对路径 / 空串 / null / 非布尔 / 越界整数一律 exit 1，⛔ 不静默改写）；
@@ -11,6 +12,8 @@
 //          ⛔ 不写 profile、不调安装器、不重启宿主、不联网。
 // ORIGIN: 原项目 `install/*/cordis.patch.yml` 里被物化的本机值（绝对路径、项目名、队列目录）；
 //          这里把这些值全部改成输入，只留结构
+// CUMULATIVE-DELTA: 显式六组件模式不挂观察者及其自修，不继承八件部署授权；默认不变。此前： 2026-12-15；workspace-host 两个独立开关 kaggleContext/kaggleToolView 默认关闭：配置里省略即不写（旧生成结果不变），显式值必须为布尔并原样写入；八组件列表不变。
+//   追加：pluginControls 缺省不写（原七工具/加载兼容），显式严格布尔并原样透传；pluginDefaultsPath 只在 pluginControls=true 时允许，必须是显式绝对路径；不读取/创建模板文件。
 // CUMULATIVE-DELTA: 2026-12-10（r104-generated-identity：观察者续接/身份字段不再丢）。
 //   ⑤buildObserver 现在写 `identityPath`/`profileDir`/`maxTurns`/`maxHistoryChars`/`rootSessionIds`/
 //     `disarmOnDispose` 六项（与 observer-core.normalizeSettings 接受的键对齐）：显式值原样透传，
@@ -47,7 +50,7 @@
 // 退出码：0 = 生成完成 · 1 = 输入不合法（逐条点名）· 2 = 未执行（没给输入 / 读不到 / 拒绝写 profile 路径）
 
 import { readFileSync, writeFileSync, statSync, realpathSync } from 'node:fs'
-import { isAbsolute, normalize, resolve, sep } from 'node:path'
+import { isAbsolute, normalize, relative, resolve, sep } from 'node:path'
 
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -110,6 +113,8 @@ function schemaExample() {
     return { workspace:'<项目根绝对路径>', plugins:{ 'workspace-host':{
       enabled:false, runtimeRoot:'<DSH 根绝对路径>', profileDir:'<宿主 SDK 解析根绝对路径>', pythonExecutable:'<Python 绝对路径>',
       provider:'<provider>', model:'<model>', rootSessionIds:['<session-id>'],
+      kaggleContext:false, kaggleToolView:false,
+      pluginControls:false, pluginDefaultsPath:'<新工作区默认模板绝对路径（可选，仅 pluginControls:true）>',
     } } }
   }
   return {
@@ -315,8 +320,10 @@ function hasIncrementalDeclaration(entry) {
 
 function buildWorkspaceHost(config) {
   const id = 'workspace-host'
-  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot','installationNonce']
+  const allowed = ['enabled','profileDir','pythonExecutable','provider','model','rootSessionIds','runtimeRoot','installationNonce','keepObserver','kaggleContext','kaggleToolView','pluginControls','pluginDefaultsPath']
   const {installationNonce} = config
+  if (config.keepObserver !== undefined && typeof config.keepObserver !== 'boolean') problems.push('keepObserver: boolean required')
+  if (config.keepObserver && (installationNonce !== undefined || config.rootSessionIds?.length !== 1 || config.pluginControls !== true)) problems.push('keepObserver: one target, pluginControls and no installationNonce required')
   if (installationNonce !== undefined && (typeof installationNonce !== 'string' || !/^[a-f0-9]{32}$/.test(installationNonce) ||
       config.enabled !== true || !Array.isArray(config.rootSessionIds) || config.rootSessionIds.length !== 1 ||
       !/^session-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(config.rootSessionIds[0]))) {
@@ -345,6 +352,20 @@ function buildWorkspaceHost(config) {
   }
   if (Object.keys(plugins).length !== 1 || selected.length !== 1) problems.push(`${id}: single entry required`)
   if (Object.keys(config).some(k => !allowed.includes(k)) || typeof config.enabled !== 'boolean') problems.push(`${id}: invalid options`)
+  for (const key of ['kaggleContext', 'kaggleToolView', 'pluginControls']) {
+    if (config[key] !== undefined && typeof config[key] !== 'boolean') problems.push(`${id}.${key}: boolean required`)
+  }
+  if (config.pluginDefaultsPath !== undefined) {
+    const p = config.pluginDefaultsPath
+    if (typeof p !== 'string' || !isAbsolute(p) || p.trim() !== p || /[\x00-\x1f]/.test(p)) {
+      problems.push(`${id}.pluginDefaultsPath: absolute path required`)
+    }
+    if (config.pluginControls !== true) problems.push(`${id}.pluginDefaultsPath: requires pluginControls:true`)
+    else if (typeof p === 'string' && isAbsolute(p) && workspace && isAbsolute(workspace) &&
+      (() => { const rel = relative(resolve(workspace), resolve(p)); return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)) })()) {
+      problems.push(`${id}.pluginDefaultsPath: must be outside workspace`)
+    }
+  }
   for (const key of ['profileDir','pythonExecutable']) {
     const p = config[key]
     if (typeof p !== 'string' || !isAbsolute(p) || p.trim() !== p || /[\x00-\x1f]/.test(p)) problems.push(`${id}.${key}: absolute path required`)
@@ -371,10 +392,14 @@ function buildWorkspaceHost(config) {
   }
   return { enabled:config.enabled, projectRoot:resolve(workspace), frameworkRoot,
     databasePath:resolve(workspace,'.autoresearch','runtime.sqlite3'), profileDir:config.profileDir, pythonExecutable:config.pythonExecutable,
-    components:['self-repair','goal-observer','tool-catalog','communication','framework-repair','plan-author','status-review','work-round'],
+    components:[...(config.keepObserver ? [] : ['self-repair','goal-observer']),'tool-catalog','communication','framework-repair','plan-author','status-review','work-round'],
+    ...(config.kaggleContext !== undefined ? {kaggleContext:config.kaggleContext} : {}),
+    ...(config.kaggleToolView !== undefined ? {kaggleToolView:config.kaggleToolView} : {}),
+    ...(config.pluginControls !== undefined ? {pluginControls:config.pluginControls} : {}),
+    ...(config.pluginDefaultsPath !== undefined ? {pluginDefaultsPath:config.pluginDefaultsPath} : {}),
     ...(installationNonce !== undefined ? {installationNonce} : {}),
     ...(incrementalModule ? {workRound:{incrementalModule}} : {}),
-    goalObserver:{provider,model,rootSessionIds}, frameworkRepair:{agentOptions:{provider,model}} }
+    ...(config.keepObserver ? {externalObserver:{provider,model,rootSessionIds}} : {goalObserver:{provider,model,rootSessionIds}}), frameworkRepair:{agentOptions:{provider,model}} }
 }
 
 function pluginName(id, config) {

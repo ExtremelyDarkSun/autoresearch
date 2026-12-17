@@ -1,6 +1,10 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../../../../docs/QUICKSTART.md>)。
+
 <!--
 GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-LAST-EDIT: session-7621e351（DSH agent，2026-11-27）。新增「首次真机验证怎么走（R402 一次性许可）」一节并改掉「首次真机执行按 M12 走」这句过期口径（M12 未接线）；判定表后补「命令位置与整名 basename」口径与三条非声明；「验收判据 / 边界」补当前源码与部署状态（0.2.5 已 apply、release 3/3 同字节、fresh scope 真实注册成功、root 旧 scope duplicate + 新 guard、最终 hook 负探针）与「loaded ≠ hook 或新 handler 生效」。⛔ 判定权限一格未改。改前件 `install/dsh-tool-catalog/archive/README_20261127_改前_首次验证与守卫边界.md`（12,439 B · `0EB531C7…`，逐字节一致）。
+LAST-EDIT: archive-author-06（DSH agent，2026-11-27）。新增「首次真机验证怎么走（R402 一次性许可）」一节并改掉「首次真机执行按 M12 走」这句过期口径（M12 未接线）；判定表后补「命令位置与整名 basename」口径与三条非声明；「验收判据 / 边界」补当前源码与部署状态（0.2.5 已 apply、release 3/3 同字节、fresh scope 真实注册成功、root 旧 scope duplicate + 新 guard、最终 hook 负探针）与「loaded ≠ hook 或新 handler 生效」。⛔ 判定权限一格未改。改前件 `install/dsh-tool-catalog/archive/README_20261127_改前_首次验证与守卫边界.md`（12,439 B · `0EB531C7…`，逐字节一致）。
 PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话 (DSH agent, 2026-11-27)。0.2.1（round2 复核）：adopt 失败闭合与链接拒绝、复用模板补必填 --id、语义验收改口径、安装器折叠 name / 冻结 release / 并发 hash。
 PURPOSE: dsh-tool-catalog 插件的用法、判定表、两种补工具模式、首次真机验证路线、安装与回滚、验收判据与边界。
 ORIGIN: none（设计见 DESIGN.md）
@@ -68,7 +72,7 @@ CUMULATIVE-DELTA: 2026-11-27（共享文档维修）：新增「首次真机验�
 ## 首次真机验证怎么走（R402 一次性许可）
 
 **默认仍然拒**：`experimental` 与源码漂移一律拒。例外是一次性首次验证许可。
-规则正文在 [TOOL_CATALOG.md §3.5](<../../AutoDL实验/框架/TOOL_CATALOG.md>)。本节只写本插件在这一条链上的位置。
+规则正文在 TOOL_CATALOG.md §3.5（旧版引用，参见[公开版相关说明](<../../../hosts/dsh/plugins/tool-catalog/README.md>)）。本节只写本插件在这一条链上的位置。
 
 四步，前两步只在本地产出记录：
 
@@ -152,10 +156,10 @@ node --test install/dsh-tool-catalog/catalog-core.test.mjs `
 
 **当前源码与部署状态（2026-11-27；数字会漂，引用前回读）**
 
-- 下面的 55 项是 round2 读数。此后同一套夹具继续扩展：冻结版 `588040aa…` 独立验收 **78 项**通过（core 37 · tools 7 · wiring 15 · install 10 · adopt 9），另有 47 条历史命令对照 0 mismatch 与 10 项对照通过 —— 依据 `temp/catalog_r11_freeze_459de28f.md`。round13 另有独立 **81 项 + diff PASS**。
+- 下面的 55 项是 round2 读数。此后同一套夹具继续扩展：冻结版 `588040aa…` 独立验收 **78 项**通过（core 37 · tools 7 · wiring 15 · install 10 · adopt 9），另有 47 条历史命令对照 0 mismatch 与 10 项对照通过 —— 依据 `temp/catalog_r11_freeze_archive-author-07.md`。round13 另有独立 **81 项 + diff PASS**。
 - **已部署的是 0.2.5**：`2026-11-27T09:47:26.691Z` 载入 release `a138db9f2571332e5be9f03d1acf1c06c6a07f379e8d7d4ffbdeea25f3b8892c`，`version 0.2.5`，`pid 112808`；release 三份与源 **3/3 同字节**（`index.js` `58ba9a5a…` · `catalog-core.mjs` `b5587823…` · `adopt.mjs` `c41c2385…`）。profile 由 `a0c119ed…` → `0d9b5c35…`（49,116 B），只改 catalog 的 id 与 name，observer / status / audit 条目原样。加载标记记 6 个会话挂 guard、8 项工具注册。记录：`temp/rootcause_catalog_deploy_20261127/round13_apply_record.json`。
 - **0.2.5 只修 schema**：删掉 scaffold `mode` / `source` 上的 `required:false`（宿主规则：`required` 出现时必须为 `true`），并加真实契约夹具；判定表与分类逻辑未动。⇒ 之前 0.2.4 那批「schema 被拒收」的失败已消。
-- ✅ **真实注册结果**：apply 后 `schemaFailuresAfterApply=0`。fresh scope `ee3a8986…` / `685098bb…` / `b16da512…` / `0b6dabe3…` 的 `gap` 与 `scaffold` 都 `tool-registered`；部署后新会话 `c0ff5dcb…` 在 `09:47:47Z` 同样成功。⚠️ **root 旧 scope（`600eda1c…` / `7621e351…`）里是「旧 handler 已注册的 gap/scaffold（duplicate 保留）+ 新 guard」** ⇒ ⛔ 不能写「原 root 工具均已新版」，也⛔ 不能用 duplicate 推断旧工具被删。
+- ✅ **真实注册结果**：apply 后 `schemaFailuresAfterApply=0`。fresh scope `archive-scope-14…` / `archive-scope-15…` / `archive-scope-16…` / `archive-scope-17…` 的 `gap` 与 `scaffold` 都 `tool-registered`；部署后新会话 `archive-scope-18…` 在 `09:47:47Z` 同样成功。⚠️ **root 旧 scope（`archive-author-10…` / `archive-author-06…`）里是「旧 handler 已注册的 gap/scaffold（duplicate 保留）+ 新 guard」** ⇒ ⛔ 不能写「原 root 工具均已新版」，也⛔ 不能用 duplicate 推断旧工具被删。
 - ✅ **真实 hook 证据（最终探针，2026-11-27）**：主会话 `09:49:30.597Z` 在 0.2.5 已加载后发一条安全负探针 `Write-Output 'tool_exec.py power_on catalog-final-025-probe-20261127'`（只是普通字符串，不连远端、不开机）⇒ **新 guard 判 `direct-power-on` 并拒绝**，返回新提示。台账 `temp/tool_catalog_ledger/session-<UUID>.jsonl` **第 16 行**（精确命令 / 时间 / class / verdict）。旧实现只凭 payload 里出现文件名就会放行，所以这条能区分新旧 guard。⚠️ 它不是远端或真实开机测试；更早那次 `09:47:05.524Z`（第 15 行、0.2.4 守卫）同类被拒，只作历史。
 - 加载标记只说明「已加载」。它不证明 hook 挂上，也不证明新 handler 在用。旧 root 同名 handler 的精确 disposer 已经不可核 ⇒ 不能合法替换，只能承诺「当前旧工具 + 新 guard / 新会话拿到 fresh tools」。
 

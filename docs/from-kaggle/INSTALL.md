@@ -1,20 +1,24 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../QUICKSTART.md>)。
+
 <!-- 来源：Kaggle 工作区 `INSTALL.md`
      sha256=dfa8a80b60343511…  69689 字节
      由 tools/publish_from_kaggle.py 发布；凭证扫描已通过 -->
 
 <!--
-GENERATED-BY: session-6bb9b0fe-a860-41f6-87c0-1940f98b7317 (DSH agent, 2026-10-16 23:15 +08:00)
-LAST-EDIT: session-2a86b77b 主会话（2026-11-22 16:2x +08:00）。第10节「当前维护版」同步观察者 0.2.1 实际语义：按专题固定单一身份、飞书问人 2 分钟超时（除线上提交类外自动允许）、新机部署命令与加载验证判据（loaded.json 须含 0.2.1-timeout-allow 与 allow-except-submit）。其余节未改。改前件 `archive/INSTALL_before_observer_021_20261122_1615/INSTALL.md`（68,170 B · `721E1582…`）。
-PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21）。观察者安装入口标明续接维护版，旧包为历史基线。报告审阅入口改为现读续接加载标记。
-PREVIOUS-LAST-EDIT: session-025158e3-980b-4899-bfca-8d3224697f8d (DSH agent, 2026-11-20 17:47 +08:00)。§11 本机状态改为最终「已启用」：v5 最终验收 pass（44.686 s · host 8840 · scribe `96a0b05d…`），正式安装同一版本 `a7e5cc…`，生产 `loaded.json` `loadedAt` 09:46:31.163Z 且 `mountedSessions` 含本会话。⛔ 其它节未改。
-PREVIOUS-LAST-EDIT: session-025158e3-980b-4899-bfca-8d3224697f8d (DSH agent, 2026-11-20 17:44 +08:00)。§11 本机状态改为「隔离夹具真实链路验收已通过（v4）」，记录 host pid 8840、46.239 s、scribe 会话、read-only、证据覆盖与快照哈希；明确 v4 记录版本已过、正式启用另核 loaded.json。⛔ 其余各节未改。
-PREVIOUS-LAST-EDIT: session-025158e3-980b-4899-bfca-8d3224697f8d (DSH agent, 2026-11-20 17:29 +08:00)。新增 §11 项目报告审阅插件入口。按用户要求收窄 §11 回滚两行：不提删除，不写直接重启，源码入口改指 README 链接。⛔ 其余各节未改。
-PREVIOUS-LAST-EDIT: session-cd1524a5-7f08-42bb-bdeb-dff899fcbb4e (DSH agent, 2026-11-11 最终版)。新增10.6：观察者指令在原目标通知内显示的安装、验收与回滚。
-PREVIOUS-LAST-EDIT: session-e7f78106-cfca-4a15-90df-6a4c90c96330 (DSH agent, 2026-11-07 21:50 +08:00)（**新增 §7：第四处 DSH 改动 —— 把「AutoDL 机器从开不了变成能开」推进会话**（插件 `install/autodl-events` + 判定 `AutoDL实验/tool/autodl_events.py`），含两半组成、绝对路径 insert 装载、**改 config 热/改代码冷**、四层离线验证 + 一条真机验收、回滚与七条已知限制（含「投给 36 个会话」那次实测缺陷与修法）；§0 表格加一行。⛔ 原 §7／§8 只把编号改成 §8／§9，正文逐字未动。改前件 `archive/INSTALL_20261107_2045_改前_加机器事件推送.md`（41,081 B，与改前逐字节一致））。**上一版：** session-3d424527-23f3-43b8-9e4f-1cfa92064c35 (DSH agent, 2026-10-17 21:29 +08:00)（**新增 §6：第三处 DSH 改动（可选）—— 关掉会话自动压缩（compaction）**，含症状与实测数、`config.auto: false` 的落点、重启才生效的读码依据、离线验证的天花板、回滚与已知限制；§0 表格加一行并点明它是可选项。⛔ 原 §6／§7 只把编号改成 §7／§8，正文逐字未动。改前件 `archive/INSTALL_20261017_2126_改前_加compaction关闭节.md`（34,427 B，sha256 `ABFABD26B15CDDB28B951E2FB92D080917B9404CE8C27B7FF014515DCBBC31F5`，与改前逐字节一致））。**上一版：** session-8aa09d00-618d-477e-a8f2-a638e57cf48d (DSH agent, 2026-10-17 15:45 +08:00)（**新增 §5：第二处 DSH 环境改动 —— 回合结束的「文档遗漏提醒」插件 `dsh-doc-gap`**，含预期表现表、装载路径、四件套自检、回滚与已知限制；§0 表格与被覆盖声明同步点明「它同样尚未在本机装载」。⛔ 原 §5／§6 只把编号改成 §6／§7，正文逐字未动；改前件 `archive/INSTALL_20261017_1539_改前_加docgap节.md`（27,987 B，sha256 与改前逐字节一致））。**再上一版：** session-6bb9b0fe-a860-41f6-87c0-1940f98b7317 (DSH agent, 2026-10-16 23:57 +08:00)
+GENERATED-BY: archived-session-01 (DSH agent, 2026-10-16 23:15 +08:00)
+LAST-EDIT: archive-author-01 主会话（2026-11-22 16:2x +08:00）。第10节「当前维护版」同步观察者 0.2.1 实际语义：按专题固定单一身份、飞书问人 2 分钟超时（除线上提交类外自动允许）、新机部署命令与加载验证判据（loaded.json 须含 0.2.1-timeout-allow 与 allow-except-submit）。其余节未改。改前件 `archive/INSTALL_before_observer_021_20261122_1615/INSTALL.md`（68,170 B · `721E1582…`）。
+PREVIOUS-LAST-EDIT: archive-author-02（2026-11-21）。观察者安装入口标明续接维护版，旧包为历史基线。报告审阅入口改为现读续接加载标记。
+PREVIOUS-LAST-EDIT: archived-session-02 (DSH agent, 2026-11-20 17:47 +08:00)。§11 本机状态改为最终「已启用」：v5 最终验收 pass（44.686 s · host 8840 · scribe `96a0b05d…`），正式安装同一版本 `a7e5cc…`，生产 `loaded.json` `loadedAt` 09:46:31.163Z 且 `mountedSessions` 含本会话。⛔ 其它节未改。
+PREVIOUS-LAST-EDIT: archived-session-02 (DSH agent, 2026-11-20 17:44 +08:00)。§11 本机状态改为「隔离夹具真实链路验收已通过（v4）」，记录 host pid 8840、46.239 s、scribe 会话、read-only、证据覆盖与快照哈希；明确 v4 记录版本已过、正式启用另核 loaded.json。⛔ 其余各节未改。
+PREVIOUS-LAST-EDIT: archived-session-02 (DSH agent, 2026-11-20 17:29 +08:00)。新增 §11 项目报告审阅插件入口。按用户要求收窄 §11 回滚两行：不提删除，不写直接重启，源码入口改指 README 链接。⛔ 其余各节未改。
+PREVIOUS-LAST-EDIT: archived-session-03 (DSH agent, 2026-11-11 最终版)。新增10.6：观察者指令在原目标通知内显示的安装、验收与回滚。
+PREVIOUS-LAST-EDIT: archived-session-04 (DSH agent, 2026-11-07 21:50 +08:00)（**新增 §7：第四处 DSH 改动 —— 把「AutoDL 机器从开不了变成能开」推进会话**（插件 `install/autodl-events` + 判定 `AutoDL实验/tool/autodl_events.py`），含两半组成、绝对路径 insert 装载、**改 config 热/改代码冷**、四层离线验证 + 一条真机验收、回滚与七条已知限制（含「投给 36 个会话」那次实测缺陷与修法）；§0 表格加一行。⛔ 原 §7／§8 只把编号改成 §8／§9，正文逐字未动。改前件 `archive/INSTALL_20261107_2045_改前_加机器事件推送.md`（41,081 B，与改前逐字节一致））。**上一版：** archived-session-05 (DSH agent, 2026-10-17 21:29 +08:00)（**新增 §6：第三处 DSH 改动（可选）—— 关掉会话自动压缩（compaction）**，含症状与实测数、`config.auto: false` 的落点、重启才生效的读码依据、离线验证的天花板、回滚与已知限制；§0 表格加一行并点明它是可选项。⛔ 原 §6／§7 只把编号改成 §7／§8，正文逐字未动。改前件 `archive/INSTALL_20261017_2126_改前_加compaction关闭节.md`（34,427 B，sha256 `ABFABD26B15CDDB28B951E2FB92D080917B9404CE8C27B7FF014515DCBBC31F5`，与改前逐字节一致））。**上一版：** archived-session-06 (DSH agent, 2026-10-17 15:45 +08:00)（**新增 §5：第二处 DSH 环境改动 —— 回合结束的「文档遗漏提醒」插件 `dsh-doc-gap`**，含预期表现表、装载路径、四件套自检、回滚与已知限制；§0 表格与被覆盖声明同步点明「它同样尚未在本机装载」。⛔ 原 §5／§6 只把编号改成 §6／§7，正文逐字未动；改前件 `archive/INSTALL_20261017_1539_改前_加docgap节.md`（27,987 B，sha256 与改前逐字节一致））。**再上一版：** archived-session-01 (DSH agent, 2026-10-16 23:57 +08:00)
 PURPOSE: 在新机器上复现本项目的安装说明 —— 仓库自身的安装，加**两处必需**的 DSH 环境改动（① 对子 agent 停止注入项目级 AGENTS.md；② 回合结束时判「文档遗漏」并询问是否补写），另记**一处可选改动**（③ 关掉会话自动压缩；复现不需要它，但跑长会话时不知道它会误判成模型失忆）与**一处按需改动**（④ 把 AutoDL 机器可用性事件推进会话，见 §7）；另含**第五处可选改动**（⑤ 观察者接入原生goal，见第10节）与**第六处改动**（⑥ 项目报告审阅插件与未审 `STATUS.md` 链接拦截，见第11节）。
 ORIGIN: archive/INSTALL_20261110_改前_加goal观察者插件.md
 CUMULATIVE-DELTA: 2026-11-22：第10节「当前维护版」同步观察者 0.2.1 实际语义（按专题固定单一身份 · 飞书问人 2 分钟超时且除线上提交类外超时自动允许 · 新机部署命令 · loaded.json 加载验证判据）。 2026-11-21：观察者安装入口标明续接维护版，旧包为历史基线。报告审阅入口改为现读续接加载标记。 2026-11-20 17:47：§11 本机状态改为最终「已启用」——v5 最终验收 pass（44.686 s · host 8840 · scribe `96a0b05d-f499-4581-9e19-658043c27041`），正式安装同一版本 `a7e5cc696d…`，生产 `loaded.json` 的 `loadedAt` 为 2026-11-20T09:46:31.163Z、`mountedSessions` 含本会话。2026-11-20 17:44：§11 补 v4 隔离夹具真实链路验收（host pid 8840 · 46.239 s · read-only · read/glob · 证据覆盖与快照哈希通过），明确 v4 记录版本已过、正式启用另核 `loaded.json`；其余节未改。2026-11-20：新增第11节项目报告审阅插件的安装、验收与回滚入口，正文指向 `install/dsh-status-review/README.md`，§0 与 §1 各加一行指针，原第0至10节编号与正文保留。相对ORIGIN新增第10节观察者goal的安装、使用、验证、边界与回滚，更新范围和总览两处索引，纳入固定版本包与生成型验收报告。原第0至9节编号保留。新增10.6：纯客户端显示插件将已有观察记录展示在原目标通知内，不修改会话正文。
-PREVIOUS-CUMULATIVE-DELTA: 2026-11-07：新增 **§7（第四处 DSH 改动：AutoDL 机器可用性事件 → 会话）** 与 §0 对应行；原 §7／§8 只把编号改成 §8／§9 并更新跨节引用。首版。记录注入过滤插件的机制依据、过滤判据、安装/验证/回滚步骤，以及未在本机装载验证这件事。2026-10-16 23:20：§4.2 补两条机制定案（发射不带 `this` ⇒ 不过滤 scope · `prepend` 是服务级 `unshift`）；§4.4 装载路径改写成创造模式（普通任务里没有 `plugin_manager`）；§4.5 加接线自检；§4.7 把「未验证」降级为「读码定案 + 离线接线自检」。2026-10-16 23:23：接线自检补两条**顺序对照**（按 `cordis/src/events.ts` 的瀑布语义建模，证明不带 `prepend` 时一行都裁不掉）⇒ 12 条；实测字节按复测更新并标了「会漂」。2026-10-16 23:26：新增 §3.5.1 —— 复现者跑五个校验器一定会撞见的**两条已知红**（`r232gate/` · `AutoDL实验/temp` · 22 处 `archive/` 断引用）及其**项目既有裁定**（不改归档、不放宽校验器），并实测证明本次改动对这两条红的贡献是 0。2026-10-16 23:37：**按用户裁定「读之前的实验是必须的」撤回旧动机** —— `policy.mjs` 移除建立在「别让子 agent 看到历史/旧结论」上的全部六处规则（§3.5.5 表体 6 行 · §3.5.4 · §3.5.6 · §3.4.3 · `Kaggle平台` §2.1.2 · §2.7.4），§4.1 逐字记下该裁定；实测由 46.6% 变为 **35.3%**；两个自检与分类表的期望值同步翻转（22 条 / 12 条）。2026-10-16 23:42：§3.5.1 按**同时进行的 purge** 改写 —— 另一会话（用户指示）在 23:26–23:40 做了 4 个 `purge` 提交 + 209 处未提交删除，**清掉了 `r232gate/` 与 `AutoDL实验/temp/`**（structure 因此转绿）、清空了 `EXPERIMENT_LOG.md` 与 `REQUESTS.md` 的正文、删除了我原先引用的三份记录 ⇒ 本节改为「4 绿 1 红 + 判据现跑 + 用 `git show` 回收原话」，⛔ 不再抄会漂的计数。同时给分类表加了「行号会漂、以 `verify-real-policy.mjs` 为活判据」的警告。2026-10-16 23:57：**用户第三次纠正口径** —— 原话「我们之前聊的不就是不读项目级 AGENTS.md 吗？只读项目子 agent.md」⇒ `policy.mjs` 从「按段裁剪」改为**对子 agent 整份 `drop` 项目级那四份**（只留 `~/.dsh/AGENTS.md`）；`filter-core.mjs` 补「一段都不剩 ⇒ 整条消息丢弃」；三个关卡与量具的期望值全部翻转（18 / 12 / 18 条；实测 70733 B → 1161 B = 98.4%）；`SECTION_CLASSIFICATION.md` 降级为存档。⛔ 那六处「按裁定要保留」的规则随之一并失效（整体不再注入，不存在「保留哪一节」的问题）。2026-10-16 23:47：§3.5.1 再改一次 —— **五个校验器现在全部 exit 0**（另一会话 `session-de21f953` 把 `archive/` 补进 `verify_agents_sections.py` 的 `SKIP_PARTS`，修的是「代码与自己的注释不一致」，判据是除 archive 命中外计数逐位不变）；本节改为「5/5 全绿 + 两次曾经红过的留痕 + 那条『归档不再被检查』的口径」。⚠️ **勘误**：本文件与 `install/agent-instruction-filter/` 下各文件的首版文件头时间是我手写的估计值，**超前真值，其中两份还写错了日期**；已按系统时钟统一核正为 `2026-10-16 23:15 +08:00`（本文件随后在 23:20 再改一次）。2026-10-17 15:45：**新增 §5（第二处 DSH 环境改动）** —— 回合结束的 `dsh-doc-gap` 插件：只在 cwd 含 `kaggle_competition` 的会话生效，在回合末尾让判定后端判一次「这次提问指向的知识点，项目文档说了没有」，命中阈值就 steer 一条消息让会话自己决定落点并 `ask_user_question` 问用户是否补写；**判定器不指定落点文件**（试过，会给 `target=none` 弃权）。同次改：§0 表格加一行、首部「最重要的一条」点明 §5 同样未装载、原 §5／§6 顺延为 §6／§7。⛔ 原 §5／§6 正文逐字未动。2026-10-17 21:29：**新增 §6（第三处 DSH 改动，可选）—— 关掉会话自动压缩**：症状与实测数（单次请求 prompt tokens 677,179 → 192,317）、阈值公式与实数（678,464 / 119,040）、`config.auto: false` 的落点与语义表、重启才生效的读码依据、离线验证的天花板（`--dump-config` 对 desktop 被拒）、回滚与已知限制；§0 表格加一行。⛔ 原 §6／§7 只把编号改成 §7／§8，正文逐字未动。
+PREVIOUS-CUMULATIVE-DELTA: 2026-11-07：新增 **§7（第四处 DSH 改动：AutoDL 机器可用性事件 → 会话）** 与 §0 对应行；原 §7／§8 只把编号改成 §8／§9 并更新跨节引用。首版。记录注入过滤插件的机制依据、过滤判据、安装/验证/回滚步骤，以及未在本机装载验证这件事。2026-10-16 23:20：§4.2 补两条机制定案（发射不带 `this` ⇒ 不过滤 scope · `prepend` 是服务级 `unshift`）；§4.4 装载路径改写成创造模式（普通任务里没有 `plugin_manager`）；§4.5 加接线自检；§4.7 把「未验证」降级为「读码定案 + 离线接线自检」。2026-10-16 23:23：接线自检补两条**顺序对照**（按 `cordis/src/events.ts` 的瀑布语义建模，证明不带 `prepend` 时一行都裁不掉）⇒ 12 条；实测字节按复测更新并标了「会漂」。2026-10-16 23:26：新增 §3.5.1 —— 复现者跑五个校验器一定会撞见的**两条已知红**（`r232gate/` · `AutoDL实验/temp` · 22 处 `archive/` 断引用）及其**项目既有裁定**（不改归档、不放宽校验器），并实测证明本次改动对这两条红的贡献是 0。2026-10-16 23:37：**按用户裁定「读之前的实验是必须的」撤回旧动机** —— `policy.mjs` 移除建立在「别让子 agent 看到历史/旧结论」上的全部六处规则（§3.5.5 表体 6 行 · §3.5.4 · §3.5.6 · §3.4.3 · `Kaggle平台` §2.1.2 · §2.7.4），§4.1 逐字记下该裁定；实测由 46.6% 变为 **35.3%**；两个自检与分类表的期望值同步翻转（22 条 / 12 条）。2026-10-16 23:42：§3.5.1 按**同时进行的 purge** 改写 —— 另一会话（用户指示）在 23:26–23:40 做了 4 个 `purge` 提交 + 209 处未提交删除，**清掉了 `r232gate/` 与 `AutoDL实验/temp/`**（structure 因此转绿）、清空了 `EXPERIMENT_LOG.md` 与 `REQUESTS.md` 的正文、删除了我原先引用的三份记录 ⇒ 本节改为「4 绿 1 红 + 判据现跑 + 用 `git show` 回收原话」，⛔ 不再抄会漂的计数。同时给分类表加了「行号会漂、以 `verify-real-policy.mjs` 为活判据」的警告。2026-10-16 23:57：**用户第三次纠正口径** —— 原话「我们之前聊的不就是不读项目级 AGENTS.md 吗？只读项目子 agent.md」⇒ `policy.mjs` 从「按段裁剪」改为**对子 agent 整份 `drop` 项目级那四份**（只留 `~/.dsh/AGENTS.md`）；`filter-core.mjs` 补「一段都不剩 ⇒ 整条消息丢弃」；三个关卡与量具的期望值全部翻转（18 / 12 / 18 条；实测 70733 B → 1161 B = 98.4%）；`SECTION_CLASSIFICATION.md` 降级为存档。⛔ 那六处「按裁定要保留」的规则随之一并失效（整体不再注入，不存在「保留哪一节」的问题）。2026-10-16 23:47：§3.5.1 再改一次 —— **五个校验器现在全部 exit 0**（另一会话 `archive-author-03` 把 `archive/` 补进 `verify_agents_sections.py` 的 `SKIP_PARTS`，修的是「代码与自己的注释不一致」，判据是除 archive 命中外计数逐位不变）；本节改为「5/5 全绿 + 两次曾经红过的留痕 + 那条『归档不再被检查』的口径」。⚠️ **勘误**：本文件与 `install/agent-instruction-filter/` 下各文件的首版文件头时间是我手写的估计值，**超前真值，其中两份还写错了日期**；已按系统时钟统一核正为 `2026-10-16 23:15 +08:00`（本文件随后在 23:20 再改一次）。2026-10-17 15:45：**新增 §5（第二处 DSH 环境改动）** —— 回合结束的 `dsh-doc-gap` 插件：只在 cwd 含 `example-workspace` 的会话生效，在回合末尾让判定后端判一次「这次提问指向的知识点，项目文档说了没有」，命中阈值就 steer 一条消息让会话自己决定落点并 `ask_user_question` 问用户是否补写；**判定器不指定落点文件**（试过，会给 `target=none` 弃权）。同次改：§0 表格加一行、首部「最重要的一条」点明 §5 同样未装载、原 §5／§6 顺延为 §6／§7。⛔ 原 §5／§6 正文逐字未动。2026-10-17 21:29：**新增 §6（第三处 DSH 改动，可选）—— 关掉会话自动压缩**：症状与实测数（单次请求 prompt tokens 677,179 → 192,317）、阈值公式与实数（678,464 / 119,040）、`config.auto: false` 的落点与语义表、重启才生效的读码依据、离线验证的天花板（`--dump-config` 对 desktop 被拒）、回滚与已知限制；§0 表格加一行。⛔ 原 §6／§7 只把编号改成 §7／§8，正文逐字未动。
 -->
 
 # INSTALL —— 在新机器上复现本项目
@@ -64,7 +68,7 @@ PREVIOUS-CUMULATIVE-DELTA: 2026-11-07：新增 **§7（第四处 DSH 改动：Au
 
 ## 2. 前置：DSH 与 profile
 
-- DSH 安装目录（本机实例）：`C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\`
+- DSH 安装目录（本机实例）：`D:\example-user\AppData\Local\Programs\DeepSeek Harness\`
   - 本体在 `resources\app.asar`（**不是**目录；读它要按 asar 格式解）。
   - 原生模块在 `resources\app.asar.unpacked\dsh\node_modules\`。
   - 自带 node：`resources\runtime\primary-runtime\dependencies\node\bin\node.exe`。
@@ -73,7 +77,7 @@ PREVIOUS-CUMULATIVE-DELTA: 2026-11-07：新增 **§7（第四处 DSH 改动：Au
 
 ```powershell
 $env:DSH_PROFILE        # 本机实测 = desktop
-$env:DSH_PROFILE_DIR    # 本机实测 = C:\Users\Administrator\.dsh\profiles\desktop
+$env:DSH_PROFILE_DIR    # 本机实测 = D:\example-user\.dsh\profiles\desktop
 ```
 
 ⚠️ **本机的运行 profile 是 `desktop`，不是 `web`**〔实测 2026-10-16〕。两个 profile 的补丁层不同：
@@ -110,7 +114,7 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 ### 3.4 实验线
 
 `AutoDL实验/` 的一切动作先读 `AutoDL实验/AGENTS.md`；要开 GPU 之前必须通读
-`AutoDL实验/实验记录/EXPERIMENT_RULES.md`。开关机脚本在 `C:\Program Files\harness\autodl.ps1`（在仓库外）。
+`AutoDL实验/实验记录/EXPERIMENT_RULES.md`。开关机脚本在 `D:\example-tools\autodl.ps1`（在仓库外）。
 
 ### 3.5 五个校验器（改完文档或目录必跑）
 
@@ -133,7 +137,7 @@ python Kaggle平台/tools/verify_indexes.py
 | 五条 | ✅ **exit 0** | — |
 | `verify_structure.py` | ✅ 0 处 | 23:40 之前一直报 2 处：根上的 `r232gate/`（198 文件，R232 工作区夹具，既定落点在仓库**外**的 `C:\r232gate`）与 `AutoDL实验/temp/`（21 文件，`AutoDL实验/tool/test_lease_wiring.py` 落点写错的产物）。**用户让另一个会话做 purge 时清掉了** |
 | `verify_agents_links.py` | ✅ 0 处 | 23:37–23:43 短暂红 6 处（purge 删了被引文件、引用还没同步），随后自行恢复 |
-| `verify_agents_sections.py` | ✅ **断引用 0 处** | 长期红 20–22 处，**全部在 `AutoDL实验/框架/archive/` 的归档件里**（18 在 `HIL_REASONING_20261015_1705_…md`，2 在两个 `run_eval_*.py`）。2026-10-17 02:00 由另一会话 `session-de21f953` 修掉：**把 `archive/` 补进 `SKIP_PARTS`** |
+| `verify_agents_sections.py` | ✅ **断引用 0 处** | 长期红 20–22 处，**全部在 `AutoDL实验/框架/archive/` 的归档件里**（18 在 `HIL_REASONING_20261015_1705_…md`，2 在两个 `run_eval_*.py`）。2026-10-17 02:00 由另一会话 `archive-author-03` 修掉：**把 `archive/` 补进 `SKIP_PARTS`** |
 | `verify_agents_data.py` · `verify_indexes.py` | ✅ 0 处 | — |
 
 **那次 sections 修复的口径（值得知道，别以为是「放宽判据」）**：修的是**代码与它自己的注释不一致** —— 该脚本 L50 的注释本来就写着「扫哪些文档（**live 文档；archive 与语料除外**）」，而 `SKIP_PARTS` 里从来没有 `archive/`。判据 = **改前/改后除 archive 命中外，所有计数逐位不变**；改前件 `archive/tools_verify_agents_sections.py_2026-10-17_改前_加archive跳过.md`（13,264 B）。
@@ -238,7 +242,7 @@ DSH 会把 `AGENTS.md` 族当指令基线注入每个 agent。子 agent（`plann
 ```jsonc
 // plugin_manager 调用参数（target 用绝对路径）
 { "action": "install_bundle",
-  "target": "C:\\Program Files\\agent\\kaggle_competition\\install\\agent-instruction-filter" }
+  "target": "D:\\example-workspace\\install\\agent-instruction-filter" }
 ```
 
 bundle 内容（本仓库内，`install/agent-instruction-filter/`）：
@@ -259,7 +263,7 @@ bundle 内容（本仓库内，`install/agent-instruction-filter/`）：
 **离线自检（不需要 DSH，随时可跑）**：
 
 ```powershell
-$node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe"
+$node = "D:\example-user\AppData\Local\Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe"
 & $node install\agent-instruction-filter\selftest.mjs
 # 期望：PASS: 18 条全通过 · exit 0（纯函数层 + 策略期望值）
 
@@ -331,7 +335,7 @@ cordis_inspect_query  → 查 id 为 agent-instruction-filter 的行是否存在
 
 | 条件 | 预期表现 | 证据 |
 |---|---|---|
-| 会话 cwd 不含 `kaggle_competition` | 完全静默；只有 `logLevel: debug` 时才打一行「不在目标项目内」 | 【实测】 |
+| 会话 cwd 不含 `example-workspace` | 完全静默；只有 `logLevel: debug` 时才打一行「不在目标项目内」 | 【实测】 |
 | cwd 命中、普通回合结束 | 发起一次判定；判据文档 3.7 万字符，粗估多约 2.7 万输入 token、阻塞 1–5 秒 | 【实测】 |
 | 判定 `covered`，或 `p_missing` < 阈值 `0.8` | 静默，回合不多跑一步 | 【实测】 |
 | 判定 `missing`／`partial` 且 `p_missing` ≥ `0.8` | 回合末多一步：agent 调 `ask_user_question` 问「补（Recommended）／先不补」 | 【实测】 |
@@ -344,7 +348,7 @@ cordis_inspect_query  → 查 id 为 agent-instruction-filter 的行是否存在
 ```jsonc
 // plugin_manager 调用参数（target 用绝对路径）
 { "action": "install_bundle",
-  "target": "C:\\Program Files\\agent\\kaggle_competition\\install\\dsh-doc-gap" }
+  "target": "D:\\example-workspace\\install\\dsh-doc-gap" }
 ```
 
 在**创造模式（`cordis` preset）**里调 `plugin_manager`，理由与 §4.4 同款。
@@ -356,7 +360,7 @@ cordis_inspect_query  → 查 id 为 agent-instruction-filter 的行是否存在
 ### 5.3 自检（不需要 DSH、不联网、不花 token）
 
 ```powershell
-$node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe"
+$node = "D:\example-user\AppData\Local\Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe"
 & $node install\dsh-doc-gap\selftest.mjs           # 期望：PASS: 34 条（纯函数层）
 & $node install\dsh-doc-gap\selftest-plugin.mjs    # 期望：PASS: 17 条（接线层：假 ctx 驱动 apply，含反向对照）
 & $node install\dsh-doc-gap\verify-real-docs.mjs . # 期望：PASS: 真实文件上 16 条（含 1 条反向对照）
@@ -394,7 +398,7 @@ $node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resource
 
 `standard` preset 默认挂 `@deepseek-ai/dsh-compaction-basic`：上下文涨过阈值时，**最旧的一段历史被一条摘要替换**，近期尾部逐字保留。表现在界面上就是**上下文占用突然掉一大截**；日志里留下 `compaction/start` → `compaction/summary` → `compaction/end` 三条事件（`compaction/*` 只进日志，不上面）。
 
-{实测 2026-10-17 · 本机 · `session-cf41890d-…` turn 22}：一次压缩把单次请求的 prompt tokens 从 **677,179 掉到 192,317**（-72%）。同一次之后的请求里 `cacheRead` 从 676,992 掉到 6,912 —— 替换点之后的前缀缓存全部失效 ⇒ **那一次请求更慢也更贵**。
+{实测 2026-10-17 · 本机 · `原会话（已脱敏）` turn 22}：一次压缩把单次请求的 prompt tokens 从 **677,179 掉到 192,317**（-72%）。同一次之后的请求里 `cacheRead` 从 676,992 掉到 6,912 —— 替换点之后的前缀缓存全部失效 ⇒ **那一次请求更慢也更贵**。
 
 阈值与保留量的公式【读码】`dsh-compaction-basic/lib/index.js` L130-134：
 
@@ -470,7 +474,7 @@ dsh --profile desktop --dump-config
 
 **为什么值得装**：这台机器上页面顶部的机器表每分钟都在刷新，但**只有人打开页面才看得见**。本项目此前没有宿主动推送 —— 能用的只有「后台作业结束 ⇒ DSH 通知会话」这种一次性叫醒（`AutoDL实验/框架/code/orchestrator/REQUESTS.md` R336 登记过）。这个插件把那个缺口接上：状态一变，会话里自己多一条消息，**空闲会话也会被叫醒**（用户同日选定）。
 
-**判据与链路正文**在 [`AutoDL实验/框架/AUTODL_EVENTS.md`](AutoDL实验/框架/AUTODL_EVENTS.md)（什么算一条事件 · 为什么只发「变成可用」 · 冷却期 · 为什么用 `steer`）。本节只说**怎么装、怎么验、怎么退**。
+**判据与链路正文**在 `AutoDL实验/框架/AUTODL_EVENTS.md`（旧版引用，参见[公开版相关说明](<../../kernel/hosts/dsh/plugins/autodl-events/README.md>)）（什么算一条事件 · 为什么只发「变成可用」 · 冷却期 · 为什么用 `steer`）。本节只说**怎么装、怎么验、怎么退**。
 
 ### 7.1 它由两半组成
 
@@ -487,19 +491,19 @@ dsh --profile desktop --dump-config
 本机有一条已经跑通的先例：`dsh-stt-whisper` 就是用绝对路径挂进 `profiles/desktop/cordis.patch.yml` 的【实测 · 该行在该文件里，语音转写工作正常】。照同一形态：
 
 ```yaml
-# $env:DSH_PROFILE_DIR\cordis.patch.yml 末尾（本机 = C:\Users\Administrator\.dsh\profiles\desktop）
+# $env:DSH_PROFILE_DIR\cordis.patch.yml 末尾（本机 = D:\example-user\.dsh\profiles\desktop）
 - insert:
     - id: autodl-events
-      name: 'C:/Program Files/agent/kaggle_competition/install/autodl-events/lib/index.js'
+      name: 'D:/example-workspace/install/autodl-events/lib/index.js'
       config:
-        eventDir: 'C:/Program Files/agent/kaggle_competition/temp/autodl_events/pending'
-        logFile: 'C:/Program Files/agent/kaggle_competition/temp/autodl_events/delivered.jsonl'
+        eventDir: 'D:/example-workspace/temp/autodl_events/pending'
+        logFile: 'D:/example-workspace/temp/autodl_events/delivered.jsonl'
         # 投给谁：这个文件由 Python 侧每分钟从「专题负责人绑定」重写（⛔ 不要手改）
-        targetsFile: 'C:/Program Files/agent/kaggle_competition/temp/autodl_events/targets.json'
+        targetsFile: 'D:/example-workspace/temp/autodl_events/targets.json'
         fallback: pick        # 没有绑定 / 绑的人不在场时：pick = 退回挑 1 个；hold = 不发
         pollMs: 5000
         maxAgeMinutes: 45
-        projects: [ 'C:/Program Files/agent/kaggle_competition' ]
+        projects: [ 'D:/example-workspace' ]
         delivery: steer
         maxTargets: 1
 ```
@@ -531,13 +535,13 @@ dsh --profile desktop --dump-config
 python -X utf8 -B AutoDL实验/tool/autodl_events.py --selftest        # 期望：PASS: 13 组全通过
 
 # ② 插件纯函数 + ③ 插件接线（假 ctx 驱动 apply）
-$node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe"
+$node = "D:\example-user\AppData\Local\Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe"
 & $node install\autodl-events\selftest-core.mjs                        # 期望：PASS: … 47 条
 & $node install\autodl-events\selftest-plugin.mjs                      # 期望：PASS: … 33 条
 
 # ④ 真宿主装载（⛔ 不碰 profile：用一次性覆盖层）
 & $node "C:\Program Files\dsh\apps\cli\lib\bin.js" --profile headless `
-    --patch "C:\Program Files\agent\kaggle_competition\temp\autodl_events_overlay.yml" "只回四个字母：OKAY"
+    --patch "D:\example-workspace\temp\autodl_events_overlay.yml" "只回四个字母：OKAY"
 # 期望：正常答 OKAY；随后 temp/autodl_events/delivered.jsonl 多一行 {"kind":"apply",...}
 ```
 
@@ -561,8 +565,8 @@ $node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resource
 
 ### 7.6 已知限制（⛔ 读之前别当成已验证）
 
-1. **本机已装、已验到「事件进会话」**〔实测 2026-11-07 20:39〕：计划任务 20:39:34 判出「008机 服务器腾出显卡」（`idle` 触发，0→1），插件 20:39:38 把它投进了桌面宿主，会话里真的收到那条消息。改前件 `cordis.patch.yml.bak-20261107-2130-before-autodl-events`（12,602 B，本机实例文件名）。
-2. **那次同时暴露两个缺陷，都已改**：① 投给了 **36 个**会话（首版没有 `maxTargets`）；② 会话筛选按**子串**匹配工作目录，把 `…\Temp\kaggle_competition` 那份克隆的会话也算进来。⇒ 现在 `maxTargets: 1` + `projects` 写**绝对路径前缀**。⚠️ 旧代码还在宿主内存里（ESM 缓存），新代码要**重启 DSH** 才生效；在那之前旧代码会因路径前缀不匹配而把事件**留在队列里不动**（不会群发）。
+1. **本机已装、已验到「事件进会话」**〔实测 2026-11-07 20:39〕：计划任务 20:39:34 判出「示例机器甲 服务器腾出显卡」（`idle` 触发，0→1），插件 20:39:38 把它投进了桌面宿主，会话里真的收到那条消息。改前件 `cordis.patch.yml.bak-20261107-2130-before-autodl-events`（12,602 B，本机实例文件名）。
+2. **那次同时暴露两个缺陷，都已改**：① 投给了 **36 个**会话（首版没有 `maxTargets`）；② 会话筛选按**子串**匹配工作目录，把 `…\Temp\example-workspace` 那份克隆的会话也算进来。⇒ 现在 `maxTargets: 1` + `projects` 写**绝对路径前缀**。⚠️ 旧代码还在宿主内存里（ESM 缓存），新代码要**重启 DSH** 才生效；在那之前旧代码会因路径前缀不匹配而把事件**留在队列里不动**（不会群发）。
 3. **宿主不在就没有投递**：DSH 关着时事件照旧落盘（判定跑在 Windows 计划任务里），下次 DSH 起来补投；超过 `maxAgeMinutes`（默认 45 分钟）的直接进 `expired/` 丢掉。
 4. **不做跨重启去重**：正常不会重发（投完就把文件挪走），但宿主若在「已 steer、还没挪走」之间崩掉，同一条可能再投一次。
 5. **「能开」永远是推断**：判词来自只读接口字段，**没有试开机**。事件说「看起来能开」，⛔ 不等于「一定开得起来」，也⛔ 不等于已经开机。
@@ -599,15 +603,15 @@ $node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resource
 
 **变更说明〔2026-11-10〕**：新增第五项 DSH 环境改动。原生 goal 负责目标、轮数与暂停恢复，观察者负责每轮下一步。本节使用已通过三轮验收的固定版本安装包。原第0至9节编号保留。
 
-**当前维护版〔2026-11-22 更新〕**：观察者现为**按专题固定的单一续接子会话**（同一专题跨 goal 切换、跨 revision、跨会话交接都复用同一身份；预算默认 48 任务 / 3.6M 字符，真溢出才轮换）；遇到需要真人决定、付款、开机或授权不足的事，经现有飞书动作问人（带选项发审批卡、无选项发文本），默认等 2 分钟——**超时未回复：线上提交类按未批，其余一律自动允许**（有选项按第一项执行）；主会话上下文见底改派收尾交接。现行机制、部署、加载核验与本机宿主坑只维护在[观察者说明](<install/dsh-goal-observer/README.md>)的「按专题固定 + 问人版」。新机部署用 `install/dsh-goal-observer/install-continuable.mjs`（自动识别升级或全新安装；要求 2 分钟内的只读宿主核验）。加载验证【实测判据】：`temp/goal_observer_runtime/loaded.json` 须含 `version: 0.2.1-timeout-allow` 与 `timeoutDefault: allow-except-submit`，且 `pid` 为当前宿主进程——历史存在不算已加载。本节10.1至10.5保留0.1.3包的历史基线，不用旧包覆盖本机后续修复。
+**当前维护版〔2026-11-22 更新〕**：观察者现为**按专题固定的单一续接子会话**（同一专题跨 goal 切换、跨 revision、跨会话交接都复用同一身份；预算默认 48 任务 / 3.6M 字符，真溢出才轮换）；遇到需要真人决定、付款、开机或授权不足的事，经现有飞书动作问人（带选项发审批卡、无选项发文本），默认等 2 分钟——**超时未回复：线上提交类按未批，其余一律自动允许**（有选项按第一项执行）；主会话上下文见底改派收尾交接。现行机制、部署、加载核验与本机宿主坑只维护在[观察者说明](<../../kernel/adapters/dsh-source/dsh-goal-observer/README.md>)的「按专题固定 + 问人版」。新机部署用 `install/dsh-goal-observer/install-continuable.mjs`（自动识别升级或全新安装；要求 2 分钟内的只读宿主核验）。加载验证【实测判据】：`temp/goal_observer_runtime/loaded.json` 须含 `version: 0.2.1-timeout-allow` 与 `timeoutDefault: allow-except-submit`，且 `pid` 为当前宿主进程——历史存在不算已加载。本节10.1至10.5保留0.1.3包的历史基线，不用旧包覆盖本机后续修复。
 
 ### 10.1 安装物与适用范围
 
 | 项 | 固定版本或落点 |
 |---|---|
 | bundle | `dsh-goal-observer-v013@0.1.3` |
-| 项目内安装包 | [dsh-goal-observer-v013-0.1.3.tgz](<install/dsh-goal-observer/dsh-goal-observer-v013-0.1.3.tgz>) |
-| 发布物来源与哈希 | [发布物索引](<install/dsh-goal-observer/README.md>) |
+| 项目内安装包 | dsh-goal-observer-v013-0.1.3.tgz（未收录的原项目材料：`install/dsh-goal-observer/dsh-goal-observer-v013-0.1.3.tgz`） |
+| 发布物来源与哈希 | [发布物索引](<../../kernel/adapters/dsh-source/dsh-goal-observer/README.md>) |
 | 声明的宿主依赖【读包声明】 | DSH agent / goal / LLM / session 均为 `0.2.0-rc.2`，Cordis 为 `~4.0.4` |
 | 实测环境 | Windows，DSH `0.2.0-rc.2`，`desktop` profile〔2026-11-10 · 原桌面宿主〕 |
 | 生效范围【读码】 | 当前 profile 内 objective 以 `[观察者]` 开头的原生 goal；不按 Kaggle 工作目录筛选 |
@@ -621,7 +625,7 @@ $node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resource
 ```json
 {
   "action": "install_bundle",
-  "target": "C:\\Program Files\\agent\\kaggle_competition\\install\\dsh-goal-observer\\dsh-goal-observer-v013-0.1.3.tgz",
+  "target": "D:\\example-workspace\\install\\dsh-goal-observer\\dsh-goal-observer-v013-0.1.3.tgz",
   "enabled": true,
   "registry": "https://registry.npmjs.org",
   "approvedBuilds": [],
@@ -677,8 +681,8 @@ $node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resource
 
 | 证据 | 设置与结果 |
 |---|---|
-| [集成测试报告](<install/dsh-goal-observer/integration-test-results.json>) | 真实宿主模块、五个 invariant、确定性模型 adapter。16项通过，覆盖两种注册顺序、额度停止、用户停止、插话、改目标、暂停恢复、异常响应及取消输入不复活 |
-| [真实模型报告](<install/dsh-goal-observer/live-probe-v3.json>) | 当前桌面宿主 `gpt/gpt-6.1-sol`，无工具会话。实际读取运行版本0.1.3。三轮分别输出“验收一：青”“验收二：蓝”“验收三：紫”，随后 goal complete，roundsStarted=3，errors=[] |
+| 集成测试报告（未收录的原项目材料：`install/dsh-goal-observer/integration-test-results.json`） | 真实宿主模块、五个 invariant、确定性模型 adapter。16项通过，覆盖两种注册顺序、额度停止、用户停止、插话、改目标、暂停恢复、异常响应及取消输入不复活 |
+| 真实模型报告（未收录的原项目材料：`install/dsh-goal-observer/live-probe-v3.json`） | 当前桌面宿主 `gpt/gpt-6.1-sol`，无工具会话。实际读取运行版本0.1.3。三轮分别输出“验收一：青”“验收二：蓝”“验收三：紫”，随后 goal complete，roundsStarted=3，errors=[] |
 
 **新机器行为验收**：另建无项目操作的测试会话，创建以下目标，设置 `max_goal_rounds=4`：
 
@@ -706,7 +710,7 @@ $node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resource
 
 ### 10.6 在目标通知中显示观察者指令
 
-显示插件 [dsh-goal-observer-ui](<install/dsh-goal-observer-ui/package.README.md>) 把已有观察记录显示在“继续执行目标”的展开体内。它按目标 ID、版本与轮次匹配独立的 `goal-observer` 消息。展示内容包括决定、下一步与判断依据。模型调用失败时显示已有错误原文。
+显示插件 dsh-goal-observer-ui（未收录的原项目材料：`install/dsh-goal-observer-ui/package.README.md`） 把已有观察记录显示在“继续执行目标”的展开体内。它按目标 ID、版本与轮次匹配独立的 `goal-observer` 消息。展示内容包括决定、下一步与判断依据。模型调用失败时显示已有错误原文。
 
 **只改显示副本。** 原生 goal 消息和观察者记录都保留原样。插件不调用模型、不恢复目标，也不把观察者消息改为真人来源。已有历史轮次可以显示，前提是对应记录已加载到浏览器。没有匹配记录的通知保留原样。
 
@@ -715,7 +719,7 @@ $node = "C:\Users\Administrator\AppData\Local\Programs\DeepSeek Harness\resource
 ```json
 {
   "action": "install_bundle",
-  "target": "C:\\Program Files\\agent\\kaggle_competition\\install\\dsh-goal-observer-ui",
+  "target": "D:\\example-workspace\\install\\dsh-goal-observer-ui",
   "enabled": true,
   "registry": "https://registry.npmjs.org",
   "approvedBuilds": [],
@@ -737,14 +741,14 @@ node --test install/dsh-goal-observer-ui/client.test.mjs
 
 回滚只需在插件管理器停用 `@local/dsh-goal-observer-ui` bundle，然后刷新页面。不必暂停观察目标，因为本插件仅负责显示。
 
-本节改前件：[INSTALL_20261111_改前_观察者指令显示.md](<archive/INSTALL_20261111_改前_观察者指令显示.md>)。该件与改前正文 SHA256 一致，安装步骤没有改写此前的观察者运行机制。
+本节改前件：INSTALL_20261111_改前_观察者指令显示.md（未收录的原项目材料：`archive/INSTALL_20261111_改前_观察者指令显示.md`）。该件与改前正文 SHA256 一致，安装步骤没有改写此前的观察者运行机制。
 
 ---
 
 ## 11. DSH 改动（之六）：项目报告审阅插件
 
 插件源码与正文入口在
-[install/dsh-status-review/README.md](<install/dsh-status-review/README.md>)。安装、验收、回滚与判据都写在那份 README。本节只给入口与范围事实，⛔ 不复制 README。
+[install/dsh-status-review/README.md](<../../kernel/adapters/dsh-source/dsh-status-review/README.md>)。安装、验收、回滚与判据都写在那份 README。本节只给入口与范围事实，⛔ 不复制 README。
 
 ### 11.1 安装入口
 
@@ -753,11 +757,11 @@ node --test install/dsh-goal-observer-ui/client.test.mjs
 | 装载形态 | 往 profile 补丁层加一行，形态与 §7 相同。它不是独立 profile。 |
 | 生效范围 | 插件随 profile 全局加载。行为只作用于 `projectRoot` 内的 root agent。 |
 | 其它会话 | 不注册 `submit_topic_report`，也不改 assistant 文本。 |
-| 本机状态 | **续接版已加载**：当前正式加载标记见[scribe标记](<temp/status_review_runtime/loaded.json>)。续接夹具、部署版本与边界见[插件说明](<install/dsh-status-review/README.md>)。下段v5是历史验收，不作为当前版本性能数据。 |
+| 本机状态 | **续接版已加载**：当前正式加载标记见scribe标记（未收录的原项目材料：`temp/status_review_runtime/loaded.json`）。续接夹具、部署版本与边界见[插件说明](<../../kernel/adapters/dsh-source/dsh-status-review/README.md>)。下段v5是历史验收，不作为当前版本性能数据。 |
 
 安装步骤、离线自检命令与 `allowReportPath` 的接线要求见 README。
 
-**隔离夹具验收（v4 → v5，2026-11-20）**：v4 结果 [`status-review-probe-v4-result.json`](<temp/status_review_verification/status-review-probe-v4-result.json>)，host pid 8840，46.239 s，scribe 会话 `97bacb82-59f5-429d-960d-8b6b9c3aa974`。**v5 最终验收** [`status-review-probe-v5-result.json`](<temp/status_review_verification/status-review-probe-v5-result.json>) 为 `pass: true`：44.686 s，scribe 会话 `96a0b05d-f499-4581-9e19-658043c27041`，子会话实际沙箱 `read-only`，实际可见工具 `read`/`glob`，证据全文覆盖与快照哈希校验均通过。夹具根在 `temp/status_review_verification/` 下，真实研究页未动。同一版本 `a7e5cc696d…` 已正式安装；当时的正式加载时间为2026-11-20T09:46:31.163Z。当前版本另看生产加载标记，不沿用该历史时间。
+**隔离夹具验收（v4 → v5，2026-11-20）**：v4 结果 `status-review-probe-v4-result.json`（未收录的原项目材料：`temp/status_review_verification/status-review-probe-v4-result.json`），host pid 8840，46.239 s，scribe 会话 `97bacb82-59f5-429d-960d-8b6b9c3aa974`。**v5 最终验收** `status-review-probe-v5-result.json`（未收录的原项目材料：`temp/status_review_verification/status-review-probe-v5-result.json`） 为 `pass: true`：44.686 s，scribe 会话 `96a0b05d-f499-4581-9e19-658043c27041`，子会话实际沙箱 `read-only`，实际可见工具 `read`/`glob`，证据全文覆盖与快照哈希校验均通过。夹具根在 `temp/status_review_verification/` 下，真实研究页未动。同一版本 `a7e5cc696d…` 已正式安装；当时的正式加载时间为2026-11-20T09:46:31.163Z。当前版本另看生产加载标记，不沿用该历史时间。
 
 ### 11.2 验收入口
 
@@ -778,4 +782,4 @@ node --test install/dsh-goal-observer-ui/client.test.mjs
 
 回滚后新建会话才干净。已经显示出去的文本不能撤回。
 
-本节改前件：[archive/INSTALL_20261120_改前_加报告审阅插件入口.md](<archive/INSTALL_20261120_改前_加报告审阅插件入口.md>)。该件是改前的逐字节副本，只多一行 `SUPERSEDED-BY`。
+本节改前件：archive/INSTALL_20261120_改前_加报告审阅插件入口.md（未收录的原项目材料：`archive/INSTALL_20261120_改前_加报告审阅插件入口.md`）。该件是改前的逐字节副本，只多一行 `SUPERSEDED-BY`。

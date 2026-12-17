@@ -1,9 +1,10 @@
-// GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
+// GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 // LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 15:58 +08:00）。
 //   仅明确「实现不是交付必需项」口径（行为不变，保持对既有产物的兼容）：plan 里没有 implementation / 文件清单 /
 //   执行参数照旧完整通过；⛔ 不按文件名、关键词拒绝作者正文（事实来源本来就可以带路径，研究框架也可以描述科学上
 //   必需的模型或算法）。本文件不新增任何实现相关必填项，也不做实现泄漏的关键词判定。
-// PREVIOUS-LAST-EDIT: session-4a1006c4-db16 (DSH agent, 2026-11-28)。按主会话补充要求扩展结果契约：
+// PREVIOUS-LAST-EDIT: plan-author-export (DSH agent, 2026-11-28)。按主会话补充要求扩展结果契约：
 //   新增 corrections（事实纠正/撤回/未知逐条处置）与 interpretation_check（主 agent 完整理解的对齐检查）；
 //   version 改为可机核的 v<整数> 并强制与【版本约束】给定的期望版本一致（唯一、严格递增）。
 // PURPOSE: 解析并严格校验方案作者会话的最终回答：必须给出完整研究框架正文 + 版本/变化/理由/未决/审阅处置 +

@@ -1,4 +1,4 @@
-# GENERATED-BY: DSH subagent（session-63bb0ca2，parent session-61297eb7，2026-12-07 11:49 +08:00）
+# GENERATED-BY: DSH subagent（archive-author-12，parent archive-author-13，2026-12-07 11:49 +08:00）
 # LAST-EDIT: 2026-12-09 17:56 +08:00（round29：goal-null hint 不再给可执行缺参 create_goal）
 # PURPOSE: 证明 `kernel/autoresearch/topic_admission.py` 的 proof 核心真的按原 `topic_admission.py` 的判据工作：
 #          伪 dict / 自造 proof / 摘要被改 / 过期 / 未来签发 / 跨 topic·session·env·generation·root·db 全拒；
@@ -767,6 +767,23 @@ class NativeRecheckTests(AdmissionCase):
         self.assertIs(True, detail['requires_direct_human'])
         self.assertEqual([{'name': 'get_goal', 'arguments': {}}], detail['next_native_tools'])
         self.assertEqual(8, len(detail['how_to_attach_observer']))
+
+        # R001: phase takes precedence, even if a paused goal is also disarmed.
+        for code, phase in [('goal-unusable', 'paused'), ('goal-disarmed', 'active')]:
+            with self.subTest(phase=phase):
+                error = NativeGoalError(code, 'fixture', detail={'goal': {'phase': phase, 'activation': 'disarmed'}})
+                hint = topic_admission._native_detail(error, MARKER)
+                self.assertEqual([{'name': 'get_goal', 'arguments': {}}], hint['next_native_tools'])
+                self.assertNotIn('pending_native_tool', hint)
+                self.assertTrue(hint['requires_direct_human'])
+                steps = hint['how_to_attach_observer']
+                self.assertIn('phase=paused', steps[5])
+                self.assertIn('只能由用户在宿主 UI 恢复', steps[5])
+                self.assertIn('不调用 `update_goal(resume)`', steps[5])
+                self.assertIn('只有 phase=active 且 activation=disarmed', steps[6])
+                self.assertIn('真人在当前回合明确要求继续', steps[6])
+                self.assertIn('宿主允许', steps[6])
+                self.assertIn('被拒后不重试', steps[6])
 
     def test_goal_null_hint_keeps_create_goal_out_of_executable_tools(self):
         """没有预算来源时，⛔ 不把缺必填 `max_goal_rounds` 的 create_goal 当成可执行调用。

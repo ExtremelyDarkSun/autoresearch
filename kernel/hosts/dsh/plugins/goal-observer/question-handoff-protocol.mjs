@@ -1,4 +1,4 @@
-// GENERATED-BY: session-61297eb7-dbbd-4589-bc34-d2a212fbe42d 的子会话（DSH agent，2026-12-10 01:45 +08:00，`Get-Date` 实测）
+// GENERATED-BY: session-<UUID> 的子会话（DSH agent，2026-12-10 01:45 +08:00，`Get-Date` 实测）
 // LAST-EDIT: 2026-12-10 01:45 +08:00，本次**新建**本文件与同名 `.test.mjs`；未改任何既有源码。
 // PURPOSE: 给「主会话 ask_user_question → 转交给原观察者」这一个回合提供**专用输入 + 专用回执协议**：
 //          输入侧把完整问题数组（id/header/detail/options/description/multiSelect/intent 等原始字段）按原样 JSON

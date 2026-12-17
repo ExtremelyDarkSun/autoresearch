@@ -1,15 +1,24 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-11-09 +08:00
+# LAST-EDIT: 2026-12-17 只读切换前检查。此前：2026-12-17 独立已审事务入口。此前：2026-12-16 cli 按需导入 .profiles，无参数 maintain 不再触发研究模块加载；其余分派与参数不变。
 # PURPOSE: Portable project entrypoint or verification.
-# ORIGIN: none
-# CUMULATIVE-DELTA: Independent kernel and target profile integration; 2026-11-09 init默认固定分层模板，bundle显式兼容，layout-check只读验路由。
+# ORIGIN: kernel/autoresearch/maintenance.py 的维护命令分派；保留既有 CLI 与 profile bootstrap 行为。
+# CUMULATIVE-DELTA: 默认只读的已审变更预览。此前：Independent kernel and target profile integration; 2026-11-09 init默认固定分层模板，bundle显式兼容，layout-check只读验路由。
+#   2026-12-15 在 main 最前面分派 version/update/rollback 到 maintenance（不触发 profile bootstrap/数据库初始化/研究授权）；
+#   顶层 help 列出三个维护命令，其余命令与参数保持不变。
+#   2026-12-16 在 main 最前面分派 install 到 installation（不触发 profile bootstrap/数据库初始化/研究授权），
+#   顶层 help 增列 install，其余命令与参数保持不变。
+#   2026-12-16 在 main 最前面分派 maintain 到 maintenance_session（只读维护会话，不触发 profile bootstrap/
+#   数据库初始化/研究授权），顶层 help 增列 maintain，其余命令与参数保持不变。
+#   2026-12-16 maintain 无 --workspace 时只做纯源码维修（不要求会话/工作区/专题/计划/工作轮/插件），
+#   有 --workspace 时保留目标工作区诊断；帮助文案同步，其余命令与参数保持不变。
+#   2026-12-16 移除顶层 .profiles 导入，改为 doctor/profile/results/compare 分支内按需导入，
+#   无参数维护等前置分派不再依赖研究模块；既有 CLI 行为与参数保持不变。
 """CLI for source validation, complete instructions and isolated local state."""
 from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
 import sys
-from .profiles import load_profile, validate_profile, evaluation_state, build_command
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PROFILE = ROOT / 'profiles/agent-harness'
@@ -26,8 +35,26 @@ def write_new(path, text):
         stream.write(text)
 
 
-def main(argv=None):
+def main(argv=None, *, review_verifier=None, review_authorizer=None, installation_verifier=None):
     args = list(sys.argv[1:] if argv is None else argv)
+    # 维护命令最先分派：不进入 profile bootstrap、不初始化数据库、不要求研究授权。
+    if args and args[0] in ('version', 'update', 'rollback'):
+        from .maintenance import main as maintenance_main
+        return maintenance_main(args)
+    # 安装命令同样最先分派：只做本地工作区安装/只读检查或显式隔离探针/片段生成，不进入研究主链。
+    if args and args[0] == 'install':
+        from .installation import main as installation_main
+        return installation_main(args[1:])
+    # 维护会话入口同样最先分派：只在框架源码根只读诊断目标工作区，不进入研究主链。
+    if args and args[0] == 'maintain-reviewed':
+        from tools.review_command import main as review_main
+        return review_main(args[1:], verify=review_verifier, authorize=review_authorizer)
+    if args and args[0] == 'maintain' and any(a.split('=',1)[0]=='--before-switch' for a in args[1:]):
+        from tools.upgrade_workspace import maintenance_preview
+        return maintenance_preview(args[1:], installation=installation_verifier)
+    if args and args[0] == 'maintain':
+        from .maintenance_session import main as maintain_main
+        return maintain_main(args[1:])
     modules = {'workflow': '.workflow_cli', 'reporting': '.reporting_cli',
                'monitoring': '.monitoring_cli', 'decisions': '.decisions_cli',
                'progress': '.progress_cli', 'workspace': '.workspace_cli', 'budget': '.budget_cli',
@@ -69,7 +96,13 @@ def main(argv=None):
         ('work-types', '六类工作类型与最小工作契约（只决定成果标准，不给权限）'),
         ('work-round', '通用工作轮 begin/pause/resume/finish/status（机械证据，不判科学）'),
         ('domain-profile', '领域配置检查与只读投影'),
-        ('budget', '真实用户预算授权、共享额度预留、结算和只读状态')):
+        ('budget', '真实用户预算授权、共享额度预留、结算和只读状态'),
+        ('version', '只读显示框架本地 Git 版本；可选检查工作区与存储'),
+        ('update', '预览或应用受管规则更新（默认只读；不改 Git、数据库或宿主）'),
+        ('rollback', '预览或撤销最近一次受管规则同步（不改 Git、数据库或宿主）'),
+        ('maintain-reviewed', '预览规则登记或台账残片修复；执行与撤销需要独立核验器和受控授权'),
+        ('maintain', '在框架源码根只读维护：无 --workspace 检查源码/Git/工具入口，带 --workspace 诊断工作区，加 --before-switch 原框架目录比较安装证据及引用变化；不授权研究或部署'),
+        ('install', '创建或只读检查独立工作区；按需隔离探针或生成片段（不加载宿主）')):
         sub.add_parser(name, help=help_text)
     a = sub.add_parser('doctor', help='检查代码、配置和实际部署边界')
     a.add_argument('--profile', default=str(DEFAULT_PROFILE))
@@ -107,6 +140,7 @@ def main(argv=None):
     a = p.parse_args(args)
     try:
         if a.command == 'doctor':
+            from .profiles import load_profile, validate_profile, evaluation_state
             from .context import instruction_manifest, public_manifest
             profile = load_profile(a.profile)
             errors = validate_profile(profile)
@@ -124,6 +158,7 @@ def main(argv=None):
             from .demo import run_demo
             dump(run_demo(a.output)); return 0
         if a.command == 'profile':
+            from .profiles import load_profile, validate_profile, evaluation_state, build_command
             profile = load_profile(a.path)
             if a.tasks or a.output:
                 if not a.tasks or not a.output:
@@ -178,6 +213,7 @@ def main(argv=None):
             dump({'valid':not errors,'errors':errors,'scientific_verdict':None})
             return 2 if errors else 0
         if a.command in {'results','compare'}:
+            from .profiles import load_profile
             from .adapters.agent_harness import read_results, compare_results
             profile = load_profile(a.profile)
             if a.command == 'results': out = read_results(a.path, profile)

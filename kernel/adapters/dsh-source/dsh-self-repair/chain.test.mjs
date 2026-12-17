@@ -1,4 +1,4 @@
-// GENERATED-BY: session-1f481e84 的自修链路实现子会话（DSH agent，2026-12-01）
+// GENERATED-BY: archive-author-08 的自修链路实现子会话（DSH agent，2026-12-01）
 // LAST-EDIT: 同会话第二版。按审阅修：Shim 真正 provide profileContext；host 创建后先断言 patchPath 落在临时 profile
 //            才做任何读写；删除互相矛盾的旧 id 断言；不再删除共享的内容寻址 release（保留证据）；备份断言按「临时 profile
 //            私有目录」判（真实生产再另判不在仓库）。

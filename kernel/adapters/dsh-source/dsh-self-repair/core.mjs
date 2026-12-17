@@ -1,4 +1,4 @@
-// GENERATED-BY: session-1f481e84 的自修链路实现子会话（DSH agent，2026-12-01）
+// GENERATED-BY: archive-author-08 的自修链路实现子会话（DSH agent，2026-12-01）
 // LAST-EDIT: 同会话首版。纯逻辑层，不 import 任何宿主包、不碰 fs —— 所有 I/O 由 host.mjs 注入，
 //            这样正反例可以在真实 Loader 之外的纯函数层被逐一钉住（见 core.test.mjs）。
 // PURPOSE: 框架自修链路的纯逻辑内核：条目定位与定点改写、目标归属分类、条件指纹、

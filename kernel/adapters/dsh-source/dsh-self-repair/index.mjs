@@ -1,5 +1,7 @@
-// GENERATED-BY: session-1f481e84 的自修链路实现子会话（DSH agent，2026-12-01）
-// LAST-EDIT: 同会话首版。
+// GENERATED-BY: archive-author-08 的自修链路实现子会话（DSH agent，2026-12-01）
+// LAST-EDIT: DSH 子 agent（2026-12-15 +08:00）。applyWorkspaceReadOnly 的第三参数可显式注入 isPluginEnabled(id, agentOrSessionId)：
+//   停用时工具 execute 与 selfRepair 服务读数均结构化拒绝（refusedBy='disabled'），恢复后同一实例继续可用；未注入保持原行为。
+// PREVIOUS-LAST-EDIT: 同会话首版。
 // PURPOSE: 自修链路的宿主入口：挂一个 Cordis 服务 `selfRepair`（可 import 的 JS API）+ 一个模型工具
 //          `self_repair`（薄适配层：参数校验、有效权限闸、把结构化结果回给调用方）。
 //          ⛔ 不注册任何「同名影子工具」、⛔ 不冒充被修插件的 handler、⛔ 不自动重试/自动 verify/扩费。
@@ -9,6 +11,8 @@
 //        工具注册口径 `ctx.tools.register(definition)` 返回 exact disposer。
 // CUMULATIVE-DELTA: 首版。工具参数按动作判字段：空串按「未提供」处理，但与该动作无关的非空字段直接拒
 //        （⛔ 不静默忽略调用方实值）；nonce 不接受空串。
+//        追加：只读工作区入口支持可选动态门 isPluginEnabled（第三参数注入，不写进可序列化 config）；门关闭时
+//        真实工具执行与服务 inspect/status 都拒绝，不触发观察者检查、不派修、不收费；门恢复后无需重载。
 import path from 'node:path'
 import { createHostBindings } from './host.mjs'
 import { createSelfRepair, isInside, normPath } from './core.mjs'
@@ -121,13 +125,20 @@ export function authorizeMutation({ action, policy, repoRoot }) {
  * @param {object} config - 配置：repoRoot（必填）、stateDir、coreRoots、appBoot、atomicWrite、enableTool。
  */
 // 便携工作区没有独立的已授权配置写入口。只提供真实日志和当前作用域内的服务读数。
-export function applyWorkspaceReadOnly(ctx, { repoRoot, stateDir, identityPath, inspectEntry }, { acceptParent, registerTool }) {
+export function applyWorkspaceReadOnly(ctx, { repoRoot, stateDir, identityPath, inspectEntry }, { acceptParent, registerTool, isPluginEnabled } = {}) {
   const host = createHostBindings(ctx, {repoRoot, stateDir})
   const api = createSelfRepair({host, adapters:{get:getAdapter, ids:adapterIds, register:registerAdapter}, candidateFor:host.candidateFor})
   let live = true
-  const reject = refusedBy => ({ok:false, verdict:'rejected', refusedBy, mutationAvailable:false})
+  // 动态门只来自显式非序列化注入；未注入保持原行为，异常按停用处理（fail closed）。
+  const pluginOn = agent => {
+    if (typeof isPluginEnabled !== 'function') return true
+    try { return isPluginEnabled('self-repair', agent) === true } catch { return false }
+  }
+  const reject = (refusedBy, reason) => ({ok:false, verdict:'rejected', refusedBy, ...(reason === undefined ? {} : {reason}), mutationAvailable:false})
   async function read(args, agent) {
-    if (!live || !agent || ctx.agents.get(agent.id) !== agent || !acceptParent(agent)) return reject('scope')
+    if (!live || !agent || ctx.agents.get(agent.id) !== agent) return reject('scope')
+    if (!pluginOn(agent)) return reject('disabled', 'self-repair 已被当前作用域停用：不执行工具，也不报告观察者已恢复。')
+    if (!acceptParent(agent)) return reject('scope')
     if (!READ_ONLY_ACTIONS.has(args?.action)) return reject('controlled-entry-required')
     const request = normalizeRequest(args)
     if (request.targetId !== 'observer' || request.entryId || (request.adapterId && request.adapterId !== 'observer')) return reject('target')

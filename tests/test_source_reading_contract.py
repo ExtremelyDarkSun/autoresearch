@@ -1,9 +1,10 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 # MIGRATED-R88: 2026-12-10 22:2x +08:00（r88 admission lane，本地，不推送）
-#         从源参考仓 `C:\Program Files\agent\autoresearch\tests\test_source_reading_contract.py` 按字节复制：
+#         从源参考仓 `D:\example-framework\tests\test_source_reading_contract.py` 按字节复制：
 #         源 sha256 = 6DF4D4C9D3068D1AB8027EBCD34D6210578BB12B3AA1CB5A1F6A395A404BDF9E；⛔ 未删改任何判据。
 #         只读：源清单（`AutoDL实验/框架/contracts/reading_required.json`）按字节复制到临时 ws，
 #         8 份正文全是 `synthetic fixture only` 合成短正文；⛔ 不读真实必读正文、⛔ 不写 F8/H20。
-# GENERATED-BY: DSH subagent（source-reading-eight-round17，parent session-61297eb7，2026-12-07）
+# GENERATED-BY: DSH subagent（source-reading-eight-round17，parent archive-author-13，2026-12-07）
 # LAST-EDIT: 2026-12-07（首版；只新增测试，不改任何产品/文档/源 oracle）
 # PURPOSE: 只加工程验证：把**源 schema 2 的 8 条必读义务**（7 full + T1 tail_lines=200）按**实际字节**
 #          复制到临时工作区，用真实 Node 解压的 v4 zstd 日志跑
@@ -15,7 +16,7 @@
 #          ⛔ 不改判据、不 mock 证据判词、不调用 `prepare_admission`/Topics 的新 DB 接口。
 # ORIGIN: 被测件 `kernel/autoresearch/topic_admission.py` 的 `run_reading_gate`（真实只读验证器）、
 #          `kernel/autoresearch/reading_evidence.py` 的 `evaluate/judge`；
-#          源契约 `C:\Program Files\agent\kaggle_competition\AutoDL实验\框架\contracts\reading_required.json`
+#          源契约 `D:\example-workspace\AutoDL实验\框架\contracts\reading_required.json`
 #          （schema 2、main/open、8 条；**只读**，本测试只复制字节，不读其中任何真实必读正文）；
 #          raw log fixture 复用 `tests/test_native_goal_evidence.py` 的纯函数
 #          `header/raw_rows/call/result/_COMPRESS_SCRIPT`（⛔ 不 import 其 TestCase 类，避免重复发现）。
@@ -76,10 +77,9 @@ SESSION = '11111111-1111-4111-8111-111111111111'
 TOPIC = 'finetune'
 CONTRACT_REL = 'AutoDL实验/框架/contracts/reading_required.json'
 
-#: 源 schema 2 清单（只读）。默认指向本机源 oracle；可用环境变量显式换路径。
-SOURCE_MANIFEST = Path(os.environ.get(
-    'SOURCE_READING_CONTRACT',
-    r'C:\Program Files\agent\kaggle_competition\AutoDL实验\框架\contracts\reading_required.json'))
+#: 仅在调用方显式提供路径时读取外部 schema 2 对照件。
+_source_path = os.environ.get('SOURCE_READING_CONTRACT')
+SOURCE_MANIFEST = Path(_source_path) if _source_path else None
 
 #: 源清单的 8 条 ID（顺序 = 清单顺序；⛔ 不重排成公开 schema 1 的 4 条）。
 EXPECTED_IDS = ['R1', 'R2', 'R3', 'T1', 'R5', 'R6', 'R7', 'R8']
@@ -154,7 +154,7 @@ class SourceSchema2EightObligationsTests(unittest.TestCase):
         self.trusted = self.base / 'trusted'
         self.ws = (self.base / 'ws').resolve()
         self.ws.mkdir()
-        if not SOURCE_MANIFEST.is_file():
+        if SOURCE_MANIFEST is None or not SOURCE_MANIFEST.is_file():
             self.skipTest(f'源 schema 2 清单不存在（只读 oracle 未提供）：{SOURCE_MANIFEST}')
         self.node = _node_bin()
         if not self.node:

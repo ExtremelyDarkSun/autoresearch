@@ -1,6 +1,10 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../../../../docs/QUICKSTART.md>)。
+
 # dsh-self-repair —— 框架自修的完整链路（已部署 · 可执行）
 
-// GENERATED-BY: session-1f481e84 的自修链路主实现（DSH agent，2026-12-01）
+// GENERATED-BY: archive-author-08 的自修链路主实现（DSH agent，2026-12-01）
 // LAST-EDIT: 2026-12-01 最终版：补 controller 已部署事实（release `aabb86ec…`、本会话 native 工具可调用）、
 //            真实同会话成功 + 失败回滚证据链接、observer 弱探针未验生产恢复、observer 源码改动未部署；
 //            修正旧的 chain 2/2 → 3/3；测试计数按套件分开列（不合并总数）；区分「本地受控 fixture」与「真实 GUI 会话」。
@@ -129,13 +133,13 @@ registerAdapter(defineAdapter({
 
 | 文件 | 说明 |
 |---|---|
-| [`current-session-inspect.json`](../../temp/self_repair_20261201/out/current-session-inspect.json) | **工具返回的手工字段摘录，非原始 stdout**：唯一 active 观者 entry、release hash、版本 `0.2.9-research-progress`、policy `danger-full-access` |
-| [`controller-install-receipt.json`](../../temp/self_repair_20261201/out/controller-install-receipt.json) | controller 安装回执（release `aabb86ec…`、profile before/after sha） |
-| [`live-chain-result.json`](../../temp/self_repair_20261201/out/live-chain-result.json) | live 桥 v1（HMR 嵌套事务被拒，未写入；只作失败留证） |
-| [`live-chain-result-v2.json`](../../temp/self_repair_20261201/out/live-chain-result-v2.json) | **真实同会话全链通过**：bad(`nonceEcho=false`) → v2 `recovered` → 换 nonce 仍 v2 → bad `failed-rolled-back`（configRestored/oldBehaviorOk/oldEntryActive）→ 再探 v2；**fixture 清理由这份 result-v2 负责（count 0、恢复 before）** |
-| [`live-chain-result-v2.trigger.json`](../../temp/self_repair_20261201/out/live-chain-result-v2.trigger.json) | `tools/result` 触发过滤的辅助记录（只作诊断，不是成功证据） |
-| [`live-chain-cleanup-receipt-v2.json`](../../temp/self_repair_20261201/out/live-chain-cleanup-receipt-v2.json) | **移除桥、把 profile 回最终 `d774…`** 的回执（与上一条的 fixture 清理不是同一件事） |
-| [`live-chain-install-receipt-v2.json`](../../temp/self_repair_20261201/out/live-chain-install-receipt-v2.json) · [`live-chain-bridge-config-v2.json`](../../temp/self_repair_20261201/out/live-chain-bridge-config-v2.json) · [`live-chain-bridge-plan-v2.json`](../../temp/self_repair_20261201/out/live-chain-bridge-plan-v2.json) | 桥的安装 / 配置 / 计划快照 |
+| `current-session-inspect.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/current-session-inspect.json`） | **工具返回的手工字段摘录，非原始 stdout**：唯一 active 观者 entry、release hash、版本 `0.2.9-research-progress`、policy `danger-full-access` |
+| `controller-install-receipt.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/controller-install-receipt.json`） | controller 安装回执（release `aabb86ec…`、profile before/after sha） |
+| `live-chain-result.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/live-chain-result.json`） | live 桥 v1（HMR 嵌套事务被拒，未写入；只作失败留证） |
+| `live-chain-result-v2.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/live-chain-result-v2.json`） | **真实同会话全链通过**：bad(`nonceEcho=false`) → v2 `recovered` → 换 nonce 仍 v2 → bad `failed-rolled-back`（configRestored/oldBehaviorOk/oldEntryActive）→ 再探 v2；**fixture 清理由这份 result-v2 负责（count 0、恢复 before）** |
+| `live-chain-result-v2.trigger.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/live-chain-result-v2.trigger.json`） | `tools/result` 触发过滤的辅助记录（只作诊断，不是成功证据） |
+| `live-chain-cleanup-receipt-v2.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/live-chain-cleanup-receipt-v2.json`） | **移除桥、把 profile 回最终 `d774…`** 的回执（与上一条的 fixture 清理不是同一件事） |
+| `live-chain-install-receipt-v2.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/live-chain-install-receipt-v2.json`） · `live-chain-bridge-config-v2.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/live-chain-bridge-config-v2.json`） · `live-chain-bridge-plan-v2.json`（未收录的原项目材料：`../../temp/self_repair_20261201/out/live-chain-bridge-plan-v2.json`） | 桥的安装 / 配置 / 计划快照 |
 
 ## 7. 测试计数（**按套件分开，不合并总数**）
 
@@ -144,9 +148,9 @@ registerAdapter(defineAdapter({
 | 纯逻辑 `core.test.mjs` | 16 pass | `node --test install/dsh-self-repair/core.test.mjs` |
 | 受控目标行为 `dsh-self-repair-fixture/target.test.mjs` | 4 pass | `node --test install/dsh-self-repair-fixture/target.test.mjs` |
 | **临时公共 SDK 端到端 `chain.test.mjs`** | **3/3 pass**（此前只有两条时是 2/2） | `node --expose-internals --test install/dsh-self-repair/chain.test.mjs` |
-| 独立复核（**非 owner 自跑**） | 28 pass | [independent-28.utf8.log](../../temp/self_repair_20261201/independent/logs/independent-28.utf8.log) |
+| 独立复核（**非 owner 自跑**） | 28 pass | independent-28.utf8.log（未收录的原项目材料：`../../temp/self_repair_20261201/independent/logs/independent-28.utf8.log`） |
 | live 桥生命周期 `live-chain.test.mjs` | 8 pass | `node --test temp/self_repair_20261201/live-chain.test.mjs` |
-| bootstrap 侧 | 15 pass | [`bootstrap-live-chain.fixture.test.mjs`](../../temp/self_repair_20261201/bootstrap-live-chain.fixture.test.mjs) |
+| bootstrap 侧 | 15 pass | `bootstrap-live-chain.fixture.test.mjs`（未收录的原项目材料：`../../temp/self_repair_20261201/bootstrap-live-chain.fixture.test.mjs`） |
 | installer 侧（另一套，勿与 bootstrap 混算） | 14 pass | `install/dsh-self-repair/installer.test.mjs` |
 
 > ⛔ 不把上表加总成一个「大数字」：不同套件证据强度不同，chain 3/3 与真实会话那一次是全链证据，其余是边界/契约证据。

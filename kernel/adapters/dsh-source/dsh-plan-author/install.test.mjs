@@ -1,3 +1,4 @@
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 临时目录模拟原安装布局。折行样本和预期使用同一路径。
 // GENERATED-BY: 实现子会话（父 session-<UUID>，2026-11-28 16:20 +08:00）
 // LAST-EDIT: 首版。只测 `--upgrade` 的导出逻辑（定点替换 / CAS / 归档 / 回读核验），用**临时 profile 夹具**，
 //   ⛔ 不碰真实 profile、不写真实 releases、不重启宿主。
@@ -20,9 +21,12 @@ const sha = value => createHash('sha256').update(value).digest('hex');
 const OLD_ID = 'plan-author-aaaaaaaaaaaa';
 
 /** 造一个临时 profile + 临时插件目录（三个模块字节随机，使 release 哈希与真实部署无关）。 */
-async function fixture({ entries = 1, unrelated = true, entryPath = '<WORKSPACE_ROOT>/install/dsh-plan-author/releases/' + 'a'.repeat(64) + '/index.mjs', withName = true } = {}) {
+async function fixture({ entries = 1, unrelated = true, entryPath = 'D:/Example Workspace/install/dsh-plan-author/releases/' + 'a'.repeat(64) + '/index.mjs', withName = true } = {}) {
   await fs.mkdir(testRoot, { recursive: true });
   const root = await fs.mkdtemp(path.join(testRoot, 'case-'));
+  const poolDir = path.join(root, 'install/dsh-goal-observer');
+  await fs.mkdir(poolDir, { recursive: true });
+  await fs.copyFile(path.join(here, '../dsh-goal-observer/continuable.mjs'), path.join(poolDir, 'continuable.mjs'));
   const profileDir = path.join(root, 'profile');
   const pluginDir = path.join(root, 'plugin');
   const outDir = path.join(root, 'out');
@@ -38,7 +42,7 @@ async function fixture({ entries = 1, unrelated = true, entryPath = '<WORKSPACE_
     parts.push(`- insert:\n    - id: ${OLD_ID}\n${withName ? `      name: '${entryPath}'\n` : ''}      config:\n        profileDir: 'C:/p'\n        enabled: true\n        timeoutMs: 900000\n`);
   }
   if (entries >= 2) {
-    parts.push(`- insert:\n    - id: plan-author-bbbbbbbbbbbb\n      name: '<WORKSPACE_ROOT>/install/dsh-plan-author/releases/${'b'.repeat(64)}/index.mjs'\n      config:\n        enabled: true\n`);
+    parts.push(`- insert:\n    - id: plan-author-bbbbbbbbbbbb\n      name: 'D:/Example Workspace/install/dsh-plan-author/releases/${'b'.repeat(64)}/index.mjs'\n      config:\n        enabled: true\n`);
   }
   if (unrelated) parts.push('- id: trailing-plugin\n  name: \'C:/x/trailing.mjs\'\n  disabled: true\n');
   const patchPath = path.join(profileDir, 'cordis.patch.yml');
@@ -49,7 +53,7 @@ async function fixture({ entries = 1, unrelated = true, entryPath = '<WORKSPACE_
 test('预览不写盘：报出新旧入口与哈希，profile 字节不变', async () => {
   const f = await fixture();
   const before = await fs.readFile(f.patchPath);
-  const result = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir });
+  const result = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir });
   assert.equal(result.preview, true);
   assert.equal(result.previousPlugin, OLD_ID);
   assert.match(result.plugin, /^plan-author-[a-f0-9]{12}$/);
@@ -64,7 +68,7 @@ test('预览不写盘：报出新旧入口与哈希，profile 字节不变', asy
 test('没有生产入口就拒绝，并指向普通安装（不猜着新装）', async () => {
   const f = await fixture({ entries: 0 });
   await assert.rejects(
-    upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir }),
+    upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir }),
     /没有 plan-author 生产入口/,
   );
 });
@@ -72,7 +76,7 @@ test('没有生产入口就拒绝，并指向普通安装（不猜着新装）',
 test('多条生产入口就拒绝：不在无法确定唯一生产项时升级', async () => {
   const f = await fixture({ entries: 2 });
   await assert.rejects(
-    upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir }),
+    upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir }),
     /多条 plan-author 生产入口/,
   );
 });
@@ -80,7 +84,7 @@ test('多条生产入口就拒绝：不在无法确定唯一生产项时升级',
 test('name 行无法识别就拒绝：不猜改写位置', async () => {
   const f = await fixture({ withName: false });
   await assert.rejects(
-    upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir }),
+    upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir }),
     /name 行无法识别|找不到入口|没有可识别|没有 name: 行/,
   );
 });
@@ -88,7 +92,7 @@ test('name 行无法识别就拒绝：不猜改写位置', async () => {
 test('入口不是本插件 release 形状时拒绝改写', async () => {
   const f = await fixture({ entryPath: 'C:/somewhere/else/index.mjs' });
   await assert.rejects(
-    upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir }),
+    upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir }),
     /不是本插件的 release 入口/,
   );
 });
@@ -96,7 +100,7 @@ test('入口不是本插件 release 形状时拒绝改写', async () => {
 test('apply：id 与 name 同时换到新 release，无关配置逐字节保留，写记录与改前归档', async () => {
   const f = await fixture();
   const before = await fs.readFile(f.patchPath);
-  const result = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir, apply: true });
+  const result = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir, apply: true });
   assert.equal(result.applied, true);
   assert.equal(result.failedAfterWrite, undefined, '不得出现「已写盘但核验失败」');
   const after = await fs.readFile(f.patchPath);
@@ -135,7 +139,7 @@ test('apply：id 与 name 同时换到新 release，无关配置逐字节保留�
 
 test('回归：只换 name 不换 id 的写法会在写盘后失败——现在两处一起换，一次成功', async () => {
   const f = await fixture();
-  const result = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir, apply: true });
+  const result = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir, apply: true });
   // 这就是 P1 的现场：若只换 name，写后 `idsAfter[0] === newId` 必失败、且没有安装记录。
   assert.equal(result.applied, true);
   const recordExists = await fs.access(result.recordPath).then(() => true);
@@ -151,7 +155,7 @@ test('并发修改拒绝覆盖：写前重读不一致就停，且不覆盖别�
   const raced = '\n# 另一个会话刚加的配置\n- id: someone-else\n  name: \'C:/x/race.mjs\'\n';
   await assert.rejects(
     upgrade({
-      patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir, apply: true,
+      patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir, apply: true,
       onBeforeWrite: async () => { await fs.appendFile(f.patchPath, raced); },
     }),
     /并发修改。拒绝覆盖/,
@@ -167,8 +171,8 @@ test('planUpgrade 同时换 id 与 name；同一 id 出现两次就拒（不猜�
   const text = await fs.readFile(f.patchPath, 'utf8');
   const result = planUpgrade({
     text, oldId: OLD_ID, newId: 'plan-author-cccccccccccc',
-    oldEntry: '<WORKSPACE_ROOT>/install/dsh-plan-author/releases/' + 'a'.repeat(64) + '/index.mjs',
-    newEntry: '<WORKSPACE_ROOT>/install/dsh-plan-author/releases/' + 'c'.repeat(64) + '/index.mjs',
+    oldEntry: 'D:/Example Workspace/install/dsh-plan-author/releases/' + 'a'.repeat(64) + '/index.mjs',
+    newEntry: 'D:/Example Workspace/install/dsh-plan-author/releases/' + 'c'.repeat(64) + '/index.mjs',
   });
   assert.deepEqual(result.replaced, { id: 1, entry: 1 });
   assert.ok(result.after.includes('- id: plan-author-cccccccccccc'));
@@ -176,8 +180,8 @@ test('planUpgrade 同时换 id 与 name；同一 id 出现两次就拒（不猜�
   assert.throws(
     () => planUpgrade({
       text: `${text}- id: ${OLD_ID}\n`, oldId: OLD_ID, newId: 'plan-author-cccccccccccc',
-      oldEntry: '<WORKSPACE_ROOT>/install/dsh-plan-author/releases/' + 'a'.repeat(64) + '/index.mjs',
-      newEntry: '<WORKSPACE_ROOT>/install/dsh-plan-author/releases/' + 'c'.repeat(64) + '/index.mjs',
+      oldEntry: 'D:/Example Workspace/install/dsh-plan-author/releases/' + 'a'.repeat(64) + '/index.mjs',
+      newEntry: 'D:/Example Workspace/install/dsh-plan-author/releases/' + 'c'.repeat(64) + '/index.mjs',
     }),
     /出现 2 次/,
   );
@@ -185,9 +189,9 @@ test('planUpgrade 同时换 id 与 name；同一 id 出现两次就拒（不猜�
 
 test('同一源码重复升级是 noop：不重复写盘、不改字节', async () => {
   const f = await fixture();
-  const first = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir, apply: true });
+  const first = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir, apply: true });
   const afterFirst = await fs.readFile(f.patchPath);
-  const second = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: project, outDir: f.outDir, apply: true });
+  const second = await upgrade({ patchPath: f.patchPath, pluginDir: f.pluginDir, rootDir: f.root, outDir: f.outDir, apply: true });
   assert.equal(second.noop, true);
   assert.deepEqual(await fs.readFile(f.patchPath), afterFirst);
   assert.equal(first.plugin, second.plugin);
@@ -195,7 +199,7 @@ test('同一源码重复升级是 noop：不重复写盘、不改字节', async 
 
 test('loaded 查验：路径不符就说运行时未更新，读不到也不冒充生效', async () => {
   const f = await fixture();
-  const expected = '<WORKSPACE_ROOT>/install/dsh-plan-author/releases/' + 'c'.repeat(64) + '/index.mjs';
+  const expected = 'D:/Example Workspace/install/dsh-plan-author/releases/' + 'c'.repeat(64) + '/index.mjs';
   await fs.writeFile(f.loadedPath, JSON.stringify({ loadedAt: '2026-11-28T04:09:26Z', pid: 1, runtimeEntry: 'C:/old/releases/aaaa/index.mjs' }));
   const stale = await inspectLoaded({ loadedPath: f.loadedPath, expectedEntry: expected });
   assert.equal(stale.readable, true);
@@ -216,7 +220,7 @@ test('findEntry 只读定位：拿到 id 行与 name 标量，缩进原样保留
   assert.match(found.idLine, /plan-author-aaaaaaaaaaaa/);
   assert.match(found.nameRaw, /releases\/a{64}\/index\.mjs/);
   assert.equal(found.indent, '      ');
-  assert.equal(found.entry, '<WORKSPACE_ROOT>/install/dsh-plan-author/releases/' + 'a'.repeat(64) + '/index.mjs');
+  assert.equal(found.entry, 'D:/Example Workspace/install/dsh-plan-author/releases/' + 'a'.repeat(64) + '/index.mjs');
   assert.deepEqual(entryIdsOf(text), [OLD_ID]);
 });
 
@@ -224,9 +228,9 @@ test('真实 profile 的折行 name（YAML 折行）也能读：只换 64 位哈
   // 复刻真实 profile 里被重排后的外观：长路径折成两行。
   const hash = 'a'.repeat(64);
   const nextHash = 'b'.repeat(64);
-  const dir = '<WORKSPACE_ROOT>/install/dsh-plan-author/releases';
+  const dir = 'D:/Example Workspace/install/dsh-plan-author/releases';
   const text = '# 用户配置\n- insert:\n    - id: plan-author-aaaaaaaaaaaa\n'
-    + `      name: 'C:/Program\n        Files/agent/<WORKSPACE_NAME>/install/dsh-plan-author/releases/${hash}/index.mjs'\n`
+    + `      name: 'D:/Example\n        Workspace/install/dsh-plan-author/releases/${hash}/index.mjs'\n`
     + "      config:\n        profileDir: 'C:/p'\n        enabled: true\n- id: tail\n  name: 'C:/x/tail.mjs'\n";
   const found = findEntry(text, OLD_ID);
   assert.equal(found.folded, true);
@@ -234,7 +238,7 @@ test('真实 profile 的折行 name（YAML 折行）也能读：只换 64 位哈
   const planned = planUpgrade({ text, oldId: OLD_ID, newId: 'plan-author-bbbbbbbbbbbb', oldEntry: found.entry, newEntry: `${dir}/${nextHash}/index.mjs` });
   assert.equal(planned.mode, 'hash');
   assert.equal(planned.after.split('\n').length, text.split('\n').length, '折行外观不得被重排');
-  assert.ok(planned.after.includes(`name: 'C:/Program\n        Files/agent/<WORKSPACE_NAME>/install/dsh-plan-author/releases/${nextHash}/index.mjs'`));
+  assert.ok(planned.after.includes(`name: 'D:/Example\n        Workspace/install/dsh-plan-author/releases/${nextHash}/index.mjs'`));
   assert.ok(planned.after.includes('- id: plan-author-bbbbbbbbbbbb'));
   // 逆向换回必须逐字节还原。
   const back = planUpgrade({

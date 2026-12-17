@@ -1,9 +1,9 @@
-// GENERATED-BY: session-2a86b77b 主会话（2026-11-22 10:2x +08:00）
+// GENERATED-BY: archive-author-01 主会话（2026-11-22 10:2x +08:00）
 // LAST-EDIT: session-<UUID> 的子会话（DSH agent，2026-11-29 18:5x +08:00，research_recovery）。共 18 条新正反例：宿主双注册表 absence、旧 child 仍活、同 session 新实例、Session-only、弱信号不算停止、跨 key、幂等/probe 只读、heldStops 接线、精确活父在场时仍能重试停机，以及 5 条关闭竞态（恢复 await / beforeTurn / 调用方取消 / 复用 child 的 sendMessage 路径 / stopForReplace 的 drain 期间 dispose）。⛔ 未改既有 24 条语义，只新增。
 // PREVIOUS-LAST-EDIT: session-<UUID> 的接管子会话（DSH agent，2026-11-27 17:1x +08:00）。第六批补三条：同 key 墓碑上的 run 抛 `UNCONFIRMED_STOP`（类型/旧 childId/0 次新 start）、`dispose()` 返回 `confirmed[{key,childId}]`（真实 drain 成功才算确认）、换代未确认也带同一类型。⛔ 未改既有 82 版用例语义，只新增。
 // PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话（DSH agent，2026-11-27 17:4x +08:00）。按独立复核 C2 补三条：busy 期间 park 的请求要在 abort 后让身份转 durable、re-arm 冷恢复仍同一 childId；同 key 并发仍拒绝；没有挂起请求的普通异常仍退休（不把失败当挂起）。改前件 archive/rootcause_20261127_0c6fc9d1_round2/。
-// PREVIOUS-LAST-EDIT: session-459de28f（子会话，2026-11-27）。新增两条根因回归：白名单外 schema 只记 unexpectedTools（不再令观察者崩）、allow 内缺工具与模型请求含禁工具仍硬错（执行面一点没放宽）。改前件 archive/rootcause_20261127_459de28f/。
-// PREVIOUS-LAST-EDIT: session-2a86b77b 主会话（2026-11-22 14:2x +08:00）。新增 park（挂起不释放）与 restore（盘面身份冷恢复；假宿主 sendMessage 模拟冷续接物化）用例。
+// PREVIOUS-LAST-EDIT: archive-author-07（子会话，2026-11-27）。新增两条根因回归：白名单外 schema 只记 unexpectedTools（不再令观察者崩）、allow 内缺工具与模型请求含禁工具仍硬错（执行面一点没放宽）。改前件 archive/rootcause_20261127_archive-author-07/。
+// PREVIOUS-LAST-EDIT: archive-author-01 主会话（2026-11-22 14:2x +08:00）。新增 park（挂起不释放）与 restore（盘面身份冷恢复；假宿主 sendMessage 模拟冷续接物化）用例。
 // PURPOSE: 观察者专用池副本的收养/挂起/恢复选项、白名单核验口径与默认行为回归。
 // ORIGIN: install/dsh-goal-observer/continuable.mjs 的 2026-11-22 二批改动 + 2026-11-27 白名单口径。
 // CUMULATIVE-DELTA: 2026-11-29（research_recovery）：夹具补宿主双注册表（ctx.agents+sessions）、可选 strictAncestry、dropChild/loadSession；新增 14 条正反例（见 LAST-EDIT）—— 可证已停只有「双注册表都没有」或「精确活父真 interrupt+drain 成功」，弱信号一律不算。
@@ -189,7 +189,7 @@ test('restore：从盘面身份冷恢复，run 走 sendMessage 续接同一 chil
   assert.equal(again.restored,false);assert.equal(again.reason,'exists');
   assert.equal(pool.entries.get('k').id,'cold-restored-child');
 });
-// ══════════════ 2026-11-27 根因回归（session-459de28f）：白名单按实际可调用核验 ══════════════
+// ══════════════ 2026-11-27 根因回归（archive-author-07）：白名单按实际可调用核验 ══════════════
 test('白名单外的工具声明只记 unexpectedTools，不再令观察者整轮崩；宿主注入名不算漂移',async()=>{
   const h=makeHarness(['read','tool_catalog_gap','tool_catalog_scaffold','dsh_mobile_ping']);
   const pool=await createContinuationPool(h.ctx,{sdk:h.sdk,allow:['read'],maxTurns:8,maxHistoryChars:1000000});

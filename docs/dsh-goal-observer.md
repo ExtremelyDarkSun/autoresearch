@@ -1,10 +1,11 @@
 <!--
 GENERATED-BY: current framework synchronization
-LAST-EDIT: 2026-12-11（§3 代答边界按 2026-11-30 / 11-28 现行裁定收窄：代答不作数的只剩平台线上提交；已授权工作不再逐项问人，不新增门槛）
+LAST-EDIT: 2026-12-17 R001：先检查目标状态，再判断是否解除激活。
+PREVIOUS-LAST-EDIT: 2026-12-11（§3 代答边界按 2026-11-30 / 11-28 现行裁定收窄：代答不作数的只剩平台线上提交；已授权工作不再逐项问人，不新增门槛）
 PREVIOUS-LAST-EDIT: 2026-12-10 22:50（目标挂载与续接边界窄改：补「同一真人回合」四步顺序与「绑定入口不建 goal / 不 resume」；补按专题复用同一独立、无工具的续接 child、identity.json 落盘、暂停只 park、热重载 / 重启冷恢复、预算真溢出或 child 失效才重建、跨主会话 parentSession 边界；native 只强校 marker 与准入层 DB 全文 + 当前事务内复核分层写明；保留「真实宿主未验」并把两处实现归属分开。⛔ 不宣称任何部署成功）
 PURPOSE: 观察者goal、事件推进器与通知显示的安装、操作和验收
 ORIGIN: maintained observer runtime, UI plugin and dual-carrier policy, neutral extraction；2026-12-10 按现行完整预期的 A 组 / H1 / H2 / H19 / H20 与 source 参考实现读码复核
-CUMULATIVE-DELTA: 2026-12-11 §3 代答边界：不作数清单只剩平台线上提交（重启授权 2026-11-30 移出，花钱 / 注册账号 / 绑定支付 / 手机验证码 2026-11-28 移出）；已获当前用户明确委托的按既有预算与边界继续、不再逐项问人；超时不等于【代答】。
+CUMULATIVE-DELTA: 区分暂停和恢复会话后的解除激活。保留原目标及累计轮数。此前：2026-12-11 §3 代答边界：不作数清单只剩平台线上提交（重启授权 2026-11-30 移出，花钱 / 注册账号 / 绑定支付 / 手机验证码 2026-11-28 移出）；已获当前用户明确委托的按既有预算与边界继续、不再逐项问人；超时不等于【代答】。
 2026-12-10 只改目标挂载与续接边界（⛔ 不替产品补能力，⛔ 不把未部署写成已部署）：
   ① 目标挂载写同一真人回合四步 get_goal →（缺则 create_goal）→ 再 get_goal → 紧接 claim / recover，绑定入口不建 goal、不 resume；
   ② 观察者从后续自动 goal 轮介入，按专题 key 复用同一独立、无工具的续接 child；暂停 / 解除 armed 只挂起（park），
@@ -45,7 +46,8 @@ CUMULATIVE-DELTA: 2026-12-11 §3 代答边界：不作数清单只剩平台线�
 | 已有同任务观察者目标 | 沿用现有目标，不重复创建；能复用的旧 goal 走 `edit` 保留累计轮数，不重建 |
 | 已有同任务普通目标 | 读取当前 id/revision，再 `edit`，保留原任务和累计轮数 |
 | 当前目标属于另一任务 | 只有用户明确换任务时才 `edit`，否则说明冲突 |
-| 恢复或分叉后 disarmed | 只有真人明确要求继续才 `resume`；**绑定入口不代 resume** |
+| `phase=paused`（包括同时 `disarmed`） | 只能由用户在宿主 UI 恢复。主 agent 只提示，不调用 `update_goal(resume)` |
+| 恢复或分叉后 `active+disarmed` | 只有真人明确要求继续且宿主允许时才 `resume`。保留原目标及累计轮数。**绑定入口不代 resume** |
 | 用户叫停 | 暂停 goal，停止补足作业，另核远端任务与机器的安全停止 |
 | 观察者未加载或状态未知 | 明确写未在推或 unknown，继续已授权的本地工作；不强制安装插件、不改 profile |
 | 额度用尽 | 报告未完成项，不另建同目标或清零计数绕过 |
@@ -62,7 +64,7 @@ CUMULATIVE-DELTA: 2026-12-11 §3 代答边界：不作数清单只剩平台线�
 
 创建目标的当前真人轮沿用宿主行为：`create_goal` 只认**当前回合**里 `source.kind=user` 的真人消息、且调用方是顶层根 agent。
 
-**同一真人回合的四步（H20）**：`get_goal` →（没有目标才 `create_goal`，objective 取专题数据库生成的上述逐字 marker，只读生成入口 `kernel/autoresearch/topic_objective.py`）→ 再 `get_goal` 核对 id / revision / phase / 已用轮数 → **紧接同步** `claim` / `recover`。四步之间不换轮、不插入别的后台作业；`disarmed` 时先由真人在当前回合要求继续，再 `resume`。绑定入口**不建 goal、不 resume**；被拒时按拒绝 JSON 的 `next_native_tools` / `how_to_attach_observer` / `requires_direct_human` 照做，⛔ 不手写自述文件冒充 goal。
+**同一真人回合的四步（H20）**：`get_goal` →（没有目标才 `create_goal`，objective 取专题数据库生成的上述逐字 marker，只读生成入口 `kernel/autoresearch/topic_objective.py`）→ 再 `get_goal` 核对 id / revision / phase / 已用轮数 → **紧接同步** `claim` / `recover`。四步之间不换轮、不插入别的后台作业。先检查 phase。`paused` 时只提示用户在宿主 UI 恢复。只有 `active+disarmed` 且真人在当前回合明确要求继续时，才按宿主允许的方式 `resume`。被拒后不重试，不重建目标。绑定入口**不建 goal、不 resume**；被拒时按拒绝 JSON 的 `next_native_tools` / `how_to_attach_observer` / `requires_direct_human` 照做，⛔ 不手写自述文件冒充 goal。
 
 **固定、无工具的续接 child**：观察者从后续自动 goal 轮介入，按专题 key（无 `[观察者] 专题：<topic>。` 标记时按 goal id）**复用同一**独立、无工具的 child：续接模式、工具表为空，把结果作为一条 `source.kind=goal-observer` 消息追加给下一轮，来源带真实 `observerSession`；指令不能冒充真人消息。续接不可用或停止未确认时，本轮没有观察者指令、原生 goal 轮继续，只留一条诊断；⛔ 不把「没观测到」写成「正在推进」。
 

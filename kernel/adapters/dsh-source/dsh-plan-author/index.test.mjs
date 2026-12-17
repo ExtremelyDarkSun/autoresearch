@@ -1,4 +1,5 @@
-// GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
+// GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 // LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 15:58 +08:00）。
 //   新增两条针对性回归：①分工口径落到工具说明/父会话提示/loaded.json；②【职责边界】每轮都发（第二轮也带，
 //   覆盖旧首轮要求）。既有身份、续接、只读空工具表、落盘、投影测试一律不改。

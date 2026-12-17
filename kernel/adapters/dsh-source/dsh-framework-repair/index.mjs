@@ -1,4 +1,4 @@
-// GENERATED-BY: session-2fabceeb 的修复实现子会话（DSH agent，2026-12-02）
+// GENERATED-BY: archive-author-04 的修复实现子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。宿主接线：`ctx.provide('frameworkRepair', …)` 服务 + 根会话工具 `framework_repair`
 //   （action=submit/status/retry_result）；派工走公开子会话池（复用 install/dsh-goal-observer/continuable.mjs 的

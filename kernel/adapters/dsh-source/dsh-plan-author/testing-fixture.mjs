@@ -1,8 +1,9 @@
-// GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
+// GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 // LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 15:58 +08:00）。
 //   SAMPLE_PLAN 改成**纯研究框架**（研究问题/假设/对照/变量/样本/指标定义/判定边界/分支/证据需求/研究约束/
 //   1 题冒烟），**不含** implementation / 文件清单 / execution_argv——用来证明「没有实现清单也算完整交付」。
-// PREVIOUS-LAST-EDIT: session-4a1006c4-db16 (DSH agent, 2026-11-28)。夹具跟随新输入契约：实验类型 + 用户四类意图、
+// PREVIOUS-LAST-EDIT: plan-author-export (DSH agent, 2026-11-28)。夹具跟随新输入契约：实验类型 + 用户四类意图、
 //   事实的 claim_kind/corrects/retracts、审阅 about_version；子会话输出按提示词里的版本约束与审阅 id 生成，
 //   并支持跨实例共享 persisted 事件以模拟插件热重载后的冷恢复。
 // PURPOSE: plan-author 的离线夹具：按真实宿主契约建模（startContinuable 独立 spawn / sendMessage 冷续接 /

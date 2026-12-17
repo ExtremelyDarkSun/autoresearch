@@ -1,11 +1,11 @@
-# GENERATED-BY: DSH subagent（parent session-61297eb7，r321 publish-json lane）
-# LAST-EDIT: 2026-12-12 +08:00（首版：JSON 发布坏件修复的定点测试）
+# GENERATED-BY: DSH subagent（parent archive-author-13，r321 publish-json lane）
+# LAST-EDIT: 2026-12-17 发布隐私检查。此前：2026-12-12 +08:00（首版：JSON 发布坏件修复的定点测试）
 # PURPOSE: 只测 `tools/publish_from_kaggle.py` 的发布格式：`.json` 目标**不加**来源头、目标字节等同源、
 #          `json.loads` 必须成功；文本/Markdown 来源头保持既有行为；坏 JSON 与凭证命中都是**整批零写**。
 # ORIGIN: 被测件 `tools/publish_from_kaggle.py`；夹具全在系统临时目录。
 #          ⛔ 不读真实 Kaggle 工作区、⛔ 不碰 `docs/from-kaggle`、⛔ 不读凭证值、⛔ 不联网、⛔ 不连平台。
 # LAST-EDIT: 2026-12-12 r490：五类目标碰撞，包括尾部空格/句点，实际发布与 dry-run 都拒绝且保留既有目标。
-# CUMULATIVE-DELTA: r489-r490：名称碰撞子测试；原 11 个测试方法数量不变，保留全部 JSON/凭证断言。
+# CUMULATIVE-DELTA: 验证整批拒绝和清单脱敏。此前：r489-r490：名称碰撞子测试；原 11 个测试方法数量不变，保留全部 JSON/凭证断言。
 # PREVIOUS-CUMULATIVE-DELTA: 首版。判据是「可解析 + 结构与源一致 + 目标字节等同源 + manifest 记 source sha256/bytes」；
 #          ⛔ 不声明静态检查全绿，⛔ 不改历史 artifact/manifest，⛔ 不扩默认白名单。
 """publish_from_kaggle 的 JSON 发布格式定点测试。"""
@@ -43,6 +43,19 @@ class PublishJsonTests(unittest.TestCase):
         self.src = self.tmp / 'src'
         self.src.mkdir()
         self.dest = self.tmp / 'dest'
+
+    def test_private_exports_are_rejected_before_any_write(self):
+        from uuid import UUID
+        self.write('safe.md', MARKDOWN)
+        for value in ['session-' + UUID(int=3).hex[:12], 'session-' + str(UUID(int=3))[:8], 'session-' + str(UUID(int=3)), 'C:' + chr(92) + 'Users' + chr(92) + 'Administrator']:
+            self.write('private.json', json.dumps({'path': value}))
+            for dry in (True, False):
+                with self.assertRaises(SystemExit):
+                    publish_from_kaggle.publish(self.src, self.dest, ['safe.md', 'private.json'], dry_run=dry)
+                self.assertFalse(self.dest.exists())
+        result = publish_from_kaggle.publish(self.src, self.dest, ['safe.md'])
+        self.assertEqual(result['source_root'], '<source-workspace>')
+        self.assertNotIn(str(self.src), str(json.loads((self.dest / 'MANIFEST.json').read_bytes())))
 
     def write(self, rel, text, *, path=None):
         target = (path or self.src) / rel

@@ -1,9 +1,9 @@
-// GENERATED-BY: session-d235e57c (2026-11-21)
+// GENERATED-BY: archive-author-02 (2026-11-21)
 // LAST-EDIT: 2026-12-10，复用 framework-input 的仓库根，发行目录固定为根下 install/，写配置前准备回执目录。
 // PREVIOUS-LAST-EDIT: DSH agent 的框架维护子会话（2026-11-29）。release 打包加入 `framework-input.mjs`，3 个模块一起算指纹：
 // 观察者改相对导入后，输入模块必须与它同目录同版本存在，否则宿主 ESM 会命中源目录旧 guidance、指纹也覆盖不到本轮新输入。
 // 其余不变（升级连 ID 换、entry 正则可缩进、armed 默认拒绝）。改前件 archive/research_progress_20261129/install-continuable.mjs。
-// PREVIOUS-LAST-EDIT: session-2a86b77b 主会话（2026-11-23 09:5x +08:00）。升级模式改为连条目 ID 一起换（同 ID 只换 name 不触发宿主增量装载，2026-11-23 实测卡 2 分钟无反应、换 ID 后 2 秒生效）；其余不变。
+// PREVIOUS-LAST-EDIT: archive-author-01 主会话（2026-11-23 09:5x +08:00）。升级模式改为连条目 ID 一起换（同 ID 只换 name 不触发宿主增量装载，2026-11-23 实测卡 2 分钟无反应、换 ID 后 2 秒生效）；其余不变。
 // PURPOSE: 内容版本部署观察者续接版，定点保留配置并记录改前实际字节。
 // ORIGIN: 现行goal-observer配置与status-review安装器。
 // CUMULATIVE-DELTA: 2026-12-10：公开源码与 install 布局共用 projectRoot，发行模块放根下 install/dsh-goal-observer/releases，回执目录在配置改写前创建。门禁与三模块指纹不变。改前件 temp/installer-portable-round86/。
@@ -66,7 +66,7 @@ if(liveEntries.length===1){
   const matches=[...text.matchAll(pattern)];if(matches.length!==1)throw new Error('要求唯一现行goal-observer config覆盖，不猜测配置。');
   const configLines=matches[0][1].trimEnd().split(/\r?\n/).map(line=>'    '+line).join('\n');
   if(!/^    enabled: true$/m.test(matches[0][1]))throw new Error('原观察者当前未启用，拒绝替用户开启。');
-  const appended=`\n# GENERATED-BY: session-2a86b77b (${new Date().toISOString()})\n# PURPOSE: 原生continuable观察者。保留原策略、模型与超时；旧实例禁用，不重启宿主。\n- id: goal-observer\n  disabled: true\n- insert:\n    - id: ${id}\n      name: ${quote(path.join(release,'continuable-observer.mjs'))}\n      config:\n${configLines}\n        profileDir: ${quote(profile)}\n        diagnosticsPath: ${quote(diagnosticsPath)}\n`;
+  const appended=`\n# GENERATED-BY: dsh-goal-observer/install-continuable (${new Date().toISOString()})\n# PURPOSE: 原生continuable观察者。保留原策略、模型与超时；旧实例禁用，不重启宿主。\n- id: goal-observer\n  disabled: true\n- insert:\n    - id: ${id}\n      name: ${quote(path.join(release,'continuable-observer.mjs'))}\n      config:\n${configLines}\n        profileDir: ${quote(profile)}\n        diagnosticsPath: ${quote(diagnosticsPath)}\n`;
   afterText=text+appended;
   console.log(JSON.stringify({preview:!nodeArgs.has('--apply'),mode:'install',id,releaseHash,patchPath,auditAt:audit.at,pid:audit.pid}));
 }

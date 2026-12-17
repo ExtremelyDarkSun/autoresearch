@@ -1,17 +1,32 @@
 <!--
 GENERATED-BY: repository creation, 2026-11-09 +08:00
-LAST-EDIT: 2026-12-16 人工确认研究行为版本。此前： portable framework synchronization, 2026-11-09
+LAST-EDIT: 2026-12-17 合并人工确认与独立维护。此前：2026-12-16; 根入口增加“维护与独立体检（优先分流）”段：steward 独立静态体检、无参数 maintain 纯源码诊断、真实库迁移范围回执非授权与独立写入未上线
 PURPOSE: 新仓库的研究行为入口与完整读取要求。
 ORIGIN: generic research and document-maintenance mechanisms
-CUMULATIVE-DELTA: 增加逐项确认与本地配置保护。此前： 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 加入完整行为预期与迁移缺口的直接入口；保留完整读取及研究报告规则。
+CUMULATIVE-DELTA: 保留行为确认流程。此前：2026-12-16 根入口以源码维护和独立体检优先分流（体检无需读研究材料，不依赖框架/插件/工作轮/模型，不新建专题；steward 可复制到框架外 python -I -S -B tools/steward.py [--root PATH] [--json] 且不加载被查代码；无参数 research.py maintain 为纯源码诊断、无 DSH 会话和 ws 仍可用，--workspace 保留身份检查，可选 --probe 与纯静态体检分开；真实库迁移范围回执不是授权，写操作仍由既有受控入口负责，正式执行器仍要求专题负责人，独立写入尚未上线；不增设日常研究检查与台账）。此前：2026-12-16 根入口补维护会话独立、research.py maintain 只读诊断、旧库/宿主异常不阻基本编辑测试及不得用研究会话代维护；真实部署不改既有权限。此前：2026-12-16 入口补 AI 默认动作与维护边界，入口保持简短；2026-12-16 Kaggle 使用入口补最短 AI 接入指令 research.py install（默认创建/只读检查仓库旁 kaggle-ws，--check 只读，--probe 为额外离线真实 Loader 隔离试用，--prepare 需完整真实目标参数且只生成片段）；不自行拼环境参数、不猜会话、不自批、不改旧观察者或真实 profile；原 2026-12-15 开头增加 Kaggle 使用入口与本轮范围（当前仅用于 Kaggle、不要求跨领域泛化；从 GitHub 复现本地 Kaggle 组织与八组件真实宿主安装入口见 docs/KAGGLE_HOST.md；新项目空工作区不含研究数据或授权；现有研究内核与领域草稿留存但不要求先做跨领域配置；默认关闭的新上下文和工具展示组件只通过文档提供接口，未挂载不宣称已加载；旧部署/测试证据保持历史不改写）；保留原正文与权限要求。 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 加入完整行为预期与迁移缺口的直接入口；保留完整读取及研究报告规则。
 -->
 # 研究项目入口
 
 更新框架、导入或分享配置前，先读[行为版本确认流程](<CONTRIBUTING.md>)。先解释实际场景和新旧行为，再由用户逐项选择。观察者不能代答。
 
+## 维护与独立体检（优先分流）
+
+用户说“维护框架”或只做源码诊断、静态体检时先走本节，不进入下文的研究开局规则（研究材料整份读取、领域配置、专题、工作轮、插件与模型），也不新增日常研究检查与台账。体检同样无需读研究材料。
+
+- **维护框架：** 在框架源码根新开独立 DSH 会话，直接改框架源与测试；不混用原研究 ws 会话、复制 ws 或切换研究目标，换工作目录不算换会话，不得用研究会话代维护。旧库缺表或宿主损坏时仍可直接编辑源码并跑测试。
+- **纯源码诊断：** 在源码根运行 `python -X utf8 -B research.py maintain`（无参数）即可只读检查源码根、Git 状态与工具入口，无 DSH 会话和 ws 仍可用；`--workspace ../ws` 保留原身份检查；可选 `--probe` 是隔离的真实 DSH Loader 试用，与纯静态体检分开。`maintain` 不授权、不写库、不改权限。
+- **独立静态体检：** `tools/steward.py` 可单独复制到框架外，运行 `python -I -S -B tools/steward.py [--root PATH] [--json]`，只读解析源码与现行文档，不加载、不执行被查代码，不依赖框架、插件、工作轮或模型。只读报告不授权、不写文件，也不代表部署验收。
+- **边界：** 真实库迁移范围回执不是授权；写操作仍由既有受控入口负责，目前正式执行器依然要求专题负责人，独立维护写入尚未上线。真实部署仍按既有权限。细节见 [docs/KAGGLE_HOST.md](<docs/KAGGLE_HOST.md>)。
+
+**Kaggle 使用入口（本轮范围）：** 当前仅用于 Kaggle，不要求跨领域泛化。从 GitHub 复现本地 Kaggle 组织、八组件真实宿主安装入口见 [docs/KAGGLE_HOST.md](<docs/KAGGLE_HOST.md>)。新项目空工作区不含研究数据或授权；现有研究内核与领域草稿留存，但不要求用户先做跨领域配置。默认关闭的新上下文和工具展示组件只通过文档提供接口，未挂载不宣称已加载。旧部署与测试证据保持历史原样，不改写。以下原正文与权限要求保留。
+
+首次接入先在仓库根运行 `python -X utf8 -B research.py install`（默认创建/只读检查仓库旁的 `kaggle-ws`；`--check` 只读；`--probe` 为额外离线真实 DSH Loader 隔离试用；`--prepare` 需完整真实目标参数且只生成片段）；不自行拼环境参数，不猜会话，不自批，不改旧观察者或真实 profile。步骤与边界见 [docs/KAGGLE_HOST.md](<docs/KAGGLE_HOST.md>)。
+
+**AI 默认动作：** 已进入安装/更新入口的普通维护不重复问意愿；维护框架按上文维护段另开独立会话。用户指定的已有工作区不新建替代，`install`、`update` 自动识别；已识别旧库全缺时只在内存试迁、校验并撤销，不碰旧库。`maintenance.database` 或 `plugins` 的 `decision=controlled` 只是候选（`authorized`、`executed` 均为 false）；真实写库先按部署方备份与校验并取得受控授权，核实原数据与开关保留，失败不重试。`--prepare` 只生成片段，不是装入。已获准的当前宿主挂载内置插件时，首次 ready 失败只清理本次挂载，不承诺恢复全局；全局、跨工作区、第三方及破坏性变更不能自动，明确确认后仍走既有权限。保留部署方人工复核与首次验证，由 AI 执行入口，不让用户手工跑脚本。
+
 本仓库提供可复用的研究机制和 agent harness 目标配置。[固定项目组织](<project/AGENTS.md>)随仓库交付；`init` 默认确定复制分层目录，不让 AI 重新设计。工作区、真实数据、结果和部署参数另建。
 
-**迁移尚未完成。** 开局整份读取[通用 core](<kernel/contracts/research_core.md>)。首次配置领域时读取[配置对话指令](<kernel/instructions/profile_authoring.md>)。较早的[框架行为预期](<kernel/contracts/framework_expectations.md>)保留迁移编号，冲突按其最新更新段处理。当前改动与未迁移边界见[同步说明](<docs/CORE_UPDATE_20261203.md>)。历史逐项缺口仍见[功能迁移验收表](<docs/EXPECTATIONS_ACCEPTANCE.md>)。文件、登记和局部测试不代替实际验收。
+**迁移尚未完成。** 研究开局时整份读取[通用 core](<kernel/contracts/research_core.md>)。首次配置领域时读取[配置对话指令](<kernel/instructions/profile_authoring.md>)。较早的[框架行为预期](<kernel/contracts/framework_expectations.md>)保留迁移编号，冲突按其最新更新段处理。当前改动与未迁移边界见[同步说明](<docs/CORE_UPDATE_20261203.md>)。历史逐项缺口仍见[功能迁移验收表](<docs/EXPECTATIONS_ACCEPTANCE.md>)。文件、登记和局部测试不代替实际验收。
 
 动手前，先查现有要求和未完成工作。读取 `kernel/instructions/` 与 `kernel/contracts/` 中适用的现行正文，再合并所选 profile 的 `[instructions].required`。根入口不取代这些正文。
 

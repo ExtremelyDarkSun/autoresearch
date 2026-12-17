@@ -1,4 +1,4 @@
-# GENERATED-BY: r330 plan-author SDK case（父 session-61297eb7 指派，2026-12-12）
+# GENERATED-BY: r330 plan-author SDK case（父 archive-author-13 指派，2026-12-12）
 # LAST-EDIT: 首版
 # PURPOSE: 覆盖 `tools/sdk_repro/run_repro.py` 的 fail-closed 边界与 plan-author case 的隔离接线：
 #          结果缺失/空/不自洽、failed 非空、入口 SHA drift 必须红；正常形状与旧 A/B 行为必须绿；

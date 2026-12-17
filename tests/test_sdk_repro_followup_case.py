@@ -1,4 +1,4 @@
-# GENERATED-BY: r396 ask-followup SDK case（父 session-61297eb7 指派，2026-12-12）
+# GENERATED-BY: r396 ask-followup SDK case（父 archive-author-13 指派，2026-12-12）
 # LAST-EDIT: 2026-12-12 r463：既有案例选择测试覆盖实际摘要，不将单 case 写成 A/B 全过。
 # PURPOSE: 覆盖 `tools/sdk_repro` 的 ask-followup 入口边界：CLI 枚举/预检失败、case 归类、
 #          独立模块可复用性（无硬编码本机路径）、以及 11 条 raw 判据的形状校验；不跑真实 SDK case。

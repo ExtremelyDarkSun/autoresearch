@@ -1,8 +1,9 @@
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-// LAST-EDIT: session-<UUID> 的框架子会话（DSH agent, 2026-11-27 round4）
+// LAST-EDIT: 2026-12-15，catalog 维护（DSH agent）
 // PURPOSE: dsh-tool-catalog 的判定核心 —— 命令分类与判定、缺口计算（含只读磁盘核验）、复用/新建两条路线的文案、适配器骨架内容、台账行、轮末提示文案与登记参数。
 // ORIGIN: none（对应 install/dsh-tool-catalog/DESIGN.md）
-// CUMULATIVE-DELTA: 2026-11-27：① 出口与缺口文案改成「先复用已有脚本（register --path / adopt），确实没有实现才 scaffold 新建」，两条路线都写明不绕过 verify 与受控入口；② 新增 local-script 类别 —— 仓库内 tool/ 与 temp/ 的本地脚本（未带启动/上传/执行口令、且不是框架已知入口）不再计成 unknown，轮末不按「没走受控入口」提醒；③ unknown 的提醒文案改成「需人工判断」，不暗示高风险；④ 新增 ACCEPTANCE_HINTS（启动≠训练成功 / 登记≠已验证 / 输出不足先取证）并放进两个工具结果与轮末提示；⑤ 新增 registerCommandArgs / resolveScaffoldMode / turnReminderText 三个纯函数供 index.js 与夹具共用。判定权限一格未放宽：ssh/paramiko、平台开机、专题自写启动脚本仍拒绝。
+// CUMULATIVE-DELTA: 2026-12-15（catalog）：① 新增 isRoutineUnknownCommand，供 index.js 的轮末 unknown 计数豁免（纯判定，不改 classify/放行/ledger）；② turnReminderText 只在确认高风险（direct-power-on/direct-remote/topic-launch-script）时附完整登记/验收说明，unknown 与格式拒绝只给简短准确提示；③ 缺失/未识别类别不再冒充高风险或格式，已知混合分类分别计数；④ 结构/入口用法类拒绝（composite-entry/composite-substitution/script-block/redirect-unprovable）归格式拒绝，不当确认高风险。
+// 2026-11-27：① 出口与缺口文案改成「先复用已有脚本（register --path / adopt），确实没有实现才 scaffold 新建」，两条路线都写明不绕过 verify 与受控入口；② 新增 local-script 类别 —— 仓库内 tool/ 与 temp/ 的本地脚本（未带启动/上传/执行口令、且不是框架已知入口）不再计成 unknown，轮末不按「没走受控入口」提醒；③ unknown 的提醒文案改成「需人工判断」，不暗示高风险；④ 新增 ACCEPTANCE_HINTS（启动≠训练成功 / 登记≠已验证 / 输出不足先取证）并放进两个工具结果与轮末提示；⑤ 新增 registerCommandArgs / resolveScaffoldMode / turnReminderText 三个纯函数供 index.js 与夹具共用。判定权限一格未放宽：ssh/paramiko、平台开机、专题自写启动脚本仍拒绝。
 // round4（同日，主复核）：gapReport 不再把「登记 status=verified」当可用 —— 给 root 时只读核当前路径/sha256/证据文件，字节变了就 gap=true 并给 `tool_registry.py check --id`；新增 currentEntryState / registryCheckCommand。为了让 core 做这一条只读核验，本文件开始持有 fs/crypto（只读，不写、不执行目标脚本）。
 // round8（2026-11-27，2c 验收 P1）：受控/前置/评测只认「实际被执行的 python 脚本」（executedScriptOf），
 //   不再凭 payload 里出现的文件名放行；非已知入口先跑硬拒绝，已知入口跳过 payload 的危险词（`tool_exec --action power_on` 仍 controlled）。
@@ -807,33 +808,77 @@ export function registerCommandArgs({ id, source, purpose, capability }) {
 
 /** 确认高风险的拒绝类别：只有这些才配说「高风险命令被拒」。 */
 export const CONFIRMED_HIGH_RISK_CLASSES = Object.freeze([
-  'direct-power-on', 'direct-remote', 'topic-launch-script', 'composite-entry',
-  'composite-substitution', 'script-block', 'redirect-unprovable',
+  'direct-power-on', 'direct-remote', 'topic-launch-script',
 ])
-/** 格式/白名单类拒绝（不是确认高风险）：复合命令里出现不在只读白名单的子句等。 */
-export const FORMAT_REJECT_CLASSES = Object.freeze(['composite-unlisted'])
+/** 格式/白名单类拒绝（不是确认高风险）：复合命令结构或入口用法无法通过检查等。 */
+export const FORMAT_REJECT_CLASSES = Object.freeze([
+  'composite-unlisted', 'composite-entry', 'composite-substitution', 'script-block', 'redirect-unprovable',
+])
+
+// 轮末 unknown 计数豁免（纯判定，不改 classify / 放行结果）。
+// 只认纯单条、无参数扩展/引号/变量/重定向/换行/复合/远端的常规只读命令。
+const ROUTINE_SINGLE_UNKNOWN = Object.freeze([
+  /^[ \t]*pwd[ \t]*$/,
+  /^[ \t]*git[ \t]+rev-parse[ \t]+--verify[ \t]+HEAD[ \t]*$/,
+])
+const SIMPLE_REL_DIR = /^[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/
+const ROUTINE_GIT_STATUS_PREFIX = /^[ \t]*git[ \t]+--no-optional-locks[ \t]+status[ \t]+--short[ \t]+--branch(?=$|[ \t])/
+
+/**
+ * 是否属于「不计入轮末 unknown」的常规单条只读命令。
+ * 只用于提醒计数；classify 仍按原结果 unknown 放行并记台账，权限一格不变。
+ * 必须传原始完整 command（不能用台账里被截断的字段）。
+ * @param {string} command
+ * @returns {boolean}
+ */
+export function isRoutineUnknownCommand(command) {
+  const text = typeof command === 'string' ? command : ''
+  if (text === '' || /[\r\n]/.test(text)) return false
+  // 参数扩展/变量/引号/反引号一律不豁免（子串扫描比依赖正则更直观）。
+  if (/[`$"'%^!]/.test(text)) return false
+  if (ROUTINE_SINGLE_UNKNOWN.some((pattern) => pattern.test(text))) return true
+  const prefix = ROUTINE_GIT_STATUS_PREFIX.exec(text)
+  if (prefix === null) return false
+  const rest = text.slice(prefix[0].length).replace(/^[ \t]+|[ \t]+$/g, '')
+  if (rest === '') return true
+  if (!/^--(?:[ \t]|$)/.test(rest)) return false
+  const dirs = rest.slice(2).replace(/^[ \t]+|[ \t]+$/g, '')
+  if (dirs === '') return true
+  return dirs.split(/[ \t]+/).every((dir) => SIMPLE_REL_DIR.test(dir))
+}
 
 /**
  * 轮末提醒文案（纯函数）。`null` = 不该提醒。
- * 规则：确认高风险被拒且一次没走受控入口 ⇒ 提醒；只有格式/白名单拒绝 ⇒ 说明这是格式问题、不是高风险；
- *       unknown 只提示需人工判断，不暗示高风险。守卫一格没放松。
+ * 规则：确认高风险被拒且一次没走受控入口 ⇒ 提醒并附完整登记/验收说明；
+ *       只有格式/白名单拒绝 ⇒ 简短说明这是格式问题、不是高风险；unknown ⇒ 简短提示需人工判断、放行不等于执行；
+ *       缺失/未识别类别 ⇒ 只说缺少/无法识别分类，不冒充高风险或格式；已知混合分类分别计数。
+ *       守卫一格没放松。
  * @param {{denied?: number, unknown?: number, controlled?: number, deniedClasses?: Record<string, number>}} counts
  * @returns {string|null}
  */
 export function turnReminderText({ denied = 0, unknown = 0, controlled = 0, deniedClasses = {} } = {}) {
   if (controlled > 0) return null
-  if (denied <= 0 && unknown <= 0) return null
-  const classes = deniedClasses !== null && typeof deniedClasses === 'object' ? deniedClasses : {}
-  const hasClasses = Object.keys(classes).length > 0
+  const deniedCount = Number(denied) || 0
+  if (deniedCount <= 0 && unknown <= 0) return null
+  const classes =
+    deniedClasses !== null && typeof deniedClasses === 'object' && !Array.isArray(deniedClasses) ? deniedClasses : {}
   let confirmed = 0
   let formatOnly = 0
+  let unrecognized = 0
+  const unrecognizedClasses = []
+  let classified = 0
   for (const [klass, count] of Object.entries(classes)) {
     const value = Number(count) || 0
+    if (value <= 0) continue
     if (CONFIRMED_HIGH_RISK_CLASSES.includes(klass)) confirmed += value
-    else formatOnly += value
+    else if (FORMAT_REJECT_CLASSES.includes(klass)) formatOnly += value
+    else {
+      unrecognized += value
+      unrecognizedClasses.push(klass)
+    }
+    classified += value
   }
-  // 没有分类信息（旧调用/旧夹具）时按旧口径：denied 都算已确认的高风险。
-  if (!hasClasses) confirmed = denied
+  const missing = Math.max(0, deniedCount - classified)
   const lines = []
   if (confirmed > 0) {
     lines.push(
@@ -842,23 +887,39 @@ export function turnReminderText({ denied = 0, unknown = 0, controlled = 0, deni
         '，但没有一次走受控入口。',
       '被拒的是高风险动作：正路是 launch_preflight.py → tool_exec.py（动作写进计划）；安全停机不受限。',
     )
-  } else if (formatOnly > 0) {
+  }
+  if (formatOnly > 0) {
+    if (confirmed > 0) {
+      lines.push(`另有 ${formatOnly} 条只是格式/白名单拒绝（拆成单条或改用受控入口重试），不算确认高风险。`)
+    } else {
+      lines.push(
+        `工具集提醒：守卫因格式/白名单限制拒绝了 ${formatOnly} 条命令；仅凭拒绝原因无法确认风险。`,
+        '高风险守卫没有放松；放行不等于执行。需人工判断用途：请按原命令核对，只读查询拆成单条，高风险动作仍须走受控入口。',
+      )
+    }
+  }
+  if (missing > 0) {
     lines.push(
-      `工具集提醒：本回合 ${formatOnly} 条命令因**格式/白名单**被拒（复合命令里有不是只读白名单的子句），` +
-        '这不是确认的高风险动作；把命令拆成单条、或改用受控入口重试即可。高风险守卫没有放松。',
+      `另有 ${missing} 条被拒命令缺少分类信息，无法确认拒绝类别；需人工判断，请按原命令核对，不要据此补登记或计划动作。`,
     )
   }
-  if (confirmed > 0 && formatOnly > 0) {
-    lines.push(`另有 ${formatOnly} 条只是格式/白名单拒绝（拆成单条或改用受控入口重试），不算确认高风险。`)
+  if (unrecognized > 0) {
+    lines.push(
+      `另有 ${unrecognized} 条被拒命令属于未识别类别（${unrecognizedClasses.join('、')}），不能归入已知类别；` +
+        '需人工判断，请按原命令核对，不要据此补登记或计划动作。',
+    )
   }
   if (unknown > 0) {
     lines.push(
       `有 ${unknown} 条命令判不了，已放行并记台账：需人工判断是否属于高风险 ——` +
-        '「判不了」不等于违规，也不等于已确认高风险；本地 tool/ 与 temp/ 下的只读分析不计入这一类。',
+        '「判不了」不等于违规，也不等于已确认高风险；放行不等于执行；本地 tool/ 与 temp/ 下的只读分析不计入这一类。',
     )
   }
-  lines.push(routeHint('capability 见 tool_catalog_gap'))
-  lines.push(`语义验收：${ACCEPTANCE_HINTS.join(' ')}`)
+  // 完整登记/验收说明只给已确认高风险，避免未知/格式拒绝被过度解读。
+  if (confirmed > 0) {
+    lines.push(routeHint('capability 见 tool_catalog_gap'))
+    lines.push(`语义验收：${ACCEPTANCE_HINTS.join(' ')}`)
+  }
   return lines.join('\n')
 }
 

@@ -4,6 +4,8 @@
 //      移植版改为 `DEFAULT_SEARCH_HINTS` / `DEFAULT_POLICY_LINE` 默认值，可由调用方注入 `searchHints` / `policyText`。
 //   ② 文件头与注释里的来源工程会话身份、机器路径、私有工程名全部移除；判定语义、阈值、状态机一字未改。
 //   ③ 版本号升到 0.3.0（加载实现可核对），状态名与错误码保持不变（下游与测试按它们断言）。
+//   ④ 2026-12-15 对齐本地已验收修复：提示词补工具权限参数口径、Node 零取消统计不算取消、自报 blocked 原因保留、
+//      测试与最后一次写改先后顺序的可判定性；保留便携版本既有的 READY 门禁与复试证据配对/失败守卫。
 // PURPOSE: 框架遇阻后「派独立修复子会话」的可执行闭环内核（不依赖宿主、可离线测试）：
 //          主 agent 提交原操作/错误/范围 → 稳定指纹去重（同问题复用同一 child）→ 修复子会话先搜既有实现再改并跑测试
 //          → 回传按真实工具事件 + 磁盘文件核验 → 最多到「等待主 agent 复试」→ 主 agent 用原操作复试（带实际工具结果）才 recovered。
@@ -50,7 +52,7 @@ export const WRITE_TOOL_NAMES = Object.freeze(['write', 'edit', 'apply_patch', '
  * 后台/未完成标记：pwsh 的 `[still running... moved to background]` 一类结果**不是**完成，
  * 不能当成 passed（要等 job_output 的最终完成结果）。
  */
-const RUNNING_PATTERN = /still\s+running|moved\s+to\s+(?:the\s+)?background|running\s+in\s+(?:the\s+)?background|尚未完成|未完成|in\s+background/i
+const RUNNING_PATTERN = /still\s+running|moved\s+to\s+(?:the\s+)?background|running\s+in\s+(?:the\s+)?background|尚未完成|未完成(?!轮末压缩)|in\s+background/i
 /** 取消标记：被取消的 job 不算完成（⛔ 不把取消当通过）。 */
 const CANCELLED_PATTERN = /cancel(?:led|ed)/i
 /** 取回后台作业最终结果的宿主工具名（与 pwsh 初始结果的 job id 配对）。 */
@@ -228,6 +230,13 @@ export function buildRepairPrompt(record, context = {}) {
     '【第一步·先搜现有实现（必做，不许跳过）】',
     ...searchHints,
     '',
+    '【工具调用与权限】',
+    '· 以当前子会话的文件策略和工具参数说明为准。不要沿用主会话的权限参数。',
+    '· 首次调用不申请扩大权限。若当前策略禁止申请或已经是 danger-full-access，不填 sandbox_permissions。',
+    '· 普通调用同时省略 sandbox_permissions 和 justification。两者只能在宿主允许申请扩大权限时成对使用。',
+    '· 如果工具要求必填这两个参数，但当前策略禁止申请扩大权限，请报告工具契约冲突。不要选择其他权限模式。参数错误不等于命令已执行。',
+    '· 用一条独立命令执行一次本地测试。不得绕过守卫或文件策略。遇到权限拒绝或工具契约冲突，停止受阻操作，在 unresolved 报告工具名、错误原文和未完成步骤。',
+    '',
     '【第二步·修改】',
     '· 优先复用已有插件/工具/池实现，不新造协议；确实缺实现才改代码或补工具。',
     `· ${policyLine}`,
@@ -394,7 +403,9 @@ export function resultCompleted(result) {
   if (result === undefined || result === null) return { ok: false, reason: '没有配对结果' }
   if (result.isError === true) return { ok: false, reason: '工具结果标记为错误' }
   if (result.error !== undefined && result.error !== null) return { ok: false, reason: `工具结果带 error 元数据（${result.error?.code ?? result.error?.name ?? 'error'}）` }
-  const text = `${result.text ?? ''}\n${safeMeta(result.meta)}`
+  // Node 测试汇总的 `# cancelled 0` / `ℹ cancelled 0` 是零取消统计，不是取消事件。
+  const output = String(result.text ?? '').replace(/^(?:#|ℹ)[ \t]+cancelled[ \t]+0[ \t]*\r?$/gmu, '')
+  const text = `${output}\n${safeMeta(result.meta)}`
   if (CANCELLED_PATTERN.test(text)) return { ok: false, reason: '作业/命令被取消（不算完成）' }
   if (RUNNING_PATTERN.test(text)) return { ok: false, reason: '工具结果仍是后台/未完成状态（需等最终完成结果）' }
   return { ok: true, reason: '' }
@@ -560,12 +571,13 @@ export function evaluateReply({ reply, events = [], statFile }) {
     const command = exactText(test?.command)
     const claimedExit = test?.exitCode
     const run = findCommandRun(events, command)
-    const afterLastWrite = lastWriteIndex === -1 ? true : (run.callIndex ?? -1) > lastWriteIndex
+    const afterLastWrite = lastWriteIndex === -1 ? true : Number.isSafeInteger(run.callIndex) ? run.callIndex > lastWriteIndex : null
     evidence.tests.push({ command, claimedExitCode: claimedExit ?? null, callId: run.callId, name: run.name, callSeq: run.callSeq ?? null, callIndex: run.callIndex ?? null, resultSeq: run.resultSeq ?? null, exitCode: run.exitCode, via: run.via ?? '', jobId: run.jobId ?? '', jobCallId: run.jobCallId ?? '', ok: run.ok, afterLastWrite, reason: run.reason })
     if (command === '') { issues.push('tests 里有条目缺 command'); continue }
     if (claimedExit !== 0) issues.push(`自报测试退出码不是 0（${command} → ${String(claimedExit)}）`)
     if (!run.ok) issues.push(`测试没有可核验的成功执行（${command}：${run.reason}）`)
-    if (!afterLastWrite) issues.push(`测试发生在最后一次 write/edit 之前（不能证明最终源码通过）：${command}`)
+    if (afterLastWrite === null) issues.push(`无法核对测试和最后一次 write/edit 的先后顺序：${command}`)
+    if (afterLastWrite === false) issues.push(`测试发生在最后一次 write/edit 之前（不能证明最终源码通过）：${command}`)
   }
   // ④ sources 给了就必须与磁盘逐字一致（sha 原样比较，不脱敏）。
   for (const source of asArray(reply?.sources)) {
@@ -579,6 +591,10 @@ export function evaluateReply({ reply, events = [], statFile }) {
   // ⑤ 继续位置：主 agent 复试要用，必须写明。
   if (exactText(reply?.continueAt) === '') issues.push('continueAt 为空：没写主 agent 该从哪一步复试原操作')
   const status = claimedReady && issues.length === 0 ? REPAIR_STATUS.READY : REPAIR_STATUS.BLOCKED
+  if (reply?.status === 'blocked') {
+    const reasons = [reply.problem, ...asArray(reply.unresolved)].filter(v => typeof v === 'string' && v.trim())
+    for (const reason of [...new Set(reasons)].slice(0, 4)) issues.push(`维修 Agent 自报（非验收证据）：${reason.trim().slice(0, 320)}`)
+  }
   if (claimedReady && issues.length > 0) issues.unshift('子会话自报 ready，但证据核验未通过：已降级 blocked（不产生恢复结论）')
   return { status, issues, evidence }
 }

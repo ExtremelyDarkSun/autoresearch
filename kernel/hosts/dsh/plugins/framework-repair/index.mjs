@@ -1,5 +1,9 @@
 // GENERATED-BY: 便携移植（DSH agent，2026-12-03）：从既有插件工程搬入的 framework-repair 宿主接线，参数化改造。
-// LAST-EDIT: 2026-12-03 移植批次。相对来源实现（0.2.0）的差异，逐条列在此处，便于逐条复核：
+// LAST-EDIT: 2026-12-16 独立派工跟随父请求。此前： 2026-12-16（qa-fr-ordered-history-0）：orderedHistory 接受合法的 0 起点父会话事件序列
+//   （仍要求安全整数、非负、严格递增）；其余状态机、证据核验与匹配逻辑未改。
+//   2026-12-15（qa-fr-final）：服务面 trustedParent 与 tool execute 同守根会话/项目根/会话身份边界；
+//   status 校验 parentSessionId 归属；复试失败后的续修派工失败按 blocked 落盘（不再停在 retry-failed）。
+//   2026-12-03 移植批次。相对来源实现（0.2.0）的差异，逐条列在此处，便于逐条复核：
 //   ① 默认关闭：出厂必须显式 `enabled: true` 才注册服务与工具（来源只在 `enabled === false` 时跳过）；
 //      未配置 / false / 其它值都视为关闭，不注册任何监听器与工具。
 //   ② 续接池来源收窄为同目录 `./continuable.mjs`（本插件随源码搬入的真实池）；不再引用来源工程里的兄弟插件路径。
@@ -8,11 +12,16 @@
 //      **不阻断派工**，并且提示词要求缺服务时 fail closed（保持 blocked，不绕过 CAS/profile 边界）。
 //   ④ 提示词可参数化：`searchHints` / `policyText` 由部署配置注入，默认值见 core.mjs。
 //   ⑤ 文件头与注释里来源工程的会话身份、机器路径、私有工程名全部移除；状态机、证据核验与错误码一字未改。
+//   ⑥ 2026-12-15 对齐本地已验收修复：installRepairProjection（danger-full-access 下 repair child 不申请审批参数）、
+//      FR_ARTIFACT_CHANGED / FR_NO_READY_CURSOR、严格原 child 续派、ready 交付位置（有序父事件游标）核验；
+//      保留便携版 agentOptions 模型路由、agentOptions 校验与父会话归属拒绝。
 // PURPOSE: 框架遇阻（工具缺口/框架缺陷）时，由主 agent 提交原操作与错误，派一个**真实独立子会话**先搜现有实现
 //          再复用或实现并跑测试，结构化回传；测试通过且证据核验后状态只到「等待主 agent 复试」；
 //          主 agent 用原失败操作复试成功（带真实工具结果证据）才写 recovered；复试失败把新证据交回同一 child。
 // ORIGIN: kernel/contracts/research_core.md §5；宿主公开子会话 API（startContinuable / sendMessage / interrupt /
 //         drainContinuableChildren）与 `tool/call` + `tool/result` 事件形状；续接池见同目录 continuable.mjs。
+// CUMULATIVE-DELTA: 工作区派工按父会话实时路由，保持角色隔离。此前： 2026-12-16 orderedHistory 由 seq>0 改为 seq>=0（仍要求安全整数、严格递增），
+//   修复真实宿主 0 起点父会话历史被误判为无法确定交付位置；复试匹配与 recovered 判据未放宽。
 // ⛔ 不改 profile、不动专题与研究文档、不改框架契约、不连远端、不新增独立高风险入口；被拒/无证据一律如实报。
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -44,6 +53,41 @@ export const name = 'framework-repair'
 export const inject = ['agents', 'subagents', 'tools']
 /** 模型工具名：主 agent 只认这一个入口。 */
 export const TOOL = 'framework_repair'
+/** 父会话事件必须是合法且严格递增的非负 seq 序列（真实宿主事件从 0 起）；否则无法确定维修交付位置。 */
+function orderedHistory(events) {
+  return Array.isArray(events) && events.every((event, index) => Number.isSafeInteger(event?.seq) && event.seq >= 0
+    && (index === 0 || event.seq > events[index - 1].seq))
+}
+/**
+ * 修复子会话在 danger-full-access 下不需要也不应再申请权限参数：
+ * 从它模型面里的 edit/write/pwsh/bash 工具参数中移除 sandbox_permissions / justification。
+ * 只作用于本池在案、未退休、且 agent 实例与 session id 都匹配的 repair child；其它会话/策略原样返回。
+ * @param {object} ctx - Cordis 上下文（提供 system-prompt/assemble 与 sandboxPolicy）。
+ * @param {object} pool - 续接池（entries 为 Map）。
+ * @returns {Function} 取消监听器（若 ctx.on 返回）。
+ */
+export function installRepairProjection(ctx, pool) {
+  return ctx.on('system-prompt/assemble', async (_assembly, { agent }, next) => {
+    const result = await next()
+    if (!agent?.session?.id || !Array.isArray(result?.tools)) return result
+    const owned = [...pool.entries].some(([key, entry]) => typeof key === 'string' && key.startsWith('repair:')
+      && entry?.retired === false && entry.child === agent && entry.id === agent.session.id)
+    if (!owned) return result
+    let policy
+    try { policy = ctx.get('sandboxPolicy')?.resolve({ session: agent.session }) } catch { return result }
+    if (policy?.mode !== 'danger-full-access') return result
+    const tools = result.tools.map(tool => {
+      if (!['edit', 'write', 'pwsh', 'bash'].includes(tool.name)) return tool
+      const parameters = tool.parameters
+      const properties = parameters?.properties
+      if (!properties?.sandbox_permissions || !properties?.justification || !Array.isArray(parameters.required)
+        || parameters.required.some(key => key === 'sandbox_permissions' || key === 'justification')) return tool
+      const { sandbox_permissions, justification, ...rest } = properties
+      return { ...tool, parameters: { ...parameters, properties: rest } }
+    })
+    return { ...result, tools }
+  })
+}
 /** 修复子会话请求的工具白名单：读写文件、跑命令、缺口/自修设施（是否真的可见由真实 child 求交决定）。 */
 export const REPAIR_TOOLS = Object.freeze([
   'read', 'glob', 'grep', 'write', 'edit', 'pwsh', 'bash',
@@ -187,7 +231,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       ![options.provider, options.model].every(value => typeof value === 'string' && value.trim() !== ''))) {
     throw new Error('framework-repair.agentOptions 必须同时指定 provider 和 model')
   }
-  const agentOptions = Object.freeze(options === undefined ? {} : { provider: options.provider, model: options.model })
+  const configuredOptions = Object.freeze(options === undefined ? {} : { provider: options.provider, model: options.model })
   const projectRoot = await fsp.realpath(config.projectRoot)
   const profileDir = resolveProfileDir(ctx, config.profileDir)
   const stateDir = typeof config.stateDir === 'string' && config.stateDir !== ''
@@ -263,6 +307,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       requireReadOnly: false,
     })
 
+  if (typeof ctx.on === 'function' && pool.entries instanceof Map) installRepairProjection(ctx, pool)
+
   const safeDiagnostic = async (kind, data = {}) => {
     try {
       await fsp.appendFile(path.join(stateDir, 'events.jsonl'), JSON.stringify({ at: new Date().toISOString(), kind, ...data }) + '\n')
@@ -325,7 +371,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       lastError: info,
       updatedAt: at,
     }
-    if (info.sessionId !== '') failed.childId = info.sessionId
+    if (!record.childId && info.sessionId !== '') failed.childId = info.sessionId
     // 'ok'=已确认停止，'dropped'=从未物化：都可以按 childId（或全新）继续，不需要人工解除派工中标记。
     if (info.dispose === 'ok' || info.dispose === 'dropped') delete failed.dispatchStarted
     return failed
@@ -357,6 +403,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       }
       const restored = pool.restore(key, {
         childId: record.childId,
+        parentSessionId: record.parentSessionId,
         turns: Number.isSafeInteger(record.turns) ? record.turns : 0,
         historyChars: Number.isSafeInteger(record.historyChars) ? record.historyChars : 0,
         // route 必须是**上次真实 run 用的路由**（池里 `route = JSON.stringify(agentOptions)`；只有未配置的旧记录按 '{}' 处理）。
@@ -383,6 +430,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
    * @returns {Promise<object>} 更新后的记录。
    */
   async function dispatchRound(record, parent, retry) {
+    const agentOptions = dependencies.parentRoute ? dependencies.parentRoute(parent) : configuredOptions
     if (record.childId && (record.route || '{}') !== JSON.stringify(agentOptions)) {
       throw frameworkError('FR_ROUTE_MISMATCH', '原修复会话的模型配置与当前不一致，未派工。')
     }
@@ -391,13 +439,22 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     await saveRecord(record)
     const key = `repair:${record.requestId}`
     let prompt = buildRepairPrompt(record, { retry, searchHints, policyText })
+    // 续派只认原身份：在案 childId 存在时禁止池停旧建新或换一个 child。
+    const expectedChild = record.childId
     const run = await pool.run({
       parent, key, prompt, timeoutMs, agentOptions,
-      beforeTurn: ({ fresh }) => {
+      ...(expectedChild ? { allowReplacement: false, requireExistingSessionId: expectedChild } : {}),
+      beforeTurn: ({ fresh, sessionId }) => {
+        if (expectedChild && (fresh || (sessionId !== undefined && sessionId !== expectedChild))) {
+          throw frameworkError('FR_CHILD_CONFLICT', '无法续接原维修会话。已停止派工。')
+        }
         prompt = buildRepairPrompt(record, { fresh, retry, attempt: record.attempt, searchHints, policyText })
         return prompt
       },
     })
+    if (expectedChild && (run.fresh === true || run.sessionId !== expectedChild)) {
+      throw frameworkError('FR_CHILD_CONFLICT', '返回结果不属于原维修会话。未采纳。')
+    }
     record.childId = run.sessionId
     record.promptSha = createHash('sha256').update(prompt).digest('hex')
     // 保存池里**真实身份字段**（尤其 route = JSON.stringify(agentOptions)），重载 restore 时按它恢复；
@@ -423,7 +480,18 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     // 本轮事件边界：⛔ 只核本次派工之后的事件（run.events 已是本轮切片），不复用上一轮成功测试。
     if (next.status === REPAIR_STATUS.READY) {
       // 复试只认 ready 之后发生的父会话工具结果：记下父会话游标，避免历史成功记录误证本轮恢复。
-      next.parentSeqAtReady = lastEventSeq(parent.session?.ownEvents?.() ?? parent.session?.snapshotEvents?.() ?? [])
+      // 父会话事件必须是有序且 seq 合法；读不出交付位置就不能算 ready。
+      const snapshot = parent.session?.ownEvents?.() ?? parent.session?.snapshotEvents?.()
+      const complete = orderedHistory(snapshot)
+      next.parentSeqAtReady = complete ? lastEventSeq(snapshot) : null
+      next.emptyAtReady = complete && snapshot.length === 0
+      if (!complete) {
+        next.status = REPAIR_STATUS.BLOCKED
+        next.lastIssues = ['无法确定主会话的维修交付位置。请恢复会话事件读取后重新提交同一任务。']
+        if (Array.isArray(next.replies) && next.replies.length > 0) {
+          Object.assign(next.replies.at(-1), { status: next.status, issues: next.lastIssues })
+        }
+      }
     }
     await saveRecord(next)
     await safeDiagnostic('reply-evaluated', {
@@ -442,6 +510,17 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     if (candidate === null || typeof candidate !== 'object') throw frameworkError('FR_SCOPE', 'parent 必须是真实 agent 对象（⛔ 不接受 id 字符串）。')
     const live = ctx.agents?.get?.(candidate.id)
     if (live !== candidate) throw frameworkError('FR_SCOPE', 'parent 不是本进程注册表里的精确活 agent：拒绝。')
+    // 服务面与模型工具共用同一作用域边界：goal-observer / question-handoff 等服务调用方
+    // 绕过工具 execute 时也不能把别的根会话或别的 workspace 的 parent 带进来。
+    const header = candidate.session?.header
+    if (header?.origin === 'subagent' || (Number.isSafeInteger(header?.delegationDepth) && header.delegationDepth > 0)) {
+      throw frameworkError('FR_SCOPE', '只允许根会话调用（子会话不许派修复子会话）。')
+    }
+    const cwd = header?.cwd
+    if (typeof cwd === 'string' && cwd !== '' && !withinRoot(projectRoot, cwd)) {
+      throw frameworkError('FR_SCOPE', `本会话工作目录（${cwd}）不在项目根（${projectRoot}）内：拒绝。`)
+    }
+    if (!candidate.session?.id) throw frameworkError('FR_SCOPE', 'parent 缺少会话身份：拒绝。')
     if (dependencies.acceptParent && !dependencies.acceptParent(candidate)) throw frameworkError('FR_SCOPE', '仅允许当前工作区的主会话调用。')
     return candidate
   }
@@ -461,6 +540,9 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       const requestId = requestIdOf(request.problemKey)
       const existing = await loadRecord(requestId)
       if (existing !== undefined) {
+        if (!agent.session?.id || existing.parentSessionId !== agent.session.id) {
+          return { ok: false, code: 'FR_SCOPE', text: '此维修案件属于其他主会话或缺少归属记录。未续派。' }
+        }
         assertSameOperation(existing, request)
         if (existing.status === REPAIR_STATUS.RECOVERED) {
           return { ok: true, dedupe: 'recovered', ...publicView(existing) }
@@ -542,9 +624,12 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     },
     /** 只读查询一个案件。 */
     async status({ parent, requestId } = {}) {
-      trustedParent(parent)
+      const agent = trustedParent(parent)
       const record = await loadRecord(requestId)
       if (record === undefined) return { ok: false, code: 'FR_NOT_FOUND', text: `没有案件 ${String(requestId)}。` }
+      if (!agent.session?.id || record.parentSessionId !== agent.session.id) {
+        return { ok: false, code: 'FR_PARENT_MISMATCH', requestId, text: '只有派发本次维修的主会话可以查询该案件。' }
+      }
       return { ok: true, ...publicView(record) }
     },
     /** 主 agent 复试结果（recovered 只在这里产生，且必须带真实工具结果证据）。 */
@@ -553,13 +638,37 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       const record = await loadRecord(requestId)
       if (record === undefined) return { ok: false, code: 'FR_NOT_FOUND', text: `没有案件 ${String(requestId)}。` }
       const session = agent.session
+      if (!session?.id || session.id !== record.parentSessionId) {
+        return { ok: false, code: 'FR_PARENT_MISMATCH', requestId, text: '只有派发本次维修的主会话可以登记复试。' }
+      }
+      const cursor = record.parentSeqAtReady
+      const knownBoundary = Number.isSafeInteger(cursor) && (cursor > 0 || (cursor === 0 && record.emptyAtReady === true))
+      const successRequested = typeof outcome === 'string' && outcome.trim() === 'succeeded'
+      if (record.status === REPAIR_STATUS.READY && successRequested) {
+        if (!knownBoundary) {
+          const blocked = { ...record, status: REPAIR_STATUS.BLOCKED, lastIssues: ['缺少维修交付位置。请重新提交同一任务；旧的成功记录不能证明本次恢复。'], updatedAt: new Date().toISOString() }
+          await saveRecord(blocked)
+          return { ok: false, ...publicView(blocked), code: 'FR_NO_READY_CURSOR', verdict: 'insufficient-evidence' }
+        }
+        const last = record.replies?.at(-1)
+        const files = last?.evidence?.files
+        const unchanged = last?.status === REPAIR_STATUS.READY && Array.isArray(files) && files.length > 0 && files.every(file => {
+          if (!file?.exists || !/^[a-f0-9]{64}$/.test(file.sha256) || !Number.isSafeInteger(file.size)) return false
+          const actual = statFile(file.path)
+          return actual?.exists === true && actual.size === file.size && actual.sha256 === file.sha256
+        })
+        if (!unchanged) {
+          const issue = '复试时维修文件缺失、内容已变或原指纹不完整。请重新提交同一任务，核验当前版本。'
+          const blocked = { ...record, status: REPAIR_STATUS.BLOCKED, lastIssues: [issue], updatedAt: new Date().toISOString() }
+          delete blocked.parentSeqAtReady
+          await saveRecord(blocked)
+          return { ok: false, ...publicView(blocked), code: 'FR_ARTIFACT_CHANGED', verdict: 'insufficient-evidence' }
+        }
+      }
       const all = session?.ownEvents?.() ?? session?.snapshotEvents?.() ?? []
       // ⛔ 只认 ready 之后发生的工具结果：不让原操作的历史成功记录证明本轮恢复。
-      if (!record.parentSessionId || record.parentSessionId !== session?.id) return { ok: false, code: 'FR_PARENT_MISMATCH', requestId }
-      const cursor = record.parentSeqAtReady
-      const events = Number.isSafeInteger(cursor) && cursor >= 0
-        ? eventsAfterSeq(all, cursor).filter(event => Number.isSafeInteger(event?.seq) && event.seq > cursor)
-        : []
+      const ordered = orderedHistory(all)
+      const events = knownBoundary && ordered ? eventsAfterSeq(all, cursor) : []
       const next = reduceRetry(record, { outcome, operation, output, evidence, events })
       await saveRecord(next)
       await safeDiagnostic('retry-recorded', {
@@ -572,7 +681,18 @@ export async function apply(ctx, config = {}, dependencies = {}) {
           const fixed = await withLock(requestId, () => dispatchRound(next, agent, { operation: next.retries?.at(-1)?.operation, output: next.retries?.at(-1)?.output }))
           return { ok: true, verdict: 'retry-failed', ...publicView(fixed) }
         } catch (error) {
-          return { ok: false, verdict: next.retryVerdict, code: error?.code ?? 'FR_DISPATCH_FAILED', requestId, text: `复试失败已记录，但续修派工失败：${error?.message ?? String(error)}` }
+          // 与 submit 的失败收口一致：续修派工失败必须把盘面改成 blocked，不能停在 retry-failed 或留着旧 dispatchStarted。
+          const failed = dispatchFailure(next, error, '续修派工')
+          await saveRecord(failed).catch(() => {})
+          await safeDiagnostic('resume-failed', {
+            requestId, reason: error?.message ?? String(error), code: error?.code,
+            dispose: failed.lastError?.dispose, sessionId: failed.lastError?.sessionId,
+          })
+          return {
+            ok: false, verdict: 'retry-failed', code: error?.code ?? 'FR_DISPATCH_FAILED', requestId,
+            status: failed.status, childId: failed.childId ?? null, lastError: failed.lastError,
+            text: `复试失败已记录，但续修派工失败：${error?.message ?? String(error)}（状态=blocked，未完成）`,
+          }
         }
       }
       return { ok: true, ...publicView(next), verdict: next.retryVerdict, reason: next.reason }

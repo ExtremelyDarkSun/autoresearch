@@ -1,3 +1,4 @@
+# LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
 # GENERATED-BY: DSH subagent（native-engine-round9 有界本地移植，2026-12-07 01:48 +08:00；本轮 Get-Date 实测）
 # LAST-EDIT: 2026-12-07 01:59 +08:00（**只改文件头时间戳，用例/断言一行未动**；时间取自 `Get-Date`
 #            实测）。此前同一份测试的实质修正：真实 Node 解压链的压缩脚本每帧补 `\n` 记录分隔符
@@ -12,7 +13,7 @@
 #          `_decode_log` 只把 `DSHHost._decode` 的 raw rows 交回原 normalizer（原
 #          `_load_gate` 那条对原仓库的依赖已删除），以及生产入口没有 log_path/now/events/
 #          decoder/root/goal 这类绕路参数。
-# ORIGIN: 原仓库 `C:\Program Files\agent\kaggle_competition\AutoDL实验\框架\code\runtime\
+# ORIGIN: 原仓库 `D:\example-workspace\AutoDL实验\框架\code\runtime\
 #          test_native_goal_evidence.py`（388 行 / 36 个测试）里的**纯 fixture 形状**
 #          （`goal` / `result_payload` / `call` / `result` / `session_event` / `header` /
 #          `events` / `verify`）——本文件是本仓库**独立**副本，逐字保留判据输入形状，

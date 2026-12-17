@@ -1,10 +1,14 @@
+<!-- LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本脱敏。区分原项目材料与可用链接。 -->
+> 原项目归档。示例路径与会话标识已脱敏。旧环境的验收记录不代表当前安装状态。
+> 当前安装步骤见[快速开始](<../QUICKSTART.md>)。
+
 <!-- 来源：Kaggle 工作区 `Kaggle平台/实验/loop_2026-11-23_local_swe_probe/agent_attempts/bench-3tasks-summary.md`
      sha256=9bb8379bbe04a121…  956 字节
      由 tools/publish_from_kaggle.py 发布；凭证扫描已通过 -->
 
 # 一轮小型评测：读数与口径
 
-- 仓库：`C:\Users\Administrator\AppData\Local\Temp\swel\mut-rich_4079`
+- 仓库：`D:\example-user\AppData\Local\Temp\swel\mut-rich_4079`
 - 可用题：**3**（候选里过了红→绿两关的）
 - 负控（不打补丁应红）：**3/3**
 - 正控（打 gold 应绿）：**3/3**

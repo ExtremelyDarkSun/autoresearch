@@ -1,4 +1,4 @@
-// GENERATED-BY: session-2fabceeb 的修复实现子会话（DSH agent，2026-12-02）
+// GENERATED-BY: archive-author-04 的修复实现子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 第二版（同上会话，按主会话读码意见修正匹配语义）。
 // CUMULATIVE-DELTA: 2026-12-02 首版 → 第二版：
 //   ① `normalizeText` 不再用于 operation/path/sha256 —— 8 位以上 hex 被替成 <id> 会毁掉真实 sha 与含 hash 的路径、丢命令参数；

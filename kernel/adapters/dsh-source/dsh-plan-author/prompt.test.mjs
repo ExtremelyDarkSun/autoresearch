@@ -1,4 +1,5 @@
-// GENERATED-BY: session-4a1006c4-db16 (DSH agent, 2026-11-28)
+// LAST-EDIT: 2026-12-17 | CUMULATIVE-DELTA: 公开副本使用可移植路径或合成标识。
+// GENERATED-BY: plan-author-export (DSH agent, 2026-11-28)
 // LAST-EDIT: 实现子会话（父 session-<UUID>，2026-11-28 15:58 +08:00）。
 //   断言跟随「只写研究框架」口径：首轮规则不再要求指到实现函数/字段、合同不要求实现清单；
 //   新增两条针对性回归 —— ①【职责边界】每轮都发（续接轮不能只靠首轮旧规则）；②边界覆盖旧要求且不给

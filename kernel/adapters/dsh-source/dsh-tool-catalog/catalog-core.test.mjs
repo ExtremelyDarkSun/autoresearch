@@ -1,8 +1,9 @@
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-// LAST-EDIT: session-<UUID> 的框架子会话 (DSH agent, 2026-11-27)
+// LAST-EDIT: 2026-12-15，catalog 维护（DSH agent）
 // PURPOSE: catalog-core 的离线夹具 —— 判定表逐类、拒绝必带出口、缺口计算、复用/新建两条路线、轮末提醒口径、骨架模板、台账行。
 // ORIGIN: none
-// CUMULATIVE-DELTA: 2026-11-27 新增 9 组：local-script 分类、远端脚本不被本地类掩护、直连 SSH/开机仍拒、
+// CUMULATIVE-DELTA: 2026-12-15（catalog）：新增 isRoutineUnknownCommand 正反例；轮末提醒改为未知/格式仅简短提示、完整登记/验收只给确认高风险；缺失/未识别类别不冒充高风险或格式；拒绝类别分组回归。
+// 2026-11-27 新增 9 组：local-script 分类、远端脚本不被本地类掩护、直连 SSH/开机仍拒、
 //   unknown 文案（需人工判断、不暗示高风险）、出口先复用后新建、缺口 next 顺序与语义验收提示、
 //   scaffold 模式解析、登记参数走 --path、语义验收三条。
 // 首版（2026-11-26）：13 项。
@@ -18,11 +19,14 @@ import { pathToFileURL } from 'node:url'
 import {
   ACCEPTANCE_HINTS,
   CAPABILITIES,
+  CONFIRMED_HIGH_RISK_CLASSES,
+  FORMAT_REJECT_CLASSES,
   adapterFixture,
   adapterSkeleton,
   classify,
   commandOf,
   gapReport,
+  isRoutineUnknownCommand,
   ledgerLine,
   localScriptOf,
   pythonScriptOf,
@@ -281,12 +285,140 @@ test('轮末提醒：unknown 只提示需人工判断，不暗示高风险；本
   const unknownOnly = turnReminderText({ denied: 0, unknown: 2 })
   assert.match(unknownOnly, /需人工判断/)
   assert.match(unknownOnly, /判不了/)
+  assert.match(unknownOnly, /放行不等于执行/)
   assert.doesNotMatch(unknownOnly, /高风险命令被拒/)
   assert.doesNotMatch(unknownOnly, /没有一次走受控入口/)
+  assert.doesNotMatch(unknownOnly, /格式\/白名单/, 'unknown 不许说成格式拒绝')
+  assert.doesNotMatch(unknownOnly, /register --path/, 'unknown 不带完整登记说明')
+  assert.doesNotMatch(unknownOnly, /语义验收：/, 'unknown 不带完整验收说明')
+  // 缺少分类信息：不得按旧口径把 denied 全算成已确认高风险。
   const both = turnReminderText({ denied: 1, unknown: 1 })
-  assert.match(both, /1 条高风险命令被拒/)
-  assert.match(both, /没有一次走受控入口/)
+  assert.match(both, /缺少分类信息/)
   assert.match(both, /需人工判断/)
+  assert.match(both, /放行不等于执行/)
+  assert.doesNotMatch(both, /1 条高风险命令被拒/, '缺失分类不可说高风险')
+  assert.doesNotMatch(both, /格式\/白名单/, '缺失分类不可说格式')
+  assert.doesNotMatch(both, /没有一次走受控入口/)
+})
+
+test('轮末提醒：缺失/未识别类别不冒充高风险或格式；已知混合分类分别计数', () => {
+  const missing = turnReminderText({ denied: 2, deniedClasses: { 'direct-remote': 1 } })
+  assert.match(missing, /1 条高风险命令被拒/)
+  assert.match(missing, /另有 1 条被拒命令缺少分类信息/)
+  assert.doesNotMatch(missing, /格式\/白名单/, '缺失的 1 条不可算格式')
+  const unknownClass = turnReminderText({ denied: 2, deniedClasses: { 'weird-class': 1 } })
+  assert.match(unknownClass, /未识别类别/)
+  assert.match(unknownClass, /weird-class/)
+  assert.match(unknownClass, /需人工判断/)
+  assert.doesNotMatch(unknownClass, /高风险命令被拒/)
+  assert.doesNotMatch(unknownClass, /格式\/白名单/)
+  const mixedUnknownClass = turnReminderText({ denied: 3, deniedClasses: { 'direct-power-on': 1, 'new-class': 2 } })
+  assert.match(mixedUnknownClass, /1 条高风险命令被拒/)
+  assert.match(mixedUnknownClass, /另有 2 条被拒命令属于未识别类别/)
+  assert.doesNotMatch(mixedUnknownClass, /格式\/白名单/)
+  const emptyClasses = turnReminderText({ denied: 1, deniedClasses: null })
+  assert.match(emptyClasses, /缺少分类信息/)
+  assert.doesNotMatch(emptyClasses, /高风险命令被拒/)
+  assert.doesNotMatch(emptyClasses, /格式\/白名单/)
+})
+
+test('轮末提醒：格式拒绝只给简短准确提示，确认高风险才带完整登记/验收说明', () => {
+  const formatOnly = turnReminderText({ denied: 2, unknown: 0, controlled: 0, deniedClasses: { 'composite-unlisted': 2 } })
+  assert.match(formatOnly, /格式\/白名单/)
+  assert.match(formatOnly, /高风险守卫没有放松/)
+  assert.match(formatOnly, /放行不等于执行/)
+  assert.match(formatOnly, /需人工判断/)
+  assert.doesNotMatch(formatOnly, /高风险命令被拒/)
+  assert.doesNotMatch(formatOnly, /register --path/, '格式拒绝不带完整登记说明')
+  assert.doesNotMatch(formatOnly, /语义验收：/, '格式拒绝不带完整验收说明')
+  const confirmed = turnReminderText({ denied: 1, deniedClasses: { 'direct-remote': 1 } })
+  assert.match(confirmed, /register --path/, '确认高风险保留完整登记说明')
+  assert.match(confirmed, /语义验收：/)
+  assert.match(confirmed, /启动≠训练成功/)
+  assert.match(confirmed, /登记不等于已验证/)
+  const mixed = turnReminderText({
+    denied: 2,
+    unknown: 1,
+    deniedClasses: { 'direct-power-on': 1, 'composite-unlisted': 1 },
+  })
+  assert.match(mixed, /1 条高风险命令被拒/)
+  assert.match(mixed, /另有 1 条只是格式\/白名单拒绝/)
+  assert.match(mixed, /需人工判断/)
+  assert.match(mixed, /register --path/, '混合里有确认高风险仍附完整说明')
+  assert.match(mixed, /语义验收：/)
+})
+
+test('拒绝类别分组：只有直接开机/远端/自写启动脚本算确认高风险，结构拒绝归格式', () => {
+  assert.deepEqual([...CONFIRMED_HIGH_RISK_CLASSES], ['direct-power-on', 'direct-remote', 'topic-launch-script'])
+  for (const klass of ['composite-unlisted', 'composite-entry', 'composite-substitution', 'script-block', 'redirect-unprovable']) {
+    assert.ok(FORMAT_REJECT_CLASSES.includes(klass), `${klass} 应归格式拒绝`)
+    const reminder = turnReminderText({ denied: 1, deniedClasses: { [klass]: 1 } })
+    assert.match(reminder, /格式\/白名单/)
+    assert.doesNotMatch(reminder, /高风险命令被拒/)
+  }
+})
+
+test('轮末 unknown 计数豁免：仅纯单条 pwd / git rev-parse --verify HEAD / git status 形状', () => {
+  // classify 与放行结果保持不变（仍为 unknown 放行），豁免只服务计数。
+  const routine = [
+    'pwd',
+    '  pwd  ',
+    'git rev-parse --verify HEAD',
+    'git --no-optional-locks status --short --branch',
+    'git --no-optional-locks  status --short --branch',
+    'git --no-optional-locks status --short --branch --',
+    'git --no-optional-locks status --short --branch -- install/agent-instruction-filter',
+    'git --no-optional-locks status --short --branch -- install/agent-instruction-filter install/dsh-tool-catalog install/dsh-framework-repair install/dsh-goal-observer',
+  ]
+  for (const command of routine) {
+    assert.equal(isRoutineUnknownCommand(command), true, `应豁免：${command}`)
+    const verdict = classify(command)
+    assert.equal(verdict.allow, true, `放行结果不变：${command}`)
+    assert.equal(verdict.klass, 'unknown', `分类不变：${command}`)
+  }
+  const rejected = [
+    '',
+    'pwd $HOME',
+    'pwd $(Get-Date)',
+    'pwd `hostname`',
+    'pwd > out.txt',
+    'pwd 2>&1',
+    'pwd && Get-Date',
+    'pwd; Get-Date',
+    'pwd & ssh host',
+    'pwd | Out-File x',
+    'pwd\nGet-Date',
+    'pwd\n',
+    'git rev-parse --verify HEAD^{commit}',
+    'git rev-parse --verify HEAD~1',
+    'git rev-parse --verify "HEAD"',
+    "git rev-parse --verify 'HEAD'",
+    'git rev-parse --verify $HEAD',
+    'git rev-parse --verify HEAD > x',
+    'git rev-parse --verify HEAD; ssh host',
+    'git rev-parse --verify HEAD && git status',
+    'git status --short --branch',
+    'git --no-optional-locks status',
+    'git --no-optional-locks status --short --branch -- "install/x"',
+    "git --no-optional-locks status --short --branch -- 'install/x'",
+    'git --no-optional-locks status --short --branch -- $dir',
+    'git --no-optional-locks status --short --branch -- install/$name',
+    'git --no-optional-locks status --short --branch -- install/x*',
+    'git --no-optional-locks status --short --branch -- ../outside',
+    'git --no-optional-locks status --short --branch -- /abs/path',
+    'git --no-optional-locks status --short --branch -- install\\x',
+    'git --no-optional-locks status --short --branch -- install/x;ssh host',
+    'git --no-optional-locks status --short --branch | cat',
+    'git --no-optional-locks status --short --branch && ssh host',
+    'git --no-optional-locks status --short --branch > out.txt',
+    'git --no-optional-locks status --short --branch\n-- install/x',
+    'git --no-optional-locks status --short --branch install/x',
+    'python -X utf8 -B temp/read_subsession.py x',
+    'git ls-remote --symref https://example.invalid/repo.git HEAD',
+  ]
+  for (const command of rejected) {
+    assert.equal(isRoutineUnknownCommand(command), false, `不该豁免：${JSON.stringify(command)}`)
+  }
 })
 
 // 2026-12-02（§15.6 同批）：真实 ledger 里的 composite-unlisted 是**格式/白名单**拒绝，不是确认高风险动作。

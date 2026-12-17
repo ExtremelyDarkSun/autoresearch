@@ -1,7 +1,7 @@
-// GENERATED-BY: session-d235e57c (2026-11-21)
+// GENERATED-BY: archive-author-02 (2026-11-21)
 // LAST-EDIT: session-<UUID> 的接管子会话 (DSH agent, 2026-11-27 18:3x +08:00)。新增 parent-gone 四例（授权拒绝 / 超时 / 同key与新代际拦截 / 活父对照），夹具加 parentGone 与 drainReject。
 // PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话 (2026-11-27 15:5x +08:00)。夹具的 leak 改成「模型真的看到白名单外工具」；新增注册表多出插件/全新工具、缺 read、工具面缺件三条回归。
-// PREVIOUS-LAST-EDIT: session-d235e57c (2026-11-21 19:37 +08:00)
+// PREVIOUS-LAST-EDIT: archive-author-02 (2026-11-21 19:37 +08:00)
 // PURPOSE: 离线验证原生continuable适配器的生命周期、隔离与事件边界，含固定身份（sticky）模式。
 // ORIGIN: continuable.mjs公开接口。
 // CUMULATIVE-DELTA: 2026-11-27（parent-gone 停止语义）：新增四例——①父不在册且 interrupt/drain 授权拒绝 ⇒ disposeParent 必须回传 DISPOSE_UNCONFIRMED、留墓碑、不写 stoppedAt、不报已退休；②同 key 与同 scope 新代际（含同 sessionId 新实例）都不得建新 child；③drain 永不返回（超时）同样不得当已停；④活父 + drain 失败对照，原因不得归成 parent-gone。夹具新增 parentGone / drainReject 两个开关，旧 212 例语义不变。 此前（2026-11-27）：夹具的 `leak` 改成「模型请求真的带上白名单外工具」（注册表多一个名字不等于可调用）；新增三条回归 —— 注册表多出 `tool_catalog_gap` / `tool_catalog_scaffold` 与一个全新工具名时子会话照常跑、这些名字在 `registryTools` 可见但不在模型工具表里且 guard 拒绝执行、`read` 仍可执行；缺 `read` 拒；工具面缺 `guard` 时 fail closed。 此前：2026-11-21 19:37：新增sticky固定身份用例（轮数/字符预算不换、路由键序不换、真实路由变化拒绝、timeout与cancel确认停止后同childId续接、未确认停止拒绝并发与换新、停止确认只用一个总预算、BUSY不退休运行中身份、换代与父销毁仍清理、错误code与reason非空、dispose报告）；旧模式用例逐条保留，行为不变。

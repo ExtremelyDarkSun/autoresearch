@@ -1,4 +1,4 @@
-# GENERATED-BY: DSH subagent（parent session-61297eb7，align-r281-clean-repro）
+# GENERATED-BY: DSH subagent（parent archive-author-13，align-r281-clean-repro）
 # LAST-EDIT: 2026-12-12（通用无专题指令包：{topic} 义务 defer、tail 只取末尾 N、complete 不冒充 deferred）
 # PURPOSE: 定点测试 `kernel/autoresearch/context.py` 的通用指令包接口：`research.py instructions`
 #          在**不绑定专题**时必须成功，并在 `deferred` 里明确声明专题专属义务（R10/R11）；

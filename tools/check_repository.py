@@ -1,8 +1,8 @@
 # GENERATED-BY: portable extraction / repository bootstrap, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-11 +08:00
+# LAST-EDIT: 2026-12-17 Also inspect short attribution IDs and escaped separators. Previous: 2026-12-11 +08:00
 # PURPOSE: Portable project entrypoint or verification.
 # ORIGIN: none
-# CUMULATIVE-DELTA: 2026-12-11 Markdown 链接提取先屏蔽 fenced/inline code，避免代码样例误报断链；PRIVATE 扫描仍读原始全文，清单/hash 仍覆盖全部 bytes。 2026-11-13 增加私人通道ID模式，防止部署通知字面量外泄。 Independent kernel and target profile integration.
+# CUMULATIVE-DELTA: Also detect exported session prefixes. Previous: 2026-12-11 Markdown 链接提取先屏蔽 fenced/inline code，避免代码样例误报断链；PRIVATE 扫描仍读原始全文，清单/hash 仍覆盖全部 bytes。 2026-11-13 增加私人通道ID模式，防止部署通知字面量外泄。 Independent kernel and target profile integration.
 """Static public-source checks. Does not import project modules or read ignored state."""
 from __future__ import annotations
 import argparse
@@ -15,8 +15,10 @@ import re
 SKIP={'.git','.local','.autoresearch','temp','__pycache__','node_modules'}
 PRIVATE=[('source workspace',re.compile(r'kaggle_competition',re.I)),
          ('live session identity',re.compile(r'session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',re.I)),
+         ('short session attribution',re.compile(r'session-[0-9a-f]{8,}(?![0-9a-f]|-[0-9a-f]{4}\b)',re.I)),
+         ('truncated session identity',re.compile(r'session-[0-9a-f]{8}-[0-9a-f]{4}\b(?!-)',re.I)),
          ('original machine names',re.compile(r'(?:008|010|176|180)机')),
-         ('private Windows layout',re.compile(r'C:[\\/](?:Users[\\/]Administrator|Program Files[\\/](?:agent|harness|feishu_CLI))',re.I)),
+         ('private Windows layout',re.compile(r'C:[\\/]+(?:Users[\\/]+Administrator|Program Files[\\/]+(?:agent|harness|feishu_CLI))',re.I)),
          ('private channel identity',re.compile(r'\b(?:oc_|ou_|on_)[0-9a-f]{32}\b',re.I)),
          ('private key',re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'))]
 TEXT={'.py','.md','.json','.jsonl','.toml','.js','.mjs','.cjs','.yml','.yaml','.ps1','.txt','.gitignore','.gitattributes'}
