@@ -1,11 +1,11 @@
 <!--
 GENERATED-BY: portable project organization
-LAST-EDIT: 2026-12-13 增加持续研究的操作入口导航。
+LAST-EDIT: 2026-12-16 人工确认研究行为版本。此前： 2026-12-13 增加持续研究的操作入口导航。
 PREVIOUS-LAST-EDIT: 2026-12-11（入口H组导航同步当前H1–H20，移除误称H8/H9非现行要求的旧说明）
 PREVIOUS-LAST-EDIT: 2026-12-10 22:45（新增「接到持续任务」段：持续任务先 get_goal、无目标才 create 再 get 核对、同任务沿用、disarmed/paused 只真人 resume、真人停止优先、缺观察者写 unknown 继续已授权本地工作；专题目标行补逐字全角 marker、分层校验与 H20 四步顺序，绑定入口不建 goal、不 resume。⛔ 未改项目组织模板、沟通规则、导航表其余行与权限边界）
 PURPOSE: 项目唯一入口及开局必须知道的沟通规则
 ORIGIN: maintained layered workspace organization, neutral extraction
-CUMULATIVE-DELTA: 2026-12-10 目标初始化入口（只加「接到持续任务」一段 + 导航行 + 本头注）：
+CUMULATIVE-DELTA: 增加逐项确认与本地配置保护。此前： 2026-12-10 目标初始化入口（只加「接到持续任务」一段 + 导航行 + 本头注）：
   持续任务先 `get_goal`；无目标才 `create_goal`（当前真人回合、以 `[观察者]` 开头）随后再 `get_goal` 核对；
   同任务沿用，不重复创建；`disarmed` / `paused` 只有真人明确要求继续才 `resume` 且不清零轮数；真人叫停优先；
   观察者缺能力或状态未知写 unknown 并继续已授权本地工作，不强制装插件、不改 profile；入口直链完整行为预期。
@@ -20,6 +20,8 @@ CUMULATIVE-DELTA: 2026-12-10 目标初始化入口（只加「接到持续任务
 本模板没有比赛结论、历史授权或实际运行状态。具体目标填入[项目说明](<PROJECT.md>)，材料留空不等于检查通过。
 新领域先执行[配置对话](<../kernel/instructions/profile_authoring.md>)。通用行为以[core 契约](<../kernel/contracts/research_core.md>)为准。目录保留历史中文名称，不表示所有领域都必须使用 Kaggle 或 AutoDL。
 
+升级框架或导入配置前，先按[研究推进入口](<../kernel/instructions/behavior_alignment.md>)逐项说明新旧行为和实际场景。只有用户本人可以选择版本。
+
 ## 接到持续任务：先核目标，再动手
 
 开始或恢复持续研究时，整份读取[研究推进入口](<../kernel/instructions/behavior_alignment.md>)。
@@ -31,7 +33,8 @@ CUMULATIVE-DELTA: 2026-12-10 目标初始化入口（只加「接到持续任务
 | 同一任务已有目标 | 沿用该目标，不重复 `create_goal`；已有普通 goal 按操作正文 `edit`，保留原任务与累计轮数；已知同专题的旧目标确有权限时同样走 `edit` 保留轮数，不因它没写规范前缀就重建、不另建新 goal 清预算 |
 | 没有目标，且当前真人任务允许 | `create_goal` 建以 `[观察者]` 开头的目标，随后再 `get_goal` 核对 id / revision / phase / 已用轮数 |
 | 已知合法且已登记的专题要建目标 | 用专题数据库生成的 objective，逐字以 `[观察者] 专题：<topic>。` 开头（全角冒号 `：` 与中文句号 `。`，不可用半角替换）；不凭任务文字猜专题 id（专题未知或未登记时不猜）、不伪造数据库目标、不自动绑定专题。本地只读生成入口是 `kernel/autoresearch/topic_objective.py`（按 workspace_root + db + topic 生成）；运行时拿不到数据库或该入口时，如实报这个能力缺口，不自己拼字符串冒充。校验是分层的：native 校验只强校 marker 与原生返回是否一致，**不代表 DB 全文校验**；准入层已另做 DB 全文与当前专题行逐字比对，以及当前事务内重算复核。有准入能力时，同一真人回合内的**顺序**是 `get_goal` →（缺则 `create_goal`）→ 再 `get_goal` 核对 → 紧接同步 `claim` / `recover`；⛔ 不跳步、⛔ 不自动代做。公开 schema1 阅读契约的本地适配属准入线，尚未部署；拿不到适配时按拒绝 JSON 如实报缺口。绑定入口不建 goal、不 resume |
-| 恢复或分叉后 `disarmed`，或目标处于 `paused` | 只有真人明确要求继续才 `resume`；不自动 resume、不清零轮数、不另建同目标绕额度 |
+| 恢复或分叉后 `active+disarmed` | 只有真人明确要求继续才按宿主允许的方式恢复。被拒则如实报告，不循环重试、不清零轮数、不重建目标绕额度 |
+| 目标处于 `paused` | 只能由用户在宿主 UI 恢复。主 Agent 只提示，不调用 `update_goal(resume)` |
 | 真人叫停 | 真人停止优先：暂停目标并停补足作业，不问也不等批准 |
 | 观察者缺能力或状态未知 | 明确反馈 unknown（不猜、不代答），继续已授权的本地工作；不强制安装插件、不改 profile |
 

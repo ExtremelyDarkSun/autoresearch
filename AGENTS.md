@@ -1,11 +1,13 @@
 <!--
 GENERATED-BY: repository creation, 2026-11-09 +08:00
-LAST-EDIT: portable framework synchronization, 2026-11-09
+LAST-EDIT: 2026-12-16 人工确认研究行为版本。此前： portable framework synchronization, 2026-11-09
 PURPOSE: 新仓库的研究行为入口与完整读取要求。
 ORIGIN: generic research and document-maintenance mechanisms
-CUMULATIVE-DELTA: 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 加入完整行为预期与迁移缺口的直接入口；保留完整读取及研究报告规则。
+CUMULATIVE-DELTA: 增加逐项确认与本地配置保护。此前： 2026-11-09 固定分层项目模板与默认初始化，保留显式bundle兼容；2026-11-09 加入完整行为预期与迁移缺口的直接入口；保留完整读取及研究报告规则。
 -->
 # 研究项目入口
+
+更新框架、导入或分享配置前，先读[行为版本确认流程](<CONTRIBUTING.md>)。先解释实际场景和新旧行为，再由用户逐项选择。观察者不能代答。
 
 本仓库提供可复用的研究机制和 agent harness 目标配置。[固定项目组织](<project/AGENTS.md>)随仓库交付；`init` 默认确定复制分层目录，不让 AI 重新设计。工作区、真实数据、结果和部署参数另建。
 

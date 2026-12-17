@@ -1,8 +1,8 @@
 # GENERATED-BY: framework behavior alignment
-# LAST-EDIT: 2026-12-13
+# LAST-EDIT: 2026-12-16 人工确认研究行为版本。此前： 2026-12-13
 # PURPOSE: 更新已有工作区的受管规则，保留本地修改和研究文件。
 # ORIGIN: project_layout._plan / _render，复用安装时的确定性路径改写。
-# CUMULATIVE-DELTA: 首版。默认只读。显式 apply 后备份旧字节，拒绝冲突与路径越界。
+# CUMULATIVE-DELTA: 增加逐项确认与本地配置保护。此前： 首版。默认只读。显式 apply 后备份旧字节，拒绝冲突与路径越界。
 """Upgrade managed instructions only. Never installs Host plugins or changes topic state."""
 from __future__ import annotations
 
@@ -99,6 +99,16 @@ def upgrade(workspace, *, framework=ROOT, apply=False, install_entry=False):
               'changes': [rel for rel, *_ in changes], 'conflicts': conflicts, 'unchanged': len(unchanged),
               'host_loaded': 'unverified', 'research_files_modified': False}
     # 整批冲突先拒绝，不改清单、不建备份、不写任何受管文件。
+    if changes or conflicts:
+        # 只列候选，不推断用户的选择。冲突项仍由原逻辑整批拒绝。
+        result['behavior_review'] = {
+            'guide': 'CONTRIBUTING.md',
+            'human_confirmation': 'not_verified',
+            'instruction': '按研究场景比较本地行为与候选行为。请用户逐项决定。不要让观察者代答。',
+            'files': [{'path': rel, 'before': digest(old) if old is not None else None,
+                       'candidate': digest(data)} for rel, old, data, _ in changes],
+            'local_conflicts': list(conflicts),
+        }
     if conflicts or not apply or not changes:
         return result
     # CAS 再核一次全部改前字节。检测到并发写则整批拒绝。
@@ -147,7 +157,7 @@ def upgrade(workspace, *, framework=ROOT, apply=False, install_entry=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace', required=True)
-    parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--apply', action='store_true', help='仅在用户逐项确认行为且允许写入后使用。参数本身不是授权。')
     parser.add_argument('--install-entry', action='store_true', help='保留本地根入口原字节，只追加唯一行为指引链接')
     args = parser.parse_args(argv)
     try:

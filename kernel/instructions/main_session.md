@@ -1,10 +1,10 @@
 <!--
 GENERATED-BY: DSH agent
-LAST-EDIT: 2026-12-13 接入研究推进入口，明确真实工具和缺能力边界。
+LAST-EDIT: 2026-12-16（R001）：phase=paused 的 goal 只能由用户在宿主 UI 恢复，主 agent 不调用 update_goal(resume)，只提示用户；active+disarmed 仍在真人要求继续时按宿主允许方式 resume。此前 2026-12-13 接入研究推进入口，明确真实工具和缺能力边界。
 PREVIOUS-LAST-EDIT: 2026-12-10 22:46（第 1 节补「持续任务先 get_goal」最小动作序列：无目标才 create、随后 get 核对、同任务沿用、disarmed/paused 只真人 resume、停止优先、缺观察者写 unknown 继续已授权工作；专题目标段补逐字全角 marker、native/准入分层与 H20 四步顺序，绑定入口不建 goal、不 resume。⛔ 未改第 2–5 节的分工、故障停止、交付与兼容入口，也未改领域配置入口）
 PURPOSE: 主负责人使用通用 core 的入口指令。
 ORIGIN: 最新通用研究 core 与原主会话指令。
-CUMULATIVE-DELTA: 2026-12-10 目标初始化入口（只加第 1 节一段 + 本头注）：持续任务先 `get_goal`；无目标才
+CUMULATIVE-DELTA: 2026-12-16 R001：paused 只能由用户宿主 UI 恢复（主 agent 不调用 update_goal(resume)，只提示）；active+disarmed 仍在真人要求继续时按宿主允许方式 resume。 2026-12-10 目标初始化入口（只加第 1 节一段 + 本头注）：持续任务先 `get_goal`；无目标才
   `create_goal`（当前真人回合、以 `[观察者]` 开头）随后再 `get_goal` 核对；同任务沿用、不重复创建；
   `disarmed` / `paused` 只有真人明确要求继续才 `resume` 且不清零轮数；真人叫停优先；观察者缺能力或状态未知
   写 unknown 并继续已授权本地工作，不强制装插件、不改 profile；直链完整行为预期而非只指向操作文档。
@@ -37,8 +37,8 @@ CUMULATIVE-DELTA: 2026-12-10 目标初始化入口（只加第 1 节一段 + 本
 
 用户要求的是要持续推进的任务（不是问一句事实）时，第 1 步先 `get_goal`，再决定动作：
 同一任务已有目标就沿用，不重复 `create_goal`；没有目标且当前真人任务允许时 `create_goal` 建以 `[观察者]` 开头的目标，
-随后用 `get_goal` 核对 id / revision / phase / 已用轮数；恢复或分叉后的 `disarmed`、或已 `paused` 的目标，
-只有真人明确要求继续才 `resume`，不自动 resume、不清零轮数、不另建同目标绕额度；真人叫停优先，暂停目标并停补足作业。
+随后用 `get_goal` 核对 id / revision / phase / 已用轮数；恢复或分叉后 `active+disarmed` 的目标在真人明确要求继续时才按宿主允许的方式 `resume`；
+**`phase=paused` 的 goal 只能由用户在宿主 UI 恢复**，主 agent 不调用 `update_goal(resume)`，只提示用户；两者都不自动 resume、不清零轮数、不另建同目标绕额度；真人叫停优先，暂停目标并停补足作业。
 已知合法且已登记的专题要建目标时，用专题数据库生成的 objective，逐字以 `[观察者] 专题：<topic>。` 开头（全角冒号 `：` 与中文句号 `。`，不可用半角替换）；
 不凭任务文字猜专题 id（专题未知或未登记时不猜）、不伪造数据库目标、不自动绑定专题。本地只读生成入口是 `kernel/autoresearch/topic_objective.py`（按 workspace_root + db + topic 生成）；
 运行时拿不到数据库或该入口时，如实报这个能力缺口，不自己拼字符串冒充。校验是分层的：native 校验只强校精确 marker 与 native 返回是否与最新 `goal/change` 一致，

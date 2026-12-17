@@ -1,8 +1,8 @@
 # GENERATED-BY: framework behavior alignment
-# LAST-EDIT: 2026-12-13
+# LAST-EDIT: 2026-12-16 人工确认研究行为版本。此前： 2026-12-13
 # PURPOSE: 验证升级不会覆盖本地入口、研究数据或宿主设置。
 # ORIGIN: tools/upgrade_workspace.py 的升级边界。
-# CUMULATIVE-DELTA: 首版。使用真实模板和隔离临时工作区。
+# CUMULATIVE-DELTA: 增加逐项确认与本地配置保护。此前： 首版。使用真实模板和隔离临时工作区。
 import hashlib
 import os
 import json
@@ -24,6 +24,12 @@ class WorkspaceUpgradeTests(unittest.TestCase):
         self.entry = self.root / 'AGENTS.md'
         self.manifest = self.root / '.autoresearch/layout-manifest.json'
 
+    def test_behavior_review_reaches_new_workspace(self):
+        guide = (self.root / 'AutoDL实验/框架/instructions/behavior_alignment.md').read_text(encoding='utf8')
+        for phrase in ('观察者不能代答', '用户本人逐项选择', '只能由用户在宿主 UI 恢复', 'mechanical_only', 'host_attested'):
+            self.assertIn(phrase, guide)
+        self.assertIn('active+disarmed', self.entry.read_text(encoding='utf8'))
+
     def stale_entry(self):
         self.entry.write_bytes(b'# Older managed entry\n')
         manifest = json.loads(self.manifest.read_bytes())
@@ -42,6 +48,10 @@ class WorkspaceUpgradeTests(unittest.TestCase):
         result = upgrade(self.root)
         self.assertTrue(result['ok'])
         self.assertIn('AGENTS.md', result['changes'])
+        review = result['behavior_review']
+        self.assertEqual(review['human_confirmation'], 'not_verified')
+        self.assertEqual(review['files'][0]['before'], hashlib.sha256(self.entry.read_bytes()).hexdigest())
+        self.assertTrue((ROOT / review['guide']).is_file())
         self.assertFalse(result['applied'])
         self.assertEqual(before, self.snapshot())
 
@@ -50,6 +60,7 @@ class WorkspaceUpgradeTests(unittest.TestCase):
         before = self.snapshot()
         result = upgrade(self.root, apply=True)
         self.assertEqual(result['conflicts'], ['AGENTS.md'])
+        self.assertEqual(result['behavior_review']['local_conflicts'], ['AGENTS.md'])
         self.assertFalse(result['applied'])
         self.assertEqual(before, self.snapshot())
 
