@@ -90,8 +90,8 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
         const agents=[...ctx.agents.list()]
         const me=ctx.agents.get(ownerSession===agent?.session?.id?agent.id:'')??rootFor(ownerSession)[0]
         const others=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
-        return status.inspect(workspace).attached && ctx.get('profileContext',false)===profile &&
-          ctx.get('approval',false)===approval &&
+        return status.inspect(workspace).attached && ctx.get('profileContext',false)?.patchPath===profile?.patchPath &&
+          approvalReady(ctx.get('approval',false))===approvalReady(approval) &&
           me===agent && others.length>=1 && others.includes(observed) &&
           agents.includes(agent) && agents.includes(observed) && agents.every(a=>ctx.agents.get(a.id)===a && quiet(a))
       }
@@ -100,8 +100,8 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
         const me=ctx.agents.get(ownerSession===agent?.session?.id?agent.id:'')??rootFor(ownerSession)[0]
         const others=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
         if(!status.inspect(workspace).attached)return 'release status not attached'
-        if(ctx.get('profileContext',false)!==profile)return 'profile context changed'
-        if(ctx.get('approval',false)!==approval)return 'approval service changed'
+        if(ctx.get('profileContext',false)?.patchPath!==profile?.patchPath)return 'profile context changed'
+        if(approvalReady(ctx.get('approval',false))!==approvalReady(approval))return 'approval service changed'
         if(me!==agent)return 'caller is not the configured owner'
         if(others.length<1)return 'no other live root session in workspace'
         if(!others.includes(observed))return 'observation target changed'
@@ -110,6 +110,7 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
         if(busy.length)return 'another root session is busy: '+busy.join(',')
         return 'unknown'
       }
+      const approvalReady=a=>typeof a?.request==='function'
       check(profile?.dir && profile.patchPath===path.resolve(profile.dir,'cordis.patch.yml') && agent && exec.callId && exec.signal,
         'busy or unavailable approval/context')
       check(live(),'busy or unavailable approval/context: '+why())

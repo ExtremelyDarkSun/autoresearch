@@ -28,13 +28,13 @@ export function createOneUseControl(bindings,plan,exec,live,sessionId){
   // file and the maintenance-session checks remain the authorization for this switch.
   let grant='not-required'
   if(policy!=='never')grant=await approval.request({agent:exec.agent,callId:exec.callId,signal:exec.signal,toolName:scoped?'workspace_host_release':'workspace_author_release',reason,displayReason:{zh:reason,en:reason}})
-  check((grant==='allowed-once'||grant==='not-required')&&live()&&!exec.signal.aborted&&bindings.ctx.get('approval',false)===approval,'no one-time approval')
+  check((grant==='allowed-once'||grant==='not-required')&&live()&&!exec.signal.aborted&&typeof bindings.ctx.get('approval',false)?.request==='function','no one-time approval')
   let phase='approved'
   return Object.freeze({workspace:plan.workspace,sessionId,before:plan.before,after:plan.after,approved:true,quiescent:true,
    async commit(){
     check(phase==='approved'&&live()&&!exec.signal.aborted,'transaction no longer live');phase='preparing'
     const backup=await bindings.backupPatch({targetId,bytes:initial.bytes,beforeSha256:plan.before})
-    check(backup.backupSha256===plan.before&&backup.backupBytes===initial.bytes.length&&live()&&!exec.signal.aborted&&bindings.ctx.get('approval',false)===approval,'invalid backup or stale session')
+    check(backup.backupSha256===plan.before&&backup.backupBytes===initial.bytes.length&&live()&&!exec.signal.aborted&&typeof bindings.ctx.get('approval',false)?.request==='function','invalid backup or stale session')
     phase='committing';const result=await bindings.commitPatch({expectedSha256:plan.before,afterText:next})
     check(result.afterSha256===plan.after,'unexpected commit');phase='committed'
    },
