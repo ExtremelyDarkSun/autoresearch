@@ -82,6 +82,10 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
       const otherRoots=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
       const [observed]=role(target)?otherRoots.slice(0,1):rootFor(target)  // 角色模式：取第一个其它根会话作观察目标，全部其它会话仍须空闲
       check(!role(target)||otherRoots.length>=1,'invalid observation target')
+      // 每个条件单独报错，出问题能一眼看出是哪一条挡住，不用猜。
+      // 静默条件：只有「本工作区的根会话」必须空闲——正在跑的子会话不阻塞换版（换的是它们下次重载时才生效的入口）。
+      const quiet=a=>a===agent || a.status==='idle' ||
+        a.session?.header?.origin==='subagent' || Boolean(a.session?.header?.parentSession)
       const live=()=>{
         const agents=[...ctx.agents.list()]
         const me=ctx.agents.get(ownerSession===agent?.session?.id?agent.id:'')??rootFor(ownerSession)[0]
@@ -89,9 +93,26 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
         return status.inspect(workspace).attached && ctx.get('profileContext',false)===profile &&
           ctx.get('approval',false)===approval &&
           me===agent && others.length>=1 && others.includes(observed) &&
-          agents.includes(agent) && agents.includes(observed) && agents.every(a=>ctx.agents.get(a.id)===a && (a===agent || a.status==='idle'))
+          agents.includes(agent) && agents.includes(observed) && agents.every(a=>ctx.agents.get(a.id)===a && quiet(a))
       }
-      check(profile?.dir && profile.patchPath===path.resolve(profile.dir,'cordis.patch.yml') && agent && exec.callId && exec.signal && live(),'busy or unavailable approval/context')
+      const why=()=>{
+        const agents=[...ctx.agents.list()]
+        const me=ctx.agents.get(ownerSession===agent?.session?.id?agent.id:'')??rootFor(ownerSession)[0]
+        const others=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
+        if(!status.inspect(workspace).attached)return 'release status not attached'
+        if(ctx.get('profileContext',false)!==profile)return 'profile context changed'
+        if(ctx.get('approval',false)!==approval)return 'approval service changed'
+        if(me!==agent)return 'caller is not the configured owner'
+        if(others.length<1)return 'no other live root session in workspace'
+        if(!others.includes(observed))return 'observation target changed'
+        if(!agents.includes(agent)||!agents.includes(observed))return 'agent detached'
+        const busy=agents.filter(a=>!(ctx.agents.get(a.id)===a&&quiet(a))).map(a=>a.session?.header?.origin??'agent')
+        if(busy.length)return 'another root session is busy: '+busy.join(',')
+        return 'unknown'
+      }
+      check(profile?.dir && profile.patchPath===path.resolve(profile.dir,'cordis.patch.yml') && agent && exec.callId && exec.signal,
+        'busy or unavailable approval/context')
+      check(live(),'busy or unavailable approval/context: '+why())
       const patch=await fs.lstat(profile.patchPath)
       check(patch.isFile() && patch.nlink===1 && await fs.realpath(profile.patchPath)===profile.patchPath,'invalid profile file')
       const boot=await b.resolveAppBoot()
