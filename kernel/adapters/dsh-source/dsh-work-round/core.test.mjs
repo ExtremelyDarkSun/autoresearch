@@ -15,7 +15,7 @@ import os from 'node:os'
 import {
   ACTIONS, EVIDENCE_FORBIDDEN_KEYS, FORBIDDEN_KEYS,
   ackLedgerKey, ackRejectionOf, bareSessionId, blockingPending, buildAttestation, checkWorklineSwitch, deriveWorklineBinding,
-  detectOverallCoverage, evidenceBytes, finishGate, isIncrementalNoShrinkError, locateFinishBoundary,
+  detectOverallCoverage, evidenceBytes, finishGate, hostRecordFileName, isIncrementalNoShrinkError, locateFinishBoundary,
   makeStatFile, normalizeEvidenceItem, normalizeIncrementalOutcome, normalizeRequest, parsePythonEnvelope,
   pendingFromStatus, pythonArgv, readFacts, reconcileRoundFromStatus, requireFinishPending, requireRoundId, sha256Text,
   signHostAttestedEntry, verifyAttestation, verifyEvidence, verifyHostAttestedEntry, verifyIncrementalCoverage,
@@ -292,6 +292,14 @@ test('工作线换标签防护：同 session 同 exp 不许换线，跨 exp 需 
 test('Python argv 固定化：无 shell、无拼接、可选参数顺序稳定（含 @证据文件 / pause / resume）', () => {
   assert.deepEqual(pythonArgv('begin', { exp: 'e1', sessionId: 's1', workline: 'w1', planPath: 'C:/p/plan.md', objective: 'o', criterions: ['c1', 'c2'] }),
     ['begin', '--exp', 'e1', '--session', 's1', '--workline', 'w1', '--plan', 'C:/p/plan.md', '--objective', 'o', '--criterion', 'c1', '--criterion', 'c2'])
+  assert.deepEqual(pythonArgv('begin', { exp: 'e1', sessionId: 's1', workline: 'w1', workType: 'framework_repair', objective: 'o', criterions: ['c1'] }),
+    ['begin', '--exp', 'e1', '--session', 's1', '--workline', 'w1', '--work-type', 'framework_repair', '--objective', 'o', '--criterion', 'c1'])
+  assert.equal(normalizeRequest('begin', { exp: 'e1', workline: 'w1', work_type: 'framework_repair', objective: 'o', criterion: ['c1'] }).workType, 'framework_repair')
+  assert.equal(normalizeRequest('begin', { exp: 'e1', workline: 'w1', objective: 'o', criterion: ['c1'] }).workType, undefined)
+  assert.throws(() => normalizeRequest('begin', { exp: 'e1', workline: 'w1', work_type: 'nope', objective: 'o', criterion: ['c1'] }),
+    error => error.code === 'WORK_ROUND_INPUT_WORK_TYPE')
+  assert.throws(() => normalizeRequest('status', { exp: 'e1', work_type: 'research' }),
+    error => error.code === 'WORK_ROUND_INPUT_WORK_TYPE')
   assert.deepEqual(pythonArgv('finish', { exp: 'e1', sessionId: 's1', roundId: 'r1', verdict: 'success', evidencePath: 'C:/e.json', summary: 'a; rm -rf /' }),
     ['finish', '--exp', 'e1', '--session', 's1', '--round-id', 'r1', '--verdict', 'success', '--evidence', '@C:/e.json', '--summary', 'a; rm -rf /', '--compaction-policy', 'required'])
   assert.deepEqual(pythonArgv('pause', { exp: 'e1', sessionId: 's1', roundId: 'r1', reason: '等审批', blocker: '外部' }),
@@ -379,4 +387,24 @@ test('与 Python status 对账：只有逐字段匹配 + acked_at + ack_trust=hm
   // 账本键：session + round，不跨会话
   assert.equal(ackLedgerKey('session-s1', 'r1'), 'session-s1\nr1')
   assert.notEqual(ackLedgerKey('session-s1', 'r1'), ackLedgerKey('session-s2', 'r1'))
+})
+
+test('宿主证据文件名：判据原文含 Windows 非法字符也不进文件名，且确定可重试、不同判据不撞名', () => {
+  const real = '5 秒快速链与 30 秒昂贵参考实现：六阶段预算与累计截断、接受条件为合法回放+峰值≤48+长度=|V|、昂贵参考从初始提案独立起跑'
+  const callId = 'call_00_LRG834LD7L2r33YWwhCt5553'
+  const name = hostRecordFileName(real, callId)
+  assert.match(name, /^ev-[0-9a-f]{16}-call_00_LRG834LD7L2r33YWwhCt5553\.host\.json$/)
+  assert.equal(hostRecordFileName(real, callId), name, '同一判据 + 调用 id 必须得到同一文件名（重试幂等）')
+  assert.ok(name.length <= 96, '判据再长也不顶到文件名上限')
+  assert.ok(!/[<>:"/\\|?*\u0000-\u001f]/.test(name), 'Windows 非法字符不得进入文件名')
+  // 只在非法字符上不同的两条判据仍不得撞名（哈希取自判据原文）
+  const a = hostRecordFileName('长度=|V|', callId)
+  const b = hostRecordFileName('长度=?V?', callId)
+  assert.notEqual(a, b)
+  // 同一判据的不同调用 id 仍可区分；非法 call id 被安全替换
+  assert.notEqual(hostRecordFileName(real, 'call-a'), hostRecordFileName(real, 'call-b'))
+  assert.match(hostRecordFileName(real, 'call/../x'), /^ev-[0-9a-f]{16}-call_\.\._x\.host\.json$/)
+  // 实际落盘路径长度（真实 round 目录形状）保持在 Windows 260 以内
+  const example = `C:/Users/example/AppData/Local/Temp/ws/temp/work_round/evidence/santa-2026-value-set-search/round-ce36a3a906d696ff/${name}`
+  assert.ok(example.length < 260, `完整路径长度 ${example.length} 不得超过 260`)
 })

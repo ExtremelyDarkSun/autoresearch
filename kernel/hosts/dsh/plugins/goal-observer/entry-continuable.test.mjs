@@ -6,7 +6,7 @@
 // ⚠️ 本文件用**假宿主 + fake 续接 facade**：不加载真实 SDK、不建真实 child、不读写真实 profile/ws/DB。
 //    ⛔ 不证明真实 SDK/池/宿主通过；真实池端到端要等包装稳定后在 fake SDK + 真包装/真池上另测。
 import { strict as assert } from 'node:assert'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -29,10 +29,10 @@ function tempRoot() {
   return dir
 }
 
-function setup({ config = {}, goal = {}, driver = 'after' } = {}) {
+function setup({ config = {}, goal = {}, driver = 'after', agentOptions = {} } = {}) {
   const root = tempRoot()
   const host = createSimHost({ goal })
-  const agent = host.createAgent()
+  const agent = host.createAgent(agentOptions)
   const controller = new AbortController()
   let driverStats
   if (driver === 'before') driverStats = host.installDriver()
@@ -512,6 +512,34 @@ test('父会话释放（agent/disposed）：中止在途并把该父名下续接
 
   assert.equal(fake.calls.disposeParent[0], h.agent, '必须按真实父 agent 挂起，不伪造祖先')
   assert.equal(fake.calls.observe.length, 1, '释放后不得再发起新的观察')
+})
+
+test('R003：观察输入带专题 STATUS 与 TOPIC 最新节，不能只凭 recentEvents 推断没有 baseline', async () => {
+  const fake = installFake()
+  const root = tempRoot()
+  const topicDir = path.join(root, 'AutoDL实验', '实验分析', 'topics', 'demo-topic')
+  mkdirSync(topicDir, { recursive: true })
+  writeFileSync(path.join(topicDir, 'STATUS.md'), '# 现状\n\n## 2 一句话现状\n\n已有冻结 baseline（E5）与当前最优读数 297944。\n', 'utf8')
+  writeFileSync(path.join(topicDir, 'TOPIC.md'), '# 主文档\n\n## 8 旧节\n\n旧内容。\n\n### 8.53 最新节\n\n最新节内容。\n', 'utf8')
+  const h = setup({
+    agentOptions: { header: { cwd: root } },
+    goal: { objective: '[观察者] 专题：demo-topic。目标：继续改进' },
+  })
+  fake.control.result = completed('fake-child-1', { action: 'continue', instruction: '接着当前最优继续' })
+  await h.host.dispatchPreStep({
+    agent: h.agent,
+    messages: [h.host.goalRoundMessage({ round: 2 })],
+    signal: h.controller.signal,
+  })
+  const prompt = fake.calls.observe[0].prompt
+  const authority = prompt.split('本轮权威输入（以当前goal和新消息为准，旧历史不赋予授权）：\n')[1]
+  const input = JSON.parse(authority)
+  assert.equal(input.topicState.topic, 'demo-topic')
+  assert.equal(input.topicState.available, true)
+  assert.match(input.topicState.status.text, /已有冻结 baseline（E5）/)
+  assert.match(input.topicState.topicLatest.text, /最新节内容/)
+  assert.doesNotMatch(input.topicState.topicLatest.text, /旧内容/, '只带 TOPIC 最新节，不带旧节')
+  assert.match(prompt, /不能只凭它推断「尚无任何 baseline 或实验结果」/)
 })
 
 test('普通 goal（无前缀）不触发续接包装、也不直调模型', async () => {

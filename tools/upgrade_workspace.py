@@ -1,8 +1,8 @@
 # GENERATED-BY: framework behavior alignment
-# LAST-EDIT: 2026-12-16
+# LAST-EDIT: 2026-12-24 工作区内框架维护入口。此前：2026-12-16
 # PURPOSE: 更新已有工作区的受管规则，保留本地修改和研究文件；只读预览或仅回退最近一次新版成功同步。
 # ORIGIN: project_layout._plan / _render，复用安装时的确定性路径改写和布局清单。
-# CUMULATIVE-DELTA: 2026-12-16 增加受限回退、改前/改后哈希回执、严格路径校验、单件原子写与失败恢复；升级前向写入也逐件记录并可逆序恢复，缺失的已登记受管项与非文件目标先报冲突，保留入口显式保留例外；保留原升级界面。
+# CUMULATIVE-DELTA: 允许经清单核验的直属 framework 源码目录，角色与部署授权不变。此前：2026-12-16 增加受限回退、改前/改后哈希回执、严格路径校验、单件原子写与失败恢复；升级前向写入也逐件记录并可逆序恢复，缺失的已登记受管项与非文件目标先报冲突，保留入口显式保留例外；保留原升级界面。
 """Upgrade managed instructions only. Never installs Host plugins or changes topic state."""
 from __future__ import annotations
 
@@ -34,6 +34,8 @@ def inside(root, relative):
     rel = PurePosixPath(relative)
     if not relative or '\\' in relative or ':' in relative or rel.is_absolute() or '..' in rel.parts:
         raise ValueError('非法受管路径：' + relative)
+    if rel.parts and rel.parts[0].casefold() == 'framework' and (root / 'framework' / 'research.py').is_file():
+        raise ValueError('工作区受管文件不能覆盖内嵌框架源码：' + relative)
     target = root / relative
     if not target.resolve().is_relative_to(root):
         raise ValueError('受管路径越界：' + relative)

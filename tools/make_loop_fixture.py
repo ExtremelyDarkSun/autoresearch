@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import pathlib
 import subprocess
+import tempfile
 
 BUGGY = "def double(x):\n    return abs(x) * 2\n"
 FIXED = "def double(x):\n    return x * 2\n"
@@ -121,7 +122,7 @@ def build(dest: pathlib.Path) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dest", default=r"C:\Users\Administrator\AppData\Local\Temp\loop-task")
+    ap.add_argument("--dest", default=str(pathlib.Path(tempfile.gettempdir()) / "loop-task"))
     args = ap.parse_args(argv)
     info = build(pathlib.Path(args.dest))
     print(f"夹具已生成：{info['dest']}")

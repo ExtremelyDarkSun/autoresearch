@@ -1,8 +1,8 @@
 // GENERATED-BY: DSH agent (2026-11-22)
-// LAST-EDIT: DSH agent (2026-11-22)。增加操作前绑定检查。
+// LAST-EDIT: 2026-12-18 接入显式 databasePath 与已配置的 boundTopics，便携工作区不再固定读旧 topics.sqlite。
 // PURPOSE: 专题写入与可识别实验启动在执行前核对有效负责人。
 // ORIGIN: binding.mjs 的当前负责人查询。
-// CUMULATIVE-DELTA: 初版。只读与独立停机放行，不自动接手。
+// CUMULATIVE-DELTA: 支持调用方显式传入 databasePath/boundTopics；缺省保持旧库路径兼容。只读与独立停机放行，不自动接手。
 import path from 'node:path';
 import { existsSync, realpathSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -20,8 +20,8 @@ function canonical(value) {
   while (!existsSync(current)) { const parent = path.dirname(current); if (parent === current) return path.resolve(value); tail.unshift(path.basename(current)); current = parent; }
   return path.join(realpathSync(current), ...tail);
 }
-function catalog(root) {
-  const file = path.join(root, 'AutoDL实验/框架/state/topics.sqlite');
+function catalog(root, databasePath) {
+  const file = databasePath === undefined ? path.join(root, 'AutoDL实验/框架/state/topics.sqlite') : path.resolve(databasePath);
   if (!existsSync(file)) return { topics: [], experiments: [] };
   if (!inside(realpathSync(root), realpathSync(file))) throw new Error('专题数据库位于项目外。');
   const db = new DatabaseSync(file, { readOnly: true });
@@ -131,8 +131,9 @@ function classify(root, cwd, name, args, rows, experiments) {
   return { topics: [...new Set([...found].map(id => rows.find(row => row.id.toLowerCase() === id.toLowerCase())?.id || id))], launch, unknownLaunch };
 }
 /** 返回拒绝原因，undefined 表示允许。每次重新查询，不缓存负责人。 */
-export function checkTopicOperation(root, sessionId, cwd, name, args = {}) {
+export function checkTopicOperation(root, sessionId, cwd, name, args = {}, options = {}) {
   if (!['write', 'edit', 'pwsh'].includes(name)) return;
+  const databasePath = options?.databasePath;
   if (name === 'pwsh') {
     const clauses = shellClauses(args.command || '');
     const independentSafe = clauses.length && clauses.every(tokens => {
@@ -143,18 +144,22 @@ export function checkTopicOperation(root, sessionId, cwd, name, args = {}) {
     if (independentSafe) return;
   }
   try {
-    const data = catalog(root);
+    const data = catalog(root, databasePath);
     const operation = classify(root, cwd, name, args, data.topics, data.experiments);
     if (!operation.topics.length && !operation.launch) return;
     if (operation.unknownLaunch) return '专题绑定检查：无法确定本次实验归属。请先注册实验与专题的关联，再从启动入口重试。只读检查请使用 read、glob、grep。安全停机不等待绑定。';
-    const owned = new Set(boundTopics(root, sessionId).map(row => row.id));
+    const readOwned = typeof options?.boundTopics === 'function' ? options.boundTopics : boundTopics;
+    const owned = new Set(readOwned(root, sessionId).map(row => row.id));
     const missing = operation.topics.filter(topic => !owned.has(topic));
     if (!missing.length) return;
     const details = missing.map(topic => {
       const row = data.topics.find(row => row.id === topic);
       return `${topic}（${row?.leader_session_id ? '登记负责人：' + row.leader_session_id : '当前无有效负责人'}）`;
     }).join('、');
-    return `专题绑定检查：本次操作未执行。当前会话不是以下专题的有效负责人：${details}。请先执行 topic_cli.py --db AutoDL实验/框架/state/topics.sqlite show --topic <专题>。按 TOPICS_RUNBOOK.md §3 完成必读和原生 goal 检查，再执行 claim 或有依据的 recover。不要自动接管其它会话的专题。绑定成功后重试。只读查看与安全停机不要求绑定。`;
+    const databaseLabel = databasePath === undefined
+      ? 'AutoDL实验/框架/state/topics.sqlite'
+      : path.relative(root, path.resolve(databasePath)).replaceAll('\\', '/');
+    return `专题绑定检查：本次操作未执行。当前会话不是以下专题的有效负责人：${details}。请先执行 topic_cli.py --db ${databaseLabel} show --topic <专题>。按 TOPICS_RUNBOOK.md §3 完成必读和原生 goal 检查，再执行 claim 或有依据的 recover。不要自动接管其它会话的专题。绑定成功后重试。只读查看与安全停机不要求绑定。`;
   } catch (error) {
     // 库损坏不能影响普通文件维护，但明确专题目标与启动路径必须拒绝。
     const explicit = JSON.stringify(args).replaceAll('\\\\', '/').replaceAll('\\', '/');

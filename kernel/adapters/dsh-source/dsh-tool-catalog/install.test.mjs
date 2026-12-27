@@ -59,7 +59,7 @@ test('折叠 name：整段替换成单行，续行不留，其它 config 与其�
   assert.ok(lines.some((line) => line === `      name: '${NEW_ENTRY}'`), '新 name 必须是完整单行')
   assert.ok(!lines.some((line) => /^\s+Files\/agent\//.test(line)), '折叠续行必须被吃掉')
   assert.ok(lines.some((line) => line === `    - id: ${NEW_ID}`), 'id 行换新')
-  assert.equal(replacedName, '<WORKSPACE_ROOT>/install/dsh-tool-catalog/releases/old/index.js')
+  assert.equal(replacedName, 'C:/Program Files/agent/<WORKSPACE_NAME>/install/dsh-tool-catalog/releases/old/index.js')
   assert.equal(removedLines, 1, '两行折成一行 ⇒ 少一行')
   assert.equal(lines.length, linesOf(FOLDED_PATCH).length - 1)
   // 其它行逐字保留（config、其它插件、结尾空行）
@@ -82,7 +82,7 @@ test('单行 name 也能替换；前缀与后缀字节不变', () => {
 })
 
 test('name 路径归一成正斜杠（Windows 反斜杠输入也不留）', () => {
-  const windowsEntry = '<LOCAL_ROOT>\\<WORKSPACE_NAME>\\install\\dsh-tool-catalog\\releases\\abc\\index.js'
+  const windowsEntry = '<WORKSPACE_ROOT>\\install\\dsh-tool-catalog\\releases\\abc\\index.js'
   const { text } = applyUpgrade(FOLDED_PATCH, { idPrefix: 'tool-catalog', id: NEW_ID, entry: windowsEntry })
   const nameLine = linesOf(text).find((line) => /^\s*name:/.test(line))
   assert.ok(nameLine, '必须有 name 行')

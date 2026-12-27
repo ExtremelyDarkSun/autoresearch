@@ -1,16 +1,18 @@
 // GENERATED-BY: DSH agent（workspace-host 逻辑开关接线，2026-12-15 +08:00）。
-// LAST-EDIT: 2026-12-16（api.ready() 初次挂载失败后幂等回收本次部分加载的子插件与开关，旧引用失效；回收失败如实上抛；已成功加载后临时观察者冲突仍可恢复）
+// LAST-EDIT: 2026-12-26 区分按需委托、正式关联、非正式声明和按风险审阅。此前：2026-12-25 更新负责人提示，说明重复线索不续案及主会话复试条件。此前：按实时专题负责人绑定方案作者和研究轮反馈，按请求过滤回报工具。此前：2026-12-16 六组件独立只读观察。此前： 2026-12-16 独立派工跟随父请求。此前： 2026-12-16 保留外部观察者。此前： 2026-12-16（api.ready() 初次挂载失败后幂等回收本次部分加载的子插件与开关，旧引用失效；回收失败如实上抛；已成功加载后临时观察者冲突仍可恢复）
 // PURPOSE: 在独立工作区加载现有研究插件，保留父作用域的工作轮服务；可选接入指令减负入口与工具展示投影；可显式启用无需重启的逻辑开关与管理工具。
 // ORIGIN: kernel/adapters/dsh-source/dsh-work-round/index.mjs 与现有 plan-author/status-review 插件；可选模块 kaggle-context/kaggle-tool-view；switches.mjs 与 controls.mjs。
-// CUMULATIVE-DELTA: 显式根与便携绑定接线；按项目认领诊断服务；仅隔离 workRound；生命周期随封装释放；新增两个独立布尔开关（默认关），不加入组件列表，关闭时保持旧路径与旧配置等价；pluginControls=true 时提供唯一 gate（活根会话+工作区+已应用开关）、plugins 服务与 workspace_plugins 工具；默认关闭控件时与原版一致。二轮复核：观察者使用 observerEpoch，仅当该会话 goal-observer/communication/question-handoff 有效值变化时推进（无关插件、defaults 及被会话覆盖抵消的工作区变更不打断在途观察；管理监听器与公共 pluginEpoch 仍看到所有变化；drop 比较后推进；卸载清理代际并拒绝）。2026-12-16：api.ready() 在首次成功前失败时自动幂等释放本次子插件、内存开关控制器、监听与作用域服务，旧引用拒绝或失效；回收失败不吞并随初始化错误一起上抛；不触碰其它会话、持久开关文件与全局观察者；首次成功后的临时观察者冲突保持可恢复。
+// CUMULATIVE-DELTA: 2026-12-26 区分按需委托、正式关联、非正式声明和按风险审阅。此前：负责人提示区分新案、查案、补充新线索和复试登记，不改逻辑。此前：接入负责人绑定与共享反馈账本。此前：六组件按目标限定挂载与查询。此前：区分加载、解析和缓存命中。此前：区分依赖加载源、磁盘与未知状态。此前：增加只读版本核验，不将历史快照视为在线状态。此前：单独验证现存父服务、会话、组件和配置，不签发安装授权。此前： 工作区派工按父会话实时路由，保持角色隔离。此前： 独立六组件模式不接管观察者、提问桥和全局修复工具。此前： 显式根与便携绑定接线；按项目认领诊断服务；仅隔离 workRound；生命周期随封装释放；新增两个独立布尔开关（默认关），不加入组件列表，关闭时保持旧路径与旧配置等价；pluginControls=true 时提供唯一 gate（活根会话+工作区+已应用开关）、plugins 服务与 workspace_plugins 工具；默认关闭控件时与原版一致。二轮复核：观察者使用 observerEpoch，仅当该会话 goal-observer/communication/question-handoff 有效值变化时推进（无关插件、defaults 及被会话覆盖抵消的工作区变更不打断在途观察；管理监听器与公共 pluginEpoch 仍看到所有变化；drop 比较后推进；卸载清理代际并拒绝）。2026-12-16：api.ready() 在首次成功前失败时自动幂等释放本次子插件、内存开关控制器、监听与作用域服务，旧引用拒绝或失效；回收失败不吞并随初始化错误一起上抛；不触碰其它会话、持久开关文件与全局观察者；首次成功后的临时观察者冲突保持可恢复。
+import { observeDependencies, observeCoverage } from '../../dependency-observation.mjs'
 import fs from 'node:fs/promises'
 import { realpathSync, lstatSync } from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import * as workRound from '../../../../adapters/dsh-source/dsh-work-round/index.mjs'
 import * as planAuthor from '../plan-author/index.mjs'
+import {createFeedbackLedger} from '../plan-author/ledger.mjs'
 import * as statusReview from '../status-review/index.mjs'
-import { createSyncTopicBindingReader } from '../../tools/topic-binding.mjs'
+import { createTopicBindingReader, createSyncTopicBindingReader } from '../../tools/topic-binding.mjs'
 import { createSwitches, LOCKED_IDS } from './switches.mjs'
 import { createControls, isLiveWorkspaceRoot } from './controls.mjs'
 
@@ -18,6 +20,15 @@ export const name = 'workspace-host'
 export const inject = ['agents', 'subagents', 'tools']
 const COMPONENTS = Object.freeze(['plan-author', 'status-review', 'work-round'])
 const OPTIONAL = ['framework-repair', 'communication', 'tool-catalog', 'goal-observer', 'self-repair']
+// 与 DSH parentAgentOptionsForDelegation 一致：请求头整对优先，首次请求前才用创建选项。
+export function parentRoute(agent) {
+  const route = agent?.session?.requestHeader?.()?.config ?? agent?.options
+  const {provider, model} = route ?? {}
+  if (![provider,model].every(v=>typeof v==='string' && v.trim() && v.trim()===v)) {
+    throw new Error('workspace-host: 无法核实主会话当前 provider/model，不派工、不改用其他 API')
+  }
+  return {provider,model}
+}
 function observerOptions(config, root) {
   const opts = config.goalObserver
   if (!opts || Object.keys(opts).some(k => !['provider','model','rootSessionIds'].includes(k)) ||
@@ -118,7 +129,7 @@ export async function apply(ctx, config = {}) {
   const components = config.components ?? COMPONENTS
   if (!Array.isArray(components) || components.length === 0 || new Set(components).size !== components.length
     || components.some(item => !COMPONENTS.includes(item) && !OPTIONAL.includes(item))) throw new Error('workspace-host: components 必须是不重复的固定插件名称。')
-  for (const key of ['kaggleContext', 'kaggleToolView', 'pluginControls']) {
+  for (const key of ['kaggleContext', 'kaggleToolView', 'kaggleModules', 'pluginControls']) {
     if (config[key] !== undefined && typeof config[key] !== 'boolean') {
       throw new Error(`workspace-host: ${key} 必须是布尔值。`)
     }
@@ -136,7 +147,13 @@ export async function apply(ctx, config = {}) {
     const loadedRoot = await fs.realpath(new URL('../../../../../', import.meta.url))
     if (path.relative(loadedRoot, frameworkRoot) !== '') throw new Error('workspace-host: frameworkRoot mismatch for self-repair')
   }
-  if (Object.keys(config.frameworkRepair ?? {}).some(k => !['agentOptions', 'timeoutMs'].includes(k))) throw new Error('workspace-host: frameworkRepair 仅支持模型与超时配置。')
+  if (Object.keys(config.frameworkRepair ?? {}).some(k => !['agentOptions', 'timeoutMs', 'repairSandboxMode', 'extraEvidenceRoots'].includes(k))) throw new Error('workspace-host: frameworkRepair 仅支持模型、超时、repairSandboxMode 与 extraEvidenceRoots 配置。')
+  if (config.frameworkRepair?.extraEvidenceRoots !== undefined) {
+    const extra = config.frameworkRepair.extraEvidenceRoots
+    if (!Array.isArray(extra) || extra.some(root => typeof root !== 'string' || root === '' || !path.isAbsolute(root) || /[\u0000-\u001f]/.test(root))) {
+      throw new Error('workspace-host: frameworkRepair.extraEvidenceRoots 必须是绝对路径字符串数组。')
+    }
+  }
   for (const key of ['workRound', 'planAuthor', 'statusReview', 'frameworkRepair']) {
     const options = config[key]
     if (options !== undefined && (options === null || typeof options !== 'object' || Array.isArray(options))) {
@@ -152,7 +169,61 @@ export async function apply(ctx, config = {}) {
   const repair = components.includes('framework-repair') ? await import('../framework-repair/index.mjs') : null
   if (repair && !config.frameworkRepair?.agentOptions) throw new Error('workspace-host: frameworkRepair 必须指定模型。')
   const observer = components.includes('goal-observer') ? await import('../goal-observer/index.mjs') : null
-  const settings = observer ? observerOptions(config, projectRoot) : null
+  const companion = config.externalObserver !== undefined
+  if (companion && (observer || components.includes('self-repair') || ![5, 6].includes(components.length) ||
+      config.goalObserver !== undefined || config.installationNonce !== undefined || config.pluginControls !== true)) {
+    throw new Error('workspace-host: incompatible external observer scope')
+  }
+  const settings = companion ? observerOptions({...config, goalObserver: config.externalObserver}, projectRoot)
+    : observer ? observerOptions(config, projectRoot) : null
+  if (companion && settings.rootSessionIds.length !== 1) throw new Error('workspace-host: expected one external observer target')
+  // 不访问或接管旧观察者的身份和回调。没有父服务时也不启动替代者。
+  // Wait only for the existing external observer. Never create a replacement.
+  if (companion && !ctx.get('goalObserver', false)) {
+    await new Promise((resolve, reject) => {
+      let done = false, off, cancel, timer
+      const finish = error => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        off?.()
+        cancel?.()
+        if (error) reject(error)
+        else resolve()
+      }
+      const check = () => { if (ctx.get('goalObserver', false)) finish() }
+      off = ctx.on('internal/service', name => { if (name === 'goalObserver') check() })
+      cancel = ctx.on('internal/plugin', fiber => {
+        if (fiber === ctx.fiber && fiber.uid === null) finish(new Error('workspace-host: disposed while waiting for external observer'))
+      })
+      timer = setTimeout(() => finish(), 3000)
+      check()
+    })
+  }
+  const externalOwner = companion ? ctx.get('goalObserver', false) : null
+  if (companion && !externalOwner) throw new Error('workspace-host: external observer service missing')
+  const bridgeStatus = companion ? 'external' : 'registered'
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex')
+  const mountProfile = companion && ctx.get('profileContext', false)
+  const mountConfig = companion && digest(JSON.stringify(config))
+  const mountTarget = companion && settings.rootSessionIds[0]
+  const identifyPatch = bytes => {
+    // Only support an unmodified, uniquely identifiable generated fragment appended last.
+    const marker = Buffer.from('# GENERATED-BY: gen-profile-patch.mjs')
+    const i = bytes.indexOf(marker)
+    if (i < 0 || i !== bytes.lastIndexOf(marker) || (i && bytes[i-1] !== 10)) throw new Error('companion: ambiguous fragment')
+    return { profile: digest(bytes), fragment: digest(bytes.subarray(i)) }
+  }
+  const patchDigest = async () => {
+    const file = mountProfile?.patchPath
+    if (!file || !path.isAbsolute(file) || file !== path.resolve(mountProfile.dir,'cordis.patch.yml') ||
+        await fs.realpath(file) !== file) throw new Error('companion: profile mismatch')
+    const stat = await fs.lstat(file)
+    if (!stat.isFile() || stat.nlink !== 1) throw new Error('companion: unsafe profile')
+    return identifyPatch(await fs.readFile(file))
+  }
+  // 缺基线时仍允许无 profile 的独立夹具挂载，但不补签事后观察。
+  const mountPatch = mountProfile ? await patchDigest().catch(()=>null) : null
   const routed = {}
   for (const [component,key] of [['plan-author','planAuthor'],['status-review','statusReview'],['framework-repair','frameworkRepair']]) {
     if (!components.includes(component)) continue
@@ -190,13 +261,16 @@ export async function apply(ctx, config = {}) {
   const catalog = components.includes('tool-catalog') ? await import('../../../../adapters/dsh-source/dsh-tool-catalog/index.js') : null
   const registry = catalog ? (await import('./catalog.mjs')).workspaceCatalog(projectRoot,pythonExecutable) : null
   const controlsOn = config.pluginControls === true
-  const kaggleContextModule = (config.kaggleContext === true || controlsOn) ? await import('../kaggle-context/index.mjs') : null
-  const kaggleToolViewModule = (config.kaggleToolView === true || controlsOn) ? await import('../kaggle-tool-view/index.mjs') : null
+  // kaggleModules:false = 本地整体移除两个 kaggle 可选模块（不加载、不计入 installed）。
+  // 缺省保持旧行为：pluginControls:true 时仍加载，供开关按需启用。
+  const kaggleModules = config.kaggleModules !== false
+  const kaggleContextModule = kaggleModules && (config.kaggleContext === true || controlsOn) ? await import('../kaggle-context/index.mjs') : null
+  const kaggleToolViewModule = kaggleModules && (config.kaggleToolView === true || controlsOn) ? await import('../kaggle-tool-view/index.mjs') : null
   // 实际装载的组件清单即控制器看到的 installed；默认关闭控件时不创建控制器、不写任何状态文件。
   const componentIds = ['plan-author', 'status-review', 'work-round', 'framework-repair', 'communication', 'tool-catalog', 'goal-observer', 'self-repair']
   const pluginInstalled = componentIds.filter(id => components.includes(id))
   if (components.includes('communication') && components.includes('goal-observer')) pluginInstalled.push('question-handoff')
-  if (controlsOn) pluginInstalled.push('kaggle-context', 'kaggle-tool-view')
+  if (controlsOn && kaggleModules) pluginInstalled.push('kaggle-context', 'kaggle-tool-view')
   const pluginInitial = {}
   for (const id of pluginInstalled) pluginInitial[id] = false
   for (const id of components) if (pluginInstalled.includes(id)) pluginInitial[id] = true
@@ -230,11 +304,12 @@ export async function apply(ctx, config = {}) {
   const switchError = (code, message) => Object.assign(new Error(message), { code })
   const disposedError = () => switchError('E_WORKSPACE_HOST_DISPOSED', 'workspace-host: 工作区封装已卸载，旧引用失效。')
   const getAgents = () => scoped.agents ?? ctx.agents
-  const baseAgentAllowed = agent => {
+  const workspaceRootAllowed = agent => {
     if (!hostActive || !agent || typeof agent !== 'object') return false
     const session = agent.session
     const header = session?.header
     if (typeof session?.id !== 'string' || session.id === '') return false
+
     let agents
     try { agents = getAgents() } catch { return false }
     let live
@@ -247,6 +322,76 @@ export async function apply(ctx, config = {}) {
     } catch { return false }
     return true
   }
+  const baseAgentAllowed = agent => workspaceRootAllowed(agent) && (!companion || agent.session.id === mountTarget)
+  const shareRoots = companion
+  // Host administration stays pinned. Shared research tools follow current DB ownership.
+  const researchScope = agent => shareRoots ? workspaceRootAllowed(agent) : baseAgentAllowed(agent)
+  const owner = (agent, topic) => {
+    if (!workspaceRootAllowed(agent)) return false
+    try { return boundTopics(projectRoot, agent.session.id).some(row => topic === undefined || row.id === topic) } catch { return false }
+  }
+  const repairName = companion ? 'workspace_framework_repair' : 'framework_repair'
+  if (repair) scoped.on('system-prompt/assemble', async (_assembly,{agent},next) => {
+    const packet = await next()
+    if (!workspaceRootAllowed(agent) || !packet.tools.some(t=>t.name===repairName)) return packet
+    return {...packet, tools:packet.tools.filter(t=>t.name!=='self_repair' && !(companion && t.name==='framework_repair'))}
+  })
+  const readBindings = createTopicBindingReader({ workspaceRoot: projectRoot, databasePath, pythonExecutable })
+  async function resolveAuthorBinding(agent) {
+    if (!workspaceRootAllowed(agent)) throw new Error('workspace-host: 方案作者需要当前工作区的活根会话。')
+    const sessionId = agent.session.id
+    // 只读桥在同一查询核对当前代际、open 且未结束的任期和 leader，不沿用上轮结果。
+    const rows = await readBindings(projectRoot, sessionId)
+    if (!workspaceRootAllowed(agent) || agent.session.id !== sessionId) throw new Error('workspace-host: 查询期间会话已变化。')
+    if (!rows.length) return null
+    if (rows.length !== 1) throw new Error('workspace-host: 负责人绑定多个专题，无法确定唯一专题。')
+    if (rows[0].generation < 1) throw new Error('workspace-host: 负责人任期代际无效。')
+    return {topic:rows[0].id, generation:rows[0].generation, workspace:projectRoot}
+  }
+  const ledger=createFeedbackLedger({projectRoot,resolveAuthorBinding})
+  if (shareRoots || components.includes('plan-author')) {
+    const ownerTools = new Set(['request_plan_audit','submit_topic_report','work_round','tool_catalog_scaffold'])
+    scoped.on('system-prompt/assemble', async (_assembly, {agent}, next) => {
+      const packet = await next()
+      if (!workspaceRootAllowed(agent)) return packet
+      let bound = false, failed = false, authorBinding
+      if (shareRoots || packet.tools.some(t => t.name === 'report_experiment_outcome')) {
+        try { authorBinding=await resolveAuthorBinding(agent); bound = Boolean(authorBinding) }
+        catch { failed = true }
+      }
+      const enabled = gate('plan-author', agent)
+      const tools = packet.tools.filter(({name}) => {
+        if (name === 'report_experiment_outcome') return enabled && bound
+        if (name === 'propose_experiment_plan') return enabled
+        return !shareRoots || bound || !ownerTools.has(name)
+      })
+      let projected=packet.sections?.filter(s=>!(bound||failed)||s.name!=='plan-author-current-plan') ?? []
+      if (bound && enabled && tools.some(t=>t.name==='report_experiment_outcome')) {
+        try {
+          const reminder=await ledger.checkAuthorPending({binding:authorBinding,agent,reminderOnly:true})
+          if(reminder) projected.push({name:'topic-author-pending',text:reminder})
+          const plan=await ledger.projectPlan?.(authorBinding,agent.session.id)
+          if(plan) projected.push({name:'plan-author-current-plan',text:plan})
+        } catch { projected.push({name:'topic-author-state-error',text:'专题作者记录读取失败，先核对回执，不能假定已反馈。'}) }
+      }
+      if (!shareRoots) return {...packet, sections:projected,tools}
+      const authorHint = enabled
+        ? '研究中，主 Agent 可按需用 propose_experiment_plan 委托独立作者设计机制、比较方案或提出转向方案。'
+          + '简单诊断可自行处理，不必每轮委托。主 Agent 可指定方向。作者须交付完整可审的方案。'
+          + '同专题跨方案续接原作者，方案各自计版。'
+          + '正式研究在 work_round begin 或 finish 用 research_link 关联实验（workflow_id、version、experiment、stage）。finish 沿用 begin 已有的关联。'
+          + '正式研究轮结束后立即用 report_experiment_outcome 回传结果、分析和结论，不等下次设计。'
+          + '非正式研究用 research_informal 声明原型、探索或试跑（prototype、exploration、trial），不得与 research_link 同传。'
+        : ''
+      const text = (failed ? '读取专题绑定失败，负责人操作已禁用。' : bound ? `当前是已绑定负责人。${authorHint}研究工作轮用 work_round。用 request_plan_audit 独立审阅方案。说明待审问题，按风险确定审阅重点和深度。重要结论交 submit_topic_report，不自行反复重写报告。` : '')
+        + '框架故障用 workspace_framework_repair。已有案件先用 status 查状态。新案用 submit 提交原操作、错误原文和范围。blocked 时停止。只有新线索才用 reuse_hint 续原案。重复线索不触发续接。ready-for-parent-retry 不代表恢复。主会话须先确认授权有效、修复已生效且重复执行安全。仅在此状态且满足上述条件时，按原操作逐字复试一次。用 retry_result 登记成败并附真实工具结果。工具不可用时说明阻碍，不代替授权。'
+      const sections = projected.filter(s => bound || !['status-review','work-round'].includes(s.name))
+      return {...packet, sections:[...sections,{name:'workspace-research-routing',text}],
+        tools}
+    })
+  }
+  // Keep the installation query and control switch scope independent of topic ownership.
+  const inMount = companion ? { acceptsRoot: baseAgentAllowed } : {}
   const resolveGateAgent = value => {
     try {
       if (typeof value === 'string' && value !== '') {
@@ -262,6 +407,8 @@ export async function apply(ctx, config = {}) {
   const gate = (plugin, agentOrSessionId) => {
     try {
       if (!hostActive) return false
+      if (shareRoots && ['plan-author','framework-repair','status-review','communication'].includes(plugin) && workspaceRootAllowed(agentOrSessionId)) return controller.enabled(plugin,agentOrSessionId.session.id)
+      if (companion && !resolveGateAgent(agentOrSessionId)) return false
       if (!controller) return true
       if (typeof plugin !== 'string') return false
       const agent = resolveGateAgent(agentOrSessionId)
@@ -405,19 +552,41 @@ export async function apply(ctx, config = {}) {
       'question-handoff': typeof observerService?.notifyQuestion === 'function',
       'self-repair': selfService !== undefined && selfService?.mutationAvailable === false,
       'framework-repair': servicePresent('frameworkRepair'),
-      'communication': communicationState?.projection?.status === 'ready' && communicationState?.bridge === 'registered',
+      'communication': communicationState?.projection?.status === 'ready' && communicationState?.bridge === bridgeStatus,
       'tool-catalog': typeof checkCatalog === 'function',
       'plan-author': components.includes('plan-author'),
       'status-review': components.includes('status-review'),
       'kaggle-context': kaggleContextModule !== null && typeof loadInstructions === 'function',
       'kaggle-tool-view': kaggleToolViewModule !== null && toolViews.size > 0,
     }
+    const root = Array.from(getAgents().roots()).find(a=>a.session?.id===sessionId && workspaceRootAllowed(a))
+    const receiver = companion ? ctx.get('goalObserver',false) : observerService
+    const receiverPresent = !!receiver && (!companion || receiver===externalOwner)
+    let names = null, observedTurns = 0
+    try {
+      const events = root?.session.snapshotEvents?.() ?? []
+      for (const e of events) {
+        if (e.type==='user/message' && e.data?.source?.kind==='goal-observer') observedTurns++
+        if (e.type==='request/header' && Array.isArray(e.data?.header?.tools)) names = new Set(e.data.header.tools.map(t=>t.name))
+      }
+    } catch { names=null }
+    const capabilities = {
+      observer:{source:companion?'external':'workspace',servicePresent:receiverPresent,observedTurns,
+        questionReceiver:receiverPresent && typeof receiver.notifyQuestion==='function',deliveryVerified:false},
+      repair:{entry:repairName,servicePresent:observedLoaded['framework-repair'],runtimeMutation:false,
+        limitation:'主会话可直接派独立子会话维护源码并测试；当前工作区没有宿主部署执行器，切换目录不授予部署权限。'},
+      lastRequest:Object.fromEntries([repairName,'propose_experiment_plan','report_experiment_outcome','request_plan_audit','work_round','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','workspace_plugins'].map(n=>[n,names?.has(n)??null])),
+      communication:{projection:communicationState?.projection?.status??'unknown',ready:observedLoaded.communication},
+    }
     return {
+      capabilities,
       active: hostActive,
       projectRoot,
       loadedComponents: [...components],
+      ...(companion ? { externalObserver: { servicePresent: ctx.get('goalObserver', false) === externalOwner, ownership: 'unverified', questionBridgeInstalled: false } } : {}),
       loaded: observedLoaded,
-      session: { id: sessionId, liveRootInWorkspace: findLiveRootBySession(sessionId) !== null },
+      session: { id: sessionId, liveRootInWorkspace: findLiveRootBySession(sessionId) !== null,
+        ...(shareRoots ? { researchOwner: Array.from(getAgents().roots()).some(a=>a.session?.id===sessionId && owner(a)) } : {}) },
       contextEntry: {
         available: typeof loadInstructions === 'function',
         moduleLoaded: kaggleContextModule !== null,
@@ -535,7 +704,8 @@ export async function apply(ctx, config = {}) {
       try {
         await Promise.all(children.map(child => child.await()))
         if (!hostActive) throw disposedError()
-        if (communication && (communicationState?.projection?.status !== 'ready' || communicationState.bridge !== 'registered')) throw new Error('workspace-host: communication not ready')
+        if (communication && (communicationState?.projection?.status !== 'ready' || communicationState.bridge !== bridgeStatus)) throw new Error('workspace-host: communication not ready')
+        if (companion && ctx.get('goalObserver', false) !== externalOwner) throw new Error('workspace-host: external observer service changed')
         if (observer && scoped.get('goalObserver',false)?.questionHandoffApi !== '1') throw new Error('workspace-host: observer not ready')
         if (selfRepair && scoped.get('selfRepair',false)?.mutationAvailable !== false) throw new Error('workspace-host: read-only self-repair not ready')
         if (catalog) await checkCatalog()
@@ -553,6 +723,72 @@ export async function apply(ctx, config = {}) {
       }
       initialReady = true
       return { components: [...components], projectRoot }
+    },
+    async releaseObservation(sessionId) {
+      // 独立调用，不走研究轮。只证明当前进程的入口函数，不把磁盘文件冒充内存模块。
+      const before = await this.companionObservation(sessionId)
+      const epoch = pluginEpoch(sessionId)
+      const entries = {
+        'workspace-host':[apply, './index.mjs'],
+        'plan-author':[planAuthor.apply, '../plan-author/index.mjs'],
+        'status-review':[statusReview.apply, '../status-review/index.mjs'],
+        'framework-repair':[repair.apply, '../framework-repair/index.mjs'],
+        'work-round':[workRound.apply, '../../../../adapters/dsh-source/dsh-work-round/index.mjs'],
+        'communication':[communication.apply, '../../../../adapters/dsh-source/dsh-communication/index.js'],
+        ...(catalog ? { 'tool-catalog':[catalog.apply, '../../../../adapters/dsh-source/dsh-tool-catalog/index.js'] } : {}),
+      }
+      const fingerprints = {}
+      for (const [id,[fn,relative]] of Object.entries(entries)) {
+        const url = new URL(relative,import.meta.url)
+        const source = Function.prototype.toString.call(fn)
+        if (!source || /\{\s*\[native code\]\s*\}$/.test(source)) throw new Error('release: no function source')
+        const info = await fs.lstat(url)
+        if (!info.isFile() || info.nlink!==1 || info.size>8*1024*1024) throw new Error('release: invalid entry')
+        const bytes = await fs.readFile(url)
+        fingerprints[id] = {memory_apply_sha256:digest(source),disk_entry_sha256:digest(bytes),
+          disk_contains_apply:bytes.includes(Buffer.from(source)),
+          enabled:id==='workspace-host'?true:gate(id,sessionId)}
+      }
+      const after = await this.companionObservation(sessionId)
+      if (epoch!==pluginEpoch(sessionId) || JSON.stringify(before)!==JSON.stringify(after)) throw new Error('release: scope changed')
+      return {...after,schema:'workspace-host-release-observation/v1',fingerprints,plugin_epoch:epoch,
+        dependencies:observeDependencies(),coverage:observeCoverage(),observed_at_ms:Date.now(),full_module_version_verified:false}
+    },
+    async companionObservation(sessionId) {
+      // 不调用 ready()、不查专题、不写盘；仅观察已就绪的六件实例。
+      const expected = [...components].sort()
+      const names = ['propose_experiment_plan','report_experiment_outcome','request_plan_audit','submit_topic_report','work_round',
+        'workspace_framework_repair','workspace_plugins',
+        ...(catalog ? ['tool_catalog_gap','tool_catalog_scaffold'] : [])].sort()
+      const inspect = () => {
+        if (!hostActive) throw disposedError()
+        if (!companion || !initialReady || ctx.get(slot,false)!==this || sessionId!==mountTarget)
+          throw new Error('companion: not ready or wrong session')
+        if (!mountPatch || mountProfile!==ctx.get('profileContext',false) || digest(JSON.stringify(config))!==mountConfig)
+          throw new Error('companion: configuration changed or unavailable')
+        const agent = findLiveRootBySession(sessionId)
+        if (!agent || ctx.agents.get(agent.id)!==agent || !controlMounts.has(agent))
+          throw new Error('companion: no unique workspace root')
+        const view = runtimeObservation(sessionId)
+        if (!view.externalObserver?.servicePresent || view.loaded['goal-observer'] || view.externalObserver.questionBridgeInstalled)
+          throw new Error('companion: external observer changed')
+        if (JSON.stringify(view.loadedComponents.sort())!==JSON.stringify(expected) ||
+            expected.some(id=>!view.loaded[id]) || !this.sessionView(sessionId)?.mounted)
+          throw new Error('companion: incomplete components')
+        const schemas = ctx.tools.schemas(agent).filter(t=>names.includes(t.name)).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)
+        if (schemas.length!==names.length || schemas.some((t,i)=>t.name!==names[i] || t.parameters?.type!=='object' ||
+            !Object.keys(t.parameters.properties??{}).length)) throw new Error('companion: missing, duplicate or invalid tools')
+        return {agent, hash:digest(JSON.stringify(schemas))}
+      }
+      const before = inspect()
+      if ((await patchDigest()).profile!==mountPatch.profile) throw new Error('companion: profile changed')
+      const after = inspect()
+      if (before.agent!==after.agent || before.hash!==after.hash) throw new Error('companion: scope changed')
+      return {schema:'workspace-host-companion-observation/v1',read_only:true,authorized:false,paired:false,
+        model_behavior_verified:false,observed_session_id:after.agent.session.id,target_session:mountTarget,
+        project_root:projectRoot,framework_root:frameworkRoot,host_pid:process.pid,components:expected,
+        external_observer:{same_service:true,ownership:'unverified',local_question_bridge:false},
+        candidate_sha256:mountPatch.fragment,profile_sha256:mountPatch.profile,config_sha256:mountConfig,tool_names:names,schema_sha256:after.hash}
     },
     async installationObservation(sessionId) {
       // No topic lookup or mutation. A load observation is not an approval or a model test.
@@ -573,7 +809,7 @@ export async function apply(ctx, config = {}) {
       if (patch !== path.resolve(profile.dir,'cordis.patch.yml')) throw new Error('installation: profile mismatch')
       const candidate_sha256 = createHash('sha256').update(await fs.readFile(patch)).digest('hex')
       if (find() !== agent || ctx.get(slot)!==api || ctx.get('profileContext',false)!==profile) throw new Error('installation: scope changed')
-      const names = ['framework_repair','propose_experiment_plan','self_repair','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','work_round']
+      const names = ['framework_repair','propose_experiment_plan','report_experiment_outcome','request_plan_audit','self_repair','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','work_round']
       const schemas = ctx.tools.schemas(agent).filter(t=>names.includes(t.name)).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)
       if (schemas.length!==names.length || schemas.some((t,i)=>t.name!==names[i] || t.parameters?.type!=='object' || !Object.keys(t.parameters.properties??{}).length)) throw new Error('installation: missing or invalid workspace tools')
       return {observed_session_id:agent.session.id,host_pid:process.pid,components:ready.components,tool_names:schemas.map(t=>t.name),
@@ -595,16 +831,24 @@ export async function apply(ctx, config = {}) {
   if (controlsOn) {
     controls = createControls({
       controller,
-      statusFor: observedStatus,
+      statusFor: observedStatus, maintenance: agent => repair ? scoped.get('frameworkRepair',false)?.maintenance?.(agent) : null,
       authorize: authorizeControlAgent,
       getApproval: () => {
         try { return scoped.get('approval', false) ?? ctx.get('approval', false) } catch { return undefined }
       },
       live: () => hostActive,
     })
+    const diagnostics = createControls({controller, statusFor: observedStatus, maintenance: agent => repair ? scoped.get('frameworkRepair',false)?.maintenance?.(agent) : null,
+      authorize: a => companion && workspaceRootAllowed(a) && a.session.id !== mountTarget,
+      live: () => hostActive, getApproval: () => undefined}).tool
+    const readonly = {...diagnostics, description:'仅查询本工作区插件状态。不授权执行。',
+      parameters:{type:'object',properties:{action:{type:'string',enum:['status']}},required:['action'],additionalProperties:false},
+      execute(args,exec) {return diagnostics.execute({action:args?.action === 'status' && Object.keys(args).length===1 ? 'status' : 'denied'},exec)}}
     const mountControl = ({ agent } = {}) => {
-      if (!hostActive || controlMounts.has(agent) || !authorizeControlAgent(agent)) return
-      const fiber = agent.ctx.inject(['tools'], scope => scope.tools.register(controls.tool))
+      if (!hostActive || controlMounts.has(agent)) return
+      const tool = authorizeControlAgent(agent) ? controls.tool : companion && workspaceRootAllowed(agent) && agent.session.id !== mountTarget ? readonly : null
+      if (!tool) return
+      const fiber = agent.ctx.inject(['tools'], scope => scope.tools.register(tool))
       controlMounts.set(agent, fiber)
     }
     const stop = ctx.on('agent/created', ({ agent } = {}) => mountControl({ agent }))
@@ -662,7 +906,8 @@ export async function apply(ctx, config = {}) {
     })()
     return recyclePromise
   }
-  const common = { enabled: true, projectRoot, profileDir }
+  // turnReminder 只影响 tool-catalog 的轮末回执通知（默认开）；不改守卫判定与台账。
+  const common = { enabled: true, turnReminder: config.turnReminder !== false, projectRoot, profileDir }
   try {
     if (observer) {
       const {canonicalTopicOf} = await import('../goal-observer/observer-continuation.mjs')
@@ -708,28 +953,58 @@ export async function apply(ctx, config = {}) {
       },
     }))
     if (catalog) children.push(scoped.plugin({ ...catalog,
-      apply(childCtx, options) { checkCatalog = catalog.apply(childCtx, options, {catalog:registry}) },
+      apply(childCtx, options) { checkCatalog = catalog.apply(childCtx, options, {catalog:registry,...(shareRoots ? {acceptsRoot:workspaceRootAllowed,canScaffold:owner} : inMount)}) },
     }, common))
     if (communication) children.push(scoped.plugin({ ...communication,
       apply(childCtx, options) { communicationState = communication.apply(childCtx, options, { isPluginEnabled: gate }) },
-    }, { ...common, databasePath }))
+    }, { ...common, databasePath, externalQuestionBridge: companion }))
     if (repair) children.push(scoped.plugin({ ...repair,
-      apply: (childCtx, options) => repair.apply(childCtx, options, repairScope(childCtx, projectRoot, gate, 'framework-repair')),
-    }, { ...routed.frameworkRepair, ...common, stateDir: path.join(projectRoot, '.autoresearch', 'framework-repair') }))
+      apply(childCtx, options) {
+        const scope = {...repairScope(childCtx, projectRoot, gate, 'framework-repair'), parentRoute,
+          inspectHost: async agent => {
+            if (selfRepair) return scoped.get('selfRepair',false)?.inspect(agent)
+            const observer = companion && ctx.get('goalObserver',false)
+            return {ok:!!observer && observer===externalOwner, external:companion,
+              questionReceiver:!!observer && observer===externalOwner && typeof observer.notifyQuestion==='function',
+              restartNotifier:!!observer && observer===externalOwner && typeof observer.notifyText==='function',
+              deliveryVerified:false, mutationAvailable:false}
+          },
+          notifyHost: async (agent, text) => {
+            if (!externalOwner || typeof externalOwner.notifyText !== 'function') {
+              return { ok: false, messageId: '', reason: '外置观察者未提供 notifyText（需加载支持重启通知的新版观察者）' }
+            }
+            try { return await externalOwner.notifyText(agent, text) }
+            catch (error) { return { ok: false, messageId: '', reason: String(error?.message ?? error) } }
+          }}
+        if (!companion) return repair.apply(childCtx, options, scope)
+        // 旧版全局工具会拒绝 ws；不覆盖、不重定向它，另给本工作区一个明确入口。
+        return repair.apply(childCtx, options, {...scope, registerTool: tool => scope.registerTool({
+          ...tool, name: 'workspace_framework_repair', description: '当前独立工作区专用；旧全局 framework_repair 不适用于此工作区。' + tool.description,
+        })})
+      },
+    }, { ...routed.frameworkRepair, ...common, frameworkRoot, stateDir: path.join(projectRoot, '.autoresearch', 'framework-repair') }))
     if (components.includes('plan-author')) children.push(scoped.plugin({
       ...planAuthor,
-      apply(childCtx, options) { return planAuthor.apply(childCtx, options, { isPluginEnabled: gate }) },
+      apply(childCtx, options) { return planAuthor.apply(childCtx, { ...options, resolveAuthorBinding, feedbackLedger:ledger, checkAuthorPending:ledger.checkAuthorPending }, { acceptsRoot:workspaceRootAllowed, isPluginEnabled: gate, parentRoute,
+        ...((companion || (settings && components.length === COMPONENTS.length + OPTIONAL.length)) ? {
+          acceptsAuditRoot: agent => (shareRoots || settings.rootSessionIds.includes(agent.session.id)) && researchScope(agent),
+          auditBinding(agent, topic) {
+          if ((!shareRoots && !settings.rootSessionIds.includes(agent.session.id)) || !researchScope(agent)) return null
+          const rows = boundTopics(projectRoot, agent.session.id).filter(row => row.id === topic)
+          return rows.length === 1 ? rows[0].generation : null
+        }} : {}),
+      }) },
     }, { ...routed.planAuthor, ...common }))
     if (components.includes('status-review')) children.push(scoped.plugin({
       ...statusReview,
-      apply(childCtx, options) { return statusReview.apply(childCtx, options, { isPluginEnabled: gate }) },
+      apply(childCtx, options) { return statusReview.apply(childCtx, options, { ...(shareRoots ? {acceptsRoot:workspaceRootAllowed} : inMount), isPluginEnabled: gate, parentRoute }) },
     }, {
       ...routed.statusReview, ...common, databasePath, pythonExecutable,
     }))
     if (components.includes('work-round')) {
       const portableWorkRound = {
         ...workRound,
-        apply: (childCtx, options) => workRound.apply(childCtx, options, { boundTopics }),
+        apply: (childCtx, options) => workRound.apply(childCtx, { ...options, resolveAuthorBinding, onResearchFinished:ledger.onResearchFinished }, { ...(shareRoots ? {acceptsRoot:workspaceRootAllowed, canRun:owner} : inMount), boundTopics }),
       }
       children.push(scoped.plugin(portableWorkRound, {
         ...config.workRound, ...common, frameworkRoot, pythonExe: pythonExecutable,

@@ -66,7 +66,7 @@ if(liveEntries.length===1){
   const matches=[...text.matchAll(pattern)];if(matches.length!==1)throw new Error('要求唯一现行goal-observer config覆盖，不猜测配置。');
   const configLines=matches[0][1].trimEnd().split(/\r?\n/).map(line=>'    '+line).join('\n');
   if(!/^    enabled: true$/m.test(matches[0][1]))throw new Error('原观察者当前未启用，拒绝替用户开启。');
-  const appended=`\n# GENERATED-BY: session-2a86b77b (${new Date().toISOString()})\n# PURPOSE: 原生continuable观察者。保留原策略、模型与超时；旧实例禁用，不重启宿主。\n- id: goal-observer\n  disabled: true\n- insert:\n    - id: ${id}\n      name: ${quote(path.join(release,'continuable-observer.mjs'))}\n      config:\n${configLines}\n        profileDir: ${quote(profile)}\n        diagnosticsPath: ${quote(diagnosticsPath)}\n`;
+  const appended=`\n# GENERATED-BY: ${process.env.DSH_SESSION_ID??'dsh-maintenance'} (${new Date().toISOString()})\n# PURPOSE: 原生continuable观察者。保留原策略、模型与超时；旧实例禁用，不重启宿主。\n- id: goal-observer\n  disabled: true\n- insert:\n    - id: ${id}\n      name: ${quote(path.join(release,'continuable-observer.mjs'))}\n      config:\n${configLines}\n        profileDir: ${quote(profile)}\n        diagnosticsPath: ${quote(diagnosticsPath)}\n`;
   afterText=text+appended;
   console.log(JSON.stringify({preview:!nodeArgs.has('--apply'),mode:'install',id,releaseHash,patchPath,auditAt:audit.at,pid:audit.pid}));
 }

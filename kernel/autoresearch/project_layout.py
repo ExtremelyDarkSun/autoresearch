@@ -1,11 +1,11 @@
 # GENERATED-BY: project layout installation, 2026-11-09 +08:00
-# LAST-EDIT: 2026-12-16 +08:00（运行时校验按工作区相对位置跳过非受管、非现行必读/路由依赖的
+# LAST-EDIT: 2026-12-24 registered embedded repository; previously: 2026-12-17 六组件模式单列未核验的实例索引引用，保留全量检查。此前：2026-12-16 六组件按固定模板校核实例台账。此前： 2026-12-16 六组件预检隔离专题。此前： 2026-12-16 +08:00（运行时校验按工作区相对位置跳过非受管、非现行必读/路由依赖的
 #            temp/archive/历史快照 Markdown，完全不打开旧副本也不访问其外链目标，统计
 #            skipped_history_documents 并摘要提示；现行受管/路由/必读依赖必须存在且严格；
 #            完整 validate_layout/layout-check 与新建口径未改）
 # PURPOSE: 从仓库内 project 模板确定性地安装项目目录、重写 Markdown 链接、返回回执并只读校验结果。
 # ORIGIN: 用户要求（模板安装、@FRAMEWORK@ 替换、manifest 回执、只读 validate_layout）
-# CUMULATIVE-DELTA: 2026-12-16 运行时历史副本整篇跳过：`_scan_markdown_links` 增加可选
+# CUMULATIVE-DELTA: separate source templates from workspace documents. Previously: 六组件模式单列未核验的实例索引引用，保留全量检查。此前：可变表格与正文区分离，规则变更汇总拒绝。此前： 仅保留观察者的已有工作区片段使用受管范围。此前： 2026-12-16 运行时历史副本整篇跳过：`_scan_markdown_links` 增加可选
 #   `skip`/`skipped`，在读取正文前按工作区相对路径跳过非受管、非现行必读/路由依赖的
 #   temp/archive/历史快照 Markdown，`validate_runtime_layout` 返回 skipped_history_documents
 #   数并写入摘要 warning；同时校验布局清单登记的受管文件存在且为常规文件；现行路由/必读
@@ -175,6 +175,8 @@ def initialize_layout(repo_root, destination, profile_path=None, *, template=Non
     plan = _plan(root, template_dir, profile_dir, profile_rel, names, dest)
     # 先读完、渲染完所有内容，再建目录：源侧任何问题都不会留下半个工作区。
     rendered = [(item, _render(item, dest, plan['planned'])) for item in plan['files']]
+    references = reference_snapshot(root, ((data, info['framework_references'])
+                                            for _, (data, _, info) in rendered))
     dest.mkdir(parents=True, exist_ok=False)
     state = dest / STATE_DIRNAME
     state.mkdir()
@@ -200,6 +202,7 @@ def initialize_layout(repo_root, destination, profile_path=None, *, template=Non
         'profile': profile['id'],
         'template': _relative_posix(template_dir, root) or str(template_dir),
         'framework_root': str(root),
+        'reference_sha256': references,
         'files': files,
         'skipped': plan['skipped'],
         'state': store_state,
@@ -377,6 +380,34 @@ def _profile_files(profile_dir):
             raise ValueError('profile 符号链接指向目录，未展开：' + relative)
     # 保留在目录内的符号链接按解引用后的正文复制。
     return [(relative, path) for relative, path in found], skipped
+
+
+def reference_snapshot(root, documents):
+    """Fingerprint only registered framework Markdown targets, never workspace topics."""
+    prefix = root.as_posix() + '/'
+    result = {}
+    for raw, count in documents:
+        if not count:
+            continue
+        targets = [link.removeprefix('<').removesuffix('>') for link in _link_targets(raw.decode('utf8'))]
+        names = [link[len(prefix):].partition('#')[0] for link in targets if link.startswith(prefix)]
+        if len(names) != count:
+            raise ValueError('框架链接计数与登记不一致')
+        result.update(dict.fromkeys(names))
+    return reference_digests(root, result)
+
+
+def reference_digests(root, names):
+    result = {}
+    for name in names:
+        if (not name.startswith(('docs/', 'kernel/', 'profiles/')) or ':' in name or chr(92) in name
+                or any(part in ('', '.', '..') for part in name.split('/'))):
+            raise ValueError('无效的框架引用路径')
+        path = root / name
+        if path.resolve(strict=True) != path or not path.is_file():
+            raise ValueError('框架引用不是普通文件')
+        result[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return result
 
 
 def _render(item, dest, planned):
@@ -810,7 +841,18 @@ def validate_layout(root):
                      '含尖括号的命名模式（如 <热件>_cold）只登记不判错；未检查宿主是否加载。'}
 
 
-def _scan_markdown_links(root_path, tolerate=None, *, skip=None, skipped=None):
+_ANALYSIS_INDEX = 'AutoDL实验/实验分析/_INDEX.md'
+
+
+def _index_topic_reference(target):
+    # Only the fixed directory, a single ordinary topic ID and one Markdown basename.
+    if not re.fullmatch(r'topics/[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}/[\w-]{1,200}\.md', target):
+        return False
+    return not any(re.fullmatch(r'(?i:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])', part.split('.')[0])
+                   for part in target.split('/')[1:])
+
+
+def _scan_markdown_links(root_path, tolerate=None, *, skip=None, skipped=None, selected=None, verified_index=None, unchecked=None):
     """扫描 Markdown 本地链接；``tolerate`` 只决定**普通缺失引用**是否单列。
 
     返回 ``(documents, checked, references, external, patterns, unresolved, errors,
@@ -823,16 +865,39 @@ def _scan_markdown_links(root_path, tolerate=None, *, skip=None, skipped=None):
     errors, unresolved, external, patterns = [], [], [], []
     tolerated, warnings = [], []
     documents = checked = references = 0
-    for document in _markdown_documents(root_path):
+    for document in (_markdown_documents(root_path) if selected is None else selected):
         label = document.relative_to(root_path).as_posix()
         if skip is not None and skip(document, label):
             if skipped is not None:
                 skipped.append(label)
             continue
         documents += 1
-        text = document.read_text(encoding='utf-8', errors='replace')
-        for raw_target in _link_targets(text):
+        index_scope = verified_index is not None and label == _ANALYSIS_INDEX
+        if index_scope:
+            if document.read_bytes() != verified_index:
+                errors.append(label + '：索引在验证后变化')
+                continue
+            text = verified_index.decode('utf8')
+            # Only table rows following the exact immutable separator qualify, not header comments.
+            links = []
+            in_table = False
+            for line in text.splitlines():
+                row = in_table and line.strip().startswith('|')
+                links.extend((token, row) for token in _link_targets(line))
+                if line == '|---|---|---|---|---|':
+                    in_table = True
+        else:
+            text = document.read_text(encoding='utf-8', errors='replace')
+            links = ((token, False) for token in _link_targets(text))
+        for raw_target, row in links:
             target = raw_target[1:-1] if len(raw_target) > 1 and raw_target.startswith('<') and raw_target.endswith('>') else raw_target
+            if index_scope and target != 'topics/AGENTS.md':
+                if row and _index_topic_reference(target):
+                    unchecked.append(label)
+                    continue
+                if target not in ('WAITING.md','MECHANISMS.md'):
+                    errors.append(label + '：索引引用路径异常或不在允许范围')
+                    continue
             if _skip_target(target):
                 continue
             path_part = target.partition('#')[0].split('?', 1)[0]
@@ -867,7 +932,174 @@ def _scan_markdown_links(root_path, tolerate=None, *, skip=None, skipped=None):
             tolerated, warnings)
 
 
-def validate_runtime_layout(root):
+# 只适用于以下逐字核过的模板。行号为模板一基行号，区间左闭右开；
+# 新版模板必须重新核定写面。未列入的段落（含嵌入台账的规则）保持原文。
+_LEDGER_SLOTS = {
+    'AutoDL实验/实验分析/WAITING.md': (
+        '6cd26782b5ff7bd45fca3e5f6b316aefd9180583bd14dafe84b5c65ebdfd49fc',
+        [(52, 54, 'waiting')]),
+    'AutoDL实验/实验分析/_INDEX.md': (
+        '12fd96cb1f411b37710ab131ef553471ef1eb3dc98d06d85eaeb65f5a5ec2da8',
+        [(11, 12, 'intro'), (17, 18, 5)]),
+    'AutoDL实验/实验记录/EXPERIMENT_LOG.md': (
+        '666efb4dad591a9593fbae56484f489a6239c62bedb1a927c75d1d2844d63828',
+        [(108, 109, 3), (116, 117, 5), (123, 123, 'sessions')]),
+    'AutoDL实验/实验记录/EXPERIMENT_STATUS.md': (
+        '9eed6c74ffd88e5b67be75274cccff0be3a55ff518dce83244316da48fba5b82',
+        [(63, 64, 10), (103, 103, 'runs')]),
+    'AutoDL实验/框架/REQUESTS.md': (
+        'aefecb64235a086caef10ddf8cb22296a56ce66a50976ce0ca41d8d6ae6844b3',
+        [(38, 40, 'summary'), (47, 49, 5), (66, 67, 'issues'), (86, 86, 'issues')]),
+}
+
+
+def _ledger_update(item, raw):
+    rel = item['path']
+    if rel not in _LEDGER_SLOTS:
+        return False
+    digest, slots = _LEDGER_SLOTS[rel]
+    if (item.get('origin') != 'template' or item.get('source') != 'project/' + rel
+            or item.get('sha256') != digest or item.get('source_sha256') != digest
+            or item.get('rewritten') is not False):
+        return False
+    source = Path(__file__).resolve().parents[2] / 'project' / rel
+    if source.resolve() != source or source.stat().st_nlink != 1:
+        return False
+    template = source.read_bytes()
+    if hashlib.sha256(template).hexdigest() != digest or len(template) != item.get('bytes'):
+        return False
+    if b'\0' in raw or b'\xef\xbf\xbd' in raw:
+        return False
+    base = template.decode('utf8').splitlines()
+    lines = raw.decode('utf8').rstrip('\r\n').splitlines()
+    def row(line, width):
+        cells = re.split(r'(?<!\\)\|', line)
+        return len(cells) == width + 2 and not cells[0] and not cells[-1] and any(c.strip() for c in cells)
+    def valid(kind, block):
+        values = [line.strip() for line in block if line.strip()]
+        if not values:
+            return kind not in ('LAST-EDIT:', 'CUMULATIVE-DELTA:', 'intro')
+        if kind in ('LAST-EDIT:', 'CUMULATIVE-DELTA:'):
+            return (block[0].startswith(kind) and block[0][len(kind):].strip()
+                    and all(x.startswith(' ') for x in block[1:]) and '-->' not in ''.join(block))
+        if kind == 'intro':
+            return values == [base[10].removeprefix('当前没有研究结论。')]
+        if kind == 'waiting':
+            return (values[0].startswith('### W') and all(x.startswith(('### W', '- ')) for x in values)
+                    and all('登记：' in x and '状态：' in x and i+1 < len(values) and values[i+1].startswith('- ')
+                            for i,x in enumerate(values) if x.startswith('### W')))
+        if kind == 'sessions':
+            return values[0].startswith('## 会话 ') and not any(x.startswith('# ') for x in values)
+        if kind == 'issues':
+            return bool(re.match(r'## \d+', values[0])) and not any(x.startswith('# ') for x in values)
+        if kind == 'summary':
+            return all(row(x, 4) or x.startswith('>') for x in values)
+        if kind == 'runs':
+            return all(row(x, 10) for x in values)
+        return all(row(x, kind) for x in values)
+
+    pos = cursor = 0
+    for start, stop, kind in [(3, 4, 'LAST-EDIT:'), (6, 8, 'CUMULATIVE-DELTA:')
+                              if base[6].startswith(' ') else (6, 7, 'CUMULATIVE-DELTA:'), *slots]:
+        fixed = base[cursor:start-1]
+        if lines[pos:pos+len(fixed)] != fixed:
+            return False
+        pos += len(fixed)
+        cursor = stop - 1
+        try:
+            end = lines.index(base[cursor], pos) if cursor < len(base) else len(lines)
+        except ValueError:
+            return False
+        block = lines[pos:end]
+        if block != base[start-1:cursor] and not valid(kind, block):
+            return False
+        pos = end
+    return lines[pos:] == base[cursor:]
+
+
+def _companion_inputs(root, layout, managed):
+    """不能据目录名判定哪个专题已解封；不进入任何具体专题。"""
+    boundaries = {root / layout.topics, root / 'topics', root / 'AutoDL实验/实验分析/topics'}
+    def checked(path):
+        path = Path(os.path.normpath(path))
+        if not path.is_relative_to(root):
+            raise ValueError('受管路径越界：' + str(path))
+        for folder in boundaries:
+            if path.is_relative_to(folder) and path not in (folder, folder / 'AGENTS.md'):
+                raise ValueError('受管材料或必需依赖涉及隔离专题，拒绝读取：' + str(path))
+        cursor = root
+        for part in path.relative_to(root).parts:
+            cursor /= part
+            if _is_symlink(cursor):
+                raise ValueError('受管材料或依赖含链接：' + str(cursor))
+        if path.resolve() != path or (path.is_file() and path.stat().st_nlink != 1):
+            raise ValueError('受管材料或依赖路径不唯一：' + str(path))
+        return path
+
+    # 仅发现现行机器清单的重名冲突，不进入专题树、不打开未知清单。
+    names = {CONTEXT_ROUTES_NAME: [], READING_PLAN_NAME: []}
+    def fail(error):
+        raise error
+    embedded = _embedded_source(root)
+    for current, dirs, files in os.walk(root, onerror=fail):
+        if Path(current) == Path(root) and embedded and 'framework' in dirs:
+            dirs.remove('framework')
+        base = Path(current)
+        dirs[:] = [d for d in dirs if d not in EXCLUDED_DIR_NAMES
+                   and d.casefold() not in DISCOVERY_HISTORY_DIR_NAMES
+                   and base / d not in boundaries and not _is_symlink(base / d)]
+        for name in names.keys() & set(files):
+            doc = checked(base / name)
+            if doc.relative_to(root).as_posix() not in managed:
+                raise ValueError('非受管的现行清单，拒绝读取：' + str(doc))
+            names[name].append(doc)
+    if any(len(paths) != 1 for paths in names.values()):
+        raise ValueError('现行路由与必读清单必须各有且仅有一份')
+    if not managed:
+        raise ValueError('缺少受管文件清单')
+    paths = {checked(root / name) for name in managed | set(GENERATED_ROOT_DOCUMENTS)}
+    def dependency(base, value):
+        if not isinstance(value, str) or not value.strip():
+            return
+        target = value.partition('#')[0].split('?', 1)[0]
+        if '{topic}' in target:
+            checked(base / target.split('{topic}', 1)[0])
+            return
+        paths.add(checked(base / target))
+    for name, (doc,) in names.items():
+        data = json.loads(doc.read_text(encoding='utf-8'))
+        if not isinstance(data, dict):
+            raise ValueError('现行清单不是对象')
+        if name == CONTEXT_ROUTES_NAME:
+            for route in data.get('routes') or []:
+                if isinstance(route, dict):
+                    dependency(root, route.get('entry'))
+                    for value in route.get('required') or []:
+                        dependency(root, value)
+        else:
+            base = doc.parent.parent if data.get('path_base') == 'framework' else root
+            for entry in data.get('entries') or []:
+                if isinstance(entry, dict):
+                    dependency(base, entry.get('path'))
+    manifest = json.loads((root / STATE_DIRNAME / MANIFEST_NAME).read_bytes())
+    verified_index = None
+    mismatches = []
+    for item in manifest['files']:
+        path = checked(root / item['path'])
+        raw = path.read_bytes()
+        if path == root / _ANALYSIS_INDEX:
+            if verified_index is not None or not _ledger_update(item, raw):
+                raise ValueError('索引结构或来源不符')
+            verified_index = raw
+            continue
+        if hashlib.sha256(raw).hexdigest() != item.get('sha256') and not _ledger_update(item, raw):
+            mismatches.append(item['path'] + ('（台账来源或结构不符）' if item['path'] in _LEDGER_SLOTS else ''))
+    if mismatches:
+        raise ValueError('受管文件与安装清单摘要不一致，需先核对：' + '、'.join(mismatches))
+    return names, sorted(p for p in paths if p.suffix.lower() in MARKDOWN_SUFFIXES), verified_index
+
+
+def validate_runtime_layout(root, *, companion=False):
     """只读的**运行时**布局校验：用于安装已有工作区与 kaggle_host 预检，不是完整文档校验。
 
     与 ``validate_layout`` 共用同一套链接/清单/阅读校验实现，但面向已有研究区的现实：
@@ -916,9 +1148,21 @@ def validate_runtime_layout(root):
         layout = None
         errors.append('工作区布局标记无效：' + str(exc))
     managed = _manifest_managed_paths(root_path)
-    protected = _runtime_current_dependencies(root_path, managed)
+    names = selected = verified_index = None
+    unchecked = []
+    if companion:
+        if not errors:
+            try:
+                names, selected, verified_index = _companion_inputs(root_path, layout, managed)
+            except (ValueError, OSError, TypeError, KeyError) as exc:
+                errors.append('六组件预检拒绝：' + str(exc))
+        if errors:
+            return {'ok': False, 'errors': errors[:MAX_LINK_ERRORS], 'read_only': True,
+                    'validation_mode': 'companion', 'full_document_validation': False,
+                    'documents_validated': False}
+    protected = set() if companion else _runtime_current_dependencies(root_path, managed)
     skipped_history = []
-    if layout is None:
+    if companion or layout is None:
         tolerate = None
     else:
         def tolerate(document, path_part, label):
@@ -926,23 +1170,25 @@ def validate_runtime_layout(root):
                                                        managed, protected)
     (documents, checked, references, external, patterns, unresolved, link_errors,
      tolerated, link_warnings) = _scan_markdown_links(
-        root_path, tolerate=tolerate, skip=_runtime_history_skip(root_path, protected),
-        skipped=skipped_history)
+        root_path, tolerate=tolerate, skip=None if companion else _runtime_history_skip(root_path, protected),
+        skipped=skipped_history, selected=selected, verified_index=verified_index, unchecked=unchecked)
     errors.extend(link_errors)
     warnings = list(link_warnings)
+    if unchecked:
+        warnings.append(f'实例索引有 {len(unchecked)} 个专题引用仅核对词法边界，不访问专题，目标存在性和内容未核验。')
     if skipped_history:
         warnings.append('已跳过 ' + str(len(skipped_history))
                         + ' 份非受管、非现行必读/路由依赖的 temp/archive/历史快照 Markdown'
                         '（未打开、未解析其链接；正式 layout-check 与新建仍完整校验）：'
                         + '、'.join(skipped_history[:20])
                         + (' 等' if len(skipped_history) > 20 else ''))
-    history_manifests = _runtime_history_manifests(root_path)
+    history_manifests = {} if companion else _runtime_history_manifests(root_path)
     for name, paths in history_manifests.items():
         warnings.append('已忽略 ' + str(len(paths)) + ' 份历史/临时目录中的 ' + name
                         + ' 副本（不参与现行清单唯一性，也不作为现行必读契约）：'
                         + '、'.join(paths))
-    routes = _validate_context_routes(root_path, require_local=True, current_only=True)
-    reading = _validate_reading_plans(root_path, current_only=True)
+    routes = _validate_context_routes(root_path, require_local=True, current_only=True, scoped=names)
+    reading = _validate_reading_plans(root_path, current_only=True, scoped=names)
     errors.extend(routes['errors'])
     errors.extend(reading['errors'])
     errors.extend(_runtime_structure_errors(root_path, routes, reading))
@@ -952,16 +1198,17 @@ def validate_runtime_layout(root):
             'framework_references': references, 'unresolved': unresolved, 'patterns': patterns,
             'routes_manifests': routes['manifests'], 'route_paths_checked': routes['paths_checked'],
             'reading_manifests': reading['manifests'], 'reading_paths_checked': reading['paths_checked'],
-            'read_only': True, 'validation_mode': 'runtime',
+            'read_only': True, 'validation_mode': 'companion' if companion else 'runtime',
             'full_document_validation': False, 'documents_validated': False,
             'warnings': warnings[:MAX_LINK_ERRORS],
             'warnings_truncated': len(warnings) > MAX_LINK_ERRORS,
             'warning_count': len(warnings),
             'tolerated_missing': tolerated[:MAX_LINK_ERRORS],
+            'unverified_topic_references': len(unchecked),
             'tolerated_missing_count': len(tolerated),
             'history_manifests': history_manifests,
             'skipped_history_documents': len(skipped_history),
-            'scope': '运行时布局校验（已有工作区）：检查现行 context_routes/reading_required '
+            'scope': '六组件只核受管材料与必需依赖，不读取具体专题。' if companion else '运行时布局校验（已有工作区）：检查现行 context_routes/reading_required '
                      '各恰好一份、全部必读材料与占位前缀、布局标记、清单归属、根入口及框架/'
                      '受管文档链接与存在性；按相对位置跳过非受管、非现行必读/路由依赖的'
                      ' temp/archive/历史快照 Markdown（不打开旧副本）；仅将用户实验专题证据/'
@@ -1263,14 +1510,14 @@ def _structure_errors(root, generated, routes, reading):
     return errors
 
 
-def _validate_context_routes(root, require_local=False, *, current_only=False):
+def _validate_context_routes(root, require_local=False, *, current_only=False, scoped=None):
     """校验组织路由清单：布尔边界与每条 entry/required 都能打开。
 
     ``current_only=True`` 时改用 ``discover_named_documents`` 的现行文档面（排除相对 root 的
     ``temp/``、``archive/``、``历史/``）；默认 False 仍用 ``_named_documents`` 查全树。
     """
     errors, manifests, checked = [], 0, 0
-    documents = (discover_named_documents(root, CONTEXT_ROUTES_NAME) if current_only
+    documents = (scoped[CONTEXT_ROUTES_NAME] if scoped is not None else discover_named_documents(root, CONTEXT_ROUTES_NAME) if current_only
                  else _named_documents(root, CONTEXT_ROUTES_NAME))
     for document in documents:
         manifests += 1
@@ -1307,7 +1554,7 @@ def _validate_context_routes(root, require_local=False, *, current_only=False):
     return {'errors': errors, 'manifests': manifests, 'paths_checked': checked}
 
 
-def _validate_reading_plans(root, *, current_only=False):
+def _validate_reading_plans(root, *, current_only=False, scoped=None):
     """校验阅读登记：``entries[].path`` 按清单声明的 ``path_base`` 解析后必须存在。
 
     ``current_only=True`` 时改用 ``discover_named_documents`` 的现行文档面（排除相对 root 的
@@ -1324,7 +1571,7 @@ def _validate_reading_plans(root, *, current_only=False):
     **具体专题 id** 解析后判定（``topic_admission`` 的 ``{topic}`` 替换）。
     """
     errors, manifests, checked = [], 0, 0
-    documents = (discover_named_documents(root, READING_PLAN_NAME) if current_only
+    documents = (scoped[READING_PLAN_NAME] if scoped is not None else discover_named_documents(root, READING_PLAN_NAME) if current_only
                  else _named_documents(root, READING_PLAN_NAME))
     for document in documents:
         manifests += 1
@@ -1394,10 +1641,19 @@ def _manifest_path(root, base, value, label, errors, require_local=False):
     return 0
 
 
+def _embedded_source(root):
+    # Never mistake a registered source template for a research manifest.
+    from .maintenance import embedded_framework
+    return embedded_framework(Path(root), Path(__file__).resolve().parents[2])
+
+
 def _documents(root):
     """列出参与校验的常规文件（跳过符号链接、缓存与状态目录），按相对路径排序。"""
     documents = []
+    embedded = _embedded_source(root)
     for current, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        if Path(current) == Path(root) and embedded and 'framework' in dirnames:
+            dirnames.remove('framework')
         base = Path(current)
         dirnames[:] = sorted(name for name in dirnames
                              if name not in EXCLUDED_DIR_NAMES and not (base / name).is_symlink())

@@ -28,14 +28,15 @@ function makeStat(entries) {
 /** 宿主形状：tool/call（data.name + data.arguments 原始 JSON 串）。 */
 const call = (seq, callId, name, args) => ({ seq, type: 'tool/call', data: { turn: 1, step: 1, callId, name, arguments: JSON.stringify(args) } })
 /** 宿主形状：tool/result（callId 在 message.source.callId，isError 在 message 上）。 */
-const result = (seq, callId, text, { isError = false, error } = {}) => ({
+const result = (seq, callId, text, { isError = false, error, meta } = {}) => ({
   seq, type: 'tool/result',
-  data: { turn: 1, step: 1, message: { source: { kind: 'tool', callId }, isError, content: [{ type: 'text', text }] }, ...(error === undefined ? {} : { error }) },
+  data: { turn: 1, step: 1, message: { source: { kind: 'tool', callId }, isError, content: [{ type: 'text', text }] }, ...(error === undefined ? {} : { error }), ...(meta === undefined ? {} : { meta }) },
 })
 const searchEvents = () => [call(1, 'c-read', 'read', { path: FILE }), result(2, 'c-read', 'export const x = 1')]
 const writeEvents = () => [call(3, 'c-write', 'write', { path: FILE, body: 'x' }), result(4, 'c-write', 'ok')]
-const testEvents = (text = 'ok 3 tests\n# pass 3\n# fail 0', opts) => [
-  call(5, 'c-test', 'pwsh', { command: COMMAND }), result(6, 'c-test', text, opts),
+// 真实宿主在 tool/result.data.meta 注入 nativeForegroundExit；核验要求可核验退出码，夹具按宿主形状提供默认成功值。
+const testEvents = (text = 'ok 3 tests\n# pass 3\n# fail 0', opts = {}) => [
+  call(5, 'c-test', 'pwsh', { command: COMMAND }), result(6, 'c-test', text, { meta: { nativeForegroundExit: 0 }, ...opts }),
 ]
 const goodEvents = (...extra) => [...searchEvents(), ...writeEvents(), ...testEvents(), ...extra]
 const goodReply = (over = {}) => ({
@@ -251,9 +252,12 @@ test('负例：声明 edit/new 但本轮没有 write/edit 调用 ⇒ 不认改�
   assert.equal(adopt.status, REPAIR_STATUS.READY, JSON.stringify(adopt.issues))
 })
 test('负例：退出码 1 不算通过；自报 exitCode 1 同样不通过', () => {
-  const failExit = evaluationOf(goodReply(), [...searchEvents(), ...writeEvents(), ...testEvents('Exit code: 1')])
+  const failExit = evaluationOf(goodReply(), [...searchEvents(), ...writeEvents(), ...testEvents('Exit code: 1', { meta: { nativeForegroundExit: 1 } })])
   assert.equal(failExit.status, REPAIR_STATUS.BLOCKED)
   assert.match(failExit.issues.join('\n'), /退出码 1 不是 0/)
+  const noExit = evaluationOf(goodReply(), [...searchEvents(), ...writeEvents(), ...testEvents('# pass 3\n# fail 0', { meta: undefined })])
+  assert.equal(noExit.status, REPAIR_STATUS.BLOCKED)
+  assert.match(noExit.issues.join('\n'), /没有可核验的成功执行.*退出码 null 不是 0/)
   const selfClaim = evaluationOf(goodReply({ tests: [{ command: COMMAND, exitCode: 1, output: 'x' }] }), goodEvents())
   assert.equal(selfClaim.status, REPAIR_STATUS.BLOCKED)
 })

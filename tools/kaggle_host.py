@@ -1,8 +1,8 @@
 # GENERATED-BY: kaggle_host installer lane (2026-12-15 +08:00)
-# LAST-EDIT: 2026-12-16 已有工作区预检改为按包导入复用 project_layout.validate_runtime_layout（新建仍用全量 validate_layout）；回执附 layout_warnings/layout_diagnostics（含 skipped_history_documents）且不声称完整文档校验通过。
+# LAST-EDIT: 2026-12-16 六组件预检隔离专题。此前： 2026-12-16 增加保留外部观察者的显式兼容模式。此前： 2026-12-16 已有工作区预检改为按包导入复用 project_layout.validate_runtime_layout（新建仍用全量 validate_layout）；回执附 layout_warnings/layout_diagnostics（含 skipped_history_documents）且不声称完整文档校验通过。
 # PURPOSE: 用显式输入、research.py init、现有工作轮存储检查、运行时布局校验与 gen-profile-patch.mjs 生成 workspace-host 八组件正式片段；不复制框架整树、不写仓库/现有 profile/用户 .dsh/真实部署路径、不加载宿主。
 # ORIGIN: research.py、kernel/autoresearch/project_layout.py、kernel/autoresearch/work_round.py、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs。
-# CUMULATIVE-DELTA: 已有工作区预检复用 validate_runtime_layout（现行清单唯一、必读材料、布局、归属、框架/受管文档链接照旧阻断；仅用户专题证据/历史副本普通缺失引用列 layout_warnings/layout_diagnostics 并透传 skipped_history_documents 跳过计数），新建仍走完整 validate_layout；--kaggle-context/--kaggle-tool-view/--plugin-controls 默认关；--plugin-defaults-path 仅随 plugin-controls 用于新工作区；清单无效或跨根先拒绝不读后续；生成器只走 stdout，产物仅 fragment.yml。
+# CUMULATIVE-DELTA: 仅保留观察者的已有工作区片段使用受管范围。此前： 显式六组件模式不挂观察者及其自修，不继承八件部署授权；默认不变。此前： 已有工作区预检复用 validate_runtime_layout（现行清单唯一、必读材料、布局、归属、框架/受管文档链接照旧阻断；仅用户专题证据/历史副本普通缺失引用列 layout_warnings/layout_diagnostics 并透传 skipped_history_documents 跳过计数），新建仍走完整 validate_layout；--kaggle-context/--kaggle-tool-view/--plugin-controls 默认关；--plugin-defaults-path 仅随 plugin-controls 用于新工作区；清单无效或跨根先拒绝不读后续；生成器只走 stdout，产物仅 fragment.yml。
 from __future__ import annotations
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -11,6 +11,7 @@ REPO = Path(__file__).resolve().parents[1]
 PYTHON = Path(sys.executable).resolve()
 COMPONENTS = ('self-repair', 'goal-observer', 'tool-catalog', 'communication',
               'framework-repair', 'plan-author', 'status-review', 'work-round')
+COMPANION_COMPONENTS = tuple(c for c in COMPONENTS if c not in ('goal-observer', 'self-repair'))
 SESSION_RE = re.compile(r'session-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 MODEL_RE = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9._:/-]*')
 FRAMEWORK_FILES = ('research.py', 'kernel/autoresearch/work_round.py',
@@ -82,7 +83,7 @@ def _project_layout():
     from kernel.autoresearch import project_layout
     return project_layout
 
-def _check_workspace(workspace, *, fresh=False):
+def _check_workspace(workspace, *, fresh=False, companion=False):
     database = workspace / '.autoresearch/runtime.sqlite3'
     manifest = workspace / '.autoresearch/layout-manifest.json'
     if not database.is_file() or not manifest.is_file():
@@ -104,6 +105,8 @@ def _check_workspace(workspace, *, fresh=False):
     layout_module = _project_layout()
     if fresh:
         layout = layout_module.validate_layout(str(workspace))
+    elif companion:
+        layout = layout_module.validate_runtime_layout(str(workspace), companion=True)
     else:
         layout = layout_module.validate_runtime_layout(str(workspace))
     if layout.get('ok') is not True:
@@ -118,7 +121,7 @@ def _check_workspace(workspace, *, fresh=False):
     return {
         'layout_warnings': warnings,
         'layout_diagnostics': {
-            'mode': 'full' if fresh else 'runtime',
+            'mode': 'full' if fresh else 'companion' if companion else 'runtime',
             'full_document_validation': bool(fresh and passed),
             'documents_validated': bool(fresh and passed),
             'warnings': warnings,
@@ -133,18 +136,20 @@ def _check_workspace(workspace, *, fresh=False):
         },
         'full_document_validation': bool(fresh and passed),
         'documents_validated': bool(fresh and passed),
-        'layout_validation_scope': 'full' if fresh else 'runtime',
+        'layout_validation_scope': 'full' if fresh else 'companion' if companion else 'runtime',
     }
 
 def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
               kaggle_context=False, kaggle_tool_view=False,
-              plugin_controls=False, plugin_defaults_path=None):
+              plugin_controls=False, plugin_defaults_path=None, keep_observer=False):
     node = shutil.which('node')
     if not node:
         raise HostError('需要 Node.js 24：PATH 上找不到 node')
     host = {'enabled': True, 'runtimeRoot': str(runtime), 'profileDir': str(sdk_profile),
             'pythonExecutable': str(PYTHON), 'provider': provider, 'model': model,
             'rootSessionIds': [session]}
+    if keep_observer:
+        host['keepObserver'] = True
     if kaggle_context:
         host['kaggleContext'] = True
     if kaggle_tool_view:
@@ -174,7 +179,7 @@ def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
         raise HostError('生成的片段不是单一启用的 workspace-host 条目')
     if 'installationNonce' in text:
         raise HostError('片段意外包含 installationNonce（不继承绑定授权）')
-    for component in COMPONENTS:
+    for component in (COMPANION_COMPONENTS if keep_observer else COMPONENTS):
         if f"- '{component}'" not in text:
             raise HostError(f'生成的片段缺少组件：{component}')
     if kaggle_context and 'kaggleContext: true' not in text:
@@ -218,7 +223,7 @@ def _generate(workspace, runtime, sdk_profile, provider, model, session, out,
 
 def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, session, out,
             kaggle_context=False, kaggle_tool_view=False,
-            plugin_controls=False, plugin_defaults_path=None):
+            plugin_controls=False, plugin_defaults_path=None, keep_observer=False):
     """创建全新独立工作区（或只读校验已有工作区），只在新目录写出 fragment.yml。"""
     for label, value in (('--kaggle-context', kaggle_context), ('--kaggle-tool-view', kaggle_tool_view),
                          ('--plugin-controls', plugin_controls)):
@@ -228,6 +233,8 @@ def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, ses
         raise HostError('--plugin-defaults-path 必须是路径字符串')
     if plugin_defaults_path is not None and not plugin_controls:
         raise HostError('--plugin-defaults-path 需要同时显式 --plugin-controls')
+    if not isinstance(keep_observer, bool) or (keep_observer and not plugin_controls):
+        raise HostError('keep_observer 需要布尔值且启用时必须带 plugin_controls')
     missing = [item for item in FRAMEWORK_FILES if not (REPO / item).is_file()]
     if missing:
         raise HostError('本仓库缺少框架入口：' + '、'.join(missing))
@@ -274,6 +281,8 @@ def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, ses
             raise HostError(f'--plugin-defaults-path 已存在但不是普通文件：{defaults_path}')
     if _overlap(out_path, project):
         raise HostError('--out 不能与工作区相同或互相嵌套')
+    if keep_observer and not project.is_dir():
+        raise HostError('keep_observer 只用于已有工作区')
     if project.exists() or project.is_symlink():
         if project.is_symlink() or not project.is_dir():
             raise HostError(f'--project-root 已存在但不是普通目录：{project}')
@@ -286,15 +295,15 @@ def prepare(*, project_root, runtime_root, sdk_profile_dir, provider, model, ses
     workspace = _resolve(project, strict=True)
     if not initialized and plugin_defaults_path is not None:
         raise HostError('--plugin-defaults-path 仅用于新工作区；现有工作区不接受新默认模板（避免污染已存在 ws）')
-    layout_info = _check_workspace(workspace, fresh=initialized)
+    layout_info = _check_workspace(workspace, fresh=initialized, companion=keep_observer)
     fragment = _generate(workspace, runtime, sdk_profile, provider, model, session, out_path,
                          kaggle_context=kaggle_context, kaggle_tool_view=kaggle_tool_view,
-                         plugin_controls=plugin_controls,
+                         plugin_controls=plugin_controls, keep_observer=keep_observer,
                          plugin_defaults_path=str(defaults_path) if defaults_path is not None else None)
     result = {'ok': True, 'status': 'fragment-ready-not-loaded', 'initialized_workspace': initialized,
               'framework_root': str(REPO), 'project_root': str(workspace), 'runtime_root': str(runtime),
               'sdk_profile_dir': str(sdk_profile), 'provider': provider, 'model': model, 'session': session,
-              'fragment': str(fragment), 'fragment_sha256': _digest(fragment), 'components': list(COMPONENTS),
+              'fragment': str(fragment), 'fragment_sha256': _digest(fragment), 'components': list(COMPANION_COMPONENTS if keep_observer else COMPONENTS),
               'kaggle_context': kaggle_context, 'kaggle_tool_view': kaggle_tool_view,
               'plugin_controls': plugin_controls,
               'plugin_defaults_path': str(defaults_path) if defaults_path is not None else None,

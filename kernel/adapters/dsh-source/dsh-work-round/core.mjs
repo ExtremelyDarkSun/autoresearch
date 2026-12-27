@@ -1,3 +1,5 @@
+// LAST-EDIT: 研究轮关联输入校验（DSH 工作轮子会话）。
+// CUMULATIVE-DELTA: begin/finish 接受可选研究关联或非正式阶段声明，不变更 Python argv。
 // GENERATED-BY: session-<UUID> 的工作轮 Host 插件子会话（DSH agent，2026-12-02）
 // LAST-EDIT: 首版（同一会话）。
 // CUMULATIVE-DELTA: 首版。本文件是 work_round 的全部**纯逻辑**：参数规整、Python argv 固定化、
@@ -24,6 +26,8 @@ export const TOOL = 'work_round'
 export const ACTIONS = Object.freeze(['begin', 'finish', 'status', 'pause', 'resume'])
 /** finish 结论。 */
 export const VERDICTS = Object.freeze(['success', 'ended_unmet', 'paused'])
+/** 六类工作类型 id（与 kernel/autoresearch/work_types.py 的 KINDS 对齐；成果标准只在那个 Python 模块定义，此处不复制）。 */
+export const WORK_TYPES = Object.freeze(['diagnostic', 'environment_repair', 'data_preparation', 'framework_repair', 'apparatus_acceptance', 'research'])
 /** 证据类型。 */
 export const EVIDENCE_KINDS = Object.freeze(['host_attested', 'test_result', 'artifact', 'metric', 'tool_result'])
 /** 证据结论。 */
@@ -44,6 +48,7 @@ export const ATTESTED_BY = 'dsh-host-plugin/work-round'
 /** 允许的顶层工具参数键（隐藏身份键一律不在其中）。 */
 export const TOP_KEYS = Object.freeze([
   'action', 'exp', 'workline', 'round_id', 'plan', 'objective', 'criterion',
+  'work_type', 'research_link', 'research_informal',
   'verdict', 'evidence', 'summary', 'pause_reason', 'blocker', 'scope', 'covers', 'request_id',
   'independent_of',
 ])
@@ -100,6 +105,19 @@ export const reasonOf = error => (error instanceof Error ? error.message : Strin
 export const sha256Text = value => createHash('sha256').update(String(value), 'utf8').digest('hex')
 /** 字节 sha256。 */
 export const sha256Bytes = bytes => createHash('sha256').update(bytes).digest('hex')
+/**
+ * 宿主配对证据记录的文件名（确定性、可重试）：判据原文取哈希，调用 id 只留安全 token。
+ * Windows 非法字符（< > : " / \ | ? *）与判据长度都不进文件名；判据原文仍原样保存在
+ * 记录与签名条目的 `criterion` 字段里，匹配语义不变。
+ * @param {string} criterion - 验收判据原文。
+ * @param {string} callId - 真实工具调用 id。
+ * @returns {string} 文件名（不含目录，最长 96 字符）。
+ */
+export function hostRecordFileName(criterion, callId) {
+  const digest = sha256Text(criterion ?? '').slice(0, 16)
+  const safe = String(callId ?? '').replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '_').slice(0, 64) || 'call'
+  return `ev-${digest}-${safe}.host.json`
+}
 /** 路径是否在根内（Windows 忽略大小写，两边都正斜杠）。 */
 export function withinRoot(root, candidate) {
   if (typeof candidate !== 'string' || candidate === '') return false
@@ -176,6 +194,19 @@ export function normalizeEvidenceItem(raw, index) {
   return item
 }
 
+export function normalizeResearchLink(link) {
+  if (!link || typeof link !== 'object' || Array.isArray(link)
+    || Object.keys(link).some(k => !['workflow_id', 'version', 'experiment', 'stage'].includes(k))
+    || !['final', 'milestone'].includes(link.stage) || typeof link.version !== 'string' || !/^v[1-9]\d*$/.test(link.version)) {
+    throw fail('WORK_ROUND_RESEARCH', 'research_link 仅接受 workflow_id、version（如 v1）、experiment、stage（final / milestone）。')
+  }
+  if (typeof link.experiment !== 'string' || !link.experiment.trim() || link.experiment.length > 500 || /[\x00-\x1F]/.test(link.experiment)) {
+    throw fail('WORK_ROUND_RESEARCH', 'experiment 必须是 1 至 500 字的单行实验名称或编号。')
+  }
+  return { workflow_id: assertId(link.workflow_id, 'workflow_id'), version: link.version,
+    experiment: link.experiment, stage: link.stage }
+}
+
 /**
  * 按 action 规整工具参数：本地就拒掉身份伪造、缺字段与越界形状（不把错误留给 Python）。
  * @param {string} action - 动作。
@@ -223,6 +254,26 @@ export function normalizeRequest(action, args) {
       throw fail('WORK_ROUND_INPUT_CRITERION', 'criterion 必须是 1 条以上的非空字符串（可重复给）。')
     }
     request.criterions = list.map(item => item.trim())
+  }
+  if (args.work_type !== undefined) {
+    if (action !== 'begin') throw fail('WORK_ROUND_INPUT_WORK_TYPE', 'work_type 只在 begin 时接受（新轮由 begin 声明类型）。')
+    if (typeof args.work_type !== 'string' || !WORK_TYPES.includes(args.work_type)) {
+      throw fail('WORK_ROUND_INPUT_WORK_TYPE', `work_type 须为：${WORK_TYPES.join(' / ')}。`)
+    }
+    request.workType = args.work_type
+  }
+  if (args.research_link !== undefined || args.research_informal !== undefined) {
+    if (!['begin', 'finish'].includes(action) || (request.workType && request.workType !== 'research')) {
+      throw fail('WORK_ROUND_RESEARCH', '研究关联或非正式声明只用于研究轮 begin / finish。')
+    }
+    if (args.research_informal !== undefined) {
+      if (args.research_link !== undefined || !['prototype', 'exploration', 'trial'].includes(args.research_informal)) {
+        throw fail('WORK_ROUND_RESEARCH', 'research_informal 只能为 prototype / exploration / trial，不能同时绑定 research_link。')
+      }
+      request.researchInformal = args.research_informal
+    } else {
+      request.researchLink = normalizeResearchLink(args.research_link)
+    }
   }
   if (args.summary !== undefined) {
     if (typeof args.summary !== 'string') throw fail('WORK_ROUND_INPUT_SUMMARY', 'summary 必须是字符串。')
@@ -296,6 +347,7 @@ export function pythonArgv(command, params) {
   const withPolicy = () => { if (policy !== undefined) argv.push('--compaction-policy', arg(policy)) }
   if (command === 'begin') {
     argv.push('--exp', arg(params.exp), '--session', arg(params.sessionId), '--workline', arg(params.workline))
+    if (params.workType !== undefined) argv.push('--work-type', arg(params.workType))
     if (params.planPath !== undefined) argv.push('--plan', arg(params.planPath))
     if (params.objective !== undefined) argv.push('--objective', arg(params.objective))
     for (const criterion of params.criterions ?? []) argv.push('--criterion', arg(criterion))

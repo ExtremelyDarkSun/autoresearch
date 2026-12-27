@@ -1,9 +1,10 @@
 <!--
 GENERATED-BY: framework behavior alignment
-LAST-EDIT: 2026-12-13
+LAST-EDIT: 2026-12-24（补正式研究结束关联、反馈入口与异常处理）
+PRIOR-EDIT: 2026-12-16（R001/R002）：明确 paused goal 只能由用户在宿主 UI 恢复；缺原生工具时 CLI 只作本地后备、不能冒充宿主确认。
 PURPOSE: 将迁移后主会话的研究推进接到现有工具，并说明缺能力时的边界。
 ORIGIN: research_core.md 与框架行为预期中的作者、审阅、报告及工作轮要求。
-CUMULATIVE-DELTA: 首版。明确真实入口、身份续接、整页整合、负结果范围和宿主证据。
+CUMULATIVE-DELTA: 2026-12-24 补正式研究结束关联、反馈入口与异常处理。 2026-12-16 R001/R002：补 paused 恢复权限与缺原生工具时 CLI 记录的证据边界；其余未改。首版。明确真实入口、身份续接、整页整合、负结果范围和宿主证据。
 -->
 # 研究推进的实际入口
 
@@ -22,6 +23,7 @@ CUMULATIVE-DELTA: 首版。明确真实入口、身份续接、整页整合、�
 | 工作 | 优先使用的实际入口 | 缺少入口时 |
 |---|---|---|
 | 完整研究框架及实质改版 | `propose_experiment_plan` | 报告能力缺口。已有授权内的分析和工程可以继续 |
+| 正式研究结束后的作者反馈 | `report_experiment_outcome` | 保留原轮证据并报告缺口。不要重做实验或用新方案冒充反馈 |
 | 首次独立研究审阅 | 独立新会话及现有 governance / workflow 审阅入口 | 不把结构检查当作审阅。未满足首审的研究执行保持未准入 |
 | 实质研究报告 | `submit_topic_report` | 保留证据。说明发布未完成。不能把普通写文件说成已审发布 |
 | 工作轮开始与证据结束 | `work_round` | 说明宿主能力缺失。goal 轮数不能替代工作轮 |
@@ -29,14 +31,15 @@ CUMULATIVE-DELTA: 首版。明确真实入口、身份续接、整页整合、�
 
 CLI 可以完成其已实现的本地操作。
 CLI 自声明记录不能替代真实子会话、配对证据或宿主确认。
-不要为补能力直接改共享 profile。
+工具表缺少 `propose_experiment_plan` / `submit_topic_report` / `work_round` 时，按宿主能力缺口报告；`research.py work-round` 等 CLI 只作本地后备，输出只是 CLI 记录（例如 `claim: mechanical_only`，不是 `host_attested`），不能冒充宿主确认或真实子会话、配对证据。继续授权内的本地工作，不因此停住。
+补齐插件、工作轮存储或宿主工具属于受控安装与宿主部署，须由部署方另做；不要为补能力直接改共享 profile。
 运行时变更仍走项目的授权与受控执行入口。
 
 ## 2 方案、首审与执行
 
 1. 主会话向作者提供用户原话和完整理解。
 2. 主会话提供带来源的事实、推断、未知和执行结果。
-3. 同一设计工作流续接同一作者。版本逐轮递增。
+3. 按研究核心 §3 续接专题作者。换工作流不换作者，各方案独立计版。
 4. 作者返回完整研究框架。主会话决定工程实现。
 5. 新研究方案完成首次独立审阅后，再进入受控执行。
 6. 仅工程实现变化时，不自动新增研究审阅。
@@ -88,7 +91,20 @@ goal 自动轮计数不证明验收完成。
 普通整体压缩不证明轮末增量整理完成。
 宿主确认失败时，继续处理原轮，不重做已完成实验。
 
+### 专题研究轮末操作
+
+1. 正式 `research` 轮在 `work_round` 的 `finish` 中带上 `research_link`。例如 `{"workflow_id":"E01","experiment":"exp-01","version":"v2","stage":"final"}`。最终结果用 `final`，里程碑用 `milestone`。若 `begin` 已绑定，`finish` 继承原值，不得替换。
+2. 核对结束回执。`success` 和 `ended_unmet` 都要反馈，`paused` 不算结束。研究结果不由退出状态决定。
+3. 主负责人立即调用 `report_experiment_outcome`。传结束回执的 `round_id`、原 `workflow_id` 和实际方案 `version`。填 `result`（`positive`、`negative`、`inconclusive`、`partial` 或 `not_run`）、实测与未运行部分 `observations`、原始证据指针 `evidence`、分析与不确定性 `analysis`、结论与边界 `conclusions`。有后续方向时填 `direction`。
+4. 核对原作者的独立认知回执。送达未确认时查原回执，不盲重发。下一轮设计的 `outcomes` 不能替代本次反馈。
+
+非正式研究用 `research_informal` 标明原型 `prototype`、探索 `exploration` 或试跑 `trial`。它与 `research_link` 互斥。两者都缺时仅提示，不表示已登记正式实验。
+非正式阶段和非研究轮免作者反馈。非研究轮不传这两个字段。
+
+### 继续与停止
+
 在已有授权内，主会话继续有效下一步。
+暂停（`paused`）的 goal 只能由用户在宿主 UI 恢复；主 agent 不调用 `update_goal(resume)`，只提示用户。`active+disarmed` 仅在真人明确要求继续时按宿主允许的方式 resume；被拒如实报告，不循环重试、不清零轮数、不另建同目标绕额度。
 只有缺少选择、资源或批准时才向用户提问。
 用户沉默不产生批准，也不撤销已有授权。
 用户明确停止时，立即停止对应工作。

@@ -1,3 +1,5 @@
+// LAST-EDIT: 研究轮反馈接线（DSH 工作轮子会话）。
+// CUMULATIVE-DELTA: 按真实配对回执持久化研究反馈，独立于压缩确认，冷启动补记。
 // LAST-EDIT: 2026-12-14；区分历史覆盖与正式确认。
 // CUMULATIVE-DELTA: 2026-12-14；整体压缩后复核检查点、证据与当前状态，未绑定仍不确认。
 // GENERATED-BY: session-<UUID> 的工作轮 Host 插件子会话（DSH agent，2026-12-02）
@@ -33,17 +35,84 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
-  ACTIONS, ATTESTED_BY, ATTEST_KEY_ENV, ATTEST_PROTOCOL, EVIDENCE_KEY_ENV, OUTCOMES, TOOL, VERSION, VERDICTS,
+  ACTIONS, ATTESTED_BY, ATTEST_KEY_ENV, ATTEST_PROTOCOL, EVIDENCE_KEY_ENV, OUTCOMES, TOOL, VERSION, VERDICTS, WORK_TYPES,
   ackLedgerKey, ackRejectionOf, blockingPending, buildAttestation, checkWorklineSwitch,
   compactionAttemptAllowed, deriveWorklineBinding, detectOverallCoverage, evidenceBytes, fail,
-  finishGate, findFinishCall, findRoundBegin, isIncrementalNoShrinkError, isSameBeginPayload, INCREMENTAL_SKIP_REASONS,
-  locateFinishBoundary, makePending, makeStatFile, normalizeIncrementalOutcome, normalizeRequest,
+  finishGate, findFinishCall, findRoundBegin, hostRecordFileName, isIncrementalNoShrinkError, isSameBeginPayload, INCREMENTAL_SKIP_REASONS,
+  locateFinishBoundary, makePending, makeStatFile, normalizeIncrementalOutcome, normalizeRequest, normalizeResearchLink,
   pendingFromStatus, pythonArgv, readFacts, reasonOf, reconcileRoundFromStatus, requireFinishPending, requireRoundId,
   resolveWithin, sha256Bytes, sha256Text, signHostAttestedEntry, surfaceNodesOf, verifyEvidence,
   verifyIncrementalCoverage, toolResultText,
 } from './core.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { DEFAULT_TIMEOUT_MS, assertFixedScript, cleanupSpawnFiles, defaultScriptPath, hostEntryArgv, resolvePythonExe, runFixedCommand } from './runner.mjs'
+
+const researchParameters = {
+  research_link: {
+    type: 'object', additionalProperties: false,
+    description: '研究轮 begin 或 finish 绑定正式实验；final 表示最终反馈，milestone 表示里程碑。',
+    properties: {
+      workflow_id: { type: 'string', required: true }, version: { type: 'string', required: true },
+      experiment: { type: 'string', required: true }, stage: { type: 'string', required: true, enum: ['final', 'milestone'] },
+    },
+  },
+  research_informal: { type: 'string', enum: ['prototype', 'exploration', 'trial'], description: '显式声明非正式研究阶段：原型、探索或试跑。不可与 research_link 同传。' },
+}
+const researchHint = '本研究轮未关联正式实验。请绑定 research_link，或用 research_informal 显式声明原型（prototype）、探索（exploration）或试跑（trial）等非正式阶段。'
+function researchFields(workType, request, begin = {}) {
+  const link = request.researchLink ?? begin.research_link
+  const informal = request.researchInformal ?? begin.research_informal
+  if (workType !== 'research') {
+    if (link || informal) throw fail('WORK_ROUND_RESEARCH', '只有研究轮可以绑定实验或声明非正式阶段。')
+    return {}
+  }
+  if ((link && informal) || (begin.research_link && !isDeepStrictEqual(link, begin.research_link))) {
+    throw fail('WORK_ROUND_RESEARCH', '不能替换已绑定的实验或将其改为非正式阶段。')
+  }
+  return link ? { research_link: link } : informal ? { research_informal: informal } : { research_hint: researchHint }
+}
+
+// 仅消费原始配对结果，忽略后续用于显示的 replace；不依赖压缩是否已确认。
+function researchReceipts(events, sessionId, targetCall) {
+  const calls = new Map(), begins = new Map(), items = new Map()
+  for (const row of events) {
+    const d = row.data
+    if (row.type === 'tool/call' && d?.name === TOOL && d.callId) {
+      calls.set(d.callId, calls.has(d.callId) ? null : row)
+      continue
+    }
+    if (row.type !== 'tool/result' || row.surfaceOp?.op === 'replace') continue
+    const m = d?.message, id = m?.toolCallId ?? m?.source?.callId, call = calls.get(id)
+    if (!call) continue
+    calls.set(id, null)
+    if (d.error !== undefined || m.isError === true || (m.source?.callId ?? id) !== id
+      || call.data.turn !== d.turn || call.data.step !== d.step || !(row.seq > call.seq)) continue
+    try {
+      const args = JSON.parse(call.data.arguments), r = JSON.parse(toolResultText(m))
+      if (r.tool !== TOOL || r.ok !== true || r.action !== args.action || r.session !== sessionId || r.exp !== args.exp || !r.round_id) continue
+      if (args.action === 'begin') {
+        const type = r.python?.work_type ?? args.work_type ?? 'research'
+        if (type === 'research' && (!isDeepStrictEqual(args.research_link, r.research_link)
+          || args.research_informal !== r.research_informal)) continue
+        begins.set(r.round_id, { receipt: r, type, seq: row.seq })
+        continue
+      }
+      if (args.action !== 'finish' || (targetCall && targetCall !== id) || r.status !== 'finished_awaiting_compaction'
+        || r.round_id !== args.round_id || !['success', 'ended_unmet'].includes(r.verdict) || args.verdict !== r.verdict || !r.research_link) continue
+      const b = begins.get(r.round_id), p = r.pending
+      if (b?.type !== 'research' || b.seq >= call.seq || items.has(r.round_id)
+        || b.receipt.exp !== r.exp || p?.session_id !== sessionId || p.exp !== r.exp
+        || p.round_id !== r.round_id || !p.request_id || p.summary !== args.summary || !/^[a-f0-9]{64}$/.test(p.evidence_sha256)
+        || r.evidence?.sha256 !== p.evidence_sha256 || !Array.isArray(p.evidence_entries)
+        || sha256Text(evidenceBytes(p.evidence_entries)) !== p.evidence_sha256 || sha256Text(p.summary) !== p.summary_sha256) continue
+      const { research_link: link } = researchFields(b.type, normalizeRequest('finish', args), b.receipt)
+      if (!isDeepStrictEqual(link, r.research_link)) continue
+      items.set(r.round_id, { link, roundId: r.round_id, exp: r.exp, summary: p.summary, evidenceSha256: p.evidence_sha256, ...(p.author_binding === undefined ? {} : { finishBinding: p.author_binding }) })
+    } catch { /* 非 JSON、无效或不匹配的历史不能触发反馈 */ }
+  }
+  return items
+}
+const researchInFlight = new Set()
 
 // 移植 desktop-host/history-range.ts 的 locate / coverage / replayBoundary。
 // 两次检查点共用一次 surface 重放；不以摘要文本或前缀单独认定覆盖。
@@ -590,6 +659,62 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     } catch { /* 诊断失败不影响业务 */ }
   }
 
+  // 每会话每轮一个文件。先落 pending 再异步投递；钩子按 roundId 幂等，覆盖外部提交后本地记账前崩溃的窗口。
+  const attemptedFeedback = new Set()
+  async function collectResearch(agent, targetCall) {
+    const sessionId = sessionIdOf(agent)
+    try {
+      const dir = path.join(stateDir, 'research-feedback', sha256Text(sessionId))
+      const jobs = new Map()
+      for (const item of researchReceipts(sessionEventsOf(agent), sessionId, targetCall).values()) {
+        jobs.set(`${sha256Text(item.roundId)}.json`, item)
+      }
+      if (!targetCall) {
+        const files = await fsp.readdir(dir).catch(error => { if (error.code !== 'ENOENT') throw error; return [] })
+        for (const file of files) if (/^[a-f0-9]{64}\.json$/.test(file) && !jobs.has(file)) jobs.set(file, undefined)
+      }
+      for (const [name, recovered] of jobs) {
+        const file = path.join(dir, name)
+        if (attemptedFeedback.has(file) || researchInFlight.has(file)) continue
+        researchInFlight.add(file)
+        let dispatching = false
+        try {
+          let record
+          try { record = JSON.parse(await fsp.readFile(file, 'utf8')) } catch (error) {
+            if (error.code !== 'ENOENT' || !recovered) throw error
+            record = { sessionId, status: 'pending', item: recovered }
+            await writeAtomic(file, JSON.stringify(record))
+          }
+          const { item } = record
+          if (record.status !== 'pending' || record.sessionId !== sessionId || `${sha256Text(item.roundId)}.json` !== name
+            || (recovered && !isDeepStrictEqual(item, recovered)) || typeof config.onResearchFinished !== 'function' || disposed) continue
+          const { link, roundId, exp, summary, evidenceSha256 } = item
+          const checked = normalizeResearchLink(link)
+          attemptedFeedback.add(file)
+          dispatching = true
+          void Promise.resolve().then(async () => {
+            if (config.resolveAuthorBinding || item.finishBinding !== undefined) {
+              if (!item.finishBinding || !isDeepStrictEqual(item.finishBinding, await config.resolveAuthorBinding?.(agent))) {
+                throw new Error('research binding mismatch')
+              }
+            }
+            const result = await config.onResearchFinished({ agent, link: checked, roundId, exp, summary, evidenceSha256,
+              ...(item.finishBinding === undefined ? {} : { finishBinding: item.finishBinding }) })
+            if (result === false || result?.ok === false) throw new Error('反馈钩子未确认')
+            await writeAtomic(file, JSON.stringify({ sessionId, status: 'delivered', item }))
+          }).catch(error => diagnostic('research-feedback-pending', { session: sessionId, roundId, reason: reasonOf(error) }))
+            .finally(() => researchInFlight.delete(file))
+        } catch (error) {
+          await diagnostic('research-feedback-record-error', { session: sessionId, name, reason: reasonOf(error) })
+        } finally {
+          if (!dispatching) researchInFlight.delete(file)
+        }
+      }
+    } catch (error) {
+      await diagnostic('research-feedback-error', { session: sessionId, reason: reasonOf(error) })
+    }
+  }
+
   /** 调一次固定 Python 脚本（唯一子进程入口；argv 已固定、stdio 走文件）。 */
   async function callPython(argv, { extraEnv, signal } = {}) {
     const result = await runPython({
@@ -883,8 +1008,9 @@ export async function apply(ctx, config = {}, dependencies = {}) {
    * @returns {Promise<{relPath: string, sha256: string}>} 相对路径与字节 sha256。
    */
   async function writeHostRecord({ exp, roundId, criterion, callId, record }) {
-    const safe = String(callId).replace(/[^A-Za-z0-9._-]/g, '_')
-    const relPath = `${roundRelDir(exp, roundId)}/${criterion}-${safe}.host.json`
+    // 文件名只放判据哈希 + 安全调用 id：Windows 非法字符与超长判据都不进文件名；
+    // ⛔ 不改 record.criterion / 条目的 criterion 原文，判据匹配语义不变。
+    const relPath = `${roundRelDir(exp, roundId)}/${hostRecordFileName(criterion, callId)}`
     const text = JSON.stringify(record, null, 2) + '\n'
     await writeAtomic(path.join(projectRoot, relPath), text)
     return { relPath, sha256: sha256Text(text) }
@@ -1224,7 +1350,10 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     let replayOfOpenRound = false
     if (state.activeRoundId !== undefined) {
       const previousFacts = readFacts(sessionEventsOf(agent))
+      const original = findRoundBegin(previousFacts, state.activeRoundId)?.call.argumentsParsed
       replayOfOpenRound = isSameBeginPayload(previousFacts, request)
+        && isDeepStrictEqual(original?.research_link, request.researchLink)
+        && original?.research_informal === request.researchInformal
       if (!replayOfOpenRound) {
         throw fail('WORK_ROUND_ROUND_OPEN',
           `本会话的轮 ${state.activeRoundId} 还没结束：先 finish（或用 pause）再开新轮。`
@@ -1274,9 +1403,13 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     }
     const response = await callPython(pythonArgv('begin', {
       exp: request.exp, sessionId, workline: request.workline,
+      workType: request.workType,
       planPath, objective: request.objective, criterions: request.criterions,
     }), { signal: exec.signal })
     const roundId = requireRoundId(response)
+    const workType = response?.work_type ?? request.workType ?? 'research'
+    const research = workType === 'research' ? researchFields(workType, request) : {}
+    state.roundContract = { ...roundContractFrom(response, request, roundId), ...research }
     state.exp = request.exp
     state.workline = request.workline
     state.boundWorkline = request.workline
@@ -1293,10 +1426,10 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       pythonState: typeof response.state === 'string' ? response.state : null,
     })
     return {
-      ok: true, action: resumed ? 'resume' : 'begin', resumed,
+      ok: true, action: resumed ? 'resume' : 'begin', resumed, ...research,
       exp: request.exp, workline: request.workline, round_id: roundId,
       session: sessionId,
-      next: `本轮已开始（round_id=${roundId}）。做完这一轮后用 work_round finish 交回真实证据；`
+      next: `本轮已开始（round_id=${roundId}，work_type=${response?.work_type ?? request.workType ?? '未知'}）。做完这一轮后用 work_round finish 交回真实证据；`
         + '轮末压缩由 Host 在下一个安全点自动完成，⛔ 不要为压缩重做实验。',
       python: response,
     }
@@ -1315,6 +1448,10 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     const events = sessionEventsOf(agent)
     const facts = readFacts(events)
     const begin = requireRoundBegin(facts, request.roundId, sessionId)
+    let opened
+    try { opened = JSON.parse(begin.result.text) } catch { opened = {} }
+    const workType = opened?.python?.work_type ?? begin.call.argumentsParsed?.work_type ?? 'research'
+    const research = researchFields(workType, request, opened ?? {})
     const verification = verifyEvidence({
       evidence: request.evidence ?? [],
       facts,
@@ -1354,6 +1491,14 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     const evidence = await writeEvidenceFile({ sessionId, roundId: request.roundId, entries: signedEntries })
     const summary = await writeSummaryFile({ exp: request.exp, roundId: request.roundId, summary: request.summary })
     // 结束回执附带当时已核实的范围摘要；不把无绑定或不可查询误认作有效绑定。
+    let authorBinding
+    if (research.research_link && request.verdict !== 'paused' && config.resolveAuthorBinding) {
+      try { authorBinding = JSON.parse(JSON.stringify(await config.resolveAuthorBinding(agent) ?? null)) }
+      catch (error) {
+        authorBinding = null
+        await diagnostic('research-binding-error', { session: sessionId, reason: reasonOf(error) })
+      }
+    }
     const finishScope = await compactionScopeOf(state)
     const finishBinding = finishScope.ok ? sha256Text(finishScope.scope.bindingIdentity) : undefined
     const response = await callPython(pythonArgv('finish', {
@@ -1372,9 +1517,11 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       evidenceSha256: evidence.sha256, createdAt: nowIso(),
     })
     state.pending.finishBinding = finishBinding
+    if (research.research_link) state.pending.researchLinked = true
     state.pending.summaryPath = summary.relPath
     state.pending.covers = [request.roundId]
     state.activeRoundId = undefined
+    state.roundContract = undefined
     state.paused = false
     state.roundVerdict = request.verdict
     state.lastFinish = { roundId: request.roundId, verdict: request.verdict, at: nowIso(), requestId }
@@ -1389,14 +1536,14 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       nextSafePoint: 'next agent/pre-step turn mode or agent/status idle',
     })
     return {
-      ok: true, action: 'finish', status: 'finished_awaiting_compaction',
+      ok: true, action: 'finish', status: 'finished_awaiting_compaction', ...research,
       exp: request.exp, workline: state.workline ?? null, round_id: request.roundId, session: sessionId,
       verdict: request.verdict,
       pending: {
         request_id: requestId, round_id: request.roundId, exp: request.exp,
         workline: state.workline ?? null,
         summary: request.summary, evidence_path: evidence.path, evidence_sha256: evidence.sha256,
-        binding_sha256: finishBinding,
+        binding_sha256: finishBinding, author_binding: authorBinding,
         evidence_entries: signedEntries, session_id: sessionId,
         summary_path: summary.relPath, summary_sha256: summary.sha256,
       },
@@ -1933,6 +2080,12 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     if (pending === undefined || state.compacting === true || disposed) return
     const sessionId = sessionIdOf(state.agent)
     if (state.agent?.session?.id !== sessionId) return
+    if (pending.researchLinked && pending.verdict !== 'paused' && pending.finishCallId) {
+      state.collectingResearch ??= collectResearch(state.agent, pending.finishCallId)
+        .finally(() => { state.collectingResearch = undefined })
+      await state.collectingResearch
+      if (state.pending !== pending || state.compacting || disposed) return
+    }
     const allowed = compactionAttemptAllowed(pending, {
       now: nowMs(), maxAttempts, retryDelayMs,
       lastFailureAt: pending.lastFailure?.at,
@@ -2205,10 +2358,11 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     const agent = state.agent
     return {
       name: TOOL,
-      description: '工作轮的唯一入口：begin=声明本轮**最小目标 + 验收判据**并让 Python 记录开轮（先 begin 再做动作）；'
+      description: '工作轮的唯一入口：begin=声明本轮**工作类型 + 最小目标 + 验收判据**并让 Python 记录开轮（先 begin 再做动作）；'
+        + 'work_type 从六类中选一个：diagnostic / environment_repair / data_preparation / framework_repair / apparatus_acceptance / research；'
         + 'finish=交回真实证据结束本轮（Host 核验 tool/call+配对 tool/result 与产物 sha256，⛔ 布尔/文件存在/自述都不算成功，evidence 也不等于 scientific success）；'
         + 'status=以 Python 为准查轮与未完成压缩；pause=按 paused 结束本轮；resume=在无 pending 时恢复同一工作线的下一轮。'
-        + '六类工程任务都只要最小目标与验收判据，不需要长篇计划。会话身份取自真实会话（不接受参数传 session；evidence 里用 call_id 引用真实调用）。'
+        + '六类任务都只要最小目标与验收判据，不需要长篇计划。会话身份取自真实会话（不接受参数传 session；evidence 里用 call_id 引用真实调用）。'
         + '默认同一会话同一 exp 的工作线是串行的，不允许改标签绕过；轮末增量压缩由 Host 在下一个安全点自动完成，⛔ 不要为压缩重做实验。',
       parameters: {
         action: { type: 'string', enum: [...ACTIONS], required: true, description: 'begin / finish / status / pause / resume。' },
@@ -2217,6 +2371,11 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         round_id: { type: 'string', description: '轮 id（finish/pause 必填，取 begin 返回值）。' },
         plan: { type: 'string', description: '本轮计划文件（项目根内路径，可选；Python 复用其中 objective/acceptance）。' },
         objective: { type: 'string', description: '本轮目标（可选；给了就以它作为本轮 objective）。' },
+        ...researchParameters,
+        work_type: {
+          type: 'string', enum: [...WORK_TYPES],
+          description: 'begin 可选：本轮工作类型（六类之一）：diagnostic 诊断取证 / environment_repair 环境装配与修复 / data_preparation 数据与资产准备 / framework_repair 工具与框架修复 / apparatus_acceptance 装置验收 / research 研究实验。不传时按 plan 里的 work_type，否则 Python 默认 research。',
+        },
         criterion: { type: 'array', items: { type: 'string' }, description: '验收判据（可重复；finish 的证据要按判据对齐）。' },
         independent_of: {
           type: 'string',
@@ -2262,6 +2421,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
           throw fail('WORK_ROUND_UNAVAILABLE', `工作轮工具未能完整挂载（${state.unavailable}）：本轮不可用。`)
         }
         const action = args?.action
+        if (dependencies.canRun && (typeof args?.exp !== 'string' || !dependencies.canRun(agent, args.exp))) throw fail('WORK_ROUND_NOT_OWNER', '工作轮要求当前有效专题负责人。')
         const request = normalizeRequest(action, args ?? {})
         let result
         if (action === 'begin') result = await beginRound(state, request, exec, false)
@@ -2282,6 +2442,76 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     + '轮末增量压缩由 Host 在下一个安全点自动完成并回写给 Python，⛔ 不要为压缩重做实验；有未完成轮或待压缩时不得开新轮。'
     + '高风险动作仍走既有受控入口；本工具不接管任何专题。'
 
+  /** 从 Python begin 回执（或请求参数）取本轮契约，仅供上下文展示，不写库、不签发证据。 */
+  function roundContractFrom(response, request, roundId) {
+    const raw = Array.isArray(response?.criteria) ? response.criteria
+      : (Array.isArray(request?.criterions) ? request.criterions : [])
+    const criteria = raw.map(item => (typeof item === 'string' ? item : item?.text))
+      .filter(text => typeof text === 'string' && text !== '')
+    return {
+      roundId,
+      workType: typeof response?.work_type === 'string' ? response.work_type
+        : (typeof request?.workType === 'string' ? request.workType : null),
+      objective: typeof response?.objective === 'string' ? response.objective
+        : (typeof request?.objective === 'string' ? request.objective : null),
+      criteria,
+    }
+  }
+
+  /** 从会话历史恢复当前轮的最小契约（不写库、不签发证据；只用于系统提示展示）。 */
+  function contractOfRound(state) {
+    if (state.roundContract !== undefined && state.roundContract.roundId === state.activeRoundId) return state.roundContract
+    if (typeof state.activeRoundId !== 'string' || state.activeRoundId === '') return undefined
+    try {
+      const facts = readFacts(sessionEventsOf(state.agent))
+      const begin = findRoundBegin(facts, state.activeRoundId)
+      if (begin === undefined) return undefined
+      let parsed
+      try { parsed = JSON.parse(begin.result.text) } catch { parsed = undefined }
+      const py = parsed?.python !== null && typeof parsed?.python === 'object' ? parsed.python : {}
+      const args = begin.call.argumentsParsed ?? {}
+      const raw = Array.isArray(py.criteria) ? py.criteria
+        : (Array.isArray(args.criterion) ? args.criterion : (typeof args.criterion === 'string' ? [args.criterion] : []))
+      const criteria = raw.map(item => (typeof item === 'string' ? item : item?.text))
+        .filter(text => typeof text === 'string' && text !== '')
+      state.roundContract = {
+        roundId: state.activeRoundId,
+        research_hint: parsed?.research_hint,
+        workType: typeof py.work_type === 'string' ? py.work_type
+          : (typeof args.work_type === 'string' ? args.work_type : null),
+        objective: typeof py.objective === 'string' ? py.objective
+          : (typeof args.objective === 'string' ? args.objective : null),
+        criteria,
+      }
+      return state.roundContract
+    } catch { return undefined }
+  }
+
+  /** 系统提示：静态用法 + 当前轮契约（已开轮）或开轮提示（未开轮）。每次装配重算，不改任何状态。 */
+  function workRoundPrompt(state) {
+    const parts = [SYSTEM_PROMPT_TEXT]
+    if (state?.pending !== undefined) {
+      parts.push(`【当前工作轮】上一轮已结束，等待轮末压缩确认（round=${state.pending.roundId ?? '未知'}）；确认前不能开新轮。`)
+      return parts.join('\n\n')
+    }
+    if (typeof state?.activeRoundId !== 'string' || state.activeRoundId === '') {
+      parts.push('【当前没有开放的工作轮】开始本轮工作前，先判断这一轮要做的事情属于六类中的哪一类'
+        + '（diagnostic 诊断取证 / environment_repair 环境装配与修复 / data_preparation 数据与资产准备 / '
+        + 'framework_repair 工具与框架修复 / apparatus_acceptance 装置验收 / research 研究实验），'
+        + '再用 work_round begin 声明 work_type、目标与验收判据；已开过的轮不要重复开，结束时用 work_round finish 交回真实证据。')
+      return parts.join('\n\n')
+    }
+    const contract = contractOfRound(state)
+    if (contract?.research_hint) parts.push(contract.research_hint)
+    parts.push([
+      `【当前工作轮】round_id=${state.activeRoundId}${state.paused === true ? '（已暂停：用 work_round resume 恢复；暂停期间不得 begin 新轮）' : '（进行中）'}`,
+      `work_type=${contract?.workType ?? '未知'}`,
+      `目标：${contract?.objective ?? '未知'}`,
+      `验收判据：${contract?.criteria?.length ? '\n' + contract.criteria.map(text => `- ${text}`).join('\n') : '未知'}`,
+    ].join('\n'))
+    return parts.join('\n\n')
+  }
+
   // ── 挂载/生命周期 ──────────────────────────────────────────────────────────
 
   /**
@@ -2290,6 +2520,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
    * @returns {boolean} 是否合格。
    */
   function eligible(agent) {
+    if (dependencies.acceptsRoot && !dependencies.acceptsRoot(agent)) return false
     const header = agent?.session?.header
     if (header === undefined || header === null) return false
     if (header.origin === 'subagent') return false
@@ -2390,11 +2621,12 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         scoped.systemPrompt.section({
           name: 'work-round',
           order: 950,
-          text: SYSTEM_PROMPT_TEXT,
+          text: context => (context?.agent === undefined || context?.agent === agent) ? workRoundPrompt(state) : '',
         })
         scoped.tools.register(defineTool(toolDefinition(state)))
       })
       fibers.set(sessionId, fiber)
+      await collectResearch(agent)
       await diagnostic('tool-mounted', {
         session: sessionId, tool: TOOL, cwd: agent.session?.header?.cwd ?? null,
         stateDir, scriptPath, pythonExe, compaction: serializableProbe(probeCompaction(ctx, agent)),
@@ -2656,6 +2888,8 @@ export function buildStandaloneToolDefinition(state, hooks = {}) {
     parameters: {
       action: { type: 'string', enum: [...ACTIONS], required: true },
       exp: { type: 'string', required: true },
+      ...researchParameters,
+      work_type: { type: 'string', enum: [...WORK_TYPES] },
       workline: { type: 'string' },
       round_id: { type: 'string' },
       plan: { type: 'string' },

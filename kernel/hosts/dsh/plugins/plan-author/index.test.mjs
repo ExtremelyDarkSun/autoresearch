@@ -1,5 +1,5 @@
 // GENERATED-BY: 上游生成会话（身份已脱敏） (DSH agent, 2026-11-28)
-// LAST-EDIT: DSH agent（2026-12-15 +08:00）。追加动态门 isPluginEnabled 用例：停用拒绝/提示为空/不派子会话，重新启用同实例同身份续接。
+// LAST-EDIT: 2026-12-26 DSH 独立维护子会话，统一问题驱动的方案设计与审阅提示。此前：2026-12-25 DSH 维护子会话。此前：2026-12-16 独立派工跟随父请求。此前： 2026-12-16 追加独立只读首审派工。此前： DSH agent（2026-12-15 +08:00）。追加动态门 isPluginEnabled 用例：停用拒绝/提示为空/不派子会话，重新启用同实例同身份续接。
 // PREVIOUS-LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
 //   新增两条针对性回归：①分工口径落到工具说明/父会话提示/loaded.json；②【职责边界】每轮都发（第二轮也带，
 //   覆盖旧首轮要求）。既有身份、续接、只读空工具表、落盘、投影测试一律不改。
@@ -7,7 +7,7 @@
 //          并发拒绝、失败保留身份、热重载冷恢复同一 childId、恢复不了直接拒、落盘失败不当成功。
 //          不联网、不调用真实模型、不写研究文件（只在 temp/plan-author-tests 下建夹具目录）。
 // ORIGIN: install/dsh-plan-author/index.mjs 的真实工具与续接池接线。
-// CUMULATIVE-DELTA: 本版 +2 例（分工口径、每轮边界覆盖旧要求）；初版 19 例保留。
+// CUMULATIVE-DELTA: 2026-12-26 对齐按需使用、机制与方向建议、证据积累和决策分支。此前：2026-12-25 覆盖普通与专题局部改正、越界拒绝、身份恢复、预算和截止时间。此前：工作区派工按父会话实时路由，保持角色隔离。此前： 审计只派工，独立池及任期复核，不登记。此前： 本版 +2 例（分工口径、每轮边界覆盖旧要求）；初版 19 例保留。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -30,7 +30,7 @@ async function harness(options = {}) {
   const host = createHost({ ...options, root });
   // 夹具的 profileDir 是临时目录、本机也不保证有宿主 profile：离线基线**一律**用 defineTool 替身，
   // 不探测本机 profile（否则「离线」会隐含依赖某台机器装了 @deepseek-ai/dsh-tools）。
-  const dependencies = { continuationSdk: host.sdk, defineTool: options.defineTool ?? defineToolStandIn,
+  const dependencies = { parentRoute: options.parentRoute, auditBinding: options.auditBinding, continuationSdk: host.sdk, defineTool: options.defineTool ?? defineToolStandIn,
     ...(typeof options.isPluginEnabled === 'function' ? { isPluginEnabled: options.isPluginEnabled } : {}) };
   await apply(host.ctx, {
     // 本插件出厂关闭（移植差异）：测试必须显式打开，否则什么都不挂。
@@ -199,6 +199,14 @@ test('分工口径落到工具说明、父会话提示与 loaded.json：作者�
   assert.match(description, /不写实现/);
   assert.match(description, /由你决定/);
   const section = h.sectionText('plan-author');
+  assert.match(section, /按需自主决定是否请作者协助设计/);
+  assert.match(section, /新研究方案须独立首审/);
+  for (const text of [section, description]) {
+    assert.doesNotMatch(text, /研究问题\/假设\/对照/);
+    for (const term of ['独立思考', '机制', '方向建议', '最小有信息量实验', '持续积累', '结果如何改变决策', '完整研究框架']) {
+      assert.ok(text.includes(term), term);
+    }
+  }
   assert.match(section, /作者只写研究框架/);
   assert.match(section, /工具\/命令级执行顺序都由你自己决定/);
   assert.match(section, /随机化与交叉次序仍归作者/);
@@ -228,6 +236,11 @@ test('【职责边界】每轮都发：第二轮提示词也带，并覆盖首�
   assert.match(h.host.prompts[1], /【职责边界（每轮生效）】/);
   assert.match(h.host.prompts[1], /覆盖/);
   assert.match(h.host.prompts[1], /判据要能指到哪份实现、哪个函数\/字段/);
+  for (const text of h.host.prompts.slice(0, 2)) {
+    assert.match(text, /独立思考.*机制假设/s);
+    assert.match(text, /持续积累证据.*方向建议/s);
+    assert.match(text, /完整研究框架正文/);
+  }
   assert.match(h.host.prompts[1], /一般工程选择由主 agent 自行决定/);
   assert.ok(!h.host.prompts[1].startsWith('你是本项目的独立方案作者会话'));
 });
@@ -690,4 +703,154 @@ test('可选对照：用本机真实 @deepseek-ai/dsh-tools 再跑一轮（默�
   const payload = JSON.parse(await h.invoke(h.host.args()));
   assert.equal(payload.ok, true);
   assert.deepEqual(payload.conversation.tools, []);
+});
+
+
+test('作者、审计按当前主请求派工，切换 API 不复用旧路由或静默换作者', async t=>{
+  const {parentRoute}=await import('../workspace-host/index.mjs');
+  const h=await harness({agentOptions:{provider:'fixed',model:'stale'},parentRoute,auditBinding:()=>1});
+  t.after(h.dispose);
+  const parent=h.host.parent;
+  parent.options={provider:'created',model:'old'};
+  assert.deepEqual(parentRoute(parent),parent.options);
+  let config={provider:'one',model:'alpha',maxTokens:123};
+  parent.session.requestHeader=()=>({config});
+  await h.invoke(h.host.args());
+  assert.deepEqual(h.host.startSpecs.at(-1).agentOptions,{provider:'one',model:'alpha'});
+  config={provider:'two',model:'beta'};
+  await assert.rejects(h.invoke(h.host.args()),/模型路由已变化/);
+  const audit=h.host.definitions.get('request_plan_audit');
+  await audit.execute({topic:'demo',plan_id:'line',materials:'离线测试'},{agent:parent,signal:new AbortController().signal});
+  assert.deepEqual(h.host.startSpecs.at(-1).agentOptions,config);
+  config={model:'partial'};
+  assert.throws(()=>parentRoute(parent),/不派工/);
+  assert.equal(h.host.starts.length,2);
+});
+
+test('独立首审不继承作者上下文，同案续接，拒绝无绑定及子会话',async t=>{
+  const h=await harness({auditBinding:(_agent,topic)=>topic==='demo'?1:null});
+  t.after(h.dispose);
+  const audit=h.host.definitions.get('request_plan_audit');
+  assert.match(audit.description, /须独立首审.*只读.*机制.*改变决策.*变化.*影响.*不重设计.*不代替 audit-prepare、record_audit 或授权/);
+  const input={topic:'demo',plan_id:'design-1',materials:'离线派工夹具'};
+  const exec={agent:h.host.parent,signal:new AbortController().signal};
+  await assert.rejects(audit.execute({...input,topic:'other'},exec),/未绑定/);
+  await assert.rejects(audit.execute(input,{...exec,agent:h.host.submit}),/作用域/);
+  await h.invoke(h.host.args());
+  const first=JSON.parse(await audit.execute(input,exec));
+  const revised={...input,materials:'v2：判据来源更正，复核旧问题 R1'};
+  const again=JSON.parse(await audit.execute(revised,exec));
+  assert.match(audit.parameters.materials.description,/明确必读.*按需核查.*原始证据索引.*复审/);
+  for (const [i,expected] of [input,revised].entries()) {
+    const lines=h.host.prompts.at(i-2).split('\n');
+    assert.deepEqual(JSON.parse(lines.pop()),expected);
+    const rules=lines.join('');
+    assert.match(rules,/整读 .*plan_audit\.md.*plan\.md.*先整读本案当前方案.*三项判断.*目标.*设计、实现和测量.*历史证据或实际限制/);
+    if (i===0) {
+      assert.match(rules,/首审/);
+      assert.doesNotMatch(rules,/复审|旧问题/);
+    } else {
+      assert.match(rules,/复审.*版本变化.*旧问题.*影响范围.*基准不清.*扩大核查/);
+    }
+    assert.match(rules,/围绕三项判断.*独立核实关键实现和原始证据.*自己检索相关历史.*索引不是必读清单.*选中的源文档须整读/);
+    assert.doesNotMatch(rules,/再整读本案方案、实现和原始证据|通读全部原始证据/);
+    assert.match(rules,/重大疑点.*扩大核查.*证据充分即停.*不得略过重大疑点/);
+    assert.match(rules,/不重设计.*不授予权限.*不得读取封口专题、凭据或其他专题.*不执行实验.*不写入/);
+    assert.match(rules,/缺件.*不可判.*不得放行.*decision_reason.*focus.*issues.*why_blocking.*不代替登记或授权/);
+  }
+  assert.equal(h.host.starts.length,2);
+  assert.notEqual(first.child_session,h.host.starts[0]);
+  assert.equal(first.child_session,again.child_session);
+  assert.equal(again.registered,false);
+  assert.equal(again.authorized,false);
+  assert.deepEqual(h.host.modelTools.at(-1).tools,['glob','grep','read']);
+});
+
+const paragraphs = ['第一段😀', '第二段含"引号"和\\', '第三段, "open_questions":', '第四段\n保留', '第五段'];
+function brokenRationale(prompt, overrides = {}) {
+  const plan = { ...defaultPlan(prompt), ...overrides };
+  return JSON.stringify(plan).replace(JSON.stringify(plan.rationale), () => paragraphs.map(s => JSON.stringify(s)).join(',\n ') + '\n');
+}
+for (const topic of [false, true]) test(`原作者确认五段理由，使用两轮但只生成一版（专题=${topic}）`, async () => {
+  let raw, h;
+  h = await harness({ configExtra: { maxTurnsPerWorkflow: 2, ...(topic && { resolveAuthorBinding: () => ({ topic: 'T', workspace: h.root, generation: 1 }) }) },
+    planFor(prompt) {
+      if (!raw) return raw = brokenRationale(prompt);
+      return prompt.split('\n').at(-1);
+    } });
+  const result = JSON.parse(await h.invoke(h.host.args()));
+  assert.equal(result.rationale, paragraphs.join('\n'));
+  assert.equal(result.plan_version, 'v1');
+  assert.equal(result.conversation.turn, 2);
+  assert.equal(h.host.starts.length, 1);
+  assert.equal(h.host.sendCalls[0].id, result.conversation.sessionId);
+  assert.deepEqual(result.syntax_repair, { draft_sha256: sha256(raw), turn: 1, op: 'join_rationale_lf', parts: 5 });
+  const disk = JSON.parse(await fs.readFile(result.state.file, 'utf8'));
+  assert.equal(disk.turns, 2);
+  const record = topic ? disk.workflows[0] : disk;
+  assert.equal(record.history.length, 1);
+  assert.deepEqual(record.history[0].syntaxRepair, result.syntax_repair);
+  const args = h.host.args(); args.design.baseline_version = 'v1';
+  await assert.rejects(h.invoke(args), { code: 'PLAN_AUTHOR_TURN_LIMIT' });
+  assert.equal(h.host.prompts.length, 2);
+});
+
+test('局部操作拒绝错摘要、附加改意图、重发整稿、再坏一次和拒绝，仍可显式恢复同一作者', async () => {
+  for (const reply of [patch => ({ ...patch, draft_sha256: '0'.repeat(64) }), patch => ({ ...patch, interpretation_check: {} }),
+    () => defaultPlan(''), () => brokenRationale(''), () => '拒绝']) {
+    let round = 0;
+    const h = await harness({ planFor(prompt) {
+      if (++round === 1) return brokenRationale(prompt);
+      if (round === 2) return reply(JSON.parse(prompt.split('\n').at(-1)));
+      return defaultPlan(prompt);
+    } });
+    await assert.rejects(h.invoke(h.host.args()), { code: 'PLAN_RESULT_NOT_JSON' });
+    const disk = await h.record('demo-plan');
+    assert.equal(round, 2); assert.equal(disk.turns, 2); assert.equal(disk.version, undefined);
+    const recovered = JSON.parse(await h.invoke(h.host.args()));
+    assert.equal(recovered.conversation.sessionId, disk.childId);
+    assert.equal(recovered.plan_version, 'v1');
+  }
+});
+
+test('其他语法错误、重复键、错误版本、自造事实、轮次耗尽均不派改正', async () => {
+  for (const [planFor, maxTurnsPerWorkflow] of [
+    [p => brokenRationale(p).replace('"rationale":"第一段', '"other":"第一段')],
+    [p => brokenRationale(p).replace('{', '{"versi\\u006fn":"v9",')],
+    [p => brokenRationale(p).slice(0, -1)],
+    [p => brokenRationale(p, { version: 'v2' })],
+    [p => brokenRationale(p, { corrections: [{ fact_id: 'U1', effect: 'unknown', note: '自造' }] })],
+    [p => brokenRationale(p), 1],
+  ]) {
+    const h = await harness({ planFor, configExtra: { maxTurnsPerWorkflow } });
+    await assert.rejects(h.invoke(h.host.args()), { code: 'PLAN_RESULT_NOT_JSON' });
+    assert.equal(h.host.prompts.length, 1);
+  }
+});
+
+test('改正共用原截止时间，耗尽时不派工，迟到的正确回执也不提交', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  for (const expireAt of [1, 2]) {
+    let turn = 0;
+    const h = await harness({ timeoutMs: 5000, planFor(prompt) {
+      if (++turn === expireAt) now += 5001;
+      return turn === 1 ? brokenRationale(prompt) : prompt.split('\n').at(-1);
+    } });
+    await assert.rejects(h.invoke(h.host.args()), { code: 'PLAN_RESULT_NOT_JSON' });
+    const record = await h.record('demo-plan');
+    assert.equal(record.turns, expireAt);
+    assert.equal(record.version, undefined);
+  }
+});
+
+test('局部改正前路由变化不续接也不换身份', async () => {
+  let model = 'original';
+  const h = await harness({ parentRoute: () => ({ model }), planFor(prompt) {
+    model = 'different';
+    return brokenRationale(prompt);
+  } });
+  await assert.rejects(h.invoke(h.host.args()), { code: 'PLAN_AUTHOR_ROUTE_MISMATCH' });
+  assert.equal(h.host.prompts.length, 1);
+  assert.equal((await h.record('demo-plan')).turns, 1);
 });

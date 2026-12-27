@@ -1,8 +1,8 @@
 // GENERATED-BY: session-fb38419a-ee19-4534-bdce-848d4337a396（DSH agent，2026-12-13 15:13 +08:00）。
-// LAST-EDIT: 2026-12-16（复核 ready 初次失败回收：补清理失败上抛、早期初始化失败、卸载并发回归）
+// LAST-EDIT: 2026-12-26 核验负责人实际路由提示和工作区维修工具描述。此前：核验实验结果回报工具注册。此前：2026-12-16 六件角色派工路由实参。此前： 2026-12-16 保留外部观察者。此前： 2026-12-16（复核 ready 初次失败回收：补清理失败上抛、早期初始化失败、卸载并发回归）
 // PURPOSE: 在真实 Cordis 中核验工作区封装并存、去重、释放和便携绑定，不加载实际 profile。
 // ORIGIN: dsh-work-round/cordis-load.test.mjs 与 tools/topic-binding-sync.test.mjs。
-// CUMULATIVE-DELTA: 临时工作区与真实 Python/SQLite；保留旧服务；拒绝重复或重叠项目及越界配置。2026-12-16：新增 ready 初次挂载失败、初始化早期失败、卸载并发的隔离回归；清理失败随原错误上抛，不吞并宣称恢复；只回收本次封装，持久开关文件、其它会话与全局观察者不变，失败后可重新挂载同一工作区。
+// CUMULATIVE-DELTA: 2026-12-26 核验负责人实际路由提示和工作区维修工具描述。此前：增加负责人回报工具。此前：合成工具调用拦截三角色路由，不联网。此前： 独立六组件模式不接管观察者、提问桥和全局修复工具。此前： 临时工作区与真实 Python/SQLite；保留旧服务；拒绝重复或重叠项目及越界配置。2026-12-16：新增 ready 初次挂载失败、初始化早期失败、卸载并发的隔离回归；清理失败随原错误上抛，不吞并宣称恢复；只回收本次封装，持久开关文件、其它会话与全局观察者不变，失败后可重新挂载同一工作区。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
@@ -89,6 +89,11 @@ test('workspace-host 配置生成：独立条目、显式范围与模型、拒�
   assert.doesNotMatch(text,/installationNonce/)
   const installationNonce='0'.repeat(32), target='session-12345678-0000-4000-8000-000000000001'
   const install={installationNonce,rootSessionIds:[target]}
+  const companion={keepObserver:true,pluginControls:true,rootSessionIds:[target]}
+  const extra=await generate(companion,{},true)
+  assert.match(extra,/externalObserver:/)
+  assert.doesNotMatch(extra,/goalObserver:|goal-observer|self-repair/)
+  for (const bad of [{installationNonce},{pluginControls:false},{rootSessionIds:[]},{keepObserver:'true'}]) await generate({...companion,...bad})
   assert.match(await generate(install,{},true),new RegExp(`installationNonce: '${installationNonce}'`))
   for (const override of [{installationNonce:null},{installationNonce:'A'.repeat(32)},{installationNonce:'0'.repeat(31)},
     {installationNonce:['0'.repeat(32)]},{enabled:false},{rootSessionIds:['session-ws']},{rootSessionIds:[target,'session-other']}]) {
@@ -174,16 +179,7 @@ async function fixture(t) {
 test('八组件共存：保留父服务，子会话不获登记权限，卸载后旧引用不能写入', async t => {
   const h = await fixture(t)
   const { ctx, ws, wsAgent, mainAgent, definitions } = h
-  const { DatabaseSync } = await import('node:sqlite')
-  const databasePath = path.join(ws,'.autoresearch','runtime.sqlite3')
-  await fs.mkdir(path.dirname(databasePath),{recursive:true})
-  const db = new DatabaseSync(databasePath)
-  try {
-    db.exec(`CREATE TABLE topics(id TEXT,status TEXT,generation INTEGER,leader_generation INTEGER,leader_session_id TEXT);
-      CREATE TABLE topic_sessions(topic_id TEXT,session_id TEXT,generation INTEGER,status TEXT,ended_at REAL);
-      INSERT INTO topics VALUES ('demo','active',1,1,'session-ws');
-      INSERT INTO topic_sessions VALUES ('demo','session-ws',1,'open',NULL);`)
-  } finally { db.close() }
+  const databasePath = await boundFixture(ws)
   const legacy = {version:'legacy'}, keys = new Set(['communicationUsage'])
   ctx.provide('frameworkRepair',legacy)
   ctx.provide('selfRepair',legacy)
@@ -206,6 +202,12 @@ test('八组件共存：保留父服务，子会话不获登记权限，卸载�
     await assert.rejects(bundle.apply(ctx,wrong), /route mismatch/)
     wrong[key].agentOptions = {...route,provider:'other'}
     await assert.rejects(bundle.apply(ctx,wrong), /route mismatch/)
+    assert.equal(ctx.get('workspaceHost',false),undefined)
+  }
+  for (const extraEvidenceRoots of ['relative/path', [42], ['relative/path']]) {
+    const wrongExtra = structuredClone(config)
+    wrongExtra.frameworkRepair.extraEvidenceRoots = extraEvidenceRoots
+    await assert.rejects(bundle.apply(ctx,wrongExtra), /extraEvidenceRoots/)
     assert.equal(ctx.get('workspaceHost',false),undefined)
   }
   const {fiber,api}=await h.add(config)
@@ -265,7 +267,7 @@ test('八组件共存：保留父服务，子会话不获登记权限，卸载�
   assert.equal(api.observerEligible('session-ws'),false)
   assert.ok(keys.has('workspaceCommunicationUsage'))
   const tools = new Map(definitions.get('session-ws').map(tool=>[tool.name,tool]))
-  assert.deepEqual([...tools.keys()].sort(),['framework_repair','propose_experiment_plan','self_repair','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','work_round'])
+  assert.deepEqual([...tools.keys()].sort(),['framework_repair','propose_experiment_plan','report_experiment_outcome','request_plan_audit','self_repair','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','work_round'])
   assert.equal(definitions.get('session-child').some(t=>t.name.startsWith('tool_catalog_')),false)
   assert.equal(definitions.get('session-outside').length,0)
   assert.equal(definitions.get('session-main').length,1)
@@ -342,7 +344,7 @@ test('默认三个真实插件各注册一次，初始化不派发模型请求�
   delete config.components
   const { fiber, api } = await h.add(config)
   assert.deepEqual(h.definitions.get('session-ws').map(tool => tool.name).sort(),
-    ['propose_experiment_plan', 'submit_topic_report', 'work_round'])
+    ['propose_experiment_plan', 'report_experiment_outcome', 'submit_topic_report', 'work_round'])
   assert.deepEqual(api.components, ['plan-author', 'status-review', 'work-round'])
   assert.strictEqual(h.ctx.get('workRound'), h.original)
   const second = h.ctx.plugin(bundle, { ...h.config, projectRoot: h.dir, components: ['work-round'] })
@@ -487,7 +489,8 @@ test('ready 初次挂载失败自动幂等回收子插件与开关，旧引用�
   assert.strictEqual(h.ctx.get(bundle.serviceName(await fs.realpath(h.ws))), api2)
   assert.strictEqual(h.ctx.get('workRound'), h.original)
   assert.equal(api2.plugins.isEnabled('plan-author', h.wsAgent.session.id), true)
-  assert.equal(h.definitions.get('session-ws').length, 4)
+  assert.deepEqual(h.definitions.get('session-ws').map(t => t.name).sort(),
+    ['propose_experiment_plan', 'report_experiment_outcome', 'submit_topic_report', 'work_round', 'workspace_plugins'])
   assert.equal(hash(await fs.readFile(stateFile)), stateBefore)
 })
 
@@ -637,4 +640,102 @@ test('封装复用真实便携绑定读取器：SQLite 哈希不变，交接即�
   assert.equal((await fs.readdir(h.ws)).some(name => name.endsWith('-wal') || name.endsWith('-shm')), false)
   assert.equal(spawnSync(python, ['-X', 'utf8', '-B', '-c', "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute(\"UPDATE topic_sessions SET status='closed'\"); c.commit(); c.close()", database], { stdio: 'inherit', shell: false }).status, 0)
   assert.deepEqual(api.boundTopics('session-ws'), [])
+})
+
+
+async function boundFixture(ws) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const databasePath = path.join(ws,'.autoresearch','runtime.sqlite3')
+  await fs.mkdir(path.dirname(databasePath),{recursive:true})
+  const db = new DatabaseSync(databasePath)
+  try {
+    db.exec(`CREATE TABLE topics(id TEXT,status TEXT,generation INTEGER,leader_generation INTEGER,leader_session_id TEXT);
+      CREATE TABLE topic_sessions(topic_id TEXT,session_id TEXT,generation INTEGER,status TEXT,ended_at REAL);
+      INSERT INTO topics VALUES ('demo','active',1,1,'session-ws');
+      INSERT INTO topic_sessions VALUES ('demo','session-ws',1,'open',NULL);`)
+  } finally { db.close() }
+  return databasePath
+}
+
+test('保留已有观察者：不重复挂载、不抢提问、隔离修复入口，旧项目不变', async t => {
+  const h = await fixture(t)
+  const {ctx, ws, definitions} = h
+  const route = {provider:'fixture',model:'offline'}
+  const config = {...h.config, pluginControls:true, databasePath:await boundFixture(ws),
+    components:['plan-author','status-review','communication','tool-catalog','framework-repair','work-round'],
+    externalObserver:{...route,rootSessionIds:['session-ws']}, frameworkRepair:{agentOptions:route},
+    planAuthor:{stateDir:path.join(h.dir,'author'),diagnosticsDir:path.join(h.dir,'diagnostics')}}
+  await assert.rejects(bundle.apply(ctx, config), /external observer service missing/)
+  const legacy = {version:'legacy'}
+  ctx.provide('goalObserver',legacy)
+  ctx.provide('frameworkRepair',legacy)
+  ctx.provide('sessionProjections',{register:()=>()=>{}})
+  ctx.provide('systemPrompt',{section:()=>()=>{}})
+  await assert.rejects(bundle.apply(ctx,{...config,components:[...config.components,'goal-observer']}),/incompatible external/)
+  const {fiber,api}=await h.add(config)
+  assert.equal(api.observerEligible('session-ws'),false)
+  assert.equal(api.plugins.state('session-ws').observed.externalObserver.questionBridgeInstalled,false)
+  assert.deepEqual(definitions.get('session-ws').map(x=>x.name).sort(),['propose_experiment_plan','report_experiment_outcome','request_plan_audit','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','work_round','workspace_framework_repair','workspace_plugins'])
+  const tools = definitions.get('session-ws')
+  const packet = await ctx.waterfall('system-prompt/assemble', {}, {agent:h.wsAgent}, async()=>({tools,sections:[]}))
+  const routing = packet.sections.find(s=>s.name==='workspace-research-routing').text
+  assert.match(routing,/按需用 propose_experiment_plan.*独立作者.*设计机制.*比较方案.*转向/)
+  assert.match(routing,/简单诊断可自行处理.*不必每轮委托.*完整可审/)
+  assert.match(routing,/begin 或 finish.*research_link.*workflow_id、version、experiment、stage.*立即用 report_experiment_outcome/)
+  assert.match(routing,/research_informal.*prototype、exploration、trial.*不得与 research_link 同传/)
+  assert.doesNotMatch(routing,/finish 必须带 research_link|轻量对话/)
+  assert.match(routing,/request_plan_audit.*待审问题.*按风险/)
+  const repair = packet.tools.find(t=>t.name==='workspace_framework_repair').description
+  assert.match(repair,/按证据做最小排查.*(?:可核查的新依据|新的可核查线索).*reuse_hint.*重复线索不触发续接/)
+  assert.equal(definitions.get('session-child').length,0)
+  assert.equal(definitions.get('session-main').length,1)
+  assert.equal(definitions.get('session-outside').length,0)
+  await fiber.dispose()
+  assert.equal(ctx.get('goalObserver'),legacy)
+  assert.equal(ctx.get('frameworkRepair'),legacy)
+  assert.equal(ctx.get('workRound'),h.original)
+  assert.equal(definitions.get('session-ws').length,0)
+})
+
+
+for (const requested of [false,true]) test(`六件父路由：${requested?'A 切 B':'首次请求前'}，截取三角色实际派工`,async t=>{
+  const h=await fixture(t)
+  const {ctx,ws,wsAgent:agent,definitions}=h
+  const fixed={provider:'fixed',model:'stale'}, created={provider:'created',model:'initial'}, b={provider:'B',model:'model-b'}
+  const events=[],calls=[]
+  let current=requested?{provider:'A',model:'model-a'}:undefined
+  agent.options=created
+  agent.session.requestHeader=()=>current?{config:current}:undefined
+  agent.session.ownEvents=agent.session.snapshotEvents=()=>events
+  agent.steer=()=>{}
+  ctx.provide('goalObserver',{version:'existing'})
+  ctx.provide('sessionProjections',{register:()=>()=>{}})
+  ctx.provide('systemPrompt',{section:()=>()=>{}})
+  ctx.subagents.startContinuable=spec=>{
+    calls.push({label:spec.label,route:spec.request.agentOptions})
+    throw new Error('offline-stop-before-model')
+  }
+  const write=async (name,text)=>{const file=path.join(ws,name);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,text)}
+  await write('AutoDL实验/实验分析/topics/demo/STATUS.md','# demo\n## §1 要求\n隔离测试\n')
+  await write('AutoDL实验/框架/SCRIBE_STATUS_PROMPT.md','夹具作业书')
+  await write('AutoDL实验/框架/roles/scribe.md','夹具角色说明')
+  await write('input.md','离线路由测试')
+  const {fiber}=await h.add({...h.config,pluginControls:true,databasePath:await boundFixture(ws),
+    components:['tool-catalog','communication','framework-repair','plan-author','status-review','work-round'],
+    externalObserver:{...fixed,rootSessionIds:[agent.id]},frameworkRepair:{agentOptions:fixed},
+    planAuthor:{stateDir:path.join(h.dir,'author'),diagnosticsDir:path.join(h.dir,'diagnostics')}})
+  if(requested)current=b
+  const tools=new Map(definitions.get(agent.id).map(tool=>[tool.name,tool]))
+  const exec={agent,signal:new AbortController().signal}
+  const push=(type,data)=>events.push({type,data,seq:events.length+1,time:Date.now()})
+  push('user/message',{role:'user',id:'focus-1',source:{kind:'user'},content:[{type:'text',text:'核对离线路由'}]})
+  push('assistant/message',{message:{content:[{type:'text',text:'正在检查。'}]}})
+  await ctx.parallel('agent/turn-stopping',exec)
+  try {await tools.get('submit_topic_report').execute({topic:'demo',summary:'本次仅验证离线派工',evidence_paths:['input.md'],force_full:false},exec)}catch(e){t.diagnostic('scribe: '+e.message)}
+  const repair=await tools.get('workspace_framework_repair').execute({action:'submit',scope:'kernel/hosts/dsh/plugins/framework-repair',original_operation:'python -B demo.py',error_output:'Exit code: 2'},exec)
+  t.diagnostic(JSON.stringify({requested,fixed,calls,repair:JSON.parse(repair).code}))
+  assert.equal(calls.length,3)
+  assert.match(calls[0].label,/关注/);assert.match(calls[1].label,/报告/);assert.match(calls[2].label,/修复/)
+  for(const {route} of calls)assert.deepEqual(route,requested?b:created)
+  await fiber.dispose()
 })

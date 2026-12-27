@@ -220,6 +220,25 @@ check('buildObserverInput：goal 带 proposedRound；pending 排除 goal 轮本�
   }))
   assert.equal(input.goal.proposedRound, 3)
   assert.deepEqual(input.pending, [{ source: { kind: 'user-input' }, text: '真人插话' }])
+  assert.equal('topicState' in input, false, '无专题状态时保持旧输入形状')
+})
+
+check('buildObserverInput：带 topicState 时保留专题当前状态原文与优先说明', () => {
+  const input = JSON.parse(buildObserverInput({
+    goal: { id: 'g', revision: 2, objective: '[观察者] 专题：demo。目标：甲', phase: 'active', roundsStarted: 2 },
+    round: 3,
+    messages: [],
+    events: [],
+    contextChars: 2000,
+    topicState: {
+      topic: 'demo',
+      available: true,
+      status: { available: true, path: 'AutoDL实验/实验分析/topics/demo/STATUS.md', text: '已有冻结 baseline（E5）' },
+    },
+  }))
+  assert.equal(input.topicState.topic, 'demo')
+  assert.match(input.topicState.status.text, /已有冻结 baseline/)
+  assert.match(input.topicStateNote, /不能据其推断没有 baseline/)
 })
 
 check('retryFeedback 带失败原因与上次输出片段', () => {

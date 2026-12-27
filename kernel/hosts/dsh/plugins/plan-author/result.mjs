@@ -1,6 +1,6 @@
 // PORTING: 上游 plan-author 的输出解析与校验纯函数移植件（无 I/O、无宿主依赖，可离线测）。
 // GENERATED-BY: 上游生成会话（身份已脱敏） (DSH agent, 2026-11-28)
-// LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
+// LAST-EDIT: 2026-12-25 DSH 维护子会话。此前：实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
 //   仅明确「实现不是交付必需项」口径（行为不变，保持对既有产物的兼容）：plan 里没有 implementation / 文件清单 /
 //   执行参数照旧完整通过；⛔ 不按文件名、关键词拒绝作者正文（事实来源本来就可以带路径，研究框架也可以描述科学上
 //   必需的模型或算法）。本文件不新增任何实现相关必填项，也不做实现泄漏的关键词判定。
@@ -12,7 +12,7 @@
 //          ⛔ 不要求实现清单、执行参数或任何代码定位——那些属于主 agent 的实现阶段。
 // ORIGIN: 用户 2026-11-28 要求「返回完整plan正文+版本/变化/理由/未决/审阅处理，不接受只有路径」；
 //         用户 2026-11-28 裁定「方案只负责研究框架，具体实现交主 agent 用任意工具」。
-// CUMULATIVE-DELTA: 本版只改口径与注释：实现类字段从「可写可不写」明确为「不要求也不校验」；
+// CUMULATIVE-DELTA: 2026-12-25 限顶层理由错分段落，分词排除重复键并构造保序候选。此前：本版只改口径与注释：实现类字段从「可写可不写」明确为「不要求也不校验」；
 //   review_handling 增加 `deferred_to_main`（工程层意见交主处理，只记录去向、不是批准）；
 //   八键、版本规则、审阅逐条覆盖、纠正处置、理解自洽一律不变。初版六键；上一版扩到八键并加机核规则。
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -343,13 +343,29 @@ function normalizeInterpretation(raw) {
     }
     return item.trim();
   });
-  if (raw.aligned === true && conflicts.length > 0) {
-    throw new PlanResultError('PLAN_RESULT_INTERPRETATION', 'interpretation_check.aligned=true 但 conflicts 非空：自相矛盾，必须如实二选一。', { field: 'interpretation_check' });
-  }
+  // 自洽规则（2026-12-21 修复：E1066 一轮因「aligned=true 且 conflicts 非空」整轮作废）：
+  // conflicts 非空本身就说明没对齐，所以 aligned 由 conflicts 机械判定，不再因为作者把布尔写反就整轮失败——
+  // 那会白烧一轮作者会话（turn 已消耗、版本不落盘），而同一份材料再提一次很可能重复同一错误。
+  // 冲突原文逐条保留，作者原报值与判定来源一起记进结果：不静默抹掉矛盾，也不替作者改冲突内容。
+  // ⛔ 反向不可推定（aligned=false 却没写冲突）：宿主不会替作者编冲突，仍按稳定 code 拒绝，并写明补救方式。
   if (raw.aligned === false && conflicts.length === 0) {
-    throw new PlanResultError('PLAN_RESULT_INTERPRETATION', 'interpretation_check.aligned=false 但没写冲突：必须写清与用户原话/主 agent 理解的冲突点。', { field: 'interpretation_check' });
+    throw new PlanResultError('PLAN_RESULT_INTERPRETATION_CONFLICT',
+      'interpretation_check.aligned=false 但 conflicts 是 []：宿主不会替你编冲突，这一项无法推定。'
+      + '要么把与用户原话/主 agent 理解的冲突点至少写一条，要么在确实没有冲突时写 aligned=true、conflicts=[]。'
+      + '同一 workflow_id 再次显式调用会续接同一设计会话，下一轮只改这一项即可；本轮不产生有效版本。',
+      { field: 'interpretation_check' });
   }
-  return { restated_goal: raw.restated_goal.trim(), aligned: raw.aligned, conflicts };
+  const aligned = conflicts.length === 0;
+  return {
+    restated_goal: raw.restated_goal.trim(),
+    aligned,
+    conflicts,
+    ...(raw.aligned === aligned ? {} : {
+      aligned_as_reported: raw.aligned,
+      normalized: 'conflicts-win',
+      note: '作者报的 aligned 与 conflicts 自相矛盾：按 conflicts 机械判定（有冲突就是没对齐），冲突原文逐条保留。',
+    }),
+  };
 }
 
 /**
@@ -404,4 +420,52 @@ export function parsePlanResult(text, input, options = {}) {
     corrections: normalizeCorrections(value.corrections, input.facts ?? []),
     interpretation_check: normalizeInterpretation(value.interpretation_check),
   });
+}
+
+// 只识别顶层 rationale 后误用逗号分隔的连续字符串。先分词再定位，绝不搜索正文片段。
+// 仅构造待确认候选，不授予调用者提交权。任何未知结构、重复键或多处损坏都不派工。
+export function rationaleCandidate(raw) {
+  if (typeof raw !== 'string' || raw.length > 256000 || !raw.isWellFormed()) return;
+  const lexer = /[ \r\n\t]+|"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"|[{}\[\],:]|true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[Ee][+-]?\d+)?/y;
+  const stack = [], top = [];
+  let prev;
+  while (lexer.lastIndex < raw.length) {
+    const match = lexer.exec(raw);
+    if (!match) return;
+    const token = match[0];
+    if (/^\s/.test(token)) continue;
+    if (stack.length === 1) top.push({ token, start: match.index, end: lexer.lastIndex });
+    if (token === '{' || token === '[') {
+      if (stack.length >= 128) return;
+      stack.push(token === '{' ? new Set() : null);
+    } else if (token === '}' || token === ']') {
+      if (!stack.length || (stack.pop() === null) !== (token === ']')) return;
+    } else if (token === ':') {
+      const keys = stack.at(-1);
+      if (!keys || !prev?.startsWith('"')) return;
+      const key = JSON.parse(prev);
+      if (keys.has(key) || (stack.length === 1 && !RESULT_KEYS.includes(key))) return;
+      keys.add(key);
+    }
+    prev = token;
+  }
+  if (stack.length) return;
+  const key = top.findIndex(({ token }, i) => token === '"rationale"' && top[i + 1]?.token === ':');
+  if (key < 0) return;
+  const parts = [];
+  let i = key + 2;
+  while (top[i]?.token.startsWith('"') && top[i + 1]?.token === ',') {
+    const part = JSON.parse(top[i].token);
+    if (!part.trim() || !part.isWellFormed() || parts.length >= 16) return;
+    parts.push(part);
+    i += 2;
+  }
+  if (parts.length < 2 || top[i]?.token !== '"open_questions"' || top[i + 1]?.token !== ':') return;
+  const joined = parts.join('\n');
+  if (joined.length > 20000) return;
+  const candidate = raw.slice(0, top[key + 2].start) + JSON.stringify(joined) + raw.slice(top[i - 2].end);
+  try {
+    if (JSON.parse(candidate).rationale !== joined) return;
+  } catch { return; }
+  return { candidate, count: parts.length };
 }

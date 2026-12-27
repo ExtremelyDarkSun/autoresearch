@@ -1,8 +1,8 @@
 # GENERATED-BY: kaggle install lane, 2026-12-16 +08:00
-# LAST-EDIT: 2026-12-16 已有工作区检查改用 validate_runtime_layout（新建仍全量 validate_layout）；独立输出 layout_warnings/layout_diagnostics，并透传 skipped_history_documents，full_document_validation 不冒充完整文档校验通过。
+# LAST-EDIT: 2026-12-24 embedded layout; previous: 2026-12-17 六组件目标隔离及受控查询。此前：2026-12-17 六组件模式单列未核验的实例索引引用，保留全量检查。此前：2026-12-16 六组件预检隔离专题。此前： 2026-12-16 增加保留外部观察者的显式兼容模式。此前： 2026-12-16 已有工作区检查改用 validate_runtime_layout（新建仍全量 validate_layout）；独立输出 layout_warnings/layout_diagnostics，并透传 skipped_history_documents，full_document_validation 不冒充完整文档校验通过。
 # PURPOSE: 本地安装入口：初始化全新独立工作区，或只读检查已有工作区；显式按需隔离探针或生成 workspace-host 片段；不加载宿主、不改真实配置/数据库。
 # ORIGIN: project_layout 的 initialize_layout/validate_layout/validate_runtime_layout、maintenance.inspect_workspace、maintenance_policy、tools.kaggle_host.prepare、install_probe.resolve_runtime/run_probe。
-# CUMULATIVE-DELTA: 已有工作区走运行时布局校验（现行清单唯一、必读材料、布局、归属、框架/受管文档链接照旧阻断，仅用户专题证据/历史副本普通缺失引用列 warnings，不声称完整文档校验通过）；诊断字典透传 skipped_history_documents（跳过非受管、非现行必读/路由依赖的历史快照 Markdown 计数，新建/完整校验/历史缺失/权限规则不变）；新建工作区仍走全量 validate_layout；旧库 storage_missing 仍拒绝 install/prepare 并只读预演；单一检查路径；_absolute 接受 PathLike；清单缺失/无效/旧库/非法标记/跨根不递归读文档且不写 out；初始化/检查/探针各扫描一次；host_loaded 固定 unverified；所有结果附 maintenance 只读候选；旧库试迁只走 storage_preview 预览且失败拒绝；prepare 只报告当前工作区已核实片段插件，不授权、不执行、不改开关。
+# CUMULATIVE-DELTA: restrict embedded layout to registered framework; previous: 六组件按目标限定挂载与查询。此前：六组件模式单列未核验的实例索引引用，保留全量检查。此前：仅保留观察者的已有工作区片段使用受管范围。此前： 显式六组件模式不挂观察者及其自修，不继承八件部署授权；默认不变。此前： 已有工作区走运行时布局校验（现行清单唯一、必读材料、布局、归属、框架/受管文档链接照旧阻断，仅用户专题证据/历史副本普通缺失引用列 warnings，不声称完整文档校验通过）；诊断字典透传 skipped_history_documents（跳过非受管、非现行必读/路由依赖的历史快照 Markdown 计数，新建/完整校验/历史缺失/权限规则不变）；新建工作区仍走全量 validate_layout；旧库 storage_missing 仍拒绝 install/prepare 并只读预演；单一检查路径；_absolute 接受 PathLike；清单缺失/无效/旧库/非法标记/跨根不递归读文档且不写 out；初始化/检查/探针各扫描一次；host_loaded 固定 unverified；所有结果附 maintenance 只读候选；旧库试迁只走 storage_preview 预览且失败拒绝；prepare 只报告当前工作区已核实片段插件，不授权、不执行、不改开关。
 from __future__ import annotations
 import argparse, json, os, shutil, sys
 from pathlib import Path
@@ -11,7 +11,7 @@ DEFAULT_WORKSPACE = ROOT.parent / 'kaggle-ws'
 HOST_LOADED, SDK_ENV = 'unverified', 'AUTORESEARCH_DSH_ROOT'
 if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 from . import install_probe
-from .maintenance import inspect_workspace
+from .maintenance import inspect_workspace, embedded_framework
 from .maintenance_policy import (maintenance_report, plugins_blocked, plugins_controlled,
                                  plugins_not_configured, verify_fragment)
 from .project_layout import initialize_layout, validate_layout, validate_runtime_layout
@@ -64,12 +64,12 @@ def _resolve_workspace(raw, runtime):
     if (link := _link_in_chain(path)) is not None:
         raise InstallError('workspace_link', '工作区路径包含链接，拒绝跟随：' + str(link))
     resolved = path.resolve()
-    if (_overlap(resolved, ROOT) or any(_overlap(resolved, p) for p in _protected_roots())
+    if ((_overlap(resolved, ROOT) and not embedded_framework(resolved, ROOT)) or any(_overlap(resolved, p) for p in _protected_roots())
             or (runtime is not None and _overlap(resolved, runtime))):
         raise InstallError('workspace_protected', '工作区不能位于框架仓库/真实配置/DSH/SDK 内或包含它们：' + str(resolved))
     if resolved.exists() and not resolved.is_dir(): raise InstallError('workspace_not_directory', '工作区目标已存在但不是目录：' + str(resolved))
     return resolved
-def _inspect(path, *, fresh=False):
+def _inspect(path, *, fresh=False, companion=False):
     """复用 maintenance 识别受管清单/布局/存储；仅无阻断时才扫描文档链接。
 
     ``fresh=True`` 仅用于本次新建工作区，走完整 ``validate_layout``；已有工作区走
@@ -91,12 +91,12 @@ def _inspect(path, *, fresh=False):
             except (OSError, ValueError, TypeError): pass
     layout = None
     if not blockers:
-        layout = (validate_layout(str(path)) if fresh else validate_runtime_layout(str(path)))
+        layout = (validate_layout(str(path)) if fresh else validate_runtime_layout(str(path), companion=True) if companion else validate_runtime_layout(str(path)))
         if not layout.get('ok'): blockers.append('layout_validation_failed')
     passed = bool(layout and layout.get('ok'))
     warnings = list((layout or {}).get('warnings') or [])
     diagnostics = {
-        'mode': 'not_performed' if layout is None else ('full' if fresh else 'runtime'),
+        'mode': 'not_performed' if layout is None else ('full' if fresh else 'companion' if companion else 'runtime'),
         'full_document_validation': bool(fresh and passed),
         'documents_validated': bool(fresh and passed),
         'warnings': warnings,
@@ -105,6 +105,7 @@ def _inspect(path, *, fresh=False):
         'tolerated_missing_count': (layout.get('tolerated_missing_count',
                                                len(layout.get('tolerated_missing') or []))
                                     if layout else 0),
+        'unverified_topic_references': (layout or {}).get('unverified_topic_references', 0),
         'history_manifests': dict((layout or {}).get('history_manifests') or {}),
         'skipped_history_documents': (layout or {}).get('skipped_history_documents', 0),
         'errors_truncated': bool((layout or {}).get('errors_truncated')),
@@ -117,7 +118,7 @@ def _inspect(path, *, fresh=False):
             'full_document_validation': bool(fresh and passed),
             'documents_validated': bool(fresh and passed),
             'layout_validation_scope': ('not_performed' if layout is None
-                                        else ('full' if fresh else 'runtime'))}
+                                        else diagnostics['mode'])}
 def _details(info):
     keys = ('storage', 'database_exists', 'storage_detail', 'layout_warnings',
             'layout_diagnostics', 'full_document_validation', 'documents_validated',
@@ -220,7 +221,7 @@ def _prepare(args, workspace, runtime):
     out = _new_output_dir(args.out, workspace, runtime, profile)
     if _overlap(workspace, profile): raise InstallError('invalid_arguments', '工作区不能与 --sdk-profile-dir 重叠：' + str(workspace))
     if not shutil.which('node'): raise InstallError('node_missing', '--prepare 需要 PATH 上的 Node.js')
-    if existed and not (before := _inspect(workspace))['ready']:
+    if existed and not (before := _inspect(workspace, companion=args.keep_observer))['ready']:
         result = _diagnose(workspace, before)
         result['maintenance']['plugins'] = plugins_blocked(
             '已有工作区未就绪，未生成或核实片段自带插件')
@@ -229,7 +230,7 @@ def _prepare(args, workspace, runtime):
         info = kaggle_host.prepare(project_root=str(workspace), runtime_root=str(runtime),
                                    sdk_profile_dir=str(profile), provider=args.provider,
                                    model=args.model, session=args.session, out=str(out),
-                                   plugin_controls=True)
+                                   plugin_controls=True, keep_observer=args.keep_observer)
     except (ValueError, OSError, RuntimeError) as exc:
         return _failure(workspace, 'prepare_failed', f'{type(exc).__name__}: {exc}',
                         initialized=(not existed) and workspace.is_dir(),
@@ -237,14 +238,14 @@ def _prepare(args, workspace, runtime):
     if not isinstance(info, dict) or info.get('ok') is not True:
         return _failure(workspace, 'prepare_failed', 'kaggle_host.prepare 未返回成功结果',
                         maintenance_plugins=plugins_blocked('prepare 未返回成功结果，未核实片段自带插件'))
-    after, initialized = _inspect(workspace, fresh=not existed), bool(info.get('initialized_workspace'))
+    after, initialized = _inspect(workspace, fresh=not existed, companion=args.keep_observer), bool(info.get('initialized_workspace'))
     if not after['ready']:
         return _failure(workspace, 'prepare_verify_failed', 'kaggle_host.prepare 后工作区校验未通过；片段生成不当作成功',
                         initialized=initialized, blockers=after['blockers'],
                         maintenance_plugins=plugins_blocked('prepare 后工作区校验未通过，未核实片段自带插件'),
                         **_details(after))
     try:
-        verified = verify_fragment(out, info, workspace=workspace, session=args.session)
+        verified = verify_fragment(out, info, workspace=workspace, session=args.session, keep_observer=args.keep_observer)
         maintenance_plugins = plugins_controlled(verified)
     except (ValueError, OSError, TypeError) as exc:
         reason = '片段实际输出路径/sha256/自带插件核实失败：' + str(exc)
@@ -254,8 +255,12 @@ def _prepare(args, workspace, runtime):
     fragment, digest = verified['fragment'], verified['fragment_sha256']
     return _result(workspace, ok=True, status='fragment-ready-not-loaded', initialized=initialized,
                    blockers=[], fragment=fragment, fragment_sha256=digest,
+                   **({'runtime_query': {'schema': 'workspace-host-query/v1', 'target_session': args.session,
+                                         'transport': 'host-context-only', 'authorized': False}}
+                      if args.keep_observer else {}),
                    maintenance_plugins=maintenance_plugins, **_details(after))
 def _execute(args):
+    if args.keep_observer and not args.prepare: raise InstallError('invalid_arguments', '--keep-observer 只能配合 --prepare 使用')
     if args.check and (args.probe or args.prepare): raise InstallError('invalid_arguments', '--check 只读，不能与 --probe/--prepare 同时使用')
     if args.probe and args.prepare: raise InstallError('invalid_arguments', '--probe 与 --prepare 互斥')
     values = {'--provider': args.provider, '--model': args.model, '--session': args.session,
@@ -277,6 +282,7 @@ def _parser():
                      description='创建/只读检查独立工作区；显式按需隔离探针或生成片段（不加载宿主）。')
     flags = (('--workspace', '工作区路径（默认仓库旁 kaggle-ws，允许相对路径）', False), ('--check', '只读检查；新目录返回 would-initialize，不创建', True),
              ('--probe', '额外运行既有真实 DSH Loader 隔离试用（不在目标工作区）', True), ('--runtime-root', f'DSH SDK 实体目录；省略时读环境 {SDK_ENV}', False),
+             ('--keep-observer', '保留外部观察者，仅为已有工作区生成六组件片段，不接管提问', True),
              ('--prepare', '额外复用 kaggle_host.prepare(plugin_controls=True) 生成片段', True), ('--provider', '--prepare 必填：模型提供方', False),
              ('--model', '--prepare 必填：模型名', False), ('--session', '--prepare 必填：真实根会话 id（session-<uuid>）', False),
              ('--sdk-profile-dir', '--prepare 必填：仅用于解析 SDK 的 profile 目录', False), ('--out', '--prepare 必填：尚不存在的新输出目录', False))

@@ -342,13 +342,29 @@ function normalizeInterpretation(raw) {
     }
     return item.trim();
   });
-  if (raw.aligned === true && conflicts.length > 0) {
-    throw new PlanResultError('PLAN_RESULT_INTERPRETATION', 'interpretation_check.aligned=true 但 conflicts 非空：自相矛盾，必须如实二选一。', { field: 'interpretation_check' });
-  }
+  // 自洽规则（2026-12-21 修复：E1066 一轮因「aligned=true 且 conflicts 非空」整轮作废）：
+  // conflicts 非空本身就说明没对齐，所以 aligned 由 conflicts 机械判定，不再因为作者把布尔写反就整轮失败——
+  // 那会白烧一轮作者会话（turn 已消耗、版本不落盘），而同一份材料再提一次很可能重复同一错误。
+  // 冲突原文逐条保留，作者原报值与判定来源一起记进结果：不静默抹掉矛盾，也不替作者改冲突内容。
+  // ⛔ 反向不可推定（aligned=false 却没写冲突）：宿主不会替作者编冲突，仍按稳定 code 拒绝，并写明补救方式。
   if (raw.aligned === false && conflicts.length === 0) {
-    throw new PlanResultError('PLAN_RESULT_INTERPRETATION', 'interpretation_check.aligned=false 但没写冲突：必须写清与用户原话/主 agent 理解的冲突点。', { field: 'interpretation_check' });
+    throw new PlanResultError('PLAN_RESULT_INTERPRETATION_CONFLICT',
+      'interpretation_check.aligned=false 但 conflicts 是 []：宿主不会替你编冲突，这一项无法推定。'
+      + '要么把与用户原话/主 agent 理解的冲突点至少写一条，要么在确实没有冲突时写 aligned=true、conflicts=[]。'
+      + '同一 workflow_id 再次显式调用会续接同一设计会话，下一轮只改这一项即可；本轮不产生有效版本。',
+      { field: 'interpretation_check' });
   }
-  return { restated_goal: raw.restated_goal.trim(), aligned: raw.aligned, conflicts };
+  const aligned = conflicts.length === 0;
+  return {
+    restated_goal: raw.restated_goal.trim(),
+    aligned,
+    conflicts,
+    ...(raw.aligned === aligned ? {} : {
+      aligned_as_reported: raw.aligned,
+      normalized: 'conflicts-win',
+      note: '作者报的 aligned 与 conflicts 自相矛盾：按 conflicts 机械判定（有冲突就是没对齐），冲突原文逐条保留。',
+    }),
+  };
 }
 
 /**

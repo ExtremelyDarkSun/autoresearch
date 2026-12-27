@@ -1,5 +1,7 @@
 // GENERATED-BY: session-<UUID>（DSH agent，2026-12-02 17:12 +08:00）
-// LAST-EDIT: DSH 子 agent，2026-12-15 +08:00（增加可选动态门 isPluginEnabled，仅从非序列化显式注入读取；未注入保持原行为）。
+// LAST-EDIT: DSH 子 agent，2026-12-16（工作区模式 systemPrompt section 名按项目根唯一，避免与 profile 根旧项目
+//   已注册的 `dsh-communication:principles` 同 scope 重名导致 apply 抛错、投影未就绪、永远无法注入；非工作区保持原名）。
+// PREVIOUS-LAST-EDIT: DSH 子 agent，2026-12-15 +08:00（增加可选动态门 isPluginEnabled，仅从非序列化显式注入读取；未注入保持原行为）。
 // PREVIOUS-LAST-EDIT: DSH 子 agent，2026-12-04 +08:00（0.3.0：新增 ask_user_question 事件转交观察者的独立薄桥；版本 query 0.3.0 穿过 ESM cache）。
 // PURPOSE: 安装项目内主 agent 的稳定沟通指令（提示词/润色路径不新增模型请求），以及 ask_user_question 的提问转交薄桥。
 //   ⚠️ 桥把问题交给原观察者，观察者可能多出一次正常计费的回合（observer 开销，不是本插件的提示词/润色调用）。
@@ -39,12 +41,28 @@ function mainSessionMatches(ctx, root, query, enabled = () => true) {
     && isBound(root, sessionIdOf(agent), query);
 }
 
+/**
+ * systemPrompt section 名。单项目安装保持原名；工作区模式（config.databasePath 显式给出）按项目根唯一，
+ * 与 usage-view 的投影 key 按 workspace 区分同口径（workspaceCommunicationUsage）。
+ * 目的：profile 根旧项目插件已注册 `dsh-communication:principles` 时，本组件仍能在同一 scope 挂载，
+ * 不覆盖宿主原有 section。注入文本判定（system/message 含完整 prompt）与 section 名无关。
+ * @param {boolean} workspace 是否工作区模式。
+ * @param {string} root 已解析的项目根目录。
+ * @returns {string} section 名。
+ */
+export function sectionNameFor(workspace, root) {
+  return workspace === true
+    ? `dsh-communication:principles:workspace:${sha(root).slice(0, 12)}`
+    : 'dsh-communication:principles';
+}
+
 export function apply(ctx, config = {}, dependencies = {}) {
   if (config.enabled === false) return;
   const root = path.resolve(config.projectRoot ?? DEFAULT_ROOT);
   if (config.databasePath !== undefined && (!path.isAbsolute(config.projectRoot ?? '') || !path.isAbsolute(config.databasePath) ||
       path.relative(path.join(root, '.autoresearch', 'runtime.sqlite3'), config.databasePath))) throw new Error('communication: invalid workspace databasePath');
-  const query = config.databasePath === undefined ? undefined : boundWorkspaceTopics;
+  const workspace = config.databasePath !== undefined;
+  const query = workspace ? boundWorkspaceTopics : undefined;
   // 动态门只从显式非序列化依赖注入；未注入时保持原有判定，不写进 config/profile。
   const isPluginEnabled = typeof dependencies?.isPluginEnabled === 'function' ? dependencies.isPluginEnabled : undefined;
   const pluginOn = (id, agent) => {
@@ -53,7 +71,7 @@ export function apply(ctx, config = {}, dependencies = {}) {
   };
   const matches = mainSessionMatches(ctx, root, query, agent => pluginOn('communication', agent));
   const projection = registerUsageViewWithHandoff(ctx, {
-    workspace: config.databasePath !== undefined,
+    workspace,
     isBound: (project, session) => isBound(project, session, query),
     projectRoot: root,
     prompt: COMMUNICATION_PROMPT,
@@ -61,8 +79,10 @@ export function apply(ctx, config = {}, dependencies = {}) {
   });
   // text 回调仅返回固定文本或空串；每轮情境由主 agent 已有上下文判断。
   // 绑定在这里每次装配重查：同一会话解绑/重绑无需重启插件。
+  // section 名按工作区模式区分：workspace-host 会在已有 profile 根 communication 的同一 scope 再挂一份，
+  // 固定同名会撞上宿主已有 section（SystemPrompt 对同 scope 重名直接 throw），故工作区模式按项目根唯一。
   ctx.effect(() => ctx.systemPrompt.section({
-    name: 'dsh-communication:principles', order: 3000, interpolate: false,
+    name: sectionNameFor(workspace, root), order: 3000, interpolate: false,
     text: context => matches(context?.agent) ? COMMUNICATION_PROMPT : '',
   }), 'communication.principles');
   // 提问转交桥与提示词/用量互相独立：桥注册失败不影响沟通指令与开关。
@@ -74,7 +94,7 @@ export function apply(ctx, config = {}, dependencies = {}) {
     ctx.logger?.warn?.(`communication 提问桥接线失败（不影响沟通指令）：${error?.message ?? String(error)}`);
     bridge = { status: 'failed' };
   }
-  ctx.logger?.info?.('communication 已注册；version=%s policy=%s promptSha256=%s projectRoot=%s 投影状态=%s 提问桥=%s', VERSION, POLICY_VERSION, sha(COMMUNICATION_PROMPT), root, JSON.stringify({
+  ctx.logger?.info?.('communication 已注册；version=%s policy=%s promptSha256=%s projectRoot=%s section=%s 投影状态=%s 提问桥=%s', VERSION, POLICY_VERSION, sha(COMMUNICATION_PROMPT), root, sectionNameFor(workspace, root), JSON.stringify({
     projection: projection.key,
     stateVersion: projection.stateVersion,
     status: projection.status,

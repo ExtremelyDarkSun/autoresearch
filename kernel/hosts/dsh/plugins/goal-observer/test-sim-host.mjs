@@ -209,6 +209,7 @@ export function createSimHost(options = {}) {
     }
     const session = {
       events,
+      header: agentOptions.header,
       append(type, data) {
         const event = { type, data, seq: events.length + 1 }
         events.push(event)

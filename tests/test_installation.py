@@ -1,8 +1,8 @@
 # GENERATED-BY: installation interface black-box tests, 2026-12-15 +08:00
-# LAST-EDIT: 2026-12-16 无SDK负例改隔离PATH、清空全部SDK键并mock shutil.which，恢复 dsh.cmd 识别后的 sdk_missing 检测
+# LAST-EDIT: 2026-12-16 台账写面与固定规则负例。此前： 2026-12-16 合成专题零访问与必需依赖拒绝。此前： 2026-12-16 验证保留外部观察者的显式片段。此前： 2026-12-16 无SDK负例改隔离PATH、清空全部SDK键并mock shutil.which，恢复 dsh.cmd 识别后的 sdk_missing 检测
 # PURPOSE: 用隔离临时夹具黑盒验证 install 的中文分层新建、预览只读、重复不覆盖、旧库阻断且数据库/开关零改变、跨根/冲突/链接/保护路径不写、非法参数不先初始化、默认无参数安装、prepare 片段与 probe 边界。
 # ORIGIN: 用户要求的统一 install 接口（research.py install、kernel/autoresearch/install_probe.py），复用现有 research.py init/layout-check 与 tools.kaggle_host.prepare。
-# CUMULATIVE-DELTA: 首版；2026-12-16 默认无参数用例在临时小框架副本中运行，断言默认工作区只落在副本旁且检查/新建/重复执行正确；--prepare 遇清单 framework_root 跨根必须非零且不生成 out、不改工作区/sdk profile 字节；旧库缺工作轮对象与数据库文件不存在分别断言 database_exists 与 storage_detail.reason；无SDK负例子进程PATH指向空夹具目录并清除 AUTORESEARCH_DSH_ROOT/KAGGLE_DSH_SDK_ROOT/DSH_SDK_ROOT，进程内无SDK解析显式 mock shutil.which 且清空SDK键，保留原失败断言并断言 sdk_missing；全部使用临时目录、合成 SDK 夹具与本机 Python/Node，不联网、不读写真实 profile/SDK/模型、不启动宿主。
+# CUMULATIVE-DELTA: 五种合法台账、伪来源与结构损坏。此前： 检查受管边界和默认全量对照。此前： 覆盖六件片段及原工作区字节不变。此前： 首版；2026-12-16 默认无参数用例在临时小框架副本中运行，断言默认工作区只落在副本旁且检查/新建/重复执行正确；--prepare 遇清单 framework_root 跨根必须非零且不生成 out、不改工作区/sdk profile 字节；旧库缺工作轮对象与数据库文件不存在分别断言 database_exists 与 storage_detail.reason；无SDK负例子进程PATH指向空夹具目录并清除 AUTORESEARCH_DSH_ROOT/KAGGLE_DSH_SDK_ROOT/DSH_SDK_ROOT，进程内无SDK解析显式 mock shutil.which 且清空SDK键，保留原失败断言并断言 sdk_missing；全部使用临时目录、合成 SDK 夹具与本机 Python/Node，不联网、不读写真实 profile/SDK/模型、不启动宿主。
 
 """``research.py install`` 的黑盒安装测试。
 
@@ -538,6 +538,21 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(text.count("- insert:"), 1)
         self.assertEqual(snapshot(profile), profile_before)
 
+        before = snapshot(ws)
+        companion = self.base / 'keep-out'
+        proc, data = self.run_install([
+            '--prepare', '--keep-observer', '--workspace', ws, '--runtime-root', sdk,
+            '--provider', 'fixture', '--model', 'offline', '--session', session,
+            '--sdk-profile-dir', profile, '--out', companion,
+        ])
+        self.assertEqual(proc.returncode, 0, data)
+        text = (companion / 'fragment.yml').read_text(encoding='utf8')
+        self.assertIn('externalObserver:', text)
+        self.assertNotIn('goal-observer', text)
+        self.assertNotIn('self-repair', text)
+        self.assertEqual(snapshot(ws), before)
+        self.assertEqual(snapshot(profile), profile_before)
+
         # 不传 --runtime-root 时，显式环境变量 AUTORESEARCH_DSH_ROOT 同样可用。
         ws2 = self.base / "prepare-env-ws"
         out2 = self.base / "prepare-env-out"
@@ -552,6 +567,106 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(Path(data["fragment"]), (out2 / "fragment.yml").resolve())
         self.assertEqual(data["fragment_sha256"], sha(out2 / "fragment.yml"))
         self.assertEqual(snapshot(profile), profile_before)
+
+    def test_companion_scope(self):
+        ws, sdk, profile = self.base / 'scoped', make_sdk(self.base), self.base / 'probe-profile'
+        profile.mkdir()
+        self.assertEqual(self.run_install(['--workspace', ws])[0].returncode, 0)
+        topics = ws / CHINESE_LAYOUT['topics']
+        sample = topics / 'sealed-fixture' / 'ONLY.md'
+        sample.parent.mkdir()
+        sample.write_text('[invalid](missing.md)', encoding='utf8')
+        (sample.parent / 'context_routes.json').write_text('{}', encoding='utf8')
+        # 子进程审计钩子随进程退出，不改父进程；默认检查是正对照。
+        script = r"""
+import sys, json, os
+from pathlib import Path
+from kernel.autoresearch import installation, project_layout
+root, topics = map(Path, sys.argv[1:3])
+seen = []
+def audit(event, args):
+    if event in ('open','os.scandir') and isinstance(args[0],str) and Path(args[0]).is_relative_to(topics):
+        if Path(args[0]) != topics / 'AGENTS.md':
+            seen.append([event, args[0]])
+sys.addaudithook(audit)
+if len(sys.argv) == 3:
+    data = project_layout.validate_layout(root)
+    assert not data['ok'] and any(e=='open' and p.endswith('ONLY.md') for e,p in seen), seen
+else:
+    code = installation.main(sys.argv[3:])
+    assert not seen, seen
+    sys.exit(code)
+"""
+        cmd = [sys.executable, '-X', 'utf8', '-B', '-c', script, str(ws), str(topics)]
+        def check(name, error=None):
+            out = self.base / name
+            proc = subprocess.run(cmd + ['--prepare', '--keep-observer', '--workspace', str(ws),
+                '--runtime-root', str(sdk), '--provider', 'fixture', '--model', 'offline',
+                '--session', 'session-'+str(uuid.uuid4()), '--sdk-profile-dir', str(profile),
+                '--out', str(out)], cwd=ROOT, capture_output=True, encoding='utf8')
+            self.assertNotIn('Traceback', proc.stderr, proc.stderr)
+            data = json.loads(proc.stdout)
+            if error:
+                self.assertNotEqual(proc.returncode, 0, data)
+                self.assertIn(error, str(data), data)
+                self.assertFalse(out.exists())
+            else:
+                self.assertEqual(proc.returncode, 0, data)
+                self.assertEqual(data['layout_validation_scope'], 'companion')
+                self.assertEqual(data['status'], 'fragment-ready-not-loaded')
+                self.assertTrue((out / 'fragment.yml').is_file())
+        check('valid')
+        subprocess.run(cmd, cwd=ROOT, check=True)
+        from kernel.autoresearch import project_layout as layout
+        originals = {rel: (ws / rel).read_bytes() for rel in layout._LEDGER_SLOTS}
+        table = lambda n: '| ' + ' | '.join(['fixture'] * n) + ' |'
+        for rel, original in originals.items():
+            path = ws / rel
+            lines = original.decode('utf8').splitlines()
+            if path.name == 'WAITING.md':
+                lines[51] = '### W1 · 临时夹具　状态：等读数　登记：2026-12-16\n- 原因\n- 条件\n- 后续'
+            elif path.name == '_INDEX.md':
+                lines.insert(16, table(5))
+            elif path.name == 'EXPERIMENT_LOG.md':
+                lines.extend(['## 会话 001 — 2026-12-16', '仅测试'])
+            elif path.name == 'EXPERIMENT_STATUS.md':
+                lines.insert(62, table(10))
+            else:
+                lines.insert(47, table(5))
+            path.write_bytes(('\n'.join(lines)+'\n').encode())
+        check('valid-ledgers')
+        status = ws / 'AutoDL实验/实验记录/EXPERIMENT_STATUS.md'
+        log = ws / 'AutoDL实验/实验记录/EXPERIMENT_LOG.md'
+        for path, broken in [(status,status.read_bytes()+b'|short|row|\n'),
+                             (log,log.read_bytes().replace(b'append-only',b'overwrite')),
+                             (log,b'\xff')]:
+            saved = path.read_bytes()
+            path.write_bytes(broken)
+            check('broken-ledger', '六组件预检拒绝')
+            path.write_bytes(saved)
+        marker = ws / '.autoresearch/layout-manifest.json'
+        saved = marker.read_bytes()
+        manifest = json.loads(saved)
+        next(item for item in manifest['files'] if item['path']==log.relative_to(ws).as_posix())['source']='fake'
+        marker.write_bytes(json.dumps(manifest).encode())
+        check('wrong-source', '摘要不一致')
+        marker.write_bytes(saved)
+        rule = ws / 'AutoDL实验/框架/contracts/context_budget.md'
+        saved = rule.read_bytes()
+        rule.write_bytes(saved + b'\nunknown revision\n')
+        check('unknown-rule', 'context_budget.md')
+        rule.write_bytes(saved)
+
+        routes = ws / 'AutoDL实验/框架/context_routes.json'
+        original = routes.read_bytes()
+        for value, error in [(sample.relative_to(ws).as_posix(), '涉及隔离专题'), ('../outside.md', '越界')]:
+            data = json.loads(original)
+            data['routes'][0]['required'].append(value)
+            routes.write_text(json.dumps(data), encoding='utf8')
+            check('invalid-route', error)
+        routes.write_bytes(original)
+        (ws / 'RULES.md').write_bytes(b'damaged')
+        check('damaged', '摘要不一致')
 
     def test_prepare_with_cross_root_manifest_is_blocked_without_out_or_byte_changes(self):
         if not shutil.which("node"):

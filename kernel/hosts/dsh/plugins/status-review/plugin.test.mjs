@@ -1,5 +1,5 @@
 // GENERATED-BY: DSH agent（r98-status-publication，2026-12-10 +08:00）
-// LAST-EDIT: DSH agent（2026-12-15 +08:00）。追加动态门 isPluginEnabled 用例：停用提交/提示/催审但保留安全守卫，审阅中途停用不写面不发布，关注核对在途停用不投递迟到提示，重新启用可恢复。
+// LAST-EDIT: 2026-12-18 便携工作区执行前专题守卫回归。此前： 2026-12-16 主请求路由切换与续接回归。此前： DSH agent（2026-12-15 +08:00）。追加动态门 isPluginEnabled 用例：停用提交/提示/催审但保留安全守卫，审阅中途停用不写面不发布，关注核对在途停用不投递迟到提示，重新启用可恢复。
 // PREVIOUS-LAST-EDIT: DSH agent（r105-status-write-fix，2026-12-11 +08:00）。假宿主改成「**真的在执行工具前先问 guard**」：
 //   scribe 的每一次 write/edit 都先走子会话 scope 的 guard，返回文案就不落盘（宿主语义），并记下这次调用。
 //   因此这里的「越界写」不再靠事后目录比对才被发现 —— 越界写目标在执行前就被拒、字节不变；
@@ -281,7 +281,7 @@ async function makeHost(project, options = {}) {
     logger: { info() {}, warn() {} },
     subagents: {
       async startContinuable(spec) {
-        starts.push({ childId: spec.childId, allow: spec.request?.toolFilter?.allow ?? [], toolFilterPresent: spec.request?.toolFilter !== undefined, prompt: spec.request?.prompt?.[0]?.text ?? '' })
+        starts.push({ route:spec.request.agentOptions, childId: spec.childId, allow: spec.request?.toolFilter?.allow ?? [], toolFilterPresent: spec.request?.toolFilter !== undefined, prompt: spec.request?.prompt?.[0]?.text ?? '' })
         const child = await materialize(spec.childId, spec.request?.toolFilter?.allow ?? [])
         child.work = Promise.resolve().then(() => drive(child, spec.request.prompt[0].text))
         child.work.catch(() => {})
@@ -302,7 +302,7 @@ async function makeHost(project, options = {}) {
   await apply(
     ctx,
     { enabled: true, projectRoot: project.root, profileDir: path.join(project.root, 'profile'), ...options.config },
-    { defineTool: definition => definition, continuationSdk: sdk, ...(typeof options.isPluginEnabled === 'function' ? { isPluginEnabled: options.isPluginEnabled } : {}) },
+    { parentRoute:options.parentRoute, defineTool: definition => definition, continuationSdk: sdk, ...(typeof options.isPluginEnabled === 'function' ? { isPluginEnabled: options.isPluginEnabled } : {}) },
   )
   const tool = definitions.get(TOOL)
   assert.ok(tool, 'submit_topic_report 必须真的注册到宿主工具面')
@@ -348,6 +348,24 @@ test('便携工作区｜显式权威库经真实 Python 查询后可发布，不
   assert.equal(host.starts.length, 1)
   assert.equal(sha(await fs.readFile(project.dbFile)), originalDb)
   assert.equal(await fs.stat(path.join(project.root,'AutoDL实验/框架/state/topics.sqlite')).then(()=>true,()=>false), false)
+})
+
+test('便携工作区｜执行前专题守卫与显式权威库一致，不读旧 topics.sqlite', async () => {
+  const project = await makeProject({portable:true})
+  const python = process.env.AR_TEST_PYTHON ?? spawnSync('python', ['-c','import sys;print(sys.executable)'], {encoding:'utf8',shell:false}).stdout?.trim()
+  assert.ok(python && path.isAbsolute(python))
+  const host = await makeHost(project, {config:{databasePath:project.dbFile,pythonExecutable:python}})
+  assert.equal(host.guards.length, 1, '必须挂上执行前专题守卫')
+  const guard = host.guards[0]
+  // 旧库不存在：守卫仍须按显式 databasePath 核对负责人，放行当前负责人的本专题写入。
+  assert.equal(await fs.stat(path.join(project.root,'AutoDL实验/框架/state/topics.sqlite')).then(()=>true,()=>false), false)
+  const allowed = guard({agent:host.parent,name:'edit',arguments:{file_path:`${TOPICS}/${project.topic}/EVIDENCE_2026-12-18.md`}})
+  assert.equal(allowed, undefined, '当前负责人的专题文件写入必须放行')
+  // 非本会话负责的专题仍拦，且提示使用实际的显式库路径。
+  const denied = guard({agent:host.parent,name:'write',arguments:{file_path:`${TOPICS}/someone-else/STATUS.md`}})
+  assert.match(denied, /专题绑定检查/)
+  assert.match(denied, /当前无有效负责人/)
+  assert.ok(denied.includes('--db .autoresearch/runtime.sqlite3'), '提示里的库路径必须是显式配置的权威库')
 })
 
 // ───────────────────────── 正例 ─────────────────────────
@@ -766,4 +784,39 @@ test('动态开关｜审阅中途停用：写面被拒、发布前复检失败�
   assert.match(host.writes[0].denial, /原会话|专题|绑定/)
   assert.equal(await fs.readFile(path.join(project.root, project.pagePath), 'utf8'), before, '页面字节不得改变')
   assert.deepEqual((await fs.readdir(path.join(project.root, STORE)).catch(() => [])).filter(name => !name.endsWith('.tmp')), [], '停用后不得发布任何快照')
+})
+
+
+test('父路由：scribe 和关注检查不换人、不缓存未派工的路由拒绝',async t=>{
+  const {parentRoute}=await import('../workspace-host/index.mjs')
+  const project=await makeProject()
+  const page=await fs.readFile(path.join(project.root,project.pagePath),'utf8')
+  const scribe=n=>({reads:[project.evidence],page:page.replace('装置已通',`装置已通（${n}）`),
+    edits:[{action:'compress',location:'§2',reason:'更新结果',infoLoss:'不丢'}]})
+  const answer='结论只限单臂样本，不推断跨机效果。'
+  const focus=data=>({batch_id:data.batchId,status_sha256:data.status.sha256,reply_sha256:data.reply.sha256,
+    decisions:data.messages.map(m=>({kind:'new',item_id:null,message_ids:[m.id],summary:m.text,quotes:[{message_id:m.id,quote:m.text}],page_quote:'分母 10 题，可复算命令',response_quote:answer,missing:''}))})
+  const host=await makeHost(project,{parentRoute,config:{agentOptions:{provider:'fixed',model:'stale'}},scripts:[scribe(1),{focus},scribe(2)]})
+  const a={provider:'A',model:'a'}, b={provider:'B',model:'b'}
+  let config=a
+  host.parent.options={provider:'created',model:'initial'}
+  host.parent.session.requestHeader=()=>({config})
+  const turn=async text=>{
+    const events=host.parent.session.events
+    const push=(type,data)=>events.push({type,data,time:Date.now(),seq:events.length+1})
+    push('user/message',{role:'user',id:randomUUID(),source:{kind:'user'},content:[{type:'text',text}]})
+    push('assistant/message',{message:{content:[{type:'text',text:answer}]}})
+    for(const stop of host.handlers.get('agent/turn-stopping')) await stop({agent:host.parent,signal:new AbortController().signal})
+    push('turn/end',{reason:{kind:'completed'}})
+  }
+  await host.submit(baseArgs(project)); await turn('请只比较单臂样本的结果')
+  assert.deepEqual(host.starts.map(s=>s.route),[a,a]);config=b
+  const next={...baseArgs(project),summary:'更新样本说明，仍限单臂'}
+  await assert.rejects(host.submit(next),error=>{t.diagnostic('scribe '+error.message);return error.code==='REVIEW_ROUTE_MISMATCH'})
+  await turn('请再次核对样本条件')
+  const {readFocusState}=await import('./focus.mjs')
+  const errors=Object.values((await readFocusState(project.root,project.topic)).hooks).map(x=>x.error).filter(Boolean)
+  t.diagnostic('focus '+JSON.stringify(errors));assert.match(errors.join(' '),/模型路由已变化/)
+  assert.equal(host.starts.length,2);assert.equal(host.messages.length,0);assert.equal(host.interrupts.length,0)
+  config=a;await host.submit(next);assert.equal(host.messages[0].id,host.starts[0].childId)
 })

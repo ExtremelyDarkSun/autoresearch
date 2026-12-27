@@ -1,8 +1,8 @@
 # GENERATED-BY: maintenance policy lane, 2026-12-16 +08:00
-# LAST-EDIT: 2026-12-16 收紧受控候选：inputs 缺失或含白名单外字段一律 blocked，范围摘要回绑调用 workspace 与当前框架根，预览仅保留白名单字段，摘要字段改名 expected_backup_sha256 避免误当已备份；不授权、不执行、不写库。
+# LAST-EDIT: 2026-12-16 增加保留外部观察者的显式兼容模式。此前： 2026-12-16 收紧受控候选：inputs 缺失或含白名单外字段一律 blocked，范围摘要回绑调用 workspace 与当前框架根，预览仅保留白名单字段，摘要字段改名 expected_backup_sha256 避免误当已备份；不授权、不执行、不写库。
 # PURPOSE: 为 install（含 --check）与 update（含 --apply）生成 maintenance.database/plugins；只读预览、不写数据库、不装插件、不改开关。
 # ORIGIN: installation.py、maintenance.py 的维护诊断；storage_preview.preview_upgrade；tools.kaggle_host.prepare 与固定八件 COMPONENTS。
-# CUMULATIVE-DELTA: 2026-12-16 本轮：inputs 必须恰好为六个白名单键并回绑调用 workspace/框架根，旧式最小 inputs 不再返回 controlled；preview 只输出白名单字段，未授权附加字段不传播；backup_sha256 改名 expected_backup_sha256，仍只是期望备份 sha 而非已备份证明。首版：受控候选新增 maintenance_scope 摘要：固定 operation=ws-round-storage，复用 preview.inputs 的 workspace/framework/layout_sha256/database_sha256/program_sha256 与 scope_sha256，声明只补全缺失工作轮结构（existing_objects=0、expected_objects=13）、保留现有数据、备份并校验原库 sha256、失败不重试、工作区级非研究级、需受控执行且未授权未执行，不输出命令；摘要仅从已校验试迁预览派生，不接受外部批准或自批；拒绝非法范围值、非法 expected_objects、非法 inputs 部分字段与 scope_sha256 不一致；插件与决策约束不变。
+# CUMULATIVE-DELTA: 显式六组件模式不挂观察者及其自修，不继承八件部署授权；默认不变。此前： 2026-12-16 本轮：inputs 必须恰好为六个白名单键并回绑调用 workspace/框架根，旧式最小 inputs 不再返回 controlled；preview 只输出白名单字段，未授权附加字段不传播；backup_sha256 改名 expected_backup_sha256，仍只是期望备份 sha 而非已备份证明。首版：受控候选新增 maintenance_scope 摘要：固定 operation=ws-round-storage，复用 preview.inputs 的 workspace/framework/layout_sha256/database_sha256/program_sha256 与 scope_sha256，声明只补全缺失工作轮结构（existing_objects=0、expected_objects=13）、保留现有数据、备份并校验原库 sha256、失败不重试、工作区级非研究级、需受控执行且未授权未执行，不输出命令；摘要仅从已校验试迁预览派生，不接受外部批准或自批；拒绝非法范围值、非法 expected_objects、非法 inputs 部分字段与 scope_sha256 不一致；插件与决策约束不变。
 from __future__ import annotations
 
 import hashlib
@@ -446,8 +446,8 @@ def _parse_plugin_ids(text):
     return found
 
 
-def verify_fragment(out, info, *, workspace, session):
-    from tools.kaggle_host import COMPONENTS, SESSION_RE
+def verify_fragment(out, info, *, workspace, session, keep_observer=False):
+    from tools.kaggle_host import COMPONENTS, COMPANION_COMPONENTS, SESSION_RE
     if not isinstance(info, dict):
         raise ValueError('prepare 未返回结果对象')
     raw, digest = info.get('fragment'), info.get('fragment_sha256')
@@ -455,9 +455,9 @@ def verify_fragment(out, info, *, workspace, session):
         raise ValueError('prepare 未返回片段路径')
     if not isinstance(digest, str) or not SHA_RE.fullmatch(digest):
         raise ValueError('prepare 未返回合法的 fragment_sha256')
-    components = list(COMPONENTS)
+    components = list(COMPANION_COMPONENTS if keep_observer else COMPONENTS)
     if info.get('components') != components:
-        raise ValueError('prepare 回报的组件不是固定八件')
+        raise ValueError('prepare 回报的组件不是固定六件' if keep_observer else 'prepare 回报的组件不是固定八件')
     project = info.get('project_root')
     if (
         not isinstance(project, str)
@@ -512,6 +512,12 @@ def verify_fragment(out, info, *, workspace, session):
         text = data.decode('utf-8')
     except UnicodeDecodeError as exc:
         raise ValueError('片段不是合法 UTF-8：' + str(exc)) from exc
+    if keep_observer:
+        if (len(re.findall(r'(?m)^ +externalObserver: *$', text)) != 1 or re.search(r'(?m)^ +goalObserver:', text)
+                or re.findall(r"(?m)^ +rootSessionIds: *\n +- '([^']+)' *$", text) != [session]):
+            raise ValueError('外部观察者模式或目标会话不一致')
+    elif re.search(r'(?m)^ +externalObserver:', text):
+        raise ValueError('八组件模式不能包含外部观察者配置')
     plugin_ids = _parse_plugin_ids(text)
     if plugin_ids != [BUILTIN_PLUGIN_ID]:
         raise ValueError(
@@ -527,7 +533,7 @@ def verify_fragment(out, info, *, workspace, session):
         raise ValueError(
             '片段包含非内置插件组件：' + '、'.join(non_builtin))
     if parsed != components:
-        raise ValueError('片段组件与 prepare 回报的固定八件不一致')
+        raise ValueError('片段组件与固定六件不一致' if keep_observer else '片段组件与 prepare 回报的固定八件不一致')
     return {
         'fragment': str(resolved),
         'fragment_sha256': digest,

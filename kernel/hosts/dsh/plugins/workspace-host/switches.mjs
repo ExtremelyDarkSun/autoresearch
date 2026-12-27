@@ -1,8 +1,8 @@
 // GENERATED-BY: DSH agent（插件开关控制器实现，2026-12-15 +08:00）
-// LAST-EDIT: 2026-12-15（二轮复核：status 增加当前未来模板值与工作区冻结值分离的 defaultsTemplate）
+// LAST-EDIT: 说明负责人回报与方案共用开关。此前：2026-12-15（二轮复核：status 增加当前未来模板值与工作区冻结值分离的 defaultsTemplate）
 // PURPOSE: 为工作区宿主提供无需重启的插件逻辑开关：会话内存、工作区独立持久化、新建工作区取一次的显式默认模板，并保留安全锁定、依赖联动与权限边界。
 // ORIGIN: kernel/hosts/dsh/plugins/workspace-host/index.mjs 的组件/隔离/作用域边界与既有 goal-observer、communication、plan-author、status-review、kaggle-context、kaggle-tool-view 接口。
-// CUMULATIVE-DELTA: 首版：createSwitches({root,installed,initial,defaultsPath})；严格校验、白名单、安全锁定、依赖联动、会话/工作区/默认值三作用域、reset/undo、安全原子持久化与并发拒绝。二轮复核：status 保留 defaultsFrozen（本工作区冻结值），新增 defaultsTemplate 展示当前显式模板（未来新建工作区默认值；已有状态且未读取模板时为 null），defaults 变更后更新，不改变当前会话 effective。
+// CUMULATIVE-DELTA: 明确反馈入口限制。此前：首版：createSwitches({root,installed,initial,defaultsPath})；严格校验、白名单、安全锁定、依赖联动、会话/工作区/默认值三作用域、reset/undo、安全原子持久化与并发拒绝。二轮复核：status 保留 defaultsFrozen（本工作区冻结值），新增 defaultsTemplate 展示当前显式模板（未来新建工作区默认值；已有状态且未读取模板时为 null），defaults 变更后更新，不改变当前会话 effective。
 
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -63,7 +63,7 @@ const LOCK_REASONS = Object.freeze({
 })
 
 const COMPONENT_NOTICES = Object.freeze({
-  'plan-author': '关闭只停用方案作者入口，不取消方案审计、执行权限与人工审批。',
+  'plan-author': '关闭停用方案提议和实验结果回报入口（report_experiment_outcome 仅限当前专题负责人），不取消方案审计、执行权限与人工审批。',
   'status-review': '关闭报告自动化不取消审阅/发布约束：报告不可提交或仍需审阅，不能变成无审发布。',
   'communication': '关闭会联动停用 goal-observer、self-repair、question-handoff；不取消执行权限、审批或安全守卫。',
   'goal-observer': '关闭只逻辑停用观察者与提问转交，不删除既有目标；转交不得改走其他直发。',

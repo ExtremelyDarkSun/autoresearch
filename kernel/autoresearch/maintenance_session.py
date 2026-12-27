@@ -1,8 +1,8 @@
 # GENERATED-BY: DSH subagent（maintenance-session lane，2026-12-16）
-# LAST-EDIT: 2026-12-16 新增纯源码维修模式：无 --workspace 只需源码根，检查源码/Git/工具入口与可选探针；研究依赖延迟导入，探针失败不阻源码维修。
+# LAST-EDIT: 2026-12-24 工作区内框架维护入口。此前：2026-12-16 新增纯源码维修模式：无 --workspace 只需源码根，检查源码/Git/工具入口与可选探针；研究依赖延迟导入，探针失败不阻源码维修。
 # PURPOSE: 在框架源码根提供只读维护：无 --workspace 时检查现有源码、Git 只读状态、可用工具入口并可选复用 install_probe 探针，不要求会话/工作区/专题/计划/工作轮/插件；带 --workspace 时诊断目标工作区并保留角色冲突拒绝与保护。不写目标工作区、不授权、不代他人执行。
 # ORIGIN: research.py maintain 入口；复用 maintenance._is_link/_same_path/inspect_workspace/inspect_framework_git、topic_admission.normalize_session/session_key、topic_binding.query_bound_topics/ReadonlyStore、maintenance_policy.database_report、tools.upgrade_workspace.upgrade(apply=False)、install_probe.run_probe。
-# CUMULATIVE-DELTA: 角色只核对目标工作区（非宿主身份授权，cwd 只作位置闸不能证明切换会话）；库缺失/损坏/缺表缺列/WAL 不可判时 binding.conflict=null、仅诊断/未核验且不阻断源码与探针；历史干净结束行不误拒；探针独立于目标库状态；纯源码模式不加载 topic_binding/topic_admission 等研究依赖、不检查研究库/专题/计划/工作轮/插件，探针失败只报告不影响编辑维修，不授予研究与部署权限。
+# CUMULATIVE-DELTA: 允许经清单核验的直属 framework 源码目录，角色与部署授权不变。此前：角色只核对目标工作区（非宿主身份授权，cwd 只作位置闸不能证明切换会话）；库缺失/损坏/缺表缺列/WAL 不可判时 binding.conflict=null、仅诊断/未核验且不阻断源码与探针；历史干净结束行不误拒；探针独立于目标库状态；纯源码模式不加载 topic_binding/topic_admission 等研究依赖、不检查研究库/专题/计划/工作轮/插件，探针失败只报告不影响编辑维修，不授予研究与部署权限。
 """`research.py maintain [--probe]` 纯源码维修与 `maintain --workspace PATH [--probe]` 目标工作区诊断。
 
 不带 ``--workspace``：在框架源码根检查现有源码、Git 只读状态与工具入口，不要求
@@ -134,9 +134,9 @@ def _require_source_root():
     except OSError as exc:
         raise MaintenanceSessionError('cwd_unresolvable', f'无法解析 cwd/框架源码根：{exc}') from exc
     same = os.path.normcase(os.path.realpath(str(cwd))) == os.path.normcase(os.path.realpath(str(framework)))
-    if not framework.is_dir() or not same:
+    if not framework.is_dir() or not (same or _maintenance().embedded_framework(cwd, framework)):
         raise MaintenanceSessionError(
-            'cwd_not_source_root', '维护入口必须在框架源码根执行（cwd 只是位置闸，不代表会话角色）')
+            'cwd_not_source_root', '维护入口必须在框架源码根或已登记其直属 framework 的工作区根执行（cwd 只是位置闸，不代表会话角色）')
     return framework
 
 
@@ -147,8 +147,8 @@ def _validated_workspace(raw, framework):
     if link is not None:
         raise MaintenanceSessionError('workspace_link', f'目标工作区路径包含链接，拒绝跟随：{link.name}')
     resolved = path.resolve()
-    if _overlap(resolved, framework):
-        raise MaintenanceSessionError('workspace_not_independent', '目标工作区必须独立于框架源码根（不能位于其内、包含它或与之相同）')
+    if _overlap(resolved, framework) and not maintenance.embedded_framework(resolved, framework):
+        raise MaintenanceSessionError('workspace_not_independent', '只允许独立源码根或清单登记的直属 framework，禁止其他重叠')
     if any(_overlap(resolved, protected) for protected in _protected_roots()):
         raise MaintenanceSessionError('workspace_protected', '目标工作区不能位于真实配置目录（.dsh 等）内或包含它们')
     if not resolved.exists():
@@ -406,7 +406,7 @@ def _source_check(framework):
         except OSError:
             continue
         entries.append({'name': child.name, 'path': f'tools/{child.name}', 'kind': 'tool', 'exists': True})
-    result = {'root': str(framework), 'cwd_is_source_root': True, 'read_only': True,
+    result = {'root': str(framework), 'cwd_is_source_root': Path.cwd().resolve() == framework, 'read_only': True,
               'network_used': False, 'imports_executed': False, 'arbitrary_commands': False,
               'files': files,
               'missing_files': sorted(name for name, info in files.items() if not info.get('exists')),
@@ -453,6 +453,9 @@ def _execute(args):
     session_uuid = _current_identity()
     framework = _require_source_root()
     workspace = _validated_workspace(args.workspace, framework)
+    embedded = maintenance.embedded_framework(workspace, framework)
+    if Path.cwd().resolve() != framework and not embedded:
+        raise MaintenanceSessionError('cwd_not_source_root', '从工作区维护时只能指定当前工作区')
     manifest = _manifest_check(workspace, framework)
     state, database = workspace / STATE_DIR, workspace / DATABASE_REL
     database_exists = database.is_file() and not maintenance._is_link(database) and not maintenance._is_link(state)
@@ -462,7 +465,7 @@ def _execute(args):
             'role_conflict', '当前会话已在目标工作区承担专题或存在未干净结束/不一致的任期行，拒绝进入维护会话；未改绑定',
             workspace=workspace, binding=binding,
             entry=_entry(False, code='role_conflict', reason='当前会话与目标工作区存在有效或异常未结束的专题绑定',
-                         identity_ok=True, cwd_verified=True, independent=True, belongs=True,
+                         identity_ok=True, cwd_verified=True, independent=not embedded, belongs=True,
                          links_absent=True, binding=binding))
     diagnosis = maintenance.inspect_workspace(str(workspace))
     database_report = _database_preview(workspace, diagnosis, database_exists)
@@ -475,9 +478,9 @@ def _execute(args):
         probe_ok = probe.get('ok') is True
     result = _base(probe_ok, workspace=workspace)
     result.update(
-        maintenance_entry=_entry(True, identity_ok=True, cwd_verified=True, independent=True,
+        maintenance_entry=_entry(True, identity_ok=True, cwd_verified=True, independent=not embedded,
                                  belongs=True, links_absent=True, binding=binding),
-        workspace={'path': str(workspace), 'independent': True, 'belongs_to_framework': True,
+        workspace={'path': str(workspace), 'independent': not embedded, 'embedded_framework': embedded, 'belongs_to_framework': True,
                    'links_absent': True, 'manifest_status': manifest.get('status'),
                    'database_exists': bool(database_exists)},
         binding=binding, source_version=source_version, rule_diff=rule_diff,

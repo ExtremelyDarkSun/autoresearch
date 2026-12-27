@@ -75,6 +75,14 @@ test('合法提交生成不同ID，内容指纹稳定，精简prompt不含旧角
   assert.equal(reviewPrompt(s).includes(s.role.text), false);
   assert.equal(reviewPrompt(s).includes(s.guide.text), false); assert.equal(reviewPrompt(s).includes(s.status.text), true);
 });
+test('审阅任务直接给出绑定页面的真实绝对路径并禁止改写目录名（scribe 写面路径）', async () => {
+  const { submission: s } = await fixture();
+  const prompt = reviewPrompt(s);
+  assert.equal(s.status.absolute, await fs.realpath(path.join(s.status.absolute)));
+  assert.ok(prompt.includes(`file_path 必须逐字原样使用此真实绝对路径：${s.status.absolute}`), 'scribe 必须拿到可原样复制的真实绝对路径');
+  assert.match(prompt, /不要自己拼写、翻译或改写路径中的任何目录名/);
+  assert.match(prompt, /其它路径会被执行前拦截，且本轮不发布/);
+});
 test('专题路径不接受目录穿越或绝对路径', () => {
   for (const name of ['../x', '', 'x/y', 'x\\y', 'C:\\x', '.']) assert.throws(() => topicPath(name));
   assert.equal(inside('C:\\repo', 'C:\\repo2'), false);

@@ -1,8 +1,8 @@
 // GENERATED-BY: DSH subagent kaggle-host-probe, 2026-12-15
-// LAST-EDIT: 2026-12-15；新增可选 --plugin-controls 真实宿主验证（workspace_plugins 管理工具、运行中切换/还原、身份拒绝、卸载与跨进程重启、原七工具定义不变），复核补充 plugins.isEnabled 会话 id gate 与停用后真实工具执行拒绝，默认模式保持原七工具检查。
+// LAST-EDIT: 2026-12-16 六组件独立只读观察。此前： 2026-12-16 增加保留父观察者的六件装卸探针。此前： 2026-12-15；新增可选 --plugin-controls 真实宿主验证（workspace_plugins 管理工具、运行中切换/还原、身份拒绝、卸载与跨进程重启、原七工具定义不变），复核补充 plugins.isEnabled 会话 id gate 与停用后真实工具执行拒绝，默认模式保持原七工具检查。
 // PURPOSE: 在隔离测试 profile 中由真实 DSH Loader 验证 workspace-host 八组件、七工具 schema、作用域、卸载及另一进程恢复后消失；可选 --plugin-controls 额外验证管理工具、开关与持久化；不联网、不调用真实模型、不写真实 profile、不启动桌面。
 // ORIGIN: tools/kaggle_host.py、kernel/hosts/dsh/tools/gen-profile-patch.mjs、kernel/hosts/dsh/plugins/workspace-host/index.mjs、controls.mjs、switches.mjs、DSH app-boot/Loader/AgentLoop/ToolRuntime、DSH user-approval。
-// CUMULATIVE-DELTA: 首版重写：删除 --fragment 外部片段分支与路径重绑；默认只创建隔离环境并调用 kaggle_host.py，把生成的 fragment.yml 按字节原样装入全新隔离测试 profile；--out 默认系统临时目录并拒绝仓库、真实配置与部署路径。追加：可选 --plugin-controls 仅在该模式传入 CLI 开关与隔离默认模板，验证 workspace_plugins 额外工具、会话/工作区/默认值切换与还原、真宿主 approval 拒绝/允许、身份拒绝、卸载与跨进程重启；默认模式不挂审批、不初始化开关状态。
+// CUMULATIVE-DELTA: 单独验证现存父服务、会话、组件和配置，不签发安装授权。此前： 六组件验证正式回执拒绝与临时配置、数据库字节还原。此前： 验证既有活根、旧项目与父服务原位恢复。此前： 首版重写：删除 --fragment 外部片段分支与路径重绑；默认只创建隔离环境并调用 kaggle_host.py，把生成的 fragment.yml 按字节原样装入全新隔离测试 profile；--out 默认系统临时目录并拒绝仓库、真实配置与部署路径。追加：可选 --plugin-controls 仅在该模式传入 CLI 开关与隔离默认模板，验证 workspace_plugins 额外工具、会话/工作区/默认值切换与还原、真宿主 approval 拒绝/允许、身份拒绝、卸载与跨进程重启；默认模式不挂审批、不初始化开关状态。
 
 import fs from 'node:fs/promises'
 import fss from 'node:fs'
@@ -42,6 +42,7 @@ function usage() {
     '  --out <dir>           可选。结果根目录；默认系统临时目录。拒绝仓库内、真实 .dsh/DSH 配置与部署路径。',
     '  --python <exe>        可选。Python 绝对路径；缺省从 PATH 解析。',
     '  --plugin-controls     可选。额外验证 workspace_plugins 管理工具、运行中切换/还原与跨进程重启持久化；默认模式只验证原七工具。',
+    '  --keep-observer       独立六件模式：既有活根、父观察者与旧项目服务，原位装卸，不重启。',
     '  --help                显示本帮助。',
     '',
     '每次运行新建 <out>/probe-<随机>/，所有 DSH_HOME/DSH_PROFILE_DIR/workspace 都在其中。',
@@ -60,6 +61,7 @@ function parseArgs(argv) {
     if (arg === '--help' || arg === '-h') out.help = true
     else if (arg === '--internal-child-absent') out.internalChildAbsent = true
     else if (arg === '--internal-child-controls') out.internalChildControls = true
+    else if (arg === '--keep-observer') { out.keepObserver = true; out.pluginControls = true }
     else if (arg === '--plugin-controls') out.pluginControls = true
     else if (arg === '--runtime-root') out.runtimeRoot = argv[++i]
     else if (arg === '--out') out.out = argv[++i]
@@ -350,6 +352,10 @@ async function main() {
     return Boolean(ok)
   }
   const patchPath = path.join(profileDir, 'cordis.patch.yml')
+  // 只在新建的隔离目录验证字节回退；不能作为真实安装授权或加载回执。
+  const baseline = Buffer.from('# isolated pre-existing profile patch\n[]\n')
+  const databaseFile = path.join(workspace,'.autoresearch','runtime.sqlite3')
+  if (args.keepObserver) await fs.writeFile(patchPath,baseline,{flag:'wx'})
   const configPath = path.join(profileDir, 'cordis.yml')
   const writablePaths = [dshHome, profileDir, sdkProfileDir, fragmentOut, workspace, localDir, storeDir, restartStore, outsideDir, patchPath, configPath,
     ...(pluginControls ? [pluginDefaultsPath, controlsRestartStore] : [])]
@@ -416,10 +422,38 @@ async function main() {
     check('kaggle_host.py initialized isolated workspace', kaggleHost.initialized_workspace === true &&
       fss.existsSync(path.join(workspace, '.autoresearch', 'runtime.sqlite3')) &&
       fss.existsSync(path.join(workspace, '.autoresearch', 'layout-manifest.json')))
-    fragmentSource = path.join(fragmentOut, 'fragment.yml')
-    if (canon(kaggleHost.fragment) !== canon(fragmentSource)) throw new Error('kaggle_host.py 返回的片段路径不是本次新目录')
+    if (args.keepObserver) {
+      const out = path.join(runDir, 'companion')
+      result.rollback = {before:sha256(await fs.readFile(patchPath)),database_before:sha256(await fs.readFile(databaseFile))}
+      const prepared = runSync([python, '-X','utf8','-B',path.join(repoRoot,'research.py'),'install','--prepare','--keep-observer',
+        '--workspace',workspace,'--runtime-root',runtimeRoot,'--sdk-profile-dir',sdkProfileDir,'--provider','probe',
+        '--model','offline','--session',sessionId,'--out',out], {cwd:runDir,env,timeout:180000})
+      if (prepared.status !== 0) throw new Error(prepared.stderr || prepared.stdout)
+      const info = JSON.parse(prepared.stdout)
+      if (!info.ok || info.initialized_workspace || info.status !== 'fragment-ready-not-loaded') throw new Error('invalid companion preparation')
+      result.scope.mode = 'keep-observer'
+      result.scope.fragment_out = out
+      delete result.scope.plugin_defaults_path
+      result.companion = info
+      const policy = info.maintenance?.plugins
+      check('prepare only; no install authorization or execution',policy?.decision==='controlled' && policy.authorized===false && policy.executed===false)
+      check('preparation leaves profile intact',sha256(await fs.readFile(patchPath))===result.rollback.before)
+      const challenge = randomUUID().replaceAll('-','')
+      const nonceInput = path.join(runDir,'nonce-rejection.json')
+      await fs.writeFile(nonceInput,JSON.stringify({workspace,plugins:{'workspace-host':{
+        enabled:true,runtimeRoot,profileDir:sdkProfileDir,pythonExecutable:python,provider:'probe',model:'offline',
+        rootSessionIds:[sessionId],keepObserver:true,pluginControls:true,installationNonce:challenge,
+      }}}),{flag:'wx'})
+      const negative = runSync([process.execPath,path.join(repoRoot,'kernel/hosts/dsh/tools/gen-profile-patch.mjs'),'--deployment',nonceInput],{cwd:runDir,env})
+      result.formal = {target_session:sessionId,negative_test_nonce:challenge,nonce_rejection:negative.stderr.trim(),
+        install_nonce:null,loaded_nonce:null,paired:false,real_install_performed:false}
+      check('companion refuses inherited installationNonce',negative.status===1 && negative.stderr.includes('no installationNonce required'))
+    }
+    fragmentSource = path.join(result.scope.fragment_out, 'fragment.yml')
+    const generated = result.companion ?? kaggleHost
+    if (canon(generated.fragment) !== canon(fragmentSource)) throw new Error('kaggle_host.py 返回的片段路径不是本次新目录')
     const fragmentBytes = await fs.readFile(fragmentSource)
-    if (sha256(fragmentBytes) !== kaggleHost.fragment_sha256) throw new Error('片段字节与 kaggle_host.py 回报摘要不一致')
+    if (sha256(fragmentBytes) !== generated.fragment_sha256) throw new Error('片段字节与 kaggle_host.py 回报摘要不一致')
     await fs.writeFile(path.join(runDir, 'fragment-original.yml'), fragmentBytes)
     appliedText = fragmentBytes.toString('utf8')
     const parsed = extractWorkspaceHost(appliedText, yaml)
@@ -434,11 +468,12 @@ async function main() {
     if (canon(cfg.profileDir) !== canon(sdkProfileDir)) throw new Error('生成片段没有使用本次隔离 SDK profile')
     if (canon(cfg.databasePath) !== canon(path.join(workspace, '.autoresearch', 'runtime.sqlite3'))) throw new Error('生成片段没有指向本次隔离工作区状态库')
     if (canon(cfg.pythonExecutable) !== canon(python)) throw new Error('生成片段没有使用本次解析的 Python')
-    if (cfg.goalObserver?.rootSessionIds?.length !== 1 || cfg.goalObserver.rootSessionIds[0] !== sessionId) throw new Error('生成片段的目标会话与本次合成会话不一致')
+    const routeKey = args.keepObserver ? 'externalObserver' : 'goalObserver'
+    if (cfg[routeKey]?.rootSessionIds?.length !== 1 || cfg[routeKey].rootSessionIds[0] !== sessionId) throw new Error('生成片段的目标会话与本次合成会话不一致')
     if ('installationNonce' in cfg) throw new Error('仓库自有片段不应包含 installationNonce')
     if (pluginControls) {
       if (appliedText.includes('pluginControls: true') === false || cfg.pluginControls !== true) throw new Error('开关模式片段必须包含 pluginControls: true')
-      if (typeof cfg.pluginDefaultsPath !== 'string' || canon(cfg.pluginDefaultsPath) !== canon(pluginDefaultsPath)) throw new Error('开关模式片段没有使用本次隔离默认模板路径')
+      if (args.keepObserver ? ('goalObserver' in cfg || 'pluginDefaultsPath' in cfg) : (typeof cfg.pluginDefaultsPath !== 'string' || canon(cfg.pluginDefaultsPath) !== canon(pluginDefaultsPath))) throw new Error('开关模式片段没有使用本次隔离默认模板路径')
     } else if ('pluginControls' in cfg || 'pluginDefaultsPath' in cfg) {
       throw new Error('默认模式片段不应包含 pluginControls/pluginDefaultsPath')
     }
@@ -452,11 +487,11 @@ async function main() {
 
     const appliedEntry = extractWorkspaceHost(appliedText, yaml).entry
     const appliedCfg = appliedEntry.config
-    const provider = appliedCfg.goalObserver?.provider
-    const model = appliedCfg.goalObserver?.model
+    const provider = appliedCfg[routeKey]?.provider
+    const model = appliedCfg[routeKey]?.model
     if (typeof provider !== 'string' || !provider || typeof model !== 'string' || !model) throw new Error('片段缺少 goalObserver.provider/model')
-    if (!Array.isArray(appliedCfg.goalObserver?.rootSessionIds) || appliedCfg.goalObserver.rootSessionIds.length !== 1) throw new Error('片段必须只有一个 rootSessionId')
-    const targetSession = appliedCfg.goalObserver.rootSessionIds[0]
+    if (!Array.isArray(appliedCfg[routeKey]?.rootSessionIds) || appliedCfg[routeKey].rootSessionIds.length !== 1) throw new Error('片段必须只有一个 rootSessionId')
+    const targetSession = appliedCfg[routeKey].rootSessionIds[0]
     result.scope.synthetic_session = targetSession
     result.fragment = {
       source: fragmentSource,
@@ -507,6 +542,26 @@ async function main() {
     await lf.await()
     const loader = ctx.get('loader')
     if (!loader) throw new Error('DSH Loader 服务未激活')
+    let previous
+    if (args.keepObserver) {
+      const observer = await import('../kernel/hosts/dsh/plugins/goal-observer/index.mjs')
+      const rounds = await import('../kernel/adapters/dsh-source/dsh-work-round/index.mjs')
+      const old = ctx.plugin(observer, {enabled:true, mode:'continuable',disarmOnDispose:false,provider,model,
+        profileDir:sdkProfileDir,identityPath:path.join(outsideDir,'identity.json'),rootSessionIds:[targetSession]})
+      await old.await()
+      const prior = ctx.plugin(rounds,{projectRoot:outsideDir,frameworkRoot:repoRoot,profileDir:sdkProfileDir,
+        pythonExe:python,stateDir:path.join(runDir,'old-round-state'),preflightStatus:false})
+      await prior.await()
+      const target = await ctx.agentLoop.create(targetSession,{provider,model},{cwd:workspace})
+      const outside = await ctx.agentLoop.create('session-'+randomUUID(),{provider,model},{cwd:outsideDir})
+      const child = (await ctx.agentLoop.createAgent(target.ctx,{sessionId:'session-'+randomUUID(),agentOptions:{provider,model},
+        meta:{cwd:workspace,origin:'subagent',delegationDepth:1,parentSession:targetSession},parentAgent:target})).agent
+      const names = agent => ctx.tools.schemas(agent).map(t=>t.name).sort()
+      const snapshot = () => ({target:names(target),outside:names(outside),child:names(child)})
+      previous = {target, outside, child, snapshot, before:snapshot(), observer:ctx.get('goalObserver'), rounds:ctx.get('workRound')}
+      result.simulation.parent = 'real framework observer plugin and work-round, synthetic legacy scope, no goal execution'
+      check('parent services active before mount',!!previous.observer && previous.before.outside.includes('work_round'))
+    }
     const patches = mods.appBoot.readProfilePatches('dsh', profileContext)
     await mods.appBoot.mountRootInclude(ctx, configPath, patches)
     await loader.await()
@@ -519,6 +574,93 @@ async function main() {
     const api = ctx.get(serviceNameFor(workspace))
     if (!api) throw new Error('workspace-host 服务未提供')
     const ready = await api.ready()
+    if (args.keepObserver) {
+      const {target, snapshot, before, observer, rounds} = previous
+      const expected = COMPONENTS.filter(id=>!['self-repair','goal-observer'].includes(id))
+      const required = ['propose_experiment_plan','request_plan_audit','submit_topic_report','tool_catalog_gap','tool_catalog_scaffold','work_round','workspace_framework_repair','workspace_plugins']
+      const same = (a,b) => JSON.stringify(a) === JSON.stringify(b)
+      const parentIntact = () => ctx.get('goalObserver',false) === observer && ctx.get('workRound',false) === rounds
+      const mounted = snapshot()
+      result.components = {expected,actual:ready.components}
+      result.lifecycle = {pid:process.pid,before,mounted,required}
+      check('exact six components',same(expected,ready.components) && same(expected,appliedCfg.components))
+      check('prepared and loaded target match',target.session.id===result.formal.target_session && target.session.id===targetSession)
+      result.rollback.loaded=sha256(await fs.readFile(patchPath))
+      check('prepared fragment hash matches live patch',result.rollback.loaded===generated.fragment_sha256)
+      try { await api.installationObservation(targetSession) }
+      catch(error) { result.formal.observation_error=error.message }
+      check('eight-component receipt not issued for six',result.formal.observation_error==='installation: incomplete workspace')
+      check('same preexisting root',ctx.agents.get(target.id)===target)
+      check('all eight tool schemas added exactly once',same(mounted.target,[...before.target,...required].sort()) &&
+        required.every(name=>ctx.tools.schemas(target).some(t=>t.name===name && Object.keys(t.parameters?.properties??{}).length>0)))
+      check('existing child and old project unchanged',same(before.child,mounted.child) && same(before.outside,mounted.outside))
+      const observed=api.plugins.state(targetSession).observed
+      check('only parent observer installed; no local handoff',parentIntact() && !api.observerEligible(targetSession) &&
+        observed.externalObserver?.servicePresent && observed.externalObserver.questionBridgeInstalled===false && !observed.loaded['goal-observer'])
+      check('workspace round service mounted',api.sessionView(targetSession)?.mounted===true)
+      const observe = (id=targetSession) => api.companionObservation(id)
+      result.loaded=observed.loaded
+      const record = result.companionObservation = await observe()
+      const refusals = result.companionRefusals = {}
+      const reject = async (name,action,reason) => {
+        try { await action() } catch (error) { refusals[name]=error.code??error.message }
+        check('observation rejects '+name,refusals[name]===reason,refusals[name])
+      }
+      const schemas = ctx.tools.schemas(target).filter(t=>required.includes(t.name)).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)
+      check('separate read-only six-component observation',record.schema==='workspace-host-companion-observation/v1' &&
+        record.read_only && !record.authorized && !record.paired && !record.model_behavior_verified &&
+        record.observed_session_id===targetSession && record.target_session===targetSession && record.external_observer.same_service &&
+        same(record.components,[...expected].sort()) && same(record.tool_names,required) && record.candidate_sha256===generated.fragment_sha256 &&
+        record.schema_sha256===sha256(JSON.stringify(schemas)) && /^[a-f0-9]{64}$/.test(record.config_sha256))
+      await reject('wrong session',()=>observe(previous.outside.session.id),'companion: not ready or wrong session')
+      // 只在隔离 Loader 上模拟服务不可见；不卸载、不替换原服务。
+      const override = async (object,key,wrap,action) => {
+        const own = Object.getOwnPropertyDescriptor(object,key)
+        // Cordis 在读取属性时按接收者绑定作用域，不能把根的 get 借给隔离子作用域。
+        const replacement = {configurable:true,value:wrap(function(...args){
+          if (own) Object.defineProperty(object,key,own)
+          else delete object[key]
+          try { return this[key](...args) } finally { Object.defineProperty(object,key,replacement) }
+        })}
+        Object.defineProperty(object,key,replacement)
+        try { await action() } finally {
+          if (own) Object.defineProperty(object,key,own)
+          else delete object[key]
+        }
+      }
+      await override(ctx,'get',lookup=>function(name,...args){
+        if (previous.hidden===name) return undefined
+        return lookup.call(this,name,...args)
+      },async()=>{
+        check('service fault harness preserves full baseline',same(record,await observe()))
+        for(const [service,reason] of [['frameworkRepair','companion: incomplete components'],['goalObserver','companion: external observer changed']]) {
+          previous.hidden=service
+          try { await reject(service,observe,reason) } finally { previous.hidden=null }
+        }
+      })
+      await override(ctx.tools,'schemas',original=>function(agent,...args){
+        const list=original.call(this,agent,...args)
+        return agent===target ? [...list,list.find(t=>t.name==='work_round')] : list
+      },()=>reject('duplicate tool',observe,'companion: missing, duplicate or invalid tools'))
+      await fs.appendFile(patchPath,'\n# isolated drift\n')
+      try { await reject('changed profile',observe,'companion: profile changed') } finally { await fs.writeFile(patchPath,appliedBytes) }
+      check('observation stable after restoration',same(record,await observe()) && parentIntact())
+      await entry.fiber.dispose()
+      await reject('disposed',observe,'E_WORKSPACE_HOST_DISPOSED')
+      result.lifecycle.after=snapshot()
+      check('all tool lists restored on same live agents',same(before,result.lifecycle.after) && ctx.agents.get(target.id)===target)
+      check('only new services removed',parentIntact() && !ctx.get(serviceNameFor(workspace),false) && !ctx.get('workspaceHost',false))
+      check('stale gate closed',api.isPluginEnabled('plan-author',target)===false)
+      check('no model invoked',adapter.calls===0)
+      await lf.dispose()
+      lf=null
+      if (!(await fs.readFile(patchPath)).equals(appliedBytes)) throw new Error('isolated patch changed; refuse rollback')
+      await fs.writeFile(patchPath,baseline)
+      result.rollback.after=sha256(await fs.readFile(patchPath))
+      result.rollback.database_after=sha256(await fs.readFile(databaseFile))
+      check('profile patch restored byte for byte',result.rollback.before===result.rollback.after && result.rollback.loaded!==result.rollback.before)
+      check('isolated database byte-identical',result.rollback.database_before===result.rollback.database_after)
+    } else {
     result.components = { expected: [...COMPONENTS], actual: [...ready.components] }
     check('eight components loaded', ready.components.length === COMPONENTS.length &&
       [...ready.components].sort().join('|') === [...COMPONENTS].sort().join('|'), ready.components)
@@ -1067,6 +1209,7 @@ async function main() {
       (childData?.workspace_host_entry_present === false || childData?.workspace_host_entry_disabled === true))
     check('child process is a different pid', Number.isInteger(childData?.pid) && childData.pid !== process.pid)
     check('real model never called', adapter.calls === 0)
+    }
     result.adapter_calls = adapter.calls
   } catch (error) {
     result.errors.push(error?.stack ? String(error.stack) : String(error))

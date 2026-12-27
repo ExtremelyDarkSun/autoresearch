@@ -1,8 +1,8 @@
 # GENERATED-BY: DSH subagent, 2026-12-15 +08:00
-# LAST-EDIT: 2026-12-16 内存试迁结构校验显式启用 current_only=True：只接受 1 份活动路由与 1 份活动阅读清单；原有字段/路径检查与只读预览不变
+# LAST-EDIT: 2026-12-24 工作区内框架维护入口。此前：2026-12-16 内存试迁结构校验显式启用 current_only=True：只接受 1 份活动路由与 1 份活动阅读清单；原有字段/路径检查与只读预览不变
 # PURPOSE: 只读预览工作轮存储升级：原库不写、不输出表数据、不保存私有副本
 # ORIGIN: 用户要求（同根 maintenance.inspect_workspace、受管清单、布局标记与 project_layout 路由/阅读登记/结构校验；复用 work_round._create_round_schema 做内存升级/回滚预览）
-# CUMULATIVE-DELTA: 2026-12-16 `_validate_database_structure` 显式传 `current_only=True`，按现行面排除 temp/archive/历史副本，要求活动路由与活动阅读清单各恰好 1 份（冲突或缺件仍拒绝），require_local 与全部原有字段/路径校验保留；只影响内存试迁，不改完整 layout-check、安装与宿主。此前：首版 scope_sha256/inputs 算法兼容 ws-round-storage.py；复核补快照前后框架根校验、64 MiB 先判后读、临时存储入内存与 trusted_schema=OFF；本轮以 database_only/read_only 范围取代完整 layout 文档链接校验，结构/路由故障仍阻断，结果明确不代表文档校验通过。
+# CUMULATIVE-DELTA: 允许经清单核验的直属 framework 源码目录，角色与部署授权不变。此前：2026-12-16 `_validate_database_structure` 显式传 `current_only=True`，按现行面排除 temp/archive/历史副本，要求活动路由与活动阅读清单各恰好 1 份（冲突或缺件仍拒绝），require_local 与全部原有字段/路径校验保留；只影响内存试迁，不改完整 layout-check、安装与宿主。此前：首版 scope_sha256/inputs 算法兼容 ws-round-storage.py；复核补快照前后框架根校验、64 MiB 先判后读、临时存储入内存与 trusted_schema=OFF；本轮以 database_only/read_only 范围取代完整 layout 文档链接校验，结构/路由故障仍阻断，结果明确不代表文档校验通过。
 from __future__ import annotations
 
 import hashlib
@@ -158,7 +158,7 @@ def _preview(workspace: Path) -> dict:
     framework = Path(maintenance.ROOT).resolve()
     if not framework.is_dir() or framework.resolve(strict=True) != framework:
         raise ValueError('框架目录无效')
-    if workspace.is_relative_to(framework) or framework.is_relative_to(workspace):
+    if (workspace.is_relative_to(framework) or framework.is_relative_to(workspace)) and not maintenance.embedded_framework(workspace, framework):
         raise ValueError('工作区与框架目录必须独立')
     diagnosis = maintenance.inspect_workspace(workspace)
     if not isinstance(diagnosis, dict) or diagnosis.get('blockers') != ['storage_missing'] \

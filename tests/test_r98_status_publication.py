@@ -71,7 +71,7 @@ def sha256(path: Path) -> str:
 
 def node_binary():
     """本机 Node（>=22 才有 node:sqlite；套件里会再核一次）。"""
-    for candidate in (shutil.which('node'), r'C:\Program Files\nodejs\node.exe'):
+    for candidate in (shutil.which('node'),):
         if candidate and Path(candidate).is_file():
             return candidate
     return None

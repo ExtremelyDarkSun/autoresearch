@@ -8,7 +8,7 @@
 // CUMULATIVE-DELTA: 本版 +3 例（每轮边界、旧要求被覆盖、研究框架要素与实现禁项分界）；初版 9 例。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePlanInput, planPrompt, INPUT_KEYS, PLAN_RULES, PLAN_SCOPE, PlanInputError } from './prompt.mjs';
+import { validatePlanInput, planPrompt, INPUT_KEYS, PLAN_RULES, PLAN_SCOPE, PLAN_CONTRACT, PlanInputError } from './prompt.mjs';
 import { createHost } from './testing-fixture.mjs';
 
 const baseArgs = () => createHost({ root: process.cwd() }).args();
@@ -97,6 +97,17 @@ test('首轮提示词带全文规则、四类意图、认识论与纠正撤回�
   // 交付口径：本轮交付研究框架正文（不是实现清单）。
   assert.match(text, /本轮交付：研究框架正文/);
   assert.match(text, /工程实现不由你写/);
+});
+
+test('返回格式契约不许教出 aligned=true 又给 conflicts（2026-12-21 E1066 回归）', () => {
+  // 旧口径的 JSON 示例字面就是 aligned:true + 非空 conflicts，作者照着抄就会被宿主判成矛盾、整轮作废。
+  assert.doesNotMatch(PLAN_CONTRACT, /"aligned": true, "conflicts": \["/);
+  assert.match(PLAN_CONTRACT, /"aligned": true, "conflicts": \[\]/);
+  assert.match(PLAN_CONTRACT, /aligned=true ⇔ conflicts=\[\]/);
+  assert.match(PLAN_CONTRACT, /写了一条冲突[^\n]*aligned 必须是 false/);
+  assert.match(PLAN_CONTRACT, /宿主不会替你编冲突/);
+  // 首轮规则里也写明这条自洽要求（续接轮另有 PLAN_CONTRACT 每轮随发）。
+  assert.match(PLAN_RULES, /写了冲突（conflicts 非空）就是没对齐/);
 });
 
 test('研究框架与实现分工：首轮规则不再要求判据指到实现函数/字段', () => {

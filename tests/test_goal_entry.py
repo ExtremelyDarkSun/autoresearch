@@ -514,7 +514,7 @@ class ObserverIdentityBehaviorTests(unittest.TestCase):
     MODULE = ROOT / 'kernel' / 'adapters' / 'dsh-source' / 'dsh-goal-observer' / 'continuable-observer.mjs'
 
     def _node(self) -> str:
-        candidates = [shutil.which('node'), r'C:\Program Files\nodejs\node.exe']
+        candidates = [shutil.which('node')]
         node = next((item for item in candidates if item and Path(item).is_file()), None)
         if not node:
             self.skipTest('本机没有 Node.js，跳过观察者身份行为反例')

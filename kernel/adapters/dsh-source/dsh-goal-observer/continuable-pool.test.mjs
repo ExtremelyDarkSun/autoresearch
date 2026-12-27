@@ -1058,3 +1058,44 @@ test('§15.10 历史预算：已发送失败后 historyChars 不得停在旧值�
   );
   assert.equal(h.sent.length, sentBefore, '预算到线仍发了 send');
 });
+
+// ══════════════ 2026-12-17 framework-defect：正常结束但没有文本最终回答不是调用失败 ══════════════
+// 现场：`completed` + 空 output ⇒ 旧池 `throw new Error('子会话没有本轮最终回答。')`，
+// 于是整轮观察被判成框架故障（失败计数 + 派修 + 飞书）并在 catch 里 retire 掉这个 child（换人）。
+test('空最终回答（正例）：不抛错、返回 empty:true、身份保留且预算照记（0 次 interrupt/drain）', async () => {
+  const h = makeHarness();
+  h.sdk.subagent.finalAssistantOutput = () => [];
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000 });
+  const first = await runOnce(pool, parentA, 'k');
+  assert.equal(first.stopReason, 'completed');
+  assert.equal(first.output, '', '空回答如实返回空串');
+  assert.equal(first.empty, true, '必须带 empty:true，调用方才能区分空回答与有答案');
+  assert.equal(first.emptyReason, 'no-assistant-text');
+  assert.equal(h.interrupted.length, 0, '空回答不是故障：不许 stop 掉观察者 child');
+  assert.equal(pool.pendingStops.has('k'), false, '空回答不留停止墓碑');
+  const second = await runOnce(pool, parentA, 'k');
+  assert.equal(second.sessionId, first.sessionId, '空回答之后仍复用同一 childId');
+  assert.equal(second.turn, first.turn + 1, '空回答这一轮照记轮次预算');
+});
+
+test('空回答归因：只有 reasoning 块 ⇒ emptyReason=reasoning-only（仍不抛错、不退休、不把 reasoning 当正文）', async () => {
+  const h = makeHarness();
+  h.sdk.subagent.finalAssistantOutput = () => [{ type: 'reasoning', text: '{"action":"continue"}' }];
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000 });
+  const result = await runOnce(pool, parentA, 'k');
+  assert.equal(result.output, '');
+  assert.equal(result.empty, true);
+  assert.equal(result.emptyReason, 'reasoning-only');
+  assert.equal(h.interrupted.length, 0);
+  assert.equal(pool.pendingStops.has('k'), false);
+});
+
+test('空回答对照：有文本回答时 empty=false、无 emptyReason、output 原样返回', async () => {
+  const h = makeHarness();
+  h.sdk.subagent.finalAssistantOutput = () => [{ type: 'text', text: 'ok' }];
+  const pool = await createContinuationPool(h.ctx, { sdk: h.sdk, allow: [], maxTurns: 8, maxHistoryChars: 1000000 });
+  const result = await runOnce(pool, parentA, 'k');
+  assert.equal(result.empty, false);
+  assert.equal(result.emptyReason, undefined);
+  assert.equal(result.output, 'ok');
+});

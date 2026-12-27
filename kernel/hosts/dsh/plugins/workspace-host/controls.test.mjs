@@ -1,8 +1,8 @@
 // GENERATED-BY: DSH agent（workspace-host 插件开关集成回归，2026-12-15 +08:00）
-// LAST-EDIT: 2026-12-15（二轮复核：补审批等待失效回归、观察者相关 gate 代际回归、工具输出去重/摘要/defaults 模板回归）
+// LAST-EDIT: 核验实验结果回报工具注册。此前：2026-12-15（二轮复核：补审批等待失效回归、观察者相关 gate 代际回归、工具输出去重/摘要/defaults 模板回归）
 // PURPOSE: 以真实 Cordis 与两个同工作区根会话验证 workspace-host 的开关接线、管理工具身份边界、审批、持久化重启、其它工作区、依赖、撤销中断、模板冻结、上下文/工具展示动态开关与旧引用/关闭恢复。
 // ORIGIN: kernel/hosts/dsh/plugins/workspace-host/index.mjs、switches.mjs、controls.mjs、kaggle-context/index.mjs、kaggle-tool-view/index.mjs 与现有插件测试夹具。
-// CUMULATIVE-DELTA: 首版。全部使用隔离临时目录/假宿主/假续接；不加载真实 profile、不调用真实模型、通知、云或实验操作。复核修订补会话 id/agent 同一 gate、跨会话上下文隔离、重复调用不叠撤销历史；profileDir 改用本次隔离临时目录。二轮复核补：审批等待期间退出/换实例/切工作区/卸载/换 session.id/abort 后过期拒绝且不写；无关插件开关及被会话覆盖抵消的工作区变更不推进观察者代际、不中止在途观察；管理工具输出去掉重复 plugins 别名、内部 API 保留、变更摘要展示实际生效/依赖/锁定/SDK 限制与 defaults 未来模板新值。
+// CUMULATIVE-DELTA: 增加负责人回报工具。此前：首版。全部使用隔离临时目录/假宿主/假续接；不加载真实 profile、不调用真实模型、通知、云或实验操作。复核修订补会话 id/agent 同一 gate、跨会话上下文隔离、重复调用不叠撤销历史；profileDir 改用本次隔离临时目录。二轮复核补：审批等待期间退出/换实例/切工作区/卸载/换 session.id/abort 后过期拒绝且不写；无关插件开关及被会话覆盖抵消的工作区变更不推进观察者代际、不中止在途观察；管理工具输出去掉重复 plugins 别名、内部 API 保留、变更摘要展示实际生效/依赖/锁定/SDK 限制与 defaults 未来模板新值。
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -256,7 +256,7 @@ test('控件关闭（缺省）与原版一致：原工具集不变、不注册�
   const h = await fixture(t, { pluginControls: undefined, components: ['plan-author', 'work-round'] })
   const { fiber, api } = await h.add()
   assert.equal(api.pluginControls, false)
-  assert.deepEqual((h.definitions.get(h.wsA.session.id) ?? []).map(tool => tool.name).sort(), ['propose_experiment_plan', 'work_round'])
+  assert.deepEqual((h.definitions.get(h.wsA.session.id) ?? []).map(tool => tool.name).sort(), ['propose_experiment_plan', 'report_experiment_outcome', 'work_round'])
   assert.equal(h.toolOf(h.wsA, 'workspace_plugins'), undefined)
   assert.equal(h.toolOf(h.child, 'workspace_plugins'), undefined)
   assert.equal(h.api?.pluginControls, undefined)
@@ -271,14 +271,14 @@ test('控件关闭（缺省）与原版一致：原工具集不变、不注册�
   assert.equal(h.ctx.get(bundle.serviceName(h.ws), false), undefined)
 })
 
-test('pluginControls=true：原七工具+管理工具、两真实会话优先级/reset/undo、锁定拒绝、身份边界与审批', async t => {
+test('pluginControls=true：研究工具+管理工具、两真实会话优先级/reset/undo、锁定拒绝、身份边界与审批', async t => {
   const h = await fixture(t, { pluginControls: true })
   const { api } = await h.add()
   const namesA = (h.definitions.get(h.wsA.session.id) ?? []).map(tool => tool.name).sort()
   const namesB = (h.definitions.get(h.wsB.session.id) ?? []).map(tool => tool.name).sort()
-  const seven = ['framework_repair', 'propose_experiment_plan', 'self_repair', 'submit_topic_report', 'tool_catalog_gap', 'tool_catalog_scaffold', 'work_round']
-  assert.deepEqual(namesA, [...seven, 'workspace_plugins'].sort())
-  assert.deepEqual(namesB, [...seven, 'workspace_plugins'].sort())
+  const researchTools = ['framework_repair', 'propose_experiment_plan', 'report_experiment_outcome', 'request_plan_audit', 'self_repair', 'submit_topic_report', 'tool_catalog_gap', 'tool_catalog_scaffold', 'work_round']
+  assert.deepEqual(namesA, [...researchTools, 'workspace_plugins'].sort())
+  assert.deepEqual(namesB, [...researchTools, 'workspace_plugins'].sort())
   assert.equal(h.toolOf(h.child, 'workspace_plugins'), undefined)
   assert.equal(h.toolOf(h.outside, 'workspace_plugins'), undefined)
   assert.equal(h.toolOf(h.mainAgent, 'workspace_plugins'), undefined)

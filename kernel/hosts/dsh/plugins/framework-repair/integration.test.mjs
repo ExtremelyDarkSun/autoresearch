@@ -1,5 +1,5 @@
 // GENERATED-BY: 便携移植（DSH agent，2026-12-03）：framework-repair 端到端回归（真实续接池 + 假宿主子会话接口）。
-// LAST-EDIT: 2026-12-03 移植批次。相对来源实现的差异：①池从同目录 `./continuable.mjs` 引入（本插件随源码搬入的真实池）；
+// LAST-EDIT: 2026-12-16 主请求路由切换与续接回归。此前： 2026-12-03 移植批次。相对来源实现的差异：①池从同目录 `./continuable.mjs` 引入（本插件随源码搬入的真实池）；
 //   ②项目根由本文件位置推算（不依赖 cwd）；③夹具路径/命令/实验编号换成中性合成值。断言一条未删、一条未放宽。
 // PURPOSE: 端到端回归（主会话可独立重跑）：工具缺口/框架缺陷 → framework_repair.submit → 真实
 //   `ctx.subagents.startContinuable` 派 child → child 真实形状的 tool/call + tool/result + JSON 回传 → 证据核验后
@@ -177,7 +177,7 @@ async function makeHost(plans, options = {}) {
     ctx,
     { enabled: true, profileDir, projectRoot: root, stateDir: caseDir, agentOptions: { provider: 'fixture', model: 'offline-only' } },
     {
-      defineTool: definition => definition,
+      parentRoute:options.parentRoute, defineTool: definition => definition,
       sdk,
       createPool: async ({ resolved, allow, resolveAllow }) => resolved.module.createContinuationPool(ctx, {
         sdk, allow: allow ?? [...REPAIR_TOOLS], resolveAllow, label: '框架修复（集成测试）',
@@ -355,4 +355,21 @@ test('池默认语义未变：默认 read-only 仍通过只读断言；显式写
     strictPool.run({ parent: host.parent, key: 'pool-strict', prompt: 'x', timeoutMs: 5000 }),
     /只读模式/,
   )
+})
+
+
+test('父路由：修复案续接不得静默换人',async t=>{
+  const {parentRoute}=await import('../workspace-host/index.mjs')
+  const host=await makeHost([{testText:'# pass 3\nExit code: 0'}],{parentRoute})
+  let config={provider:'A',model:'a'}
+  host.parent.session.requestHeader=()=>({config})
+  const submitted=JSON.parse(await execute(host,{action:'submit',scope:'kernel/hosts/dsh/plugins/framework-repair',original_operation:OPERATION,error_output:'Exit code: 2'}))
+  assert.equal(submitted.status,'ready-for-parent-retry');assert.deepEqual(host.starts[0].routeOptions,config)
+  host.parent.session.events.push(
+    {seq:1,type:'tool/call',data:{turn:1,step:1,callId:'retry-f',name:'pwsh',arguments:JSON.stringify({command:OPERATION})}},
+    {seq:2,type:'tool/result',data:{turn:1,step:1,message:{source:{kind:'tool',callId:'retry-f'},content:[{type:'text',text:'仍然 Exit code: 2'}]}}})
+  config={provider:'B',model:'b'}
+  const result=JSON.parse(await execute(host,{action:'retry_result',request_id:submitted.requestId,outcome:'failed',operation:OPERATION,output:'仍然 Exit code: 2'}))
+  t.diagnostic(JSON.stringify({role:'repair',code:result.code,status:result.status,ok:result.ok,error:result.error}))
+  assert.equal(result.code,'FR_ROUTE_MISMATCH');assert.equal(host.starts.length,1);assert.equal(host.messages.length,0)
 })

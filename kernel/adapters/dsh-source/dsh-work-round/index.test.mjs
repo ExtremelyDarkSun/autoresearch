@@ -203,11 +203,52 @@ test('工具 schema 用真实 defineTool 编译：action 枚举与非法参数�
   assert.equal(tool.parameters.type, 'object')
   assert.deepEqual(tool.parameters.properties.action.enum, ['begin', 'finish', 'status', 'pause', 'resume'])
   assert.equal(h.sections.length, 1, '只注入一条简短系统提示')
-  assert.ok(h.sections[0].text.includes('work_round'))
+  const prompt = h.sections[0].text({ agent: h.agent })
+  assert.ok(prompt.includes('work_round'))
+  assert.ok(prompt.includes('当前工作轮'))
+  assert.ok(prompt.includes('round_id=r1'))
+  assert.deepEqual(tool.parameters.properties.work_type.enum, ['diagnostic', 'environment_repair', 'data_preparation', 'framework_repair', 'apparatus_acceptance', 'research'])
   // 真实 schema 校验：非法 action 在进入 execute 之前就被 ToolArgsError 拦下
   await assert.rejects(tool.execute({ action: 'nope', exp: 'e1' }, h.exec('c1')), error => error.name === 'ToolArgsError')
   // 顶层额外键（隐式开放对象）由插件自己拒
   await assert.rejects(tool.execute({ action: 'status', exp: 'e1', session: 'forged' }, h.exec('c2')), error => error.code === 'WORK_ROUND_INPUT_SPOOF')
+})
+
+test('工作轮选择与上下文注入：无轮时提示选轮；开轮后系统提示显示本轮 work_type/目标/判据', async () => {
+  const h = await harness({
+    compaction: {},
+    responses: (command, spec) => {
+      if (command === 'begin') {
+        const at = spec.argv.indexOf('--work-type')
+        return {
+          ok: true, replayed: false, round_id: 'r1', state: 'open', exp: 'e1',
+          workline: spec.argv[spec.argv.indexOf('--workline') + 1],
+          work_type: at >= 0 ? spec.argv[at + 1] : 'research',
+          objective: '修复沟通注入并验证', criteria: [{ id: 'c1', text: '探针 exit 0' }],
+        }
+      }
+      return baseResponses(command)
+    },
+    events: [], surfaceSeqs: [0, 1, 3, 5],
+  })
+  const tool = h.tool()
+  const before = h.sections[0].text({ agent: h.agent })
+  assert.match(before, /当前没有开放的工作轮/)
+  assert.match(before, /diagnostic 诊断取证/)
+  const result = JSON.parse(await tool.execute({
+    action: 'begin', exp: 'e1', workline: 'w1', work_type: 'framework_repair',
+    objective: '修复沟通注入并验证', criterion: ['探针 exit 0'],
+  }, h.exec('call-begin-wt')))
+  assert.equal(result.round_id, 'r1')
+  assert.ok(result.next.includes('work_type=framework_repair'))
+  const beginSpec = h.pythonCalls.find(spec => spec.argv[0] === 'begin')
+  assert.equal(beginSpec.argv[beginSpec.argv.indexOf('--work-type') + 1], 'framework_repair')
+  const open = h.sections[0].text({ agent: h.agent })
+  assert.match(open, /当前工作轮/)
+  assert.match(open, /round_id=r1/)
+  assert.match(open, /work_type=framework_repair/)
+  assert.match(open, /目标：修复沟通注入并验证/)
+  assert.match(open, /探针 exit 0/)
 })
 
 test('finish：真实配对证据才 met；证据被签名；回执不声称 scientific success；有 pending 时不许开新轮', async () => {
@@ -240,6 +281,26 @@ test('finish：真实配对证据才 met；证据被签名；回执不声称 sci
   assert.equal(guard({ name: 'pwsh', arguments: { command: 'autodl.ps1 power_off' }, agent: h.agent }), undefined, '不拦安全停机')
   assert.equal(guard({ name: TOOL, arguments: { action: 'status' }, agent: h.agent }), undefined, '不拦读状态')
   assert.equal(guard({ name: TOOL, arguments: { action: 'resume' }, agent: h.agent }), undefined, '不拦合法 resume')
+})
+
+test('finish：criterion 含 Windows 非法字符（| 等）仍能落盘宿主证据，记录里的判据原文不变', async () => {
+  const criterion = '5 秒快速链与 30 秒昂贵参考实现：六阶段预算与累计截断、接受条件为合法回放+峰值≤48+长度=|V|、昂贵参考从初始提案独立起跑'
+  const h = await harness({ compaction: {}, responses: baseResponses, events: baseEvents(), surfaceSeqs: [0, 1, 3, 5] })
+  const result = JSON.parse(await h.tool().execute({
+    action: 'finish', exp: 'e1', round_id: 'r1', verdict: 'success', summary: '做了 A，看到 B，没做 C',
+    evidence: [{ criterion, kind: 'host_attested', outcome: 'met', call_id: 'call-pwsh', tool: 'pwsh', code: 'ALL TESTS PASS' }],
+  }, h.exec('call-finish')))
+  assert.equal(result.ok, true)
+  const entries = JSON.parse(await fs.readFile(result.evidence.path, 'utf8'))
+  const entry = entries[0]
+  assert.equal(entry.criterion, criterion, '条目判据原文不变')
+  assert.equal(entry.host_attested.criterion, criterion, '签名里的判据原文不变')
+  assert.ok(entry.path.startsWith('temp/work_round/evidence/'))
+  assert.ok(!/[<>:"|?*]/.test(entry.path), '证据文件相对路径不得含 Windows 非法字符')
+  const record = JSON.parse(await fs.readFile(path.join(h.projectRoot, entry.path), 'utf8'))
+  assert.equal(record.criterion, criterion, '落盘记录的判据原文不变')
+  assert.equal(record.call_id, 'call-pwsh')
+  assert.equal(verifyHostAttestedEntry(entry, EVIDENCE_KEY), true)
 })
 
 test('安全点：用真实 finish 结果 seq 调增量压缩；覆盖成立才 ack(scope=round) 且证词可验', async () => {

@@ -1,9 +1,9 @@
 <!--
 GENERATED-BY: plan-author 移植（agent，主会话指派）
-LAST-EDIT: 首次移植版本
+LAST-EDIT: 2026-12-25 DSH 维护子会话。此前：首次移植版本
 PURPOSE: 本目录的兼容接口、依赖、配置模板、离线测试结论与**明确未验证**项
 ORIGIN: 上游 plan-author 插件真实源码 + 测试（整目录移植，见 §2 差异清单）
-CUMULATIVE-DELTA: 首版。只写证据能支撑的：离线测试通过 ≠ 真实宿主已加载/已可用。
+CUMULATIVE-DELTA: 2026-12-25 说明原作者局部改正的范围、预算、记录和失败行为。此前：首版。只写证据能支撑的：离线测试通过 ≠ 真实宿主已加载/已可用。
 -->
 
 # plugins/plan-author —— 持续方案作者子会话（模型工具 `propose_experiment_plan`）
@@ -52,6 +52,10 @@ CUMULATIVE-DELTA: 首版。只写证据能支撑的：离线测试通过 ≠ 真
 
 **输出**：`version` · `plan` · `changes[]` · `rationale` · `open_questions[]` · `review_handling[]`
 （`accepted|rejected|partial|deferred_to_main`） · `corrections[]` · `interpretation_check{}`（八键齐全才算交付）。
+
+**原作者局部改正**：插件不自动重写方案。若 JSON 语法失败，仅识别顶层 `rationale` 与下一键 `open_questions` 之间用逗号错分的 2 至 16 段非空字符串。插件排除重复键并预验完整候选。只有原作者逐字返回绑定失败原稿 SHA-256、轮次和段数的 `join_rationale_lf` 操作，插件才按原顺序用换行连接各段，再完整校验。主会话不能提交操作或替换文本。
+
+每次设计最多追加一次原作者确认。它占用原轮次预算，共用原截止时间，不单独计版。成功结果的 `syntax_repair` 和版本历史的 `syntaxRepair` 记录该操作。其他语法错误、拒绝或错误回执不生成版本。取消、超时、身份或路由异常仍按原失败流程处理。
 
 **稳定错误码**：`PLAN_INPUT_*`（参数）· `PLAN_RESULT_*`（输出不合契约）· `PLAN_AUTHOR_BUSY`（单飞）·
 `PLAN_AUTHOR_BASELINE_REQUIRED|MISMATCH`（版本）· `PLAN_RESTORE_REQUIRED`（身份恢复不了）·

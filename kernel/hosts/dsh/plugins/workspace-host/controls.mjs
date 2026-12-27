@@ -68,9 +68,31 @@ export function isLiveWorkspaceRoot(agent, { agents, projectRoot, isTarget } = {
  * @param {Function} spec.live - () => 本工作区宿主仍存活。
  * @returns {{tool:object, TOOL:string}}
  */
-function toolStatus(status) {
+function toolStatus(status, summary=false) {
   if (!status || typeof status !== 'object' || Array.isArray(status)) return status
   const { plugins: _duplicateAlias, ...rest } = status
+  const health = rest.observed?.capabilities
+  if (!summary || !health) return rest
+  const publicId = id => !['question-handoff','self-repair'].includes(id)
+  const clean = obj => Object.fromEntries(Object.entries(obj ?? {}).filter(([key])=>publicId(key)))
+  for (const field of ['installed','loaded','supported','switchable']) if (Array.isArray(rest[field])) rest[field]=rest[field].filter(publicId)
+  for (const field of ['configured','effective','components','workspaceOverrides','defaultsFrozen']) rest[field]=clean(rest[field])
+  rest.observed={...rest.observed,loaded:clean(rest.observed.loaded),loadedComponents:rest.observed.loadedComponents.filter(publicId)}
+  for (const [id, component] of Object.entries(rest.components)) {
+    const entry = {...component, runtimeReady: rest.observed.loaded[id] ?? null}
+    if (id==='communication' || id==='goal-observer') {
+      entry.warnings=[]
+      entry.notice=id==='communication'?'沟通运行状态与配置分开检查。':'提问由观察者负责，服务存在不证明通知送达。'
+    }
+    if (id==='goal-observer' && health.observer.source==='external') {
+      entry.source='external'; entry.runtimeReady=health.observer.servicePresent
+      entry.reason='external'; entry.reasonText=entry.runtimeReady?'复用外部观察者，未验证本次送达。':'外部观察者不可用。'
+      entry.switchable=false
+    } else if (entry.runtimeReady===false && entry.enabled) {
+      entry.reason='runtime-not-ready'; entry.reasonText='已配置，但运行时尚未就绪。'
+    }
+    rest.components[id]=entry
+  }
   return rest
 }
 
@@ -107,7 +129,7 @@ function changeSummary(status, { action, scope, plugin }) {
   return summary
 }
 
-export function createControls({ controller, statusFor, authorize, getApproval, live }) {
+export function createControls({ controller, statusFor, authorize, getApproval, live, maintenance }) {
   if (!controller || typeof controller.change !== 'function' || typeof controller.status !== 'function') {
     throw new TypeError('workspace_plugins: 需要可用的 switches 控制器。')
   }
@@ -206,7 +228,14 @@ export function createControls({ controller, statusFor, authorize, getApproval, 
         throw fail('E_SWITCH_INVALID', `未知 action：${String(action)}`)
       }
       if (action === 'status') {
-        return JSON.stringify({ ok: true, tool: TOOL, action, status: toolStatus(statusFor(sessionId)) })
+        const status = toolStatus(statusFor(sessionId),true)
+        if (maintenance && status.observed?.capabilities?.repair) {
+          let pending = null
+          try { pending = await maintenance(agent) ?? null } catch { /* unknown, not healthy */ }
+          stillAuthorized()
+          status.observed.capabilities.repair.maintenance = pending
+        }
+        return JSON.stringify({ ok: true, tool: TOOL, action, status })
       }
       const scope = args.scope
       if (typeof scope !== 'string' || !SCOPES.includes(scope)) {

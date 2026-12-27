@@ -299,7 +299,7 @@ test('R6 index：active/armed 观察者内部故障派修一次并保留 next �
   }
 })
 
-test('R7 index：空答不派修；暂停/解绑不派修；仍 fail-open 且 next 一次', async () => {
+test('R7 index：空答不派修也不写故障记录；暂停/解绑不派修；仍 fail-open 且 next 一次', async () => {
   {
     const root = tempRoot()
     let observes = 0
@@ -318,7 +318,8 @@ test('R7 index：空答不派修；暂停/解绑不派修；仍 fail-open 且 ne
       assert.equal(decision.kind, 'enter')
       assert.equal(calls.length, 0, '空答不是可派修的内部故障')
       assert.equal(observes, 2, '仍按原逻辑重问一次')
-      assert.match(recordText(errorRecords(h.agent).at(-1)), /观察者输出为空/)
+      assert.equal(errorRecords(h.agent).length, 0, '空回答不是框架故障：不写 goal-observer-error / 维修记录')
+      assert.equal(decision.messages.some((message) => message.source?.kind === 'goal-observer-error'), false)
       assert.equal(h.host.calls.terminal, 1)
     } finally {
       h.host.dispose()

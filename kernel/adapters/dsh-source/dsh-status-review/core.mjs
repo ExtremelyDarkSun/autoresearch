@@ -1,5 +1,6 @@
 // GENERATED-BY: session-<UUID> (2026-11-20 17:03 +08:00)
-// LAST-EDIT: DSH agent（2026-11-29 13:35 +08:00）。事件式提交配套的确定性去重：新增审阅工具实现版本常量（REVIEW_TOOL_REVISION，失败去重的失效条件之一，不是 retry 开关）、完全相同的已通过请求指纹、失败输入指纹（刻意不含摘要与 force_full，证据只减不增不算新输入）、持久回执匹配、以及 planReview 的「未读完证据跨轮重列」（缩成 delta 也不能跳过上次没读完的必读证据）。
+// LAST-EDIT: DSH agent（2026-12-24 +08:00）。scribe 审阅任务直接给出本次绑定页面的真实绝对路径并禁止改写目录名；REVIEW_TOOL_REVISION 随作业书生成逻辑换版，旧失败缓存可重新审阅。此前：
+// PREVIOUS-LAST-EDIT: DSH agent（2026-11-29 13:35 +08:00）。事件式提交配套的确定性去重：新增审阅工具实现版本常量（REVIEW_TOOL_REVISION，失败去重的失效条件之一，不是 retry 开关）、完全相同的已通过请求指纹、失败输入指纹（刻意不含摘要与 force_full，证据只减不增不算新输入）、持久回执匹配、以及 planReview 的「未读完证据跨轮重列」（缩成 delta 也不能跳过上次没读完的必读证据）。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。主agent只交本轮增量（summary=科学判断增量，evidence_paths=事实来源）也走整页：固定规则新增「增量并入对应节」、无损减字口径（一事实一个主要落点 / 删同轮重复与编辑说明 / 不设行数字数门槛 / 不压成因果断言）、§1.1 表格、缺数字缺判据缺未决只报缺不编造；delta 空差异也明确并入增量、不再说「只复核证据与摘要」。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。scribe 从只读审阅改为「可写精简」：作业规则改成三项职责（章节只许多删 / 只留人该看的内容 / 表达精简）+ 四条不许删 + 改动必留痕；每轮新增 edits 字段；publishSnapshot 回执记 reviewedStatusSha256 与 edits。
 // PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话（DSH agent, 2026-11-27 15:5x +08:00）。同一页面统一同一安全读取上限：readProjectFile 把本次所用 maxBytes 记进记录，unchanged 按同一条记录的上限复核，任何字节变化仍拒发布。
@@ -109,7 +110,7 @@ export const contentText = text => text.replace(/^\s*<!--[\s\S]*?-->\s*/, '').re
  * 修格式/解析类 bug、改判据或改作业书生成逻辑时改这里 —— 已经缓存的失败才会重新允许审阅。
  * ⛔ 这不是 retry 放行开关：它只随工具源码/修复版本变化，不由调用参数决定。
  */
-export const REVIEW_TOOL_REVISION = 'event-delivery-20261129';
+export const REVIEW_TOOL_REVISION = 'scribe-abs-path-20261224';
 /** 证据集合的稳定表示：按「路径 + 内容 sha256」比对，不看顺序、不看重复提交。 */
 const evidencePairs = submission => [...new Set((submission.evidence ?? []).map(file => `${file.path}\u0000${file.sha256}`))].sort();
 /**
@@ -347,6 +348,8 @@ export function reviewPrompt(submission) {
   const evidence = submission.reviewEvidence ?? submission.evidence;
   const head = `你是专题${topic}的审阅与精简scribe，本次可以改下面这份页面。审阅模式：${mode}。页面SHA256：${status.sha256}\n` +
     `可改的页面（也是唯一可写的文件）：${status.path}\n` +
+    `写入/编辑该页面时，file_path 必须逐字原样使用此真实绝对路径：${status.absolute ?? status.path}\n` +
+    '不要自己拼写、翻译或改写路径中的任何目录名（例如不要把「实验」写成英文）；其它路径会被执行前拦截，且本轮不发布。\n' +
     '主agent可能只交本轮增量、没有先手改页，页面旧不是缺陷。先按他的判断把增量并入对应节，再把整页改到「只有规定章节、只留人该看的内容、表达精简」，改完再按契约返回结论；改动逐条写进 edits。\n';
   const evidenceList = evidence.length
     ? '本次必读直接证据（每份用read完整读取，截断则分页）：\n' + evidence.map(e => `${e.path} ${e.sha256}`).join('\n') + '\n'

@@ -1,10 +1,11 @@
 <!--
 GENERATED-BY: full expectations migration audit
-LAST-EDIT: 2026-12-10（r109：H8/H9 改为按源现行 §10 的现行要求、补 H10–H19、H2→H19 引用可落；H1/H2/H20 内容保留；109 只作旧索引数）；2026-12-11 证据层收窄：便携包 L1 与本地真实 SDK 组件已验，dsh-source 适配器/共享 GUI/真实模型/真实 Host 冷恢复仍未验；H2 对真实 Host 范围保留精确限定语「尚未在真实宿主验证」
+LAST-EDIT: 2026-12-24（补专题作者与研究反馈验收边界）
+PRIOR-EDIT: 2026-12-16（R001 对齐宿主实测：phase=paused 的 goal 只能由用户在宿主 UI 恢复，主 agent 不调用 update_goal(resume)，只提示用户；A5 / H20 同步。此前 2026-12-10（r109：H8/H9 改为按源现行 §10 的现行要求、补 H10–H19、H2→H19 引用可落；H1/H2/H20 内容保留；109 只作旧索引数）；2026-12-11 证据层收窄：便携包 L1 与本地真实 SDK 组件已验，dsh-source 适配器/共享 GUI/真实模型/真实 Host 冷恢复仍未验；H2 对真实 Host 范围保留精确限定语「尚未在真实宿主验证」）
 PREVIOUS-LAST-EDIT: 2026-12-10（按源现行观察者裁定纠正 A3/H2）
 PURPOSE: 保留全部预期编号并作为迁移功能验收依据。
 ORIGIN: upstream FRAMEWORK_EXPECTATIONS_2026-10-10.md, current working content
-CUMULATIVE-DELTA: 2026-12-10（r109 补）：按源 §10 / §10.1 / §10.2（L499–L523）把 H8/H9 由「历史编号保留」改为现行要求，并补 H10–H19（每条 ask 独立身份计时、只认 source.kind=user、送达不是批准、未知不补发、确认送达起算、落盘失败不批、旧结论作废、账从原始工具取、放权不外溢、停止未确认跨实例、换主会话 HANDOVER_HOLD）；2026-11-30 真人裁定：只有平台线上提交永不代答，重启不设旧特例。旧 109 编号与相对顺序不变，当前表共 120 行（旧 109 + H10–H19 + H20）。 2026-12-10 按源现行 H1/H2/H20 补正迁移文本：H1 写成「objective 由专题数据库生成、逐字全角 marker + 当前真人回合原生 get_goal/create_goal 真实返回」与「native verifier 单独仍只强校 marker 与最新 goal/change、准入层另做 DB 全文逐字 + 当前写事务 conn 重算复比」的分层事实；H2 写成「独立、无工具的续接子会话（mode=continuable）、同专题跨 goal/revision 复用同一 observerSession、park 只挂起、identity.json 冷恢复、预算真溢出才重建、宿主只认 child 的 parentSession」并保留「尚未在真实宿主验证」；按源现行 H20 新增一行（同一真人回合 get_goal→create_goal→get_goal→紧接 claim/recover，绑定入口不建 goal、不 resume）；H8/H9 标「旧索引未同步」。109 编号与相对顺序不变，其余缺失编号留后续全量对齐。 2026-12-10 按源 §10 A3/H2 现行裁定改正观察者载体：按专题续接独立无工具子会话（同一 observerSession），旧的「直接调用模型、不创建常驻子会话」只在 2026-11-10 历史时点成立、已被取代且不是现行命令；109 编号与顺序不变。 2026-11-13 同步观察者goal与补足推进器、失败继续、完成证据和起跑留证，109编号不变。 2026-11-09 同步默认关闭、审计减负及source可选，109编号顺序不变；2026-11-09 首次发布中性化完整编号表；移除私人历史实例与实测记录。 2026-12-11 证据层收窄：便携包 L1 与本地真实 SDK 组件固定 provider 已验；dsh-source 适配器 / 共享 GUI / 真实模型 / 真实 Host 重启热载仍未验。
+CUMULATIVE-DELTA: 2026-12-24 补专题作者与研究反馈验收边界。 2026-12-16 R001：按宿主实测把 paused goal 的恢复权限写清 —— phase=paused 只能由用户在宿主 UI 恢复，主 agent 不调用 update_goal(resume)，只提示；A5/H20 同步，其它编号未改。 2026-12-10（r109 补）：按源 §10 / §10.1 / §10.2（L499–L523）把 H8/H9 由「历史编号保留」改为现行要求，并补 H10–H19（每条 ask 独立身份计时、只认 source.kind=user、送达不是批准、未知不补发、确认送达起算、落盘失败不批、旧结论作废、账从原始工具取、放权不外溢、停止未确认跨实例、换主会话 HANDOVER_HOLD）；2026-11-30 真人裁定：只有平台线上提交永不代答，重启不设旧特例。旧 109 编号与相对顺序不变，当前表共 120 行（旧 109 + H10–H19 + H20）。 2026-12-10 按源现行 H1/H2/H20 补正迁移文本：H1 写成「objective 由专题数据库生成、逐字全角 marker + 当前真人回合原生 get_goal/create_goal 真实返回」与「native verifier 单独仍只强校 marker 与最新 goal/change、准入层另做 DB 全文逐字 + 当前写事务 conn 重算复比」的分层事实；H2 写成「独立、无工具的续接子会话（mode=continuable）、同专题跨 goal/revision 复用同一 observerSession、park 只挂起、identity.json 冷恢复、预算真溢出才重建、宿主只认 child 的 parentSession」并保留「尚未在真实宿主验证」；按源现行 H20 新增一行（同一真人回合 get_goal→create_goal→get_goal→紧接 claim/recover，绑定入口不建 goal、不 resume）；H8/H9 标「旧索引未同步」。109 编号与相对顺序不变，其余缺失编号留后续全量对齐。 2026-12-10 按源 §10 A3/H2 现行裁定改正观察者载体：按专题续接独立无工具子会话（同一 observerSession），旧的「直接调用模型、不创建常驻子会话」只在 2026-11-10 历史时点成立、已被取代且不是现行命令；109 编号与顺序不变。 2026-11-13 同步观察者goal与补足推进器、失败继续、完成证据和起跑留证，109编号不变。 2026-11-09 同步默认关闭、审计减负及source可选，109编号顺序不变；2026-11-09 首次发布中性化完整编号表；移除私人历史实例与实测记录。 2026-12-11 证据层收窄：便携包 L1 与本地真实 SDK 组件固定 provider 已验；dsh-source 适配器 / 共享 GUI / 真实模型 / 真实 Host 重启热载仍未验。
 -->
 # 框架行为预期：可复用验收基准
 
@@ -45,6 +46,7 @@ CUMULATIVE-DELTA: 2026-12-10（r109 补）：按源 §10 / §10.1 / §10.2（L49
 
 | 来源 | 保留的要求 | 验收方式 |
 |---|---|---|
+| 专题作者与轮末反馈 | 按[研究核心 §3](<research_core.md>)验收。正式研究结束后，即使没有下一次设计，原作者也应返回独立认知回执。 | 用同专题两个工作流核对同一作者、各自首版。核对结束证据和反馈回执，确认反馈不改版。反测未配对结果、任期变化和普通根会话。此项不证明宿主已部署。 |
 | §0 时间线 | 先读现行要求和已知未决；准备事前材料、独立审计、授权预算、真实启动、保存结果、分析、scribe 研究页、交付、下一步；用户停止优先 | 从新工作区运行一轮并保留各步骤产物；有停止和失败负例 |
 | §0 可选委派 | 仅启用时查真实父子谱系、结束与验收分离、禁止越级续接；局部中断不等于整树或远端停机 | 真实宿主谱系与产物验收；不靠角色包或列表快照代替 |
 | §0.5 三层自动 | 分清代码自动、agent 主动发现并登记修复、人主动纠错；agent 自进化是主要通道 | 每条发现标证据等级，留原命令输出、改前证据与针对性验证；不得用必须全代码化缩小要求 |
@@ -64,7 +66,7 @@ L2–L14及V1–V3描述监控显式启用后的行为。默认关闭不恢复�
 | A2 | objective 必须以 `[观察者]` 开头。普通 goal 不调用观察者，前缀本身不证明插件已加载。 |
 | A3 | 原生 goal 管状态和额度；观察者按专题续接独立无工具子会话（同一 `observerSession`），模型工具表为空，执行 guard 拒绝工具，不另建推进器。补足推进器不因固定寿命静默退出。 |
 | A4 | 插件未加载、goal 暂停、disarmed、失效或额度不足时不得称正在推进。外部事件由受管作业通知负责人。 |
-| A5 | resume 只在真人要求继续时执行，不清零轮数，不另建同目标绕过额度。用户待回复消息仍优先处理。 |
+| A5 | resume 只在真人要求继续时执行，不清零轮数，不另建同目标绕过额度。宿主策略下，**phase=paused 的 goal 只能由用户在宿主 UI 恢复**；主 agent 不调用 update_goal(resume)，只提示用户恢复。active+disarmed 的目标在真人明确要求继续时才按宿主允许的方式 resume；被拒如实报告，不循环重试。用户待回复消息仍优先处理。 |
 | A6 | 核对完成条件与已有证据后才 complete。补足推进器唤醒一次退出，处理后重挂并追加留痕。 |
 | A7 | 等待提问工具回答时不能自动代答。异常保留独立来源与原始原因，退出码不代替结构化诊断。 |
 | B1 | 需要审批时，先成功送达上下文审批页，再发送选择卡。 |
@@ -130,7 +132,7 @@ L2–L14及V1–V3描述监控显式启用后的行为。默认关闭不恢复�
 | H17 | **放权不外溢**：超时结论只覆盖「本 goal 内继续已授权工作」这一件事；⛔ 不做方案审计通过、⛔ 不建 / 换专题 owner、⛔ 不改 `source.kind=user` 来源判定、⛔ 不新增预算 / 真机验证 / 重启 / 线上提交授权；**M12 沉默通道尚未实现** ⇒ 不能把「超时未否决」或「沉默放权」当沉默批准。现行高风险只有受控 `launch_preflight` / `tool_exec` 已审动作 / 安全停机，⛔ 不放行开机 / 远端等其它入口，本条不新增门槛。 |
 | H18 | **停止未确认保护跨实例保留**：盘面 `identity.json` 里某专题 `stopUnconfirmed:true` 或 `busy:true` 时，普通落盘不得降级；只有同 key 同 childId 的真实 `confirmed` 结论能清；清理时行内 `lastError` / `unconfirmedAt` / `attempts` 一起删。每轮真正 `pool.run` 之前重读盘面，把保护回灌 `pool.pendingStops`（run 的唯一闸门）。读盘失败、JSON 损坏、读后消失、既有身份恢复失败、盘面 `busy:true` ⇒ 本轮只暂跳该 key 的后台观察者，主 agent 照常继续；既有 childId 与预算不重建。同 key 首次撞到写一条可见说明，之后不进 `pool.run`。 |
 | H19 | **换主会话后观察者未交接要如实说明、不硬发**：宿主只按 child 持久 header 的 `parentSession` 判归属，插件改不了这个归属。旧观察者仍有活运行时、而本会话拿不到它的精确活实例 ⇒ 本轮 0 次新 start、0 次硬发 `sendMessage`，标 `HANDOVER_HOLD`，`goal-observer-error` 只说明一次；本轮不新建观察者 child；⛔ 不造假墓碑（这不是停止未确认）、⛔ 不循环维修、⛔ 不发飞书、⛔ 不重置次数，主 agent 按既有授权继续。旧主会话关掉（或它自己停掉观察者）后，下一轮核到无活运行时即自动另建，预算不重置。 |
-| H20 | **观察者不会自己挂上来：同一真人回合四步挂载**（旧索引之外按源现行 H20 补入的新增现行条目，2026-11-29 源裁定）：`create_goal` 受宿主 `requireDirectHuman` 约束 —— 只认**当前回合**里 `source.kind=user` 的真人消息、且调用方是顶层根 agent；会话恢复 / 分叉后 goal 是 `disarmed`，证据层对 `activation != armed` 判 `goal-disarmed`，⛔ 不自动 resume。⇒ 顺序是 `get_goal` →（缺则 `create_goal`，objective 由专题数据库生成上述逐字 marker）→ 再 `get_goal` 核对 → **紧接同步** `claim` / `recover`，四步在**同一真人回合**连贯做完。**绑定入口（公开 `topic_cli`）不建 goal、不 resume**；被拒时拒绝 JSON 带 `next_native_tools` + `how_to_attach_observer` + `requires_direct_human`。⛔ 让绑定入口自己 `create_goal`（等于伪造真人来源）、⛔ 给 resume 自动通道、⛔ 把 `disarmed` 当「不用管」直接放行、⛔ 手写自述文件冒充 goal。普通（非专题）持续任务也走同一四步，只是 objective 不绑专题、⛔ 不伪造专题标记。 |
+| H20 | **观察者不会自己挂上来：同一真人回合四步挂载**（旧索引之外按源现行 H20 补入的新增现行条目，2026-11-29 源裁定）：`create_goal` 受宿主 `requireDirectHuman` 约束 —— 只认**当前回合**里 `source.kind=user` 的真人消息、且调用方是顶层根 agent；会话恢复 / 分叉后 goal 是 `disarmed`，证据层对 `activation != armed` 判 `goal-disarmed`，⛔ 不自动 resume。**phase=paused 的 goal 只能由用户在宿主 UI 恢复**；主 agent 不调用 `update_goal(resume)`，只提示用户，不把 `paused` 当作可自动恢复的 `disarmed`。⇒ 顺序是 `get_goal` →（缺则 `create_goal`，objective 由专题数据库生成上述逐字 marker）→ 再 `get_goal` 核对 → **紧接同步** `claim` / `recover`，四步在**同一真人回合**连贯做完。**绑定入口（公开 `topic_cli`）不建 goal、不 resume**；被拒时拒绝 JSON 带 `next_native_tools` + `how_to_attach_observer` + `requires_direct_human`。⛔ 让绑定入口自己 `create_goal`（等于伪造真人来源）、⛔ 给 resume 自动通道、⛔ 把 `disarmed` 当「不用管」直接放行、⛔ 手写自述文件冒充 goal。普通（非专题）持续任务也走同一四步，只是 objective 不绑专题、⛔ 不伪造专题标记。 |
 | I1 | 研究正文新鲜度按来源版本与验收回执判断，心跳和 mtime 不替代。 |
 | I2 | 给写页会话的材料完整：证据正文、设置、分支、旧页；不静默截断，缺项明示补读位置。 |
 | I3 | 最近三轮实验逐个四段展示，总量三轮且包含当前实验、当前优先；尚未启动的计划只在未来动作节，不能同时写成结果。 |
@@ -154,7 +156,7 @@ L2–L14及V1–V3描述监控显式启用后的行为。默认关闭不恢复�
 | K2 | 删策略不能静默免审；关闭须晚于最近准备的用户可信证据，关闭后不能再准备。 |
 | K3 | 关闭策略核顶层用户消息、客户端请求标识和命令逐键一致；不可判不放行。 |
 | K4 | 审计者不同于负责人，且是新 spawn 子会话，fork 继承上下文不算独立。 |
-| K5 | 七项coverage硬填表撤销，coverage可省。报告使用focus三项判断与decision，不要求固定三组检索、ok逐项举证或判据原文背书。 |
+| K5 | 按[审计契约](<plan_audit.md>)独立核查关键依据，遇重大疑点扩大核查，证据充分即停。复审从变化和旧问题的影响范围开始，必要时扩大。七项coverage硬填表撤销，coverage可省。报告使用focus三项判断与decision，不要求固定三组检索、ok逐项举证或判据原文背书。 |
 | K6 | 未知可写一句说明，不强制建issue。阻断只限跑完仍无法判假设或结论必然说不清，须写实质理由。 |
 | K7 | 每条实质意见有accepted、declined或needs_user及理由来源；小修由主会话correct自查记录，不需逐字段minor_fix_paths授权；绑定字段纯文字修正显式wording_only，真实设计变化复审。 |
 | K8 | 阻断项仅后续审计显式 resolves 或用户可信 waive 能关；负责人 declined 不消除阻断。 |

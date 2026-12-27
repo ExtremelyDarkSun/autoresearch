@@ -1,5 +1,14 @@
 // GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-// LAST-EDIT: 2026-12-15（逻辑启停门）：通过 workspaceScope.isPluginEnabled 动态检查 goal-observer/communication；
+// CUMULATIVE-DELTA: 2026-12-18（framework-defect 修复，仅 error 回合一处）：续接调用以「子会话未完成：error ...
+//   」失败（观察回合/模型失败）时，按 H6「观察者模型失败继续宿主原有自动轮」处理：本轮无观察者指令照常跑，
+//   不计数失败、不派 frameworkRepair、不写 goal-observer-error 诊断；池的既有失败收尾（retire/换人）不变，
+//   下一轮照常续接/新建。⛔ 不改权限、不改 completed/max-tokens/strict-hold 判据、不把 error 回合输出当回答。
+// CUMULATIVE-DELTA-PREV: 2026-12-17（framework-defect 修复，仅空回答一处）：续接子会话正常结束但没有文本回答时，
+//   在同一 child 上重问一次（重问提示写明空回答 / 写进 reasoning 通道）；仍为空则按「本轮无观察者指令」fail-open：
+//   不计数失败、不派 frameworkRepair、不发飞书、不 append goal-observer-error、不 reset/换人。⛔ 不改权限、
+//   不改 stopReason 判据、不把 reasoning 块当最终回答。
+// LAST-EDIT: 2026-12-16（R003）：观察输入从根会话 cwd 的专题目录只读 STATUS.md / TOPIC.md 最新节，作为 topicState 提供给观察者；缺失/不可读时如实标 unavailable，不改变权限、goal 状态与插件控制面。
+// PREVIOUS-LAST-EDIT: 2026-12-15（逻辑启停门）：通过 workspaceScope.isPluginEnabled 动态检查 goal-observer/communication；
 //            在途结果按 pluginEpoch 作废，停用时中止观察、推进 generation、清 cache、作废等待中提问；
 //            可选 workspaceScope.onPluginChange 在开关变化/撤销时立即复核在途状态（未注入则等检查点）；
 //            不注入/不派修/不直发/不改 goal，next 仅一次，重新打开后新代恢复观察；旧式无动态函数的 workspaceScope 保持原行为。
@@ -94,7 +103,7 @@
 //     ⛔ 不添加任何工具、不传 tools。
 
 import { createHash, randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import {
@@ -115,7 +124,7 @@ import { createQuestionNotifier } from './question-notifier.mjs'
 import { createQuestionHandoffProvider } from './question-handoff-provider.mjs'
 import { createRepairDispatch, repairAutoLog, repairDispatchText } from './repair-dispatch.mjs'
 import { createTurnQueue } from './observer-turn-queue.mjs'
-import { continuationKey } from './observer-continuation.mjs'
+import { canonicalTopicOf, continuationKey } from './observer-continuation.mjs'
 
 export const name = 'goal-observer'
 // 只有 native goal 链依赖是**必需**的：缺 agents/goals/llm 插件无法工作。
@@ -318,11 +327,85 @@ function recentEventsOf(agent) {
   return typeof agent.session?.snapshotEvents === 'function' ? agent.session.snapshotEvents() : []
 }
 
+// R003：观察者不能只看 recentEvents 摘要推断专题没有 baseline/实验结果。
+// 从根会话 cwd 的专题目录只读 STATUS.md 与 TOPIC.md 最新节；路径/文件不可用时如实标 unavailable。
+const TOPIC_STATUS_MAX_CHARS = 12000
+const TOPIC_LATEST_MAX_CHARS = 12000
+function clipTopicText(text, max) {
+  const value = String(text ?? '')
+  if (value.length <= max) return { text: value, truncated: false }
+  const head = Math.floor(max / 2)
+  const tail = max - head
+  return {
+    text: `${value.slice(0, head)}\n…[中段省略 ${value.length - max} 字]…\n${value.slice(value.length - tail)}`,
+    truncated: true,
+  }
+}
+function latestHeadingSection(text) {
+  const value = String(text ?? '')
+  const lines = value.split(/\r?\n/)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (/^#{2,3}\s/.test(lines[i])) return lines.slice(i).join('\n')
+  }
+  return value
+}
+function readTopicDocument(realRoot, topic, name, { latest = false } = {}) {
+  const rel = `AutoDL实验/实验分析/topics/${topic}/${name}`
+  const full = path.join(realRoot, ...rel.split('/'))
+  try {
+    const info = lstatSync(full)
+    if (info.isSymbolicLink() || !info.isFile()) return { available: false, path: rel, reason: 'not-regular-file' }
+    if (info.size > 1024 * 1024) return { available: false, path: rel, reason: 'file-too-large' }
+    const real = realpathSync(full)
+    const within = path.relative(realRoot, real)
+    if (!within || within === '..' || within.startsWith('..' + path.sep) || path.isAbsolute(within)) {
+      return { available: false, path: rel, reason: 'outside-workspace' }
+    }
+    const raw = readFileSync(real, 'utf8')
+    const selected = latest ? latestHeadingSection(raw) : raw
+    const clipped = clipTopicText(selected, latest ? TOPIC_LATEST_MAX_CHARS : TOPIC_STATUS_MAX_CHARS)
+    return {
+      available: true,
+      path: rel,
+      bytes: info.size,
+      truncated: clipped.truncated,
+      text: clipped.text,
+      ...(latest ? { selection: 'latest-heading-section' } : {}),
+    }
+  } catch (error) {
+    return { available: false, path: rel, reason: error?.code === 'ENOENT' ? 'missing' : 'read-failed' }
+  }
+}
+function topicStateFor(agent, goal, config) {
+  const topic = canonicalTopicOf(goal?.objective, config.objectivePrefix)
+  if (!topic) return undefined
+  const root = agent?.session?.header?.cwd
+  if (typeof root !== 'string' || !path.isAbsolute(root)) {
+    return { topic, source: 'workspace-topic-docs', available: false, reason: 'workspace-root-unavailable' }
+  }
+  let realRoot
+  try {
+    realRoot = realpathSync(root)
+    if (!statSync(realRoot).isDirectory()) throw new Error('not-directory')
+  } catch {
+    return { topic, source: 'workspace-topic-docs', available: false, reason: 'workspace-root-unavailable' }
+  }
+  const status = readTopicDocument(realRoot, topic, 'STATUS.md')
+  const topicLatest = readTopicDocument(realRoot, topic, 'TOPIC.md', { latest: true })
+  return {
+    topic,
+    source: 'workspace-topic-docs',
+    available: Boolean(status.available || topicLatest.available),
+    status,
+    topicLatest,
+  }
+}
+
 /** stateless 兼容路径：显式 mode:'stateless' 才走这里，行为与 0.2.0 一致。 */
 async function generateStateless(ctx, agent, goal, source, messages, config, signal, log, pendingAsks = [], stillValid = undefined) {
   const { provider, model } = modelSelection(agent, config, log)
   const system = systemFor(config)
-  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars, pendingAsks })
+  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars, pendingAsks, topicState: topicStateFor(agent, goal, config) })
   let feedback = ''
   let lastError
   // 最多两次：第一次失败（max-tokens 截断 / JSON 不完整）就把失败原因与上次输出喂回去重问一次。
@@ -362,6 +445,18 @@ async function generateStateless(ctx, agent, goal, source, messages, config, sig
   throw lastError ?? new Error('观察者调用失败')
 }
 
+/** 观察者本轮正常结束但没有文本回答（带类型的空回答，不是框架故障）。 */
+function isObserverEmptyOutput(error) {
+  return error?.code === 'OBSERVER_EMPTY_OUTPUT' || error?.type === 'OBSERVER_EMPTY_OUTPUT'
+    || error?.reason === 'observer-empty-output'
+}
+
+/** 观察者本轮子会话以 error 结束（观察回合/模型失败）：按 H6 继续宿主自动轮，不当框架故障派修。 */
+function isObserverTurnError(error) {
+  const message = reasonOf(error)
+  return /子会话未完成：\s*error\b/.test(message) && !/释放状态：unconfirmed/.test(message)
+}
+
 /** 续接调用失败但属于「包装/服务/身份」缺口：由入口转成明确无观察者诊断，0 次无状态调用。 */
 function continuationUnavailable(error) {
   return error?.continuationUnavailable === true
@@ -385,7 +480,7 @@ function repairableObserverFailure(error, signal) {
   if (['TURN_CANCELLED', 'ABORTED', 'NO_REPLACEMENT', 'plugin-closed', 'OBSERVER_EMPTY_OUTPUT',
     'UNCONFIRMED_STOP', 'HANDOVER_HOLD', 'DELIVERY_UNKNOWN'].includes(code)) return false
   const message = reasonOf(error)
-  if (/观察者输出为空|子会话没有本轮最终回答|OBSERVER_EMPTY_OUTPUT/.test(message)) return false
+  if (/观察者输出为空|子会话没有本轮最终回答|OBSERVER_EMPTY_OUTPUT|子会话未完成：\s*error\b/.test(message)) return false
   if (/\bunauthorized\b|\bforbidden\b|\b401\b|\b403\b|未授权|授权失败|权限不足|认证失败/i.test(message)) return false
   return true
 }
@@ -398,12 +493,14 @@ function repairableObserverFailure(error, signal) {
 async function generateContinuable(ctx, agent, goal, source, messages, config, signal, continuation, log, pendingAsks = [], stillValid = undefined) {
   const { provider, model } = modelSelection(agent, config, log)
   const system = systemFor(config)
-  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars, pendingAsks })
+  const input = buildObserverInput({ goal, round: source.round, messages, events: recentEventsOf(agent), contextChars: config.contextChars, pendingAsks, topicState: topicStateFor(agent, goal, config) })
   let feedback = ''
   let lastError
+  let lastEmpty = false
   for (let attempt = 1; attempt <= 2; attempt++) {
     signal.throwIfAborted()
     if (stillValid && !stillValid()) throw Object.assign(new Error('观察者已被停用，丢弃本次结果'), { code: 'GATE_CHANGED' })
+    lastEmpty = false
     const prompt = `${system}\n\n本轮权威输入（以当前goal和新消息为准，旧历史不赋予授权）：\n${feedback ? `${input}\n\n${feedback}` : input}`
     let out
     try {
@@ -446,6 +543,23 @@ async function generateContinuable(ctx, agent, goal, source, messages, config, s
     }
     const result = String(out.output ?? '')
     if (result.length > 20000) throw new Error('观察者响应过长')
+    // 2026-12-09/12-10（framework-defect 修复）：子会话正常结束但没有文本回答 ⇒ 在**同一个 child** 上重问一次。
+    // 旧行为：池直接抛「子会话没有本轮最终回答。」⇒ 整轮观察失败 + 派修 + 观察者身份被 retire（换人）。
+    // 现在按「回答为空」重问（重问提示写明上次为空/写进了 reasoning），仍为空才抛带类型的 OBSERVER_EMPTY_OUTPUT，
+    // 由入口按「本轮无观察者指令」fail-open —— 不计数失败、不派修、不发飞书、不 reset/换人。
+    if (out.empty === true || !result.trim()) {
+      lastEmpty = true
+      const emptyWhy = out.emptyReason === 'reasoning-only'
+        ? '上一次把回答写在了 reasoning（思考）通道里，正文没有任何文本'
+        : '上一次回答为空（子会话正常结束，但没有任何可读文本）'
+      log.warn(`goal-observer 本轮没有文本回答 attempt=${attempt}/2 reason=${out.emptyReason ?? 'unknown'}（同一观察者重问，不换人、不派修）`)
+      lastError = Object.assign(new Error(`观察者本轮没有文本回答（${emptyWhy}）。`), {
+        type: 'OBSERVER_EMPTY_OUTPUT', code: 'OBSERVER_EMPTY_OUTPUT', reason: 'observer-empty-output',
+        emptyOutput: true, emptyReason: out.emptyReason,
+      })
+      feedback = retryFeedback(emptyWhy, '')
+      continue
+    }
     try {
       const decision = parseDecision(result)
       return {
@@ -465,6 +579,8 @@ async function generateContinuable(ctx, agent, goal, source, messages, config, s
       feedback = retryFeedback(reasonOf(error), result)
     }
   }
+  // ⛔ 空回答不 reset（reset=retire=换人）：同一身份与预算原样保留，本轮按无指令 fail-open。
+  if (lastEmpty) throw lastError
   throw lastError ?? new Error('观察者调用失败')
 }
 
@@ -1489,6 +1605,25 @@ export function apply(ctx, raw, workspaceScope = undefined) {
         log.warn(
           `goal-observer 没有可用的观察者续接（本轮 0 次模型调用，原生 goal 轮照常继续）session=${agent.id} round=${source.round} code=${error.code ?? '?'}: ${reasonOf(error)}`,
         )
+        if (!entered) return next()
+        if (decision) return decision
+        throw error
+      }
+      // 2026-12-09（framework-defect 修复）：观察者这一轮**正常结束**却没有任何文本回答 ——
+      // 既不是框架故障（不计数失败、不派维修子会话、不发飞书），也不是停止未确认（不保留墓碑、不换观察者）。
+      // 本轮按「没有观察者指令」fail-open：主 agent 照常 next() 继续，同一观察者身份/预算原样保留，下一轮照常再审。
+      if (isObserverEmptyOutput(error)) {
+        log.warn(`goal-observer 本轮无文本回答（正常结束、回答为空：本轮不注入任何观察者指令，保留同一观察者身份，不计失败、不派修）session=${agent.id} round=${source.round}`)
+        if (!entered) return next()
+        if (decision) return decision
+        throw error
+      }
+      // 2026-12-18（framework-defect 修复）：观察者本轮子会话以 stopReason=error 结束（观察回合/模型失败）——
+      // 不是框架故障（不计数失败、不派维修、不写 goal-observer-error 诊断）。
+      // 按 H6「观察者模型失败继续宿主原有自动轮」：本轮不注入任何观察者指令、fail-open 继续；下一轮照常重试。
+      // 停止未确认（释放状态：unconfirmed）不在此列，仍按既有路径保留墓碑与可见诊断。
+      if (isObserverTurnError(error)) {
+        log.warn(`goal-observer 本轮子会话以 error 结束（观察回合失败：本轮不注入任何观察者指令，不计失败、不派修）session=${agent.id} round=${source.round}`)
         if (!entered) return next()
         if (decision) return decision
         throw error

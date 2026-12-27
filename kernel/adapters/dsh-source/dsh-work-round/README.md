@@ -1,7 +1,8 @@
 # work-round（工作轮 Host 插件）
 
 <!-- GENERATED-BY: session-<UUID> 的工作轮 Host 插件子会话（DSH agent，2026-12-03） -->
-<!-- LAST-EDIT: 2026-12-04，r95 压缩闭环子会话：迁移后依赖路径显式发现、入口改为枚举白名单、补真实跨语言闭环。 -->
+<!-- LAST-EDIT: 2026-12-23，work_type 入参（六类之一）与动态系统提示：无开放轮时提示先判断轮型再 begin；开轮后同一段显示当前轮 round_id/work_type/目标/验收判据，finish/pause 后不再显示旧轮。 -->
+<!-- PREVIOUS-LAST-EDIT: 2026-12-04，r95 压缩闭环子会话：迁移后依赖路径显式发现、入口改为枚举白名单、补真实跨语言闭环。 -->
 <!-- CUMULATIVE-DELTA: 轮末压缩限本项目有效专题绑定，root单实例安装与公开preset服务查找，补真实部署验证。首版：工具 action（begin/finish/status/pause/resume）、真实 session 身份、固定 Python argv、
      证据核验 + 与 Python `work_round.py` 逐字对齐的两把 HMAC 密钥、轮末增量压缩安全点、retained 前缀 after、
      ack 前强制 flush、guard 只拦 begin、真实 Cordis 加载探针与真实 Python 互通探针。 -->
@@ -33,7 +34,7 @@ bundled Python 都能被发现；真实跨语言闭环（真实 `research.py` + 
 | `core.mjs` | 纯逻辑：参数防伪、固定 argv、会话事实表（真实 `tool/call` + 配对 `tool/result`）、证据核验、与 Python 对齐的 HMAC 签名、finish 边界定位、覆盖判定、工作线绑定、信封解析。 |
 | `deps.mjs` | 唯一依赖发现面：Cordis / dsh-tools / compaction-basic / cordis-plugin-include / js-yaml / Python 解释器。显式环境变量 → profile / 项目根 `node_modules` → 可达包名；Python 还会查 DSH 运行时目录与 PATH。⛔ 不内嵌个人绝对路径、⛔ 不联网安装。 |
 | `runner.mjs` | 唯一子进程面：`spawn(python, [枚举过的固定入口, ...固定 argv])`，**无 shell**，stdio 用**文件**（不是 pipe，避免受限沙箱 EPERM），可超时/取消。入口白名单见 `ENTRY_SCRIPTS`。 |
-| `index.mjs` | 插件：项目根内根会话的 `work_round` 工具 + 一句短系统提示；安全点压缩、证词 ack、guard、`workRound` 只读服务、`loaded.json`。 |
+| `index.mjs` | 插件：项目根内根会话的 `work_round` 工具（begin 可传 `work_type` 六类之一）+ 动态系统提示（无开放轮时提示判断轮型并 begin；开轮后显示当前轮 `round_id/work_type/目标/验收判据`；结束后不再显示旧轮）+ 安全点压缩、证词 ack、guard、`workRound` 只读服务、`loaded.json`。 |
 | `probe.mjs` | 最小公开探针：`--release=<冻结目录>` 用真实 Cordis 无模型加载；`--python` 跑真实 Python begin→pause→resume→finish(无证据必须被拒)。 |
 | `install.mjs` | `prepare()` 只读规划 / `apply()` 统一发布事务：冻结 release + **root 全局单实例**入口（首次安装与 `--upgrade` 共用；旧根/组内入口整块删除归档 + CAS + 候选 `!!js` 方言核验「父级 root 且全树一条」；不会追加第二条）。 |
 | `*.test.mjs` | 离线回归：core / runner / index / cordis-load / interop（真实 `research.py` 全链闭环）/ install。 |
@@ -137,7 +138,7 @@ legacy 夹具只覆盖根参数与 begin/status 接线，不是对主工程旧�
 Host 规则：
 
 1. `host_attested`：`call_id` 必须命中真实 `tool/call` 且有**配对 `tool/result`**、晚于本轮 begin 结果；`tool` 与真实工具名一致；`code` 必须出现在结果文本里；只有 `outcome=met` 才拒绝错误/空结果（`not_met`/`inconclusive` 保留失败配对供 Python 核）。
-2. Host 把配对事实写成**仓库内**记录文件（`<evidenceDir>/<exp>/<round>/<criterion>-<call>.host.json`），并在条目上写 `path` + `sha256`；再签嵌套 `host_attested`。
+2. Host 把配对事实写成**仓库内**记录文件（`<evidenceDir>/<exp>/<round>/ev-<判据原文 sha256 前 16 位>-<安全 call id>.host.json`；判据原文不进文件名，避免 Windows 非法字符与超长路径，判据原文原样保存在记录与签名的 `criterion` 字段），并在条目上写 `path` + `sha256`；再签嵌套 `host_attested`。
 3. `tool_result`：Python 要求 `tool_exec` 的 `<exp>/tool_output/<id>.log` + 同名 `.json` sidecar；Host 只核文件存在/sha256，sidecar 的 code/output.sha256 由 Python 核。
 4. `artifact`/`test_result`（及带 path 的 `metric`）：路径必须在项目根内，Host 自己算 sha256；模型声称的 sha256 不一致整次拒绝。纯模型声明的 `metric` 降级为 `inconclusive`。
 5. `verdict=success` 至少 1 条主机可核验的 `met`；否则拒绝（⛔ 文件存在/布尔/自述都不算成功）。

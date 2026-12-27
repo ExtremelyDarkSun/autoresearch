@@ -1,6 +1,7 @@
 <!--
 GENERATED-BY: portable synchronization (DSH agent, 2026-11-13 +08:00)
-LAST-EDIT: 2026-12-15（二轮复核）：明确注入给观察者的 pluginEpoch 只需在该会话相关 gate（goal-observer/communication/question-handoff）有效值变化时推进；workspace-host 提供该过滤代际 observerEpoch，公共 pluginEpoch 保留兼容。停用/换代不注入、不派修、不直发、不改 goal、不投递等待中迟到结论，重新打开后新代恢复观察；旧式无动态函数的 workspaceScope 保持原行为。仅离线假宿主验证，真实宿主开关接线未验。
+LAST-EDIT: 2026-12-16（R003）：带专题 marker 的 goal，观察输入从根会话 cwd 只读专题 STATUS.md 与 TOPIC.md 最新节作为 topicState；文件缺失/不可读时如实标 unavailable，不能只凭 recentEvents 摘要推断没有 baseline。仅离线测试，真实宿主未验。
+PREVIOUS-LAST-EDIT: 2026-12-15（二轮复核）：明确注入给观察者的 pluginEpoch 只需在该会话相关 gate（goal-observer/communication/question-handoff）有效值变化时推进；workspace-host 提供该过滤代际 observerEpoch，公共 pluginEpoch 保留兼容。停用/换代不注入、不派修、不直发、不改 goal、不投递等待中迟到结论，重新打开后新代恢复观察；旧式无动态函数的 workspaceScope 保持原行为。仅离线假宿主验证，真实宿主开关接线未验。
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.10 候选：显式截断事实经发送器回执、notifier 与 lifecycle 保留至最终分类；不批准、不自动补发。Windows 本地接线使用 ASCII 转义 JSON 回执，解析值不变，严格 UTF-8 校验不放宽。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.9 候选：通知回执按原始 Buffer 字节计数；close 后严格 UTF-8 解码。跨 data 事件的中文/表情不损坏消息编号；非法字节拒绝，不替换后认成功。64 KiB 限额、不重发与首个回执结论不变；仅本地测试，不代表真实通道/共享 Host 验收。）
 PREVIOUS-LAST-EDIT: 2026-12-12（0.3.8 本地 H12 最小分类：有效 q 的原始 options 中读不出可靠标签时记 `unparsedOptions`（只按实际 options 复算，不信自报；0 不写），超时结论文本/verdict 记 `unparsed-conservative`（submit 优先，仍 allowed=false / 不重发 / 不改计时去重）。）
@@ -142,6 +143,7 @@ child，`allow: []` 与 guard/llm-stream 保证观察侧无工具。入口只传
 | `notification.cwd` | `null` | 可选工作目录。 |
 | `notification.throttleMs` | `300000` | 0..86400000；最近 100 个 reason 内同 reason 只发一次，不同 reason 至少隔这么久。 |
 
+**专题当前状态输入**（R003）：当 goal objective 带规范专题 marker 时，观察输入附带 `topicState`，内容来自根会话 `header.cwd` 下 `AutoDL实验/实验分析/topics/<topic>/STATUS.md`（全文，上限 12000 字符）与 `TOPIC.md` 最新节（最后一个二/三级标题起，上限 12000 字符）。文件缺失、不是普通文件、超出工作区或读取失败时标 `available:false` 与原因；不调用工具、不改 goal、不改身份。观察者必须据此判断已有 baseline/实验，不能只凭 `recentEvents` 摘要。
 身份路径解析顺序（⛔ 与 cwd 无关）：`identityPath` → `profileDir` / `DSH_PROFILE_DIR`（必须绝对）。
 两者都没有时，`mode: continuable` 判「没有可确证的持久身份路径」：写诊断、0 次直调、goal 轮继续。
 SDK 加载同样只用显式 `profileDir` / `DSH_PROFILE_DIR`，不读真实 profile 内容、不联网。

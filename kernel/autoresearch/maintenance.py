@@ -1,8 +1,8 @@
 # GENERATED-BY: maintenance CLI lane, 2026-12-15 +08:00
-# LAST-EDIT: 2026-12-16 维护候选精简字段；update 结果仍附 maintenance.database/plugins。
+# LAST-EDIT: 2026-12-24 工作区内框架维护入口。此前：2026-12-16 维护候选精简字段；update 结果仍附 maintenance.database/plugins。
 # PURPOSE: 工作区维护：只读版本诊断、受管规则更新与最近一次同步回滚；不联网、不改 Git/数据库/宿主
 # ORIGIN: 首版；用户要求复用 tools.upgrade_workspace、workspace_layout、work_round 与 recovery；维护候选复用 maintenance_policy
-# CUMULATIVE-DELTA: apply 要求标准中文布局标记；清单路径用 inside 校验；Git 用 status --porcelain=v2 --branch 一次读取并另查 tags；回执只保留 changes/conflicts/backup；update 附 maintenance 只读候选，旧库仅唯一 storage_missing 且已有库时试迁预览，失败拒绝，不授权、不执行、不改开关。
+# CUMULATIVE-DELTA: 允许经清单核验的直属 framework 源码目录，角色与部署授权不变。此前：apply 要求标准中文布局标记；清单路径用 inside 校验；Git 用 status --porcelain=v2 --branch 一次读取并另查 tags；回执只保留 changes/conflicts/backup；update 附 maintenance 只读候选，旧库仅唯一 storage_missing 且已有库时试迁预览，失败拒绝，不授权、不执行、不改开关。
 from __future__ import annotations
 import argparse, json, os, subprocess, sys
 from pathlib import Path
@@ -16,6 +16,20 @@ GIT_EMPTY = {'available': False, 'is_git': None, 'commit': None, 'branch': None,
 def _is_link(path): return path.is_symlink() or bool(getattr(path, 'is_junction', lambda: False)())
 def _same_path(left, right):
     return os.path.normcase(os.path.realpath(str(left))) == os.path.normcase(os.path.realpath(str(right)))
+def embedded_framework(workspace, framework):
+    """Only the explicitly registered direct child is an allowed co-location."""
+    root, source = Path(workspace), Path(framework)
+    if not root.is_absolute() or source != root / 'framework': return False
+    marker = root / MANIFEST_REL
+    if any(_is_link(p) for p in (root, source, marker.parent, marker)): return False
+    try:
+        if root.resolve(strict=True) != root or source.resolve(strict=True) != source: return False
+        if not marker.is_file() or marker.stat().st_nlink != 1: return False
+        doc = json.loads(marker.read_bytes())
+        return (isinstance(doc, dict) and doc.get('format') == 1 and doc.get('profile') == 'agent-harness'
+                and isinstance(doc.get('files'), list) and doc.get('framework_root') == str(source))
+    except (OSError, ValueError, RuntimeError): return False
+
 def _run_git(root, args):
     try:
         from .recovery import _git_env

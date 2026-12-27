@@ -1,5 +1,7 @@
 // GENERATED-BY: 便携移植（DSH agent，2026-12-15）：framework-repair 与本地已验收修复的移植回归。
-// LAST-EDIT: 2026-12-16（qa-fr-ordered-history-0）：补 0 起点父会话事件（真实宿主）、负例（负数/非整数/重复/乱序/缺 seq）
+// LAST-EDIT: 2026-12-25 续接夹具显式提供新线索。
+// CUMULATIVE-DELTA: 增加续办前提，保留原身份和路由断言。
+// PREVIOUS-LAST-EDIT: 2026-12-16（qa-fr-ordered-history-0）：补 0 起点父会话事件（真实宿主）、负例（负数/非整数/重复/乱序/缺 seq）
 //   与交付后新调用 + 真实配对的自动回归；夹具仍全部为合成中性身份与临时目录（os.tmpdir），不写仓库、不联网、不调模型。
 //   2026-12-15（qa-fr-final）：补服务面根会话/项目根/会话身份边界、status 归属与续修派工失败落盘 blocked 的回归；
 // PURPOSE: 定点验证本次从本地修复实现移植到便携宿主的四类行为：
@@ -25,9 +27,9 @@ const OPERATION = 'python -B demo/tool/run_task.py --case demo-1 --action A --ex
 const COMMAND = 'node --test demo/fix-target.test.mjs'
 
 const call = (seq, callId, name, args) => ({ seq, type: 'tool/call', data: { turn: 1, step: 1, callId, name, arguments: JSON.stringify(args) } })
-const result = (seq, callId, text, { isError = false } = {}) => ({
+const result = (seq, callId, text, { isError = false, meta } = {}) => ({
   seq, type: 'tool/result',
-  data: { turn: 1, step: 1, message: { source: { kind: 'tool', callId }, isError, content: [{ type: 'text', text }] } },
+  data: { turn: 1, step: 1, message: { source: { kind: 'tool', callId }, isError, content: [{ type: 'text', text }] }, ...(meta === undefined ? {} : { meta }) },
 })
 const goodEvents = (testText = '# pass 3\nExit code: 0') => [
   call(1, 'c-read', 'read', { path: TARGET }), result(2, 'c-read', 'code'),
@@ -127,7 +129,7 @@ const submit = (host, over = {}) => execute(host, { action: 'submit', scope: 'de
 const readRecord = async (host, requestId) => JSON.parse(await fs.readFile(path.join(host.stateDir, `${requestId}.json`), 'utf8'))
 const writeRecord = async (host, record) => fs.writeFile(path.join(host.stateDir, `${record.requestId}.json`), JSON.stringify(record, null, 2))
 
-test('installRepairProjection：仅 danger-full-access 的在案 repair child 移除可选审批参数，其它工具/策略/身份保持原样', async () => {
+test('installRepairProjection：workspace-write 与 danger-full-access 的在案 repair child 移除可选审批参数，其它工具/策略/身份保持原样', async () => {
   const handlers = new Map()
   const agent = { session: { id: 'child-parity-1' } }
   const entries = new Map([['repair:fr-aaaaaaaaaaaa', { id: 'child-parity-1', child: agent, retired: false }]])
@@ -152,20 +154,28 @@ test('installRepairProjection：仅 danger-full-access 的在案 repair child �
   })
   const assembly = { tools: [tool('pwsh', { perms: true }), tool('write', { perms: true }), tool('edit', { perms: true, required: ['justification'] }), tool('read')] }
   const out = await handler({}, { agent }, async () => assembly)
-  const byName = name => out.tools.find(item => item.name === name)
-  for (const name of ['pwsh', 'write']) {
-    assert.equal(byName(name).parameters.properties.sandbox_permissions, undefined, `${name} 不应再要求 sandbox_permissions`)
-    assert.equal(byName(name).parameters.properties.justification, undefined, `${name} 不应再要求 justification`)
-    assert.deepEqual(byName(name).parameters.required, ['command'], '必填列表不变')
+  const assertStripped = (tools, label) => {
+    const byName = name => tools.find(item => item.name === name)
+    for (const name of ['pwsh', 'write']) {
+      assert.equal(byName(name).parameters.properties.sandbox_permissions, undefined, `${label}: ${name} 不应再要求 sandbox_permissions`)
+      assert.equal(byName(name).parameters.properties.justification, undefined, `${label}: ${name} 不应再要求 justification`)
+      assert.deepEqual(byName(name).parameters.required, ['command'], `${label}: 必填列表不变`)
+    }
+    assert.ok(byName('edit').parameters.properties.sandbox_permissions, `${label}: 必填里含 justification 的工具不擅自改 schema`)
+    assert.equal(byName('read').parameters.properties.sandbox_permissions, undefined, `${label}: read 无可移除审批字段`)
   }
-  assert.ok(byName('edit').parameters.properties.sandbox_permissions, '必填里含 justification 的工具不擅自改 schema')
-  assert.equal(byName('read').parameters.properties.sandbox_permissions, undefined)
-  // 非在案 agent / 非 danger-full-access / 已退休条目都原样返回。
+  assertStripped(out.tools, 'danger-full-access')
+  // 非在案 agent / read-only / 已退休条目都原样返回。
   const other = await handler({}, { agent: { session: { id: 'child-other' } } }, async () => assembly)
   assert.deepEqual(other.tools, assembly.tools)
   mode = 'workspace-write'
   const narrow = await handler({}, { agent }, async () => assembly)
-  assert.deepEqual(narrow.tools, assembly.tools)
+  assertStripped(narrow.tools, 'workspace-write')
+  const otherNarrow = await handler({}, { agent: { session: { id: 'child-other' } } }, async () => assembly)
+  assert.deepEqual(otherNarrow.tools, assembly.tools)
+  mode = 'read-only'
+  const readOnly = await handler({}, { agent }, async () => assembly)
+  assert.deepEqual(readOnly.tools, assembly.tools)
   mode = 'danger-full-access'
   entries.set('repair:fr-aaaaaaaaaaaa', { id: 'child-parity-1', child: agent, retired: true })
   const retired = await handler({}, { agent }, async () => assembly)
@@ -228,7 +238,7 @@ test('严格原 child 续派：已有 childId 时传 allowReplacement:false + re
   record.status = 'blocked'
   await writeRecord(host, record)
   host.script.push({ reply: readyReply(), events: goodEvents(), sessionId: 'child-other', fresh: false })
-  const conflict = JSON.parse(await submit(host))
+  const conflict = JSON.parse(await submit(host, { reuse_hint: '验证原身份恢复' }))
   assert.equal(conflict.ok, false)
   assert.equal(conflict.code, 'FR_CHILD_CONFLICT')
   assert.equal(conflict.status, 'blocked')
@@ -242,13 +252,13 @@ test('严格原 child 续派：已有 childId 时传 allowReplacement:false + re
   // 池若声称 fresh（新建 child）也拒绝。
   host.entries.clear()
   host.script.push({ reply: readyReply(), events: goodEvents(), fresh: true })
-  const fresh = JSON.parse(await submit(host))
+  const fresh = JSON.parse(await submit(host, { reuse_hint: '验证换代拒绝' }))
   assert.equal(fresh.ok, false)
   assert.equal(fresh.code, 'FR_CHILD_CONFLICT')
   // beforeTurn 若给出不同 sessionId 也在派工前拒绝。
   host.entries.clear()
   host.script.push({ reply: readyReply(), events: goodEvents(), turnSessionId: 'child-other' })
-  const early = JSON.parse(await submit(host))
+  const early = JSON.parse(await submit(host, { reuse_hint: '验证派工前身份拒绝' }))
   assert.equal(early.ok, false)
   assert.equal(early.code, 'FR_CHILD_CONFLICT')
   const finalRecord = await readRecord(host, submitted.requestId)
@@ -329,7 +339,7 @@ test('交付后新调用 + 真实配对：0 起点历史里的旧成功不能证
   assert.equal(wrongPair.status, 'ready-for-parent-retry')
   assert.equal(wrongPair.verdict, 'insufficient-evidence')
   // 同一交付后新调用的真实配对结果到达，才产生 recovered。
-  host.parent.session.events.push(result(4, 'c-retry', 'ok'))
+  host.parent.session.events.push(result(4, 'c-retry', 'ok', { meta: { nativeForegroundExit: 0 } }))
   const recovered = JSON.parse(await ask())
   assert.equal(recovered.status, 'recovered')
   assert.equal(recovered.verdict, 'recovered')

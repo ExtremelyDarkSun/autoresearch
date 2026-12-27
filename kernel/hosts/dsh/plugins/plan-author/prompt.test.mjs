@@ -1,14 +1,14 @@
 // GENERATED-BY: 上游生成会话（身份已脱敏） (DSH agent, 2026-11-28)
-// LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
+// LAST-EDIT: 2026-12-25 DSH 维护子会话。此前：实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 15:58 +08:00）。
 //   断言跟随「只写研究框架」口径：首轮规则不再要求指到实现函数/字段、合同不要求实现清单；
 //   新增两条针对性回归 —— ①【职责边界】每轮都发（续接轮不能只靠首轮旧规则）；②边界覆盖旧要求且不给
 //   工程平台/具体包下命令，研究设计次序与溯源路径仍允许。
 // PURPOSE: 离线验证输入白名单与提示词构建（不联网、不调用模型、不写研究文件）。
 // ORIGIN: install/dsh-plan-author/prompt.mjs 的公开契约。
-// CUMULATIVE-DELTA: 本版 +3 例（每轮边界、旧要求被覆盖、研究框架要素与实现禁项分界）；初版 9 例。
+// CUMULATIVE-DELTA: 2026-12-25 验证每轮职责、设计停止条件与合法 JSON 字段示意。此前：本版 +3 例（每轮边界、旧要求被覆盖、研究框架要素与实现禁项分界）；初版 9 例。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePlanInput, planPrompt, INPUT_KEYS, PLAN_RULES, PLAN_SCOPE, PlanInputError } from './prompt.mjs';
+import { validatePlanInput, planPrompt, INPUT_KEYS, PLAN_RULES, PLAN_SCOPE, PLAN_CONTRACT, PlanInputError } from './prompt.mjs';
 import { createHost } from './testing-fixture.mjs';
 
 const baseArgs = () => createHost({ root: process.cwd() }).args();
@@ -99,26 +99,28 @@ test('首轮提示词带全文规则、四类意图、认识论与纠正撤回�
   assert.match(text, /工程实现不由你写/);
 });
 
+test('返回格式契约不许教出 aligned=true 又给 conflicts（2026-12-21 E1066 回归）', () => {
+  // 旧口径的 JSON 示例字面就是 aligned:true + 非空 conflicts，作者照着抄就会被宿主判成矛盾、整轮作废。
+  assert.doesNotMatch(PLAN_CONTRACT, /"aligned": true, "conflicts": \["/);
+  assert.match(PLAN_CONTRACT, /"aligned": true, "conflicts": \[\]/);
+  assert.match(PLAN_CONTRACT, /aligned=true ⇔ conflicts=\[\]/);
+  assert.match(PLAN_CONTRACT, /写了一条冲突[^\n]*aligned 必须是 false/);
+  assert.match(PLAN_CONTRACT, /宿主不会替你编冲突/);
+  assert.match(PLAN_CONTRACT, /rationale 只能是一个 JSON 字符串/);
+});
+
 test('研究框架与实现分工：首轮规则不再要求判据指到实现函数/字段', () => {
   // 旧要求（PLAN_RULES 里那句）必须消失；★ 覆盖它的说明放在每轮随发的 PLAN_SCOPE 里。
   assert.doesNotMatch(PLAN_RULES, /每条判据都要能指到/);
   assert.doesNotMatch(PLAN_RULES, /实现文件清单/);
   assert.doesNotMatch(PLAN_RULES, /执行参数/);
-  assert.match(PLAN_RULES, /你只负责研究框架，不负责实现/);
-  assert.match(PLAN_RULES, /指标怎么定义与计算/);
-  // 研究参数仍由作者规定；平台/具体包只在已给事实或科学必要时才写。
-  assert.match(PLAN_RULES, /研究参数仍由你规定/);
-  assert.match(PLAN_RULES, /⛔ 不要替主 agent 选工程平台或指定具体包/);
-  // 研究设计次序与溯源路径不被一刀切禁掉。
-  assert.match(PLAN_RULES, /实验阶段先后、随机化、交叉与配对的执行次序/);
-  assert.match(PLAN_RULES, /可以引用已给事实里的真实来源路径、产物名、模型与算法标识用于溯源/);
-  assert.match(PLAN_RULES, /小样先行（研究口径）/);
-  assert.match(PLAN_RULES, /deferred_to_main/);
-  assert.match(PLAN_RULES, /研究语义/);
-  // 权限口径：不要求授权台账，执行授权核查归主 agent。
-  assert.match(PLAN_RULES, /研究正文不要求授权台账/);
-  assert.match(PLAN_RULES, /执行授权的核查与记录/);
-  // 实现自由不得被说成绕过受控入口。
+  for (const phrase of ['你只负责研究框架，不负责实现','指标怎么定义与计算','研究参数仍由你规定',
+    '不要替主 agent 选工程平台或指定具体包','实验阶段先后、随机化、交叉/配对次序','模型与算法标识用于溯源',
+    '小样先行','deferred_to_main','研究语义','研究正文不要求授权台账','执行授权的核查与记录',
+    '关键未知','机制','最小有信息量实验','结果如何改变决策','按问题复杂度','足够即停']) {
+    assert.ok(PLAN_SCOPE.includes(phrase), phrase);
+    assert.ok(!PLAN_RULES.includes(phrase), phrase);
+  }
   assert.match(PLAN_SCOPE, /实现自由不等于绕过受控入口/);
   assert.match(PLAN_SCOPE, /开机、远端执行、训练启动、评测、运行时变更/);
 });
@@ -157,7 +159,7 @@ test('返回合同：plan 写研究框架、不写实现，工程选择不进 op
   assert.match(text, /证据需求（要观察到什么读数或现象/);
   assert.match(text, /研究约束（机时与预算上界、明确不做什么）/);
   assert.match(text, /小样先行的观察项与不扩大条件/);
-  assert.match(text, /⛔ 不要求写选哪一题\/读哪个文件\/用哪条命令的工程冒烟计划/);
+  assert.match(text, /具体选哪一题、从哪个产物\/文件读数、用哪条命令与参数由主 agent 定/);
   assert.match(text, /⛔ plan 不写实现/);
   assert.match(text, /一般工程选择由主 agent 自行决定，\*\*无须\*\*写进 open_questions/);
   assert.match(text, /只有会影响可行性\/有效性\/可解释性的未知前提才列 open_questions/);
@@ -183,4 +185,13 @@ test('PlanInputError 一定带 code 与中文说明', () => {
     assert.equal(typeof error.code, 'string');
     assert.match(error.message, /design/);
   }
+});
+
+test('返回格式的字段示意可直接解析，结束设计不等于提前停实验', () => {
+  const example = JSON.parse(PLAN_CONTRACT.slice(PLAN_CONTRACT.indexOf('{'), PLAN_CONTRACT.indexOf('\n规则：')));
+  assert.equal(typeof example.plan, 'object');
+  assert.equal(Object.keys(example).length, 8);
+  assert.match(PLAN_CONTRACT, /字段示意，不可照抄/);
+  assert.match(PLAN_SCOPE, /结束设计。这不是提前中止实验的许可/);
+  assert.match(PLAN_SCOPE, /修订保留仍成立的部分/);
 });

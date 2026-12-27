@@ -1,5 +1,10 @@
 // GENERATED-BY: 便携移植（DSH agent，2026-12-03）：从既有插件工程搬入的 framework-repair 宿主接线，参数化改造。
-// LAST-EDIT: 2026-12-16（qa-fr-ordered-history-0）：orderedHistory 接受合法的 0 起点父会话事件序列
+// LAST-EDIT: 2026-12-26 明确按证据最小排查和同案续办条件。此前：2026-12-25 阻止无新线索的 blocked 重派，明确复试前提。
+// CUMULATIVE-DELTA: 2026-12-26 明确按证据最小排查和同案续办条件。此前：阻止无新线索的 blocked 重派，明确复试前提。
+// PREVIOUS-LAST-EDIT: 2026-12-17 维修子会话工具参数流连续零宽字符触发原取消释放路径。
+// PREVIOUS-LAST-EDIT: 2026-12-17 同案续办提示。
+// CUMULATIVE-DELTA: 仅同父同子续办追加提示历史，保留原提示；只传最新补充，不改变操作或授权。
+// PREVIOUS-LAST-EDIT: 2026-12-16 独立派工跟随父请求。此前： 2026-12-16（qa-fr-ordered-history-0）：orderedHistory 接受合法的 0 起点父会话事件序列
 //   （仍要求安全整数、非负、严格递增）；其余状态机、证据核验与匹配逻辑未改。
 //   2026-12-15（qa-fr-final）：服务面 trustedParent 与 tool execute 同守根会话/项目根/会话身份边界；
 //   status 校验 parentSessionId 归属；复试失败后的续修派工失败按 blocked 落盘（不再停在 retry-failed）。
@@ -20,7 +25,7 @@
 //          主 agent 用原失败操作复试成功（带真实工具结果证据）才写 recovered；复试失败把新证据交回同一 child。
 // ORIGIN: kernel/contracts/research_core.md §5；宿主公开子会话 API（startContinuable / sendMessage / interrupt /
 //         drainContinuableChildren）与 `tool/call` + `tool/result` 事件形状；续接池见同目录 continuable.mjs。
-// CUMULATIVE-DELTA: 2026-12-16 orderedHistory 由 seq>0 改为 seq>=0（仍要求安全整数、严格递增），
+// CUMULATIVE-DELTA: 工作区派工按父会话实时路由，保持角色隔离。此前： 2026-12-16 orderedHistory 由 seq>0 改为 seq>=0（仍要求安全整数、严格递增），
 //   修复真实宿主 0 起点父会话历史被误判为无法确定交付位置；复试匹配与 recovered 判据未放宽。
 // ⛔ 不改 profile、不动专题与研究文档、不改框架契约、不连远端、不新增独立高风险入口；被拒/无证据一律如实报。
 import fs from 'node:fs'
@@ -75,7 +80,8 @@ export function installRepairProjection(ctx, pool) {
     if (!owned) return result
     let policy
     try { policy = ctx.get('sandboxPolicy')?.resolve({ session: agent.session }) } catch { return result }
-    if (policy?.mode !== 'danger-full-access') return result
+    // Repair workers never request extra file privileges. Keep required fields intact.
+    if (!['workspace-write','danger-full-access'].includes(policy?.mode)) return result
     const tools = result.tools.map(tool => {
       if (!['edit', 'write', 'pwsh', 'bash'].includes(tool.name)) return tool
       const parameters = tool.parameters
@@ -172,17 +178,21 @@ export function withinRoot(root, candidate) {
 const shaFile = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 
 /**
- * 项目内文件核验：相对路径原样解析，拒绝绝对路径/逃出项目根/非文件。
+ * 项目内文件核验：相对路径按项目根解析；允许显式 extraRoots（例如独立部署的框架源码根，供维修子会话改动框架代码后留证），
+ * 拒绝逃出所有允许根/非文件。
  * @param {string} projectRoot - 项目根绝对路径。
+ * @param {string[]} [extraRoots] - 额外允许的绝对根（如 frameworkRoot）。
  * @returns {(relativePath: string) => {exists: boolean, sha256?: string, size?: number, reason?: string}} statFile。
  */
-export function makeStatFile(projectRoot) {
+export function makeStatFile(projectRoot, extraRoots = []) {
+  const roots = [projectRoot, ...extraRoots].filter(root => typeof root === 'string' && root !== '')
   return function statFile(relativePath) {
     const rel = exactText(relativePath)
     if (rel === '') return { exists: false, reason: '空路径' }
-    if (path.isAbsolute(rel)) return { exists: false, reason: '拒绝绝对路径' }
     const target = path.resolve(projectRoot, rel)
-    if (!withinRoot(projectRoot, target)) return { exists: false, reason: '路径逃出项目根' }
+    if (!roots.some(root => withinRoot(root, target))) {
+      return { exists: false, reason: path.isAbsolute(rel) ? '拒绝绝对路径（不在允许的根内）' : '路径逃出项目根与允许的根' }
+    }
     try {
       const stat = fs.statSync(target)
       if (!stat.isFile()) return { exists: false, reason: '不是普通文件' }
@@ -231,14 +241,49 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       ![options.provider, options.model].every(value => typeof value === 'string' && value.trim() !== ''))) {
     throw new Error('framework-repair.agentOptions 必须同时指定 provider 和 model')
   }
-  const agentOptions = Object.freeze(options === undefined ? {} : { provider: options.provider, model: options.model })
+  const configuredOptions = Object.freeze(options === undefined ? {} : { provider: options.provider, model: options.model })
   const projectRoot = await fsp.realpath(config.projectRoot)
   const profileDir = resolveProfileDir(ctx, config.profileDir)
   const stateDir = typeof config.stateDir === 'string' && config.stateDir !== ''
     ? path.resolve(config.stateDir)
     : path.join(profileDir, '.plugin-manager', 'state', 'framework-repair', createHash('sha256').update(projectRoot.replaceAll('\\', '/').toLowerCase()).digest('hex').slice(0, 16))
   await fsp.mkdir(stateDir, { recursive: true })
-  const statFile = dependencies.statFile ?? makeStatFile(projectRoot)
+  // 2026-12-17: tool/result 日志只保留渲染文本；旁听最终 tools/result，不修改会话事件。
+  const outcomes = new Map()
+  const outcomeKey = (sid,id) => JSON.stringify([sid,id])
+  ctx.on('tools/result', (exec,result) => {
+    const session = exec.agent?.session
+    if (!session?.id || !exec.callId || !['pwsh','bash'].includes(exec.name) || !session.header?.cwd || !withinRoot(projectRoot,session.header.cwd)) return
+    const v = result?.value
+    if (v?.kind !== 'foreground') return
+    const key = outcomeKey(session.id,exec.callId)
+    const valid = !outcomes.has(key) && !result.isError && !v.signal && !v.aborted && !v.timedOut && !v.sandbox?.runnerFailed && !v.sandbox?.denied && Number.isSafeInteger(v.exitCode)
+    outcomes.set(key,valid ? v.exitCode : null)
+    if (outcomes.size > 2048) outcomes.delete(outcomes.keys().next().value)
+  })
+  function withExits(sid,events) {
+    const calls = new Set(events.filter(e=>e.type==='tool/call' && ['pwsh','bash'].includes(e.data?.name)).map(e=>e.data.callId))
+    return events.map(e=>{
+      if(e.type!=='tool/result')return e
+      const d=e.data,id=d?.message?.source?.callId
+      if(!id || !calls.has(id))return e
+      const key=outcomeKey(sid,id)
+      if(!outcomes.has(key)) {
+        if(d.message.toolCallId!==id)return e
+        return {...e,data:{...d,meta:{...d.meta,nativeForegroundExit:null}}}
+      }
+      return {...e,data:{...d,meta:{...d.meta,nativeForegroundExit:outcomes.get(key)}}}
+    })
+  }
+  const frameworkRoot = typeof config.frameworkRoot === 'string' && path.isAbsolute(config.frameworkRoot) ? path.resolve(config.frameworkRoot) : null
+  const extraEvidenceRoots = Array.isArray(config.extraEvidenceRoots)
+    ? config.extraEvidenceRoots.filter(root => typeof root === 'string' && root !== '' && path.isAbsolute(root))
+    : []
+  const statFile = dependencies.statFile ?? makeStatFile(projectRoot, [
+    ...(frameworkRoot ? [frameworkRoot] : []),
+    ...extraEvidenceRoots,
+  ])
+  const notifyHost = typeof dependencies.notifyHost === 'function' ? dependencies.notifyHost : undefined
   const timeoutMs = Number.isFinite(config.timeoutMs) && config.timeoutMs > 0 ? config.timeoutMs : 900000
   const repairTools = Array.isArray(config.repairTools) && config.repairTools.length > 0 ? config.repairTools : [...REPAIR_TOOLS]
   const searchHints = Array.isArray(config.searchHints) ? config.searchHints.map(item => String(item ?? '')).filter(item => item !== '') : [...DEFAULT_SEARCH_HINTS]
@@ -307,7 +352,43 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       requireReadOnly: false,
     })
 
-  if (typeof ctx.on === 'function' && pool.entries instanceof Map) installRepairProjection(ctx, pool)
+  if (typeof ctx.on === 'function' && pool.entries instanceof Map) {
+    installRepairProjection(ctx, pool)
+    ctx.on('llm/stream', (options, next) => {
+      const sid = options?.sessionId
+      if (!sid) return next()
+      for (const [key, entry] of pool.entries) {
+        if (!key.startsWith('repair:') || entry.id !== sid || entry.child?.session?.id !== sid) continue
+        const controller = entry.controller
+        const active = () => pool.entries.get(key) === entry && entry.busy && !entry.retired &&
+          entry.controller === controller && controller && !controller.signal.aborted
+        if (!active()) break
+        const source = next()
+        return (async function* () {
+          // index 在单次流内标识内容块；后续增量可能省略调用 id。不同调用绝不拼接。
+          const runs = new Map()
+          for await (const part of source) {
+            if (part.type === 'block-start' || part.type === 'block-end') runs.delete(part.index)
+            if (part.type === 'tool-call-delta' && typeof part.argumentsDelta === 'string') {
+              const run = runs.get(part.index) ?? { id: undefined, count: 0 }
+              if (part.id && run.id !== part.id) { run.id = part.id; run.count = 0 }
+              for (const ch of part.argumentsDelta) {
+                run.count = ch === '\u200b' || ch === '\u200c' || ch === '\u200d' ? run.count + 1 : 0
+                if (run.count >= 256) {
+                  const error = new Error('FR_ZERO_WIDTH_RUN: 维修工具参数连续出现 256 个零宽字符，取消本轮，不执行未完成调用。')
+                  if (active()) controller.abort(error)
+                  throw error
+                }
+              }
+              runs.set(part.index, run)
+            }
+            yield part
+          }
+        })()
+      }
+      return next()
+    })
+  }
 
   const safeDiagnostic = async (kind, data = {}) => {
     try {
@@ -324,11 +405,41 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       throw frameworkError('FR_STATE_READ', `读不到案件 ${requestId}：${error?.message ?? error}`)
     }
   }
+  const alerted = new Set()
+  function escalation(record) {
+    if (record.status !== REPAIR_STATUS.BLOCKED) return null
+    const cause = (record.lastIssues ?? []).join(' ')
+    const reason = /3221225794|0xc0000142/i.test(cause) ? '维修子会话的本地测试进程启动异常（0xC0000142），请检查其运行环境，不能据此判定代码测试失败'
+      : /invalid justification|sandbox_permissions/.test(cause) ? '维修工具参数不兼容，修改或测试未完成'
+      : /controlled-entry|unsupported|热载|运行时变更|适配器/.test(cause) ? '运行中的插件缺少可用的受控更新入口'
+      : record.lastError ? '独立维修会话执行失败' : '未能取得修复和复试所需的有效证据'
+    const runtimeBlocked = reason === '运行中的插件缺少可用的受控更新入口'
+    const next = runtimeBlocked
+      ? '当前子会话只能维护源码和测试。需由宿主提供受控更新入口后再复试，换目录不能获得部署权限。'
+      : '主会话核对案件证据和阻碍；有新线索时沿用原案件续修，子会话交付后由主会话复试原操作。'
+    return { required:true, requestId:record.requestId, childId:record.childId ?? null,
+      nextAction:runtimeBlocked ? 'requires-controlled-deployment' : 'review-existing-case',
+      reason, message:`框架维修未恢复（${record.requestId}）：${reason}。${next}` }
+  }
   async function saveRecord(record) {
+    const notice = escalation(record)
+    if (notice) record.maintenance = notice
+    else delete record.maintenance
     const file = fileOf(record.requestId)
     const tmp = `${file}.tmp-${process.pid}-${Date.now()}`
     await fsp.writeFile(tmp, JSON.stringify(record, null, 2))
     try { await fsp.rename(tmp, file) } catch (error) { await fsp.rm(tmp, { force: true }).catch(() => {}); throw error }
+    if (record.status === REPAIR_STATUS.RECOVERED) alerted.delete(record.requestId)
+    if (!notice || disposed || alerted.has(record.requestId)) return
+    try {
+      const roots = Array.from(ctx.agents.roots()).filter(a=>a.session?.id===record.parentSessionId)
+      if (roots.length !== 1 || ctx.agents.get(roots[0].id) !== roots[0]) return
+      const parent = trustedParent(roots[0])
+      if (typeof parent.steer !== 'function') return
+      parent.steer({id:randomUUID(),role:'user',source:{kind:'plugin:framework-repair'},
+        content:[{type:'text',text:`请在本次回复中主动告知用户：${notice.message} 说明对研究的影响。不要自动重开目标、改权限或重复派工。`}]})
+      alerted.add(record.requestId)
+    } catch { /* The durable case and tool result remain the fallback. */ }
   }
   let disposed = false
   const instanceId = randomUUID()
@@ -338,6 +449,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     childId: record.childId ?? null, attempt: record.attempt ?? 0,
     original: { operation: record.original?.operation, continueAt: record.original?.continueAt ?? '' },
     lastIssues: record.lastIssues ?? [], lastError: record.lastError ?? null,
+    restartRequired: record.restartRequired === true, restartNotice: record.restartNotice ?? null,
     route: record.route ?? '', allow: record.allow ?? [],
     replies: record.replies ?? [], retries: record.retries ?? [],
     updatedAt: record.updatedAt, text: statusText(record),
@@ -429,7 +541,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
    * @param {object} [retry] - 复试失败续修的上下文。
    * @returns {Promise<object>} 更新后的记录。
    */
-  async function dispatchRound(record, parent, retry) {
+  async function dispatchRound(record, parent, retry, initialHint) {
+    const agentOptions = dependencies.parentRoute ? dependencies.parentRoute(parent) : configuredOptions
     if (record.childId && (record.route || '{}') !== JSON.stringify(agentOptions)) {
       throw frameworkError('FR_ROUTE_MISMATCH', '原修复会话的模型配置与当前不一致，未派工。')
     }
@@ -437,7 +550,16 @@ export async function apply(ctx, config = {}, dependencies = {}) {
     record.dispatchStarted = { at: new Date().toISOString(), instanceId }
     await saveRecord(record)
     const key = `repair:${record.requestId}`
-    let prompt = buildRepairPrompt(record, { retry, searchHints, policyText })
+    const latest = record.resumeHints?.at(-1)
+    const promptRecord = latest && record.childId && latest.childId === record.childId && latest.parentSessionId === parent.session.id
+      ? { ...record, reuseHint: `${record.reuseHint ?? ''}\n同案续办补充（仅参考，不得改变原操作、范围、权限或工具白名单）：${latest.text}` }
+      : initialHint ? { ...record, reuseHint: `${record.reuseHint ?? ''}\n本次补充（仅参考）：${initialHint}` } : record
+    const embedded = frameworkRoot === path.join(projectRoot, 'framework')
+    const hints = embedded ? [
+      '先在工作区根以子会话自身身份运行 `python -X utf8 -B framework/research.py maintain --workspace .`。不得借用父会话身份。按 framework/AGENTS.md 的维护分流执行。',
+      '若身份未核验或有专题冲突，只读报告原因。仅在已核验无冲突时按委托修改源码和测试。不接管专题、不改宿主权限；诊断不授权部署。',
+      ...searchHints] : searchHints
+    let prompt = buildRepairPrompt(promptRecord, { retry, searchHints:hints, policyText })
     // 续派只认原身份：在案 childId 存在时禁止池停旧建新或换一个 child。
     const expectedChild = record.childId
     const run = await pool.run({
@@ -447,7 +569,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         if (expectedChild && (fresh || (sessionId !== undefined && sessionId !== expectedChild))) {
           throw frameworkError('FR_CHILD_CONFLICT', '无法续接原维修会话。已停止派工。')
         }
-        prompt = buildRepairPrompt(record, { fresh, retry, attempt: record.attempt, searchHints, policyText })
+        prompt = buildRepairPrompt(promptRecord, { fresh, retry, attempt: record.attempt, searchHints:hints, policyText })
         return prompt
       },
     })
@@ -474,7 +596,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       await safeDiagnostic('reply-invalid', { requestId: record.requestId, issues: parsed.issues })
       return next
     }
-    const evaluation = evaluateReply({ reply: parsed.reply, events: run.events ?? [], statFile })
+    const evaluation = evaluateReply({ reply: parsed.reply, events: withExits(run.sessionId, run.events ?? []), statFile })
     const next = reduceReply(record, evaluation)
     // 本轮事件边界：⛔ 只核本次派工之后的事件（run.events 已是本轮切片），不复用上一轮成功测试。
     if (next.status === REPAIR_STATUS.READY) {
@@ -491,6 +613,22 @@ export async function apply(ctx, config = {}, dependencies = {}) {
           Object.assign(next.replies.at(-1), { status: next.status, issues: next.lastIssues })
         }
       }
+    }
+    if (next.status === REPAIR_STATUS.READY && next.restartRequired === true && next.restartNotice?.attempt !== next.attempt) {
+      let notice
+      if (notifyHost) {
+        const text = `【框架维修】案件 ${next.requestId} 的修复已就绪，但需要重启 DSH 宿主才能生效。重启后请回到原会话继续：${next.original?.continueAt || '重试原操作'}。无需另开维护会话。范围：${next.scope}`
+        try {
+          const result = await notifyHost(parent, text)
+          notice = { ok: result?.ok === true, messageId: typeof result?.messageId === 'string' ? result.messageId : '', reason: result?.ok === true ? '' : String(result?.reason ?? 'notify failed') }
+        } catch (error) {
+          notice = { ok: false, messageId: '', reason: String(error?.message ?? error) }
+        }
+      } else {
+        notice = { ok: false, messageId: '', reason: 'notifyHost unavailable' }
+      }
+      next.restartNotice = { at: new Date().toISOString(), attempt: next.attempt, ...notice }
+      await safeDiagnostic('restart-notice', { requestId: next.requestId, attempt: next.attempt, ok: next.restartNotice.ok, reason: next.restartNotice.reason })
     }
     await saveRecord(next)
     await safeDiagnostic('reply-evaluated', {
@@ -553,9 +691,25 @@ export async function apply(ctx, config = {}, dependencies = {}) {
         }
         return await withLock(requestId, async () => {
           try {
+            const hint = request.reuseHint?.trim()
+            const newHint = hint && hint !== existing.reuseHint?.trim() && !existing.resumeHints?.some(item => item.text === hint) && !existing.preDispatchHints?.includes(hint)
+            // 只比较线索文本，不把它当成授权或复试证据。真实复试失败仍走 retryResult。
+            if (existing.status === REPAIR_STATUS.BLOCKED && !newHint) {
+              return { ok: false, code: 'FR_NO_NEW_HINT', dedupe: 'blocked', ...publicView(existing) }
+            }
+            if (newHint && existing.childId) {
+              existing.resumeHints = [...(existing.resumeHints ?? []), {
+                text: hint, at: new Date().toISOString(), parentSessionId: existing.parentSessionId,
+                childId: existing.childId, attempt: (existing.attempt ?? 0) + 1,
+              }]
+            }
+            // 未建立 child 时只传本次输入，不能把无归属的旧提示带给后续会话。
+            if (newHint && !existing.childId && existing.status === REPAIR_STATUS.BLOCKED) {
+              existing.preDispatchHints = [...(existing.preDispatchHints ?? []), hint]
+            }
             const next = await dispatchRound(existing, agent, existing.status === REPAIR_STATUS.RETRY_FAILED
               ? { operation: existing.original?.operation, output: existing.lastIssues?.join('；') ?? '' }
-              : undefined)
+              : undefined, !existing.childId && newHint ? hint : undefined)
             return { ok: true, dedupe: 'resumed', ...publicView(next) }
           } catch (error) {
             const failed = dispatchFailure(existing, error, '续接/派工')
@@ -667,7 +821,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       const all = session?.ownEvents?.() ?? session?.snapshotEvents?.() ?? []
       // ⛔ 只认 ready 之后发生的工具结果：不让原操作的历史成功记录证明本轮恢复。
       const ordered = orderedHistory(all)
-      const events = knownBoundary && ordered ? eventsAfterSeq(all, cursor) : []
+      const events = knownBoundary && ordered ? withExits(session.id, eventsAfterSeq(all, cursor)) : []
       const next = reduceRetry(record, { outcome, operation, output, evidence, events })
       await saveRecord(next)
       await safeDiagnostic('retry-recorded', {
@@ -696,6 +850,10 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       }
       return { ok: true, ...publicView(next), verdict: next.retryVerdict, reason: next.reason }
     },
+    async maintenance(parent) {
+      const {cases} = await api.list({parent:trustedParent(parent)})
+      return cases.filter(c=>/^fr-[a-f0-9]{12}$/.test(c.requestId)).map(escalation).filter(Boolean)
+    },
     /** 列出本会话的案件（不含提示词全文）。 */
     async list({ parent, status: wanted } = {}) {
       const agent = parent === undefined ? undefined : trustedParent(parent)
@@ -717,16 +875,16 @@ export async function apply(ctx, config = {}, dependencies = {}) {
 
   // ── 模型工具：根会话入口（子会话/其它会话一律拒绝，⛔ 不新增独立高风险入口） ──
   const defineTool = dependencies.defineTool ?? (await loadTools(profileDir)).defineTool
-  const events = ['submit', 'status', 'retry_result']
+  const events = ['submit', 'status', 'retry_result', 'inspect']
   const registerTool = dependencies.registerTool ?? (tool => ctx.tools.register(tool))
   const disposeTool = registerTool(defineTool({
     name: TOOL,
-    description: '框架遇阻后的可执行修复闭环：派一个真实独立子会话先搜仓库代码/工具/文档，复用优先，缺实现才改，跑测试并结构化回传。'
-      + ' submit=提交原操作+错误+范围（同问题自动复用同一修复子会话）；status=查状态；retry_result=主 agent 用原失败操作复试后登记结果。'
-      + ' 测试通过且证据核验后状态只到 ready-for-parent-retry（⛔ 不等于恢复）；只有 retry_result 带真实工具结果证据且原操作逐字匹配才 recovered。'
-      + ' 失败/缺证据一律如实报，不虚报成功；不改 profile、不动专题、不连远端。',
+    description: '框架故障先用 status 查已有案件。新案用 submit 提交原操作、错误原文和范围。独立子会话按证据做最小排查，优先复用已有实现，做针对性测试。'
+      + ' blocked 时停止。只有可核查的新依据才用 submit 的 reuse_hint 续原案。重复线索不触发续接。'
+      + ' 只有 ready-for-parent-retry 且授权、加载和安全条件满足，主 agent 才复试一次。用 retry_result 登记成功或失败。只有原操作逐字匹配、真实配对工具结果证明成功才 recovered。'
+      + ' inspect=检查宿主和本会话待维护案件。收到 maintenance.required 或缺少受控部署入口，必须当轮告知用户故障影响、案件号和实际阻碍；主会话负责委派和复试，不要求用户手动换目录。不能直接改 profile、动专题或连远端。',
     parameters: {
-      action: { type: 'string', enum: events, required: true, description: 'submit / status / retry_result。' },
+      action: { type: 'string', enum: events, required: true, description: 'submit / status / retry_result / inspect。' },
       request_id: { type: 'string', description: '案件 id（submit 可省略，返回里给出；status/retry_result 必填）。' },
       scope: { type: 'string', description: 'submit 必填：这次修复属于哪个框架/插件/工具范围。' },
       capability: { type: 'string', description: '缺口能力（如 eval_launch / framework-defect），用于缺口出口接线。' },
@@ -735,7 +893,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       continue_at: { type: 'string', description: '原操作继续位置（命令/步骤）。' },
       version: { type: 'string', description: '运行版本（release/插件版本）。' },
       environment: { type: 'string', description: '环境信息（可选）。' },
-      reuse_hint: { type: 'string', description: '已知可复用实现提示（可选）。' },
+      reuse_hint: { type: 'string', description: '首次可填复用提示。blocked 续办须补充新的可核查线索，如预期与实际差异。' },
       problem_key: { type: 'string', description: '可选显式去重键；同 key 不同原操作会被拒绝合并。' },
       outcome: { type: 'string', enum: ['succeeded', 'failed'], description: 'retry_result 必填：主 agent 复试结果。' },
       operation: { type: 'string', description: 'retry_result 必填：实际复试用的原操作（必须与 submit 的原操作逐字相等）。' },
@@ -758,7 +916,12 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       if (disposed) throw frameworkError('FR_DISPOSED', '插件已释放，修复闭环不可用。')
       const action = args?.action
       let result
-      if (action === 'submit') {
+      if (action === 'inspect') {
+        trustedParent(agent)
+        const host = await dependencies.inspectHost?.(agent) ?? {ok:false,reason:'no-host-inspector'}
+        const deployment = ctx.get?.('workspaceReleaseStatus',false)?.inspect?.(projectRoot) ?? {attached:false,authorized:false}
+        result = { ok:true, host, runtimeMutation:false, deployment, maintenance:await api.maintenance(agent) }
+      } else if (action === 'submit') {
         result = await api.submit({
           parent: agent,
           input: {
@@ -777,6 +940,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
       } else {
         throw frameworkError('FR_INPUT', `未知 action：${String(action)}（只接受 ${events.join(' / ')}）。`)
       }
+      const notice = escalation(result)
+      if (notice) result = {...result, maintenance:notice, recovered:false, text:`${notice.message}\n${result.text ?? ''}`}
       return JSON.stringify({ tool: TOOL, version: VERSION, ...result })
     },
   }))

@@ -1,8 +1,8 @@
 # GENERATED-BY: maintenance CLI black-box acceptance
-# LAST-EDIT: 2026-12-16（补充插件开关字节不变、本地 Git 元数据、缺失布局标记与 sqlite 旁文件拒绝 apply）
+# LAST-EDIT: 2026-12-24 include docs fixture; previously: 2026-12-16（补充插件开关字节不变、本地 Git 元数据、缺失布局标记与 sqlite 旁文件拒绝 apply）
 # PURPOSE: 黑盒验收 research.py version/update/rollback：只读预览、受管规则升级、最近一次回滚与安全边界。
 # ORIGIN: 用户要求的统一维护接口与 tools/upgrade_workspace 的受管规则边界。
-# CUMULATIVE-DELTA: 首版。仅用 subprocess 调真实 CLI；临时合成工作区；无网络；Windows/Linux 通用。
+# CUMULATIVE-DELTA: copy all linked docs in test framework; previously: 首版。仅用 subprocess 调真实 CLI；临时合成工作区；无网络；Windows/Linux 通用。
 #   2026-12-16 增补有效 plugin-switches.json 在 update/rollback 前后字节一致的断言；
 #   新增临时真实本地 Git 仓库（无网络、显式本地身份）校验 framework_git 的 commit/branch/dirty
 #   及非 Git 子目录不误识别父仓；新增缺失布局标记、sqlite 旁文件拒绝 --apply 且零写入测试。
@@ -255,7 +255,7 @@ class MaintenanceCliTests(unittest.TestCase):
     def copy_framework(self, other):
         other = Path(other)
         ignore = shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo')
-        for part in ('kernel', 'profiles', 'project', 'tools'):
+        for part in ('kernel', 'profiles', 'project', 'tools', 'docs'):
             shutil.copytree(REPO / part, other / part, ignore=ignore)
         shutil.copy2(RESEARCH, other / 'research.py')
         return other

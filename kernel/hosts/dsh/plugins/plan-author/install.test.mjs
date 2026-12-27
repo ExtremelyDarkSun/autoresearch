@@ -1,10 +1,10 @@
 // GENERATED-BY: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 16:20 +08:00）
-// LAST-EDIT: 首版。只测 `--upgrade` 的导出逻辑（定点替换 / CAS / 归档 / 回读核验），用**临时 profile 夹具**，
+// LAST-EDIT: 2026-12-24 author feedback modules; previously: 首版。只测 `--upgrade` 的导出逻辑（定点替换 / CAS / 归档 / 回读核验），用**临时 profile 夹具**，
 //   ⛔ 不碰真实 profile、不写真实 releases、不重启宿主。
 // PURPOSE: 离线验证安装器升级路线：唯一入口才升级、多入口/无入口拒绝、无关配置逐字节保留、
 //          并发修改拒绝、改前字节归档、记录与 loaded 查验（未更新不冒充生效）。
 // ORIGIN: install/dsh-plan-author/install.mjs 的 `upgrade` / `planUpgrade` / `entryIdsOf` / `findEntry` / `inspectLoaded`。
-// CUMULATIVE-DELTA: 首版 8 例。
+// CUMULATIVE-DELTA: include feedback, ledger and topic-store. Previously: 首版 8 例。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -33,7 +33,7 @@ async function fixture({ entries = 1, unrelated = true, entryPath = 'C:/Program 
   await fs.mkdir(pluginDir, { recursive: true });
   await fs.mkdir(outDir, { recursive: true });
   // 续接池现在取**同目录** continuable.mjs，所以夹具目录里也必须有它（否则 release 哈希口径不成立）。
-  for (const [name, text] of [['continuable.mjs', 'export const pool = 1;\n'], ['prompt.mjs', 'export const prompt = 1;\n'], ['result.mjs', 'export const result = 1;\n'], ['index.mjs', 'export default 1;\n']]) {
+  for (const [name, text] of [['ledger.mjs',''],['feedback.mjs',''],['topic-store.mjs',''],['continuable.mjs', 'export const pool = 1;\n'], ['prompt.mjs', 'export const prompt = 1;\n'], ['result.mjs', 'export const result = 1;\n'], ['index.mjs', 'export default 1;\n']]) {
     await fs.writeFile(path.join(pluginDir, name), `${text}// ${Math.random()}\n`);
   }
   const parts = ['# 用户自己的配置（不得被改动）\n- id: some-stable-plugin\n  name: \'C:/x/stable.mjs\'\n  config:\n    enabled: true\n'];

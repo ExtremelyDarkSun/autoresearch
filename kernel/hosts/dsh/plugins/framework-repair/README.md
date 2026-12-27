@@ -64,6 +64,7 @@ export async function apply(ctx, config = {}, dependencies = {})
 |---|---|---|---|
 | `enabled` | 想启用时必填 | 关闭 | **只认布尔 `true`**；省略 / `false` / `"true"` 都不注册服务与工具 |
 | `projectRoot` | 是（启用时） | — | 绝对路径。工具只在这个根内可用，越界 `FR_SCOPE` |
+| `extraEvidenceRoots` | 否 | `[]` | 额外允许的文件证据根（绝对路径数组，如 DSH 源码根与安装资源根）。用于维修子会话修改 DSH 核心/安装包后仍能核验 `changes` / `sources`；不放过根外路径 |
 | `profileDir` | 否 | 由 `profileContext.patchPath` → `DSH_PROFILE_DIR` 推导 | 解析 `@deepseek-ai/dsh-tools` 与续接 SDK 用 |
 | `stateDir` | 否 | `<profileDir>/.plugin-manager/state/framework-repair/<项目根哈希>` | 案件 JSON 与 `events.jsonl` |
 | `repairSandboxMode` | 否 | `workspace-write` | 只接受该值或 `danger-full-access`（后者必须部署方另行核定） |
@@ -133,10 +134,11 @@ export async function apply(ctx, config = {}, dependencies = {})
 ## 6. scope 与 policy（本插件的硬边界）
 
 - **只允许根会话**调用 `framework_repair`：`header.origin === 'subagent'` 或 `delegationDepth > 0` ⇒ `FR_SCOPE`。
-- **工作目录必须在 `projectRoot` 内**，否则 `FR_SCOPE`；案件里的文件证据只按相对路径解析，绝对路径 / 逃出根 / 非文件一律不认。
+- **工作目录必须在 `projectRoot` 内**，否则 `FR_SCOPE`；案件里的文件证据解析到 `projectRoot`，并接受显式配置的 `frameworkRoot` / `extraEvidenceRoots` 内的绝对路径；逃出所有允许根或非文件一律不认。
 - `parent` 必须是本进程注册表里的**精确活 agent**，不接受 id 字符串冒充。
 - ⛔ 不改 profile、不动专题与研究文档、不改框架契约、不连远端、不开机、不跑训练/评测、不提交代码。
 - ⛔ 不自动重试、不自动 verify、不自动扩大权限或费用：派工失败/超时只记 `blocked` 与新证据，等主负责人决定。
+- 修复回传 `restartRequired: true` 且 ready 后，插件调用注入的 `notifyHost(parent, text)` 通知观察者（workspace-host 接观察者的 `notifyText`，通过既有飞书通道发送单向文本），结果写入 `restartRequired` / `restartNotice`；插件仍不重启宿主，由用户重启后用原操作复试。
 - 状态文件与 `events.jsonl` 落在 `stateDir`（默认在 profile 的 `.plugin-manager` 下），**不进仓库**。
 
 ## 7. 证据核验口径（core.mjs）

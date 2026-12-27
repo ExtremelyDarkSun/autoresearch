@@ -1,5 +1,14 @@
 // GENERATED-BY: session-d235e57c (2026-11-21)
-// CUMULATIVE-DELTA: 2026-12-02（framework_repair 本批，仅此一处）：`createContinuationPool` 新增显式
+// CUMULATIVE-DELTA: 2026-12-10（framework-defect 补强，仅此一处）：`run()` 的空回答结果多带 `emptyReason`
+//   （`reasoning-only` / `no-assistant-text`），只做**归因**，不改 stopReason 判据、不改权限核验、不改 max-tokens 路径，
+//   ⛔ 也不把 reasoning 块当最终回答（正文仍然只认 text 块）。回归见 `empty-output.test.mjs` 与
+//   `entry-real-pool.test.mjs` 的空回答用例。
+// CUMULATIVE-DELTA-PREV: 2026-12-09（framework-defect 修复，仅此一处）：`run()` 不再把「子会话正常结束但没有文本最终回答」
+//   当调用失败抛错 —— 旧行为 `throw new Error('子会话没有本轮最终回答。')` 会让调用方整轮失败（失败计数 + 派维修 + 飞书），
+//   并在 catch 里 retire 掉该 child（等于换人）。现在返回正常结果并带 `empty:true`（`output:''`），身份与预算照记，
+//   由调用方决定重问或本轮无指令。⛔ 不改 stopReason 判据、⛔ 不改 max-tokens（仍走 error.output）、⛔ 不放宽权限核验、
+//   ⛔ 不改 park/restore/dispose/pendingStops 语义。
+// CUMULATIVE-DELTA-PREV: 2026-12-02（framework_repair 本批，仅此一处）：`createContinuationPool` 新增显式
 //   `sandboxMode`（默认 'read-only'）、`requireReadOnly`（默认 true）与可选 `resolveAllow(agent)`。
 //   另修「冷恢复事件游标」：restore 时 child 未物化，原 `from=0` 会把恢复出的完整旧历史算进本轮证据；
 //   现在 run 在物化前标 awaitingBaseline，由 agent/created（首队列释放之前）落 roundBaseline，再切当轮事件。
@@ -550,9 +559,20 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
       const current=events.slice(from);
       const end=sdk.agent.foldConsumedWork(current).end;
       const reason=end?.data?.reason?.kind;
-      const output=text(sdk.subagent.finalAssistantOutput(current));
+      const blocks=sdk.subagent.finalAssistantOutput(current);
+      const output=text(blocks);
       if(reason!=='completed')throw Object.assign(new Error(`子会话未完成：${reason??'没有本轮结束记录'}`),{stopReason:reason,output});
-      if(!output.trim())throw new Error('子会话没有本轮最终回答。');
+      // 2026-12-09（framework-defect 修复）：本轮**正常结束**但子会话没有可读的文本最终回答，不再当「调用失败」抛错。
+      // 旧行为：throw new Error('子会话没有本轮最终回答。') ⇒ 整轮观察被判成框架故障（失败计数 + 派维修 + 飞书），
+      // 且 catch 里 retire 掉这个观察者 child（换人、丢身份与预算连续性）。child 既没崩也没停不掉，只是这一轮没产出文本。
+      // 现在如实把「空输出」当数据交给调用方：output:'' + empty:true，身份保留、轮次/历史预算照记，
+      // 由调用方决定重问还是本轮无指令。⛔ 不改 stopReason 判据、⛔ 不改 max-tokens 路径、⛔ 不放宽权限核验。
+      const empty=!output.trim();
+      // 2026-12-10（framework-defect 补强）：空回答要说清「为什么空」，否则调用方只能盲目重问。
+      // 这里只做**归因**（不改 stopReason 判据、不改权限核验、不改 max-tokens 路径，⛔ 不把 reasoning 当回答）：
+      //   reasoning-only    = 本轮窗口里有 reasoning 块，但没有任何 text 块；
+      //   no-assistant-text = 连 assistant 文本块都没有（例如只有结束记录）。
+      const emptyReason=empty?(Array.isArray(blocks)&&blocks.some(block=>block?.type==='reasoning')?'reasoning-only':'no-assistant-text'):undefined;
       const security=entry.security;if(!security||!Array.isArray(entry.modelTools))throw new Error('本轮缺少权限或模型工具schema核验。');
       security.tools=entry.modelTools;
       // 2026-12-07（§15.10 持久 hold）：strict 的轮到发送前已预留，成功只沿用这一轮，不双计。
@@ -560,7 +580,7 @@ export async function createContinuationPool(ctx,{profileDir,sdk:providedSdk,all
       delete entry.held;delete entry.heldAt;
       // 历史预算同样不回退：至少保留预留值；已知真实 events 更大时用真实值，不重复扣。
       entry.historyChars=Math.max(entry.historyChars,chars(events));
-      return {sessionId:entry.id,output,stopReason:'completed',events:current,session:child.session,fresh,turn:entry.turns,...security};
+      return {sessionId:entry.id,output,empty,emptyReason,stopReason:'completed',events:current,session:child.session,fresh,turn:entry.turns,...security};
     }catch(error){
       const wasAborted=controller.signal.aborted;
       // 2026-11-27（复核 C2）：暂停/解除 armed 先 abort 再 park ⇒ 挂起请求已记在 entry 上。这条路径**不 retire**，

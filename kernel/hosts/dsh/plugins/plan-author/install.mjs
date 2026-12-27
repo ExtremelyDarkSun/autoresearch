@@ -1,7 +1,7 @@
 // PORTING: 上游 plan-author 安装器移植件。差异：续接池固定取**同目录** continuable.mjs（上游取另一个插件目录）；
 //   安装记录默认目录改成可参数化（PLAN_AUTHOR_OUT 或系统临时目录），不默认写进源码树。
 // GENERATED-BY: 上游生成会话（身份已脱敏） (DSH agent, 2026-11-28)
-// LAST-EDIT: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 16:20 +08:00）。
+// LAST-EDIT: 2026-12-24 author feedback modules; previously: 实现子会话（父 上游维护会话（身份已脱敏），2026-11-28 16:20 +08:00）。
 //   新增 `--upgrade`：只替换 profile 里**唯一一条** plan-author 生产项的 name 行（保留其它全部字节），
 //   CAS 当前原件哈希防并发、归档改前实际字节 + 安装记录、写后回读核验「入口唯一 / 无关字节零改动 / 无 probe」；
 //   并把可测逻辑导出（entryIdsOf / findEntry / planUpgrade / upgrade / inspectLoaded），主流程只在直接运行时跑。
@@ -10,7 +10,7 @@
 //          固定 release（含**同目录** continuable.mjs 的字节）+ 改前字节归档 + 安装记录。
 //          默认只预览，--apply 才写配置；不重启宿主、不改模型路由、不动其它插件项。
 // ORIGIN: 上游另一插件的安装器（未随本移植携带）的 profile 修改方式（备份实际字节、拒绝覆盖并发配置、可回滚）。
-// CUMULATIVE-DELTA: 本版加 --upgrade（定点替换 + CAS + 回读核验）与导出式可测结构；初版发布平面；上一版加 --probe。
+// CUMULATIVE-DELTA: include feedback, ledger and topic-store. Previously: 本版加 --upgrade（定点替换 + CAS + 回读核验）与导出式可测结构；初版发布平面；上一版加 --probe。
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -213,10 +213,10 @@ export async function upgrade({
   }
   const oldId = ids[0];
   const found = findEntry(text, oldId);
-  // release 口径与普通安装一致：pool 字节 + 三个模块字节的内容哈希（pool 取同目录固定副本）。
+  // release 口径与普通安装一致：pool 字节 + 各模块字节的内容哈希（pool 取同目录固定副本）。
   const poolSource = poolPath;
   const poolBytes = await fs.readFile(poolSource);
-  const modules = ['prompt.mjs', 'result.mjs', 'index.mjs'];
+  const modules = ['prompt.mjs', 'result.mjs', 'index.mjs', 'feedback.mjs', 'ledger.mjs', 'topic-store.mjs'];
   const moduleBytes = await Promise.all(modules.map(name => fs.readFile(path.join(pluginDir, name))));
   const releaseHash = digest(Buffer.concat([poolBytes, ...moduleBytes]));
   const newId = `plan-author-${releaseHash.slice(0, 12)}`;
@@ -395,7 +395,7 @@ async function main() {
   // 固定续接池字节：取**同目录** continuable.mjs（随本插件交付的副本），部署后不依赖别的插件目录。
   const poolSource = poolPath;
   const poolBytes = await fs.readFile(poolSource);
-  const modules = ['prompt.mjs', 'result.mjs', 'index.mjs'];
+  const modules = ['prompt.mjs', 'result.mjs', 'index.mjs', 'feedback.mjs', 'ledger.mjs', 'topic-store.mjs'];
   const moduleBytes = await Promise.all(modules.map(name => fs.readFile(path.join(here, name))));
   const releaseHash = digest(Buffer.concat([poolBytes, ...moduleBytes]));
   const release = path.join(here, 'releases', releaseHash);

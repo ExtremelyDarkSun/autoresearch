@@ -461,6 +461,29 @@ test('写面｜scribe 只有本专题 STATUS.md 一个可写目标：5 个工具
   assert.equal(host.writes.filter(item => item.denied).length, 0, '正常路径不该有被拒的写')
 })
 
+test('写面｜任务提示给出绑定页面的真实绝对路径；scribe 写错路径被拒时拒绝文案回指同一路径', async () => {
+  const project = await makeProject()
+  const pageAbs = await fs.realpath(path.join(project.root, project.pagePath))
+  const before = await fs.readFile(pageAbs, 'utf8')
+  // 复现线上：scribe 把中文目录名 AutoDL实验 误写成 AutoDLExperiment，随后已改对页面；被拒的写调用仍须留诊断且不发布。
+  const typoPath = path.join(project.root, 'AutoDLExperiment', '实验分析', 'topics', project.topic, 'STATUS.md')
+  const host = await makeHost(project, { scripts: [{ reads: [project.evidence], page: before.replace('装置已通', '装置已通（轮1）'),
+    writes: [{ tool: 'edit', path: () => typoPath, text: '不会执行\n' }],
+    edits: [{ action: 'compress', location: '§2', reason: 'r', infoLoss: '不丢' }] }] })
+  let error
+  try { await host.submit(baseArgs(project)) } catch (issue) { error = issue }
+  assert.match(String(error?.message), /scribe 越界写/, '被拒写调用仍按写面审计判本轮不发布')
+  const child = host.children.get(host.starts[0].childId)
+  const prompt = child.session.events.find(event => event.type === 'user/message').data.message.content[0].text
+  assert.ok(prompt.includes(`file_path 必须逐字原样使用此真实绝对路径：${pageAbs}`), 'scribe 任务必须直接给出绑定页面的真实绝对路径')
+  assert.match(prompt, /不要自己拼写、翻译或改写路径中的任何目录名/)
+  const denied = host.writes.find(item => item.denied)
+  assert.ok(denied, '错路径必须在执行前被拒')
+  assert.ok(denied.denial.includes(pageAbs), '拒绝文案必须回指绑定页面的真实绝对路径')
+  assert.match(denied.denial, /请逐字原样使用该路径/)
+  await assert.rejects(() => fs.stat(typoPath), '拼错的目标不得被创建')
+})
+
 test('写面｜跨专题 STATUS、研究代码、同 topic 的 TOPIC/EVIDENCE、嵌套子目录全部在执行前被拒且字节不变', async () => {
   const project = await makeProject()
   const before = await fs.readFile(path.join(project.root, project.pagePath), 'utf8')

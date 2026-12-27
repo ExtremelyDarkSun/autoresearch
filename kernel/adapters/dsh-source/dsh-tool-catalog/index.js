@@ -117,7 +117,7 @@ const SYSTEM_PROMPT = [
   '规则正文在 AutoDL实验/框架/TOOL_CATALOG.md；本插件只做强制与提示，冲突时以那份为准。',
 ].join('\n')
 
-export function apply(ctx, config = {}, { catalog } = {}) {
+export function apply(ctx, config = {}, { catalog, acceptsRoot, canRegister, canScaffold } = {}) {
   if (config.enabled === false) return
   if (typeof config.projectRoot !== 'string' || !path.isAbsolute(config.projectRoot)) {
     throw new Error('tool-catalog 必须配置项目根绝对路径。')
@@ -216,6 +216,7 @@ export function apply(ctx, config = {}, { catalog } = {}) {
     if (!id || states.has(id)) return
     const header = agent?.session?.header
     if (!insideProject(root, header?.cwd)) return
+    if (acceptsRoot && ctx.agents.roots().includes(agent) && !acceptsRoot(agent)) return
     const state = { agent, id, isRoot: false, denied: 0, deniedClasses: {}, unknown: 0, controlled: 0, reminded: false }
     states.set(id, state)
     try {
@@ -308,7 +309,8 @@ export function apply(ctx, config = {}, { catalog } = {}) {
 
         // 工具：保存旧 definition，注册失败时尽量还原；失败只记一笔，绝不中断 inject 回调。
         const registerTool = (kind, definition) => {
-          if (!defineTool) return
+          
+          if (!defineTool || (kind==='scaffoldTool' && canRegister && !canRegister(agent))) return
           const slot = slotFor(id)
           const old = slot[kind]
           const oldDefinition = slot[`${kind}Definition`]
@@ -381,6 +383,7 @@ export function apply(ctx, config = {}, { catalog } = {}) {
           output: { schema: { type: 'string' }, render: (_a, value) => [{ type: 'text', text: value }] },
           async execute(args, exec) {
             requireOwner(exec, 'scaffoldTool')
+            if (canScaffold && !canScaffold(agent)) throw new Error('catalog: current topic owner required')
             const id = String(args.id ?? '').trim()
             const capability = String(args.capability ?? '').trim()
             const purpose = String(args.purpose ?? '').trim()
@@ -523,6 +526,9 @@ export function apply(ctx, config = {}, { catalog } = {}) {
   ctx.on('agent/turn-stopping', async ({ agent, signal }) => {
     const state = states.get(agent?.session?.id)
     try {
+      // 2026-12-21（用户本地要求）：轮末回执提醒默认仍开，配置 turnReminder:false 时不再往会话推这条消息。
+      // 只关这条通知：命令守卫、拒绝文案与 unknown 台账照旧，判定权限没有任何放宽。
+      if (config.turnReminder === false) return
       if (!state || !state.isRoot || signal?.aborted) return
       if (state.reminded) return
       const text = turnReminderText({ denied: state.denied, unknown: state.unknown, controlled: state.controlled, deniedClasses: state.deniedClasses })
@@ -644,9 +650,10 @@ export function apply(ctx, config = {}, { catalog } = {}) {
     if (!await boot || disposed || !defineToolRef) throw new Error('catalog unavailable')
     for (const agent of ctx.agents.list()) {
       if (!insideProject(root, agent?.session?.header?.cwd)) continue
+      if (acceptsRoot && ctx.agents.roots().includes(agent) && !acceptsRoot(agent)) continue
       const state = states.get(agent.session.id)
       await state?.fiber?.await?.()
-      const required = ctx.agents.roots().includes(agent) ? ['guard','gapTool','scaffoldTool'] : ['guard']
+      const required = ctx.agents.roots().includes(agent) ? (canRegister && !canRegister(agent) ? ['guard','gapTool'] : ['guard','gapTool','scaffoldTool']) : ['guard']
       if (state?.agent !== agent || !required.every(k => typeof state.owned?.get(k) === 'function' && state.owned.get(k) === slotOf(state.id)?.[k])) throw new Error('catalog registration incomplete')
     }
   }

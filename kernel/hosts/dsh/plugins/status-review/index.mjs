@@ -18,7 +18,8 @@
 // ⛔ 未验证：本文件只在隔离假宿主上验过；真实 Host 加载、真实模型 scribe 与授权 ws 一律另验。
 // GENERATED-BY: session-<UUID> (DSH agent, 2026-11-20 17:03 +08:00)
 // FINAL-DELTA: session-2a86b77b 主会话 (2026-11-22 00:19 +08:00)：主会话系统提示与加载标记同步 24KiB 页长上限及一次性整理口径。
-// LAST-EDIT: 2026-12-15 增加可选动态门 isPluginEnabled(id, agentOrSessionId)（仅从第三参数依赖注入）：
+// LAST-EDIT: DSH agent（2026-12-24 +08:00）。scribe 任务提示给出绑定页面的真实绝对路径并要求逐字使用（见 core.mjs reviewPrompt）；写面拒绝文案回指同一真实路径；REVIEW_TOOL_REVISION 换版以解冻旧失败缓存。此前：
+// PREVIOUS-LAST-EDIT: 2026-12-16 独立派工跟随父请求。此前： 2026-12-15 增加可选动态门 isPluginEnabled(id, agentOrSessionId)（仅从第三参数依赖注入）：
 //   停用时 submit_topic_report 明确拒绝、prompt/催审/关注核对停止，但 stream/present/写面绑定与 TopicOperation 安全守卫继续挂载；
 //   发布前改用 bindingAlive() 复检门、绑定、代际；轮末关注核对的每个异步回调返回后再次复检动态门，停用后不投递迟到提示。未注入时行为与原版一致。
 // PREVIOUS-LAST-EDIT: 2026-12-13 显式 databasePath + pythonExecutable 接入便携权威库；每次只读查询，不缓存任期。
@@ -44,7 +45,7 @@
 // PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 11:05 +08:00）。绑定隔离与增量审阅修复。
 // PURPOSE: DSH项目限定的报告提交工具，自动审阅并直接精简现状页（可写面只有这一份页面），发布前过滤未审页面链接。
 // ORIGIN: none
-// CUMULATIVE-DELTA: 2026-11-29（事件式提交与去重）：用户批准「默认继续研究不默认发报告」——① 系统提示与工具描述改成事件式（重要结果、结论/方向/解释边界改变、实验实际启动/阶段完成/停跑/替代/结束、真人目标/判据/资源边界改变才提交；普通排错、读日志、轮数、等待、措辞不单独报，同阶段合并）；② 轮末正文变化最多一次软提示，要求先判断实质变化、无实变继续工作并沿用旧快照；③ 完全相同已通过请求返回原回执与链接，不派 scribe、不新建 UUID 快照（复用前核来源字节、快照字节、代际与取消；热重载后用持久回执匹配，见 core.matchPublishedReceipt）；④ 相同失败输入返回原失败，不因摘要措辞、force_full 或减少证据绕过，证据/规则/页面正文实际修复或工具修复版本变化才允许再审；⑤ present/stream 拒绝文案不再催重交。⛔ 未审正文仍禁止发布、stream 与 present 拦截、真实 read 核验、四类阻断与安全停机不等待审阅全部保留。 此前：2026-11-29（增量并入整页）：用户裁定主agent只提供本轮新增研究事实、实际设置、结果、科学判断、下一步及证据，scribe 负责把增量并入现状/实验/结论/下一步各节并维护整页一致性；减字只删同事实重复、流程与编辑说明及长句，不设行数/字数门槛。实现：工具描述与系统提示改口径（summary=科学判断增量、evidence_paths=事实来源、不必先手改整页），加载标记加 scribeIncrementPolicy；固定规则与 delta 提示的并入要求见 core.mjs。⛔ 写面仍只有 STATUS.md、edits 必填、目录比对、四类阻断、真实 read 核验与快照不可覆盖均未放宽。 此前：2026-11-29（scribe 可写精简，用户逐字「scribe应该从只读变成可写，写的目标是精简status.md的表达」「验收不用验收，scribe自己改完就好」「改完不用申了，可以又改又发」「改动要留痕」）：池工具面加 write/edit、沙箱改 workspace-write；执行后读回页面，若被改则①比对专题目录，STATUS.md 以外有改动即拒发布②无 edits 留痕即拒发布③用改后字节发布并记 before/after 与行级增删；回执新增 reviewedStatusSha256 / edits；工具返回与诊断都报改动；作者验收环节取消。⛔ 未放宽四类阻断、证据逐行核验与快照不可覆盖。 此前：2026-11-28：关注检查改 sticky 固定身份，预算只提示；与报告审阅分池，零工具及停止隔离保持。此前：2026-11-27：催审（`agent/turn-stopping`）读现状页改用 `STATUS_READ_SAFETY_BYTES`，与 `buildSubmission` 同一个上限 —— 之前用 `readProjectFile` 默认 256 KiB，页面到 300 KB 级就抛 `SOURCE_TOO_LARGE` 被吞成 `binding-page-unreadable` ⇒ 既不建基准也不催审。 此前： 2026-11-26：未审链接只在链接级移除、正文保留（stream 层）；present 拒绝分已审/未审两种并给出快照路径；轮末催审只看正文是否相对已发布版本变化，不再把「拦过链接」当成「没发布」；被拦目标写入 `blocked-links` 诊断。 此前： 2026-11-25：每轮独立核对真实用户关注，接入有限补写和持久状态，不依赖页面变化。 此前： 2026-11-24 sources_read修复：来源格式失败日志附专题、稳定错误码、字段与原因，不存审阅正文。 此前：2026-11-24：现状页取消页长限制后，主会话提示改成「不设行数或字节上限、旧轮次留在本页」，loaded.json 标记改 statusReadSafetyBytes + statusPageLimit='none'。此前：2026-11-22 操作检查：工具执行前核对专题写入与已知启动路径的有效绑定，阻断时给接手步骤，只读与独立停机放行。2026-11-22：主会话提示写明 200行/24KiB（24576字节）与超限一次性整理口径；loaded.json 增加 statusMaxBytes 字段供部署后核对（本条由 2026-11-24 取代）。2026-11-21：按专题任期原生续接，模型工具白名单与逐轮read核验。 四版。mount 的 scanStatus/inject 全量包进 try/finally：失败写 mount-unavailable 诊断并保留一个 blocked 的 state（stream 仍拦），不再抛给 agent/created；inject 后按 Cordis 公开 fiber.state 确认（2=ACTIVE，3/4=失败/释放），异步失败另用不 await 的短定时器复查；present guard 对每个 file.path 单独包 Markdown，其余参数递归取字符串直接判，不走 JSON.stringify。
+// CUMULATIVE-DELTA: 同任期固定报告/关注身份路由冲突在派工前拒绝，不缓存为材料失败。 工作区派工按父会话实时路由，保持角色隔离。此前： 2026-11-29（事件式提交与去重）：用户批准「默认继续研究不默认发报告」——① 系统提示与工具描述改成事件式（重要结果、结论/方向/解释边界改变、实验实际启动/阶段完成/停跑/替代/结束、真人目标/判据/资源边界改变才提交；普通排错、读日志、轮数、等待、措辞不单独报，同阶段合并）；② 轮末正文变化最多一次软提示，要求先判断实质变化、无实变继续工作并沿用旧快照；③ 完全相同已通过请求返回原回执与链接，不派 scribe、不新建 UUID 快照（复用前核来源字节、快照字节、代际与取消；热重载后用持久回执匹配，见 core.matchPublishedReceipt）；④ 相同失败输入返回原失败，不因摘要措辞、force_full 或减少证据绕过，证据/规则/页面正文实际修复或工具修复版本变化才允许再审；⑤ present/stream 拒绝文案不再催重交。⛔ 未审正文仍禁止发布、stream 与 present 拦截、真实 read 核验、四类阻断与安全停机不等待审阅全部保留。 此前：2026-11-29（增量并入整页）：用户裁定主agent只提供本轮新增研究事实、实际设置、结果、科学判断、下一步及证据，scribe 负责把增量并入现状/实验/结论/下一步各节并维护整页一致性；减字只删同事实重复、流程与编辑说明及长句，不设行数/字数门槛。实现：工具描述与系统提示改口径（summary=科学判断增量、evidence_paths=事实来源、不必先手改整页），加载标记加 scribeIncrementPolicy；固定规则与 delta 提示的并入要求见 core.mjs。⛔ 写面仍只有 STATUS.md、edits 必填、目录比对、四类阻断、真实 read 核验与快照不可覆盖均未放宽。 此前：2026-11-29（scribe 可写精简，用户逐字「scribe应该从只读变成可写，写的目标是精简status.md的表达」「验收不用验收，scribe自己改完就好」「改完不用申了，可以又改又发」「改动要留痕」）：池工具面加 write/edit、沙箱改 workspace-write；执行后读回页面，若被改则①比对专题目录，STATUS.md 以外有改动即拒发布②无 edits 留痕即拒发布③用改后字节发布并记 before/after 与行级增删；回执新增 reviewedStatusSha256 / edits；工具返回与诊断都报改动；作者验收环节取消。⛔ 未放宽四类阻断、证据逐行核验与快照不可覆盖。 此前：2026-11-28：关注检查改 sticky 固定身份，预算只提示；与报告审阅分池，零工具及停止隔离保持。此前：2026-11-27：催审（`agent/turn-stopping`）读现状页改用 `STATUS_READ_SAFETY_BYTES`，与 `buildSubmission` 同一个上限 —— 之前用 `readProjectFile` 默认 256 KiB，页面到 300 KB 级就抛 `SOURCE_TOO_LARGE` 被吞成 `binding-page-unreadable` ⇒ 既不建基准也不催审。 此前： 2026-11-26：未审链接只在链接级移除、正文保留（stream 层）；present 拒绝分已审/未审两种并给出快照路径；轮末催审只看正文是否相对已发布版本变化，不再把「拦过链接」当成「没发布」；被拦目标写入 `blocked-links` 诊断。 此前： 2026-11-25：每轮独立核对真实用户关注，接入有限补写和持久状态，不依赖页面变化。 此前： 2026-11-24 sources_read修复：来源格式失败日志附专题、稳定错误码、字段与原因，不存审阅正文。 此前：2026-11-24：现状页取消页长限制后，主会话提示改成「不设行数或字节上限、旧轮次留在本页」，loaded.json 标记改 statusReadSafetyBytes + statusPageLimit='none'。此前：2026-11-22 操作检查：工具执行前核对专题写入与已知启动路径的有效绑定，阻断时给接手步骤，只读与独立停机放行。2026-11-22：主会话提示写明 200行/24KiB（24576字节）与超限一次性整理口径；loaded.json 增加 statusMaxBytes 字段供部署后核对（本条由 2026-11-24 取代）。2026-11-21：按专题任期原生续接，模型工具白名单与逐轮read核验。 四版。mount 的 scanStatus/inject 全量包进 try/finally：失败写 mount-unavailable 诊断并保留一个 blocked 的 state（stream 仍拦），不再抛给 agent/created；inject 后按 Cordis 公开 fiber.state 确认（2=ACTIVE，3/4=失败/释放），异步失败另用不 await 的短定时器复查；present guard 对每个 file.path 单独包 Markdown，其余参数递归取字符串直接判，不走 JSON.stringify。
 //   三版。profile 目录不再只认 env：config.profileDir（绝对）> ctx.get('profileContext').patchPath
 //   的目录 > DSH_PROFILE_DIR，三者都缺才报错；loadTools 用解析出的 profileDir，并把同一个值传给
 //   registerReadonlyScribeProvider（provider 不再重复解析）。用 ctx.get 而不是 ctx.profileContext：
@@ -228,7 +229,7 @@ function scribeWriteGuard(exec, entry) {
   if (verdict.allow) return;
   try { scope?.onDenied?.({ tool: String(exec?.name ?? ''), targets: verdict.targets.slice(0, 5), reason: verdict.reason }); }
   catch { /* 记录失败不改变拒绝 */ }
-  return `scribe 写面限制：${verdict.reason}。本次写调用未执行。scribe 只能写本次绑定的那一份 STATUS.md（可写面 = 一个文件），证据、计划、代码与其它专题的文件只能读。`;
+  return `scribe 写面限制：${verdict.reason}。本次写调用未执行。scribe 只能写本次绑定的那一份 STATUS.md（可写面 = 一个文件），其真实绝对路径是：${scope?.real ?? '（未核）'}。请逐字原样使用该路径；证据、计划、代码与其它专题的文件只能读。`;
 }
 /**
  * 事后写调用审计：逐条核本轮所有 write/edit 的目标，⛔ 不受「页面是否变化」门控
@@ -420,6 +421,21 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   // 公开宿主版池默认要求只读，故 scribe 池显式 requireReadOnly:false；focus 池保持默认只读 + 零模型工具。
   const scribePool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:SCRIBE_TOOLS,sandboxMode:'workspace-write',requireReadOnly:false,guardExec:scribeWriteGuard,label:'专题报告审阅与精简',maxTurns:8,maxHistoryChars:180000,advisoryBudget:true}));
   const focusPool = adaptPool(await createContinuationPool(ctx, {profileDir,sdk:dependencies.continuationSdk,allow:[],label:'用户关注只读检查',maxTurns:1,maxHistoryChars:180000,advisoryBudget:true}));
+  if (dependencies.parentRoute) {
+    for (const pool of [scribePool,focusPool]) {
+      const run = pool.run;
+      pool.run = args => {
+        let agentOptions;
+        try { agentOptions = dependencies.parentRoute(args.parent); }
+        catch (cause) { throw Object.assign(new Error('主会话路由不可核，未派工。',{cause}),{code:'REVIEW_ROUTE_UNKNOWN'}); }
+        const prior = pool.entries.get(args.key);
+        if (prior && prior.route !== JSON.stringify(agentOptions)) {
+          throw Object.assign(new Error('主会话模型路由已变化，不能换人或继续使用旧 API，未派工。'),{code:'REVIEW_ROUTE_MISMATCH'});
+        }
+        return run({...args, agentOptions, ...(prior ? {allowReplacement:false,requireExistingSessionId:prior.id} : {})});
+      };
+    }
+  }
   const focusHook = createFocusHook({root,pool:focusPool,diagnostic:safeDiagnostic,timeoutMs:config.focusTimeoutMs ?? 120000,agentOptions:config.agentOptions ?? {},isEnabled:agent=>pluginOn(agent)});
   const scribeKey=(topic,generation,parent)=>JSON.stringify([parent.session.id,topic,generation]);
   const syncScribes=(parent)=>scribePool.retain(parent,boundTopics(root,parent.session.id).map(b=>scribeKey(b.id,b.generation,parent)));
@@ -429,6 +445,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   const verifyTimers = new Set();
   let disposed = false;
   const inScope = async agent => {
+    if (dependencies.acceptsRoot && !dependencies.acceptsRoot(agent)) return false;
     const header = agent?.session?.header;
     if (!header || header.origin === 'subagent' || header.delegationDepth > 0) return false;
     // 公开宿主：`agents.roots()` 不一定有；有就以它为准（更严），没有不因此放宽 header 判据。
@@ -819,7 +836,7 @@ export async function apply(ctx, config = {}, dependencies = {}) {
                 state.failed.set(args.topic,binding.generation);
                 // 只缓存真正派过 scribe 的失败：相同输入返回原失败，不自动重试、不换人。
                 // 绑定释放、取消、上一代停止未确认这类在派审前就抛出的错误不缓存，也不阻止下一次显式提交。
-                if (dispatched && submission && !exec.signal.aborted) {
+                if (dispatched && submission && !exec.signal.aborted && !['REVIEW_ROUTE_UNKNOWN','REVIEW_ROUTE_MISMATCH'].includes(error?.code)) {
                   // scribe 可能已经改过页面才失败（edits 缺失、必读没读完、证据核验失败…）。
                   // 失败指纹必须按「磁盘上现在的页面」算，否则主agent原参数重提会被当成新输入、反复派审。
                   // ⛔ 这只用于去重：没有通过审阅的改后页不会进 state.approved、不会被当成已发布。
@@ -844,7 +861,8 @@ export async function apply(ctx, config = {}, dependencies = {}) {
           }));
           scoped.tools.guard(exec => {
             if (exec.agent !== agent) return;
-            const denied = checkTopicOperation(root, id, agent.session.header.cwd, exec.name, exec.arguments);
+            const denied = checkTopicOperation(root, id, agent.session.header.cwd, exec.name, exec.arguments,
+              { databasePath: config.databasePath, boundTopics });
             if (denied) {
               void safeDiagnostic('binding-operation-denied', { session: id, tool: exec.name });
               return denied;
@@ -997,5 +1015,5 @@ export async function apply(ctx, config = {}, dependencies = {}) {
   // 公开宿主不一定给 roster：给了就在启动时补挂，没给就只靠后续 `agent/created`（⛔ 不伪造一个空 roster）。
   if (typeof ctx.agents?.list === 'function') for (const agent of ctx.agents.list()) await mount(agent);
   await fs.writeFile(path.join(diagnostics, 'loaded.json'), JSON.stringify({ loadedAt: new Date().toISOString(), pid: process.pid,
-    projectRoot: root, runtimeEntry:import.meta.url, tool: TOOL, portedFrom:'kernel/adapters/dsh-source/dsh-status-review/index.mjs', hostPort:'public-host-v1', statusReadSafetyBytes: STATUS_READ_SAFETY_BYTES, statusPageLimit: 'none', bindingPolicy:'current-owner-only',bindingBackend:config.databasePath === undefined ? 'legacy-node-sqlite' : 'explicit-python-readonly',operationBindingPolicy:'pre-execution-v1', reviewPolicy:'line-patch-v2',submissionPolicy:'event-driven-v1',dedupePolicy:'approved-receipt-reuse+failure-input-cache',dedupeScope:'topic+owner+generation+page+summary+rules+evidence',failureUnlockPolicy:'page-body-or-evidence-or-rules-or-tool-revision',failureCachePersistence:'owner-topic-generation-v1',receiptRecoveryScan:'store-receipt-json',userFocusPolicy:'turn-stop-v1',focusConversationPolicy:'sticky-parent-topic-generation-no-tools',focusStickyIdentity:true,focusBudgetPolicy:'advisory',focusTimeoutMs:config.focusTimeoutMs ?? 120000,focusMaxChecksPerBatch:3,focusMaxRepairNudges:2,focusRoutingPolicy:'reply-only-no-report',scribeConversationPolicy:'sticky-parent-topic-generation',scribeStickyIdentity:true,scribeBootstrapOnce:true,scribeStopGraceMs:5000,scribeBudgetPolicy:'advisory',scribeMaxTurns:8,scribeMaxHistoryChars:180000, scribeWritePolicy:'status-page-trim',scribeWriteGuard:'pre-exec-path-exact-bound-status-v1',scribeWriteGuardInstall:'agent/created-before-first-step',scribeWriteAudit:'tool-call-target-check-v1',scribeIncrementPolicy:'summary-increment-merge',scribeSandboxMode:'workspace-write',scribeTools:[...SCRIBE_TOOLS],scribeEditsRequired:true,acceptancePolicy:'none',reviewToolRevision:REVIEW_TOOL_REVISION, mountedSessions: [...states.keys()] }, null, 2));
+    projectRoot: root, runtimeEntry:import.meta.url, tool: TOOL, portedFrom:'kernel/adapters/dsh-source/dsh-status-review/index.mjs', hostPort:'public-host-v1', statusReadSafetyBytes: STATUS_READ_SAFETY_BYTES, statusPageLimit: 'none', bindingPolicy:'current-owner-only',bindingBackend:config.databasePath === undefined ? 'legacy-node-sqlite' : 'explicit-python-readonly',operationBindingPolicy:'pre-execution-v1', reviewPolicy:'line-patch-v2',submissionPolicy:'event-driven-v1',dedupePolicy:'approved-receipt-reuse+failure-input-cache',dedupeScope:'topic+owner+generation+page+summary+rules+evidence',failureUnlockPolicy:'page-body-or-evidence-or-rules-or-tool-revision',failureCachePersistence:'owner-topic-generation-v1',receiptRecoveryScan:'store-receipt-json',userFocusPolicy:'turn-stop-v1',focusConversationPolicy:'sticky-parent-topic-generation-no-tools',focusStickyIdentity:true,focusBudgetPolicy:'advisory',focusTimeoutMs:config.focusTimeoutMs ?? 120000,focusMaxChecksPerBatch:3,focusMaxRepairNudges:2,focusRoutingPolicy:'reply-only-no-report',scribeConversationPolicy:'sticky-parent-topic-generation',scribeStickyIdentity:true,scribeBootstrapOnce:true,scribeStopGraceMs:5000,scribeBudgetPolicy:'advisory',scribeMaxTurns:8,scribeMaxHistoryChars:180000, scribeWritePolicy:'status-page-trim',scribeWriteGuard:'pre-exec-path-exact-bound-status-v1',scribeWriteGuardInstall:'agent/created-before-first-step',scribePromptPath:'bound-absolute-verbatim-v1',scribeWriteAudit:'tool-call-target-check-v1',scribeIncrementPolicy:'summary-increment-merge',scribeSandboxMode:'workspace-write',scribeTools:[...SCRIBE_TOOLS],scribeEditsRequired:true,acceptancePolicy:'none',reviewToolRevision:REVIEW_TOOL_REVISION, mountedSessions: [...states.keys()] }, null, 2));
 }

@@ -13,7 +13,7 @@
 // 边界: 纯离线。合成库只在 os.tmpdir() 的合成临时根里；准入三项只在**夹具 Python 进程内**用替身
 //       （与既有夹具同形，⛔ 不是准入验收、生产无测试开关）。⛔ 不碰真实 WS/专题库/profile/Host/会话，
 //       ⛔ 不联网、⛔ 不装依赖、⛔ 不写真实 profile。Python：env `AUTORESEARCH_TEST_PYTHON` 优先，
-//       否则用已知绝对路径 C:/Python313/python.exe，再退到 PATH 发现一次（产品 reader 仍只接受显式绝对配置）。
+//       否则按 PATH 解析 `python` / `py -3`（where/which 拿绝对路径；产品 reader 仍只接受显式绝对配置）。
 // 运行: node "kernel/hosts/dsh/plugins/topic-binding/index.test.mjs"
 
 import assert from 'node:assert/strict'
@@ -39,6 +39,12 @@ after(() => {
 function discoverPython() {
   const attempts = []
   const tryBin = (bin, argv) => {
+    if (!path.isAbsolute(bin)) {
+      // 裸名字先按 PATH 解析成绝对路径（where/which），不写死任何机器上的解释器位置。
+      const probe = spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin],
+        { encoding: 'utf8', shell: false, windowsHide: true, timeout: 20000 })
+      bin = String(probe.stdout ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)[0] ?? ''
+    }
     if (!path.isAbsolute(bin)) return ''
     if (!existsSync(bin) || !statSync(bin).isFile()) return ''
     const probe = spawnSync(bin, argv, { encoding: 'utf8', shell: false, windowsHide: true, timeout: 20000 })
@@ -51,7 +57,6 @@ function discoverPython() {
   const candidates = override
     ? [[override, ['-c', 'import sys;print(sys.executable)']]]
     : [
-        ['C:/Python313/python.exe', ['-c', 'import sys;print(sys.executable)']],
         ['python', ['-c', 'import sys;print(sys.executable)']],
         ['py', ['-3', '-c', 'import sys;print(sys.executable)']],
       ]

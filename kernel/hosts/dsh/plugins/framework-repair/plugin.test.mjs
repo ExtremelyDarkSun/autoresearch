@@ -1,5 +1,8 @@
 // GENERATED-BY: 便携移植（DSH agent，2026-12-03）：framework-repair 插件接线回归，夹具改为合成中性身份。
-// LAST-EDIT: 2026-12-03 移植批次。相对来源实现的差异：①项目根由本文件位置推算（不依赖 cwd）；
+// LAST-EDIT: 2026-12-26 核验最小排查和可核查的新线索。此前：2026-12-25 续接夹具显式提供新线索。
+// CUMULATIVE-DELTA: 2026-12-26 核验最小排查和可核查的新线索。此前：增加续办前提，保留原身份和路由断言。
+// ORIGIN: 本插件既有派工与复试夹具。
+// PREVIOUS-LAST-EDIT: 2026-12-03 移植批次。相对来源实现的差异：①项目根由本文件位置推算（不依赖 cwd）；
 //   ②夹具路径/命令/实验编号换成中性合成值；③`apply` 现在必须显式 `enabled: true`，夹具已同步；
 //   ④新增两条断言：默认关闭不注册任何东西、缺 self_repair 等可选能力不阻断派工。
 //   原有接线/去重/复试/作用域断言一条未删、一条未放宽。
@@ -9,6 +12,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
@@ -112,6 +116,7 @@ async function makeHost(options = {}) {
   }
   const dependencies = { defineTool: definition => definition, sdk: {}, createPool: async (args) => { poolArgs.push(args); return pool } }
   if (options.availableTools !== undefined) dependencies.availableTools = options.availableTools
+  if (options.notifyHost !== undefined) dependencies.notifyHost = options.notifyHost
   await apply(ctx, { enabled: true, profileDir, projectRoot: root, stateDir: caseDir, ...(options.config ?? {}) }, dependencies)
   const tool = definitions.get(TOOL)
   const api = provided.get('frameworkRepair')
@@ -137,12 +142,26 @@ test('默认关闭：不传 enabled / enabled:false / enabled:"true" 都不注�
   }
 })
 
+test('内嵌框架直接派维护子会话：诊断取自身身份，部署阻断不要求用户切目录、不重派', async () => {
+  const host = await makeHost({config:{frameworkRoot:path.join(root,'framework')}})
+  host.script.push({reply:{...readyReply(), status:'blocked', changes:[],unresolved:['controlled-entry: 运行时变更不可用']}})
+  const out = JSON.parse(await execute(host,{action:'submit',scope:'workspace-host',original_operation:OPERATION,error_output:'controlled-entry'}))
+  assert.equal(out.status,'blocked')
+  assert.equal(out.maintenance.nextAction,'requires-controlled-deployment')
+  assert.equal(out.maintenance.childId,out.childId)
+  assert.match(host.runs[0].prompt,/framework\/research.py maintain --workspace/)
+  assert.doesNotMatch(out.maintenance.message,/请在框架源码根目录新开/)
+  const pending = await host.api.maintenance(host.parent)
+  assert.equal(pending[0].requestId,out.requestId)
+  assert.equal(host.runs.length,1)
+})
+
 test('接线：注册 framework_repair 工具 + 提供 frameworkRepair 服务', async () => {
   const host = await makeHost()
   assert.equal(host.tool.name, TOOL)
   assert.equal(typeof host.api.submit, 'function')
   assert.equal(typeof host.api.retryResult, 'function')
-  assert.deepEqual(host.tool.parameters.action.enum, ['submit', 'status', 'retry_result'])
+  assert.deepEqual(host.tool.parameters.action.enum, ['submit', 'status', 'retry_result', 'inspect'])
 })
 
 test('submit 成功：真实池派工 + 证据核验 ⇒ ready-for-parent-retry，且返回继续位置', async () => {
@@ -159,6 +178,37 @@ test('submit 成功：真实池派工 + 证据核验 ⇒ ready-for-parent-retry�
   // 提示词要求先搜再改、真跑测试、给 continueAt
   assert.match(host.runs[0].prompt, /先搜现有实现/)
   assert.match(host.runs[0].prompt, /status=blocked/)
+})
+
+test('extraEvidenceRoots 允许核验项目外修复，restartRequired 通知 notifyHost', async () => {
+  const outsideRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'fr-extra-root-'))
+  const outsideFile = path.join(outsideRoot, 'outside.mjs')
+  await fs.writeFile(outsideFile, 'export const fixed = true\n')
+  const outsideSha = createHash('sha256').update(await fs.readFile(outsideFile)).digest('hex')
+  const events = [
+    call(1, 'c-read', 'read', { path: targetFile }), result(2, 'c-read', 'code'),
+    call(3, 'c-write', 'write', { path: outsideFile, body: 'export const fixed = true\n' }), result(4, 'c-write', 'ok'),
+    call(5, 'c-test', 'pwsh', { command: COMMAND }), result(6, 'c-test', '# pass 3\nExit code: 0'),
+  ]
+  const notices = []
+  const host = await makeHost({
+    config: { extraEvidenceRoots: [outsideRoot] },
+    notifyHost: async (agent, text) => { notices.push({ agent, text }); return { ok: true, messageId: 'om_test' } },
+  })
+  host.script.push({ reply: readyReply({
+    changes: [{ path: outsideFile, kind: 'edit', why: 'fix outside project root' }],
+    sources: [{ path: outsideFile, sha256: outsideSha }],
+    restartRequired: true,
+  }), events })
+  const out = JSON.parse(await execute(host, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2', continue_at: OPERATION }))
+  assert.equal(out.status, 'ready-for-parent-retry')
+  assert.equal(out.restartRequired, true)
+  assert.equal(out.restartNotice?.ok, true)
+  assert.equal(notices.length, 1)
+  assert.equal(notices[0].agent, host.parent)
+  assert.match(notices[0].text, /需要重启 DSH 宿主/)
+  assert.match(out.text, /已通知观察者发飞书/)
+  assert.match(host.runs[0].prompt, /restartRequired/)
 })
 
 test('去重：同问题再提交不重派（awaiting-retry）；不同原操作是新案件', async () => {
@@ -307,7 +357,7 @@ test('派工失败：记录 blocked + 明确未完成 + 保留 sessionId/dispose
   assert.equal(saved.dispatchStarted, undefined, '已确认停止就不该再拦在「派工中」')
   // 同一问题、已有真实 childId ⇒ 必须续同一 child（restore 用盘面 route，不新建）
   host.script.push({ reply: readyReply(), events: goodEvents() })
-  const second = JSON.parse(await execute(host, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
+  const second = JSON.parse(await execute(host, { action: 'submit', reuse_hint: '已核实子会话工具集变更', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
   assert.equal(second.ok, true, JSON.stringify(second))
   assert.equal(second.dedupe, 'resumed')
   assert.equal(second.childId, 'child-fail', '不许换 child')
@@ -328,12 +378,12 @@ test('重载恢复用盘面非空 route（不是 route:""），不因路由不�
   await fs.writeFile(file, JSON.stringify(saved1, null, 2))
   await assert.rejects(makeHost({ config: { agentOptions: { model: 'm' } } }), /agentOptions/)
   const other = await makeHost({ stateDir: host1.stateDir, config: { agentOptions: { provider: 'fake', model: 'other' } } })
-  const refused = JSON.parse(await execute(other, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
+  const refused = JSON.parse(await execute(other, { action: 'submit', reuse_hint: '检查新路由', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
   assert.equal(refused.code, 'FR_ROUTE_MISMATCH')
   assert.equal(other.runs.length, 0)
   const host2 = await makeHost({ stateDir: host1.stateDir, route, config: { agentOptions: JSON.parse(route) } })
   host2.script.push({ reply: readyReply(), events: goodEvents() })
-  const second = JSON.parse(await execute(host2, { action: 'submit', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
+  const second = JSON.parse(await execute(host2, { action: 'submit', reuse_hint: '已恢复原路由', scope: 'kernel/hosts/dsh/plugins/framework-repair', original_operation: OPERATION, error_output: 'Exit code: 2' }))
   assert.equal(second.ok, true, JSON.stringify(second))
   assert.equal(host2.restores.length, 1)
   assert.equal(host2.restores[0].route, route, '非空 route 必须原样传给 restore')
@@ -361,4 +411,48 @@ test('旧 v1 案（只有文字、无 sessionId/dispose）保持不可续：不�
   const after = JSON.parse(await fs.readFile(file, 'utf8'))
   assert.equal(after.status, 'blocked')
   assert.equal(after.childId, undefined, '⛔ 不许从旧文字推断出 childId 去续接')
+})
+
+test('维修提示按差异定位，blocked 无新线索不派工，历史线索不能循环续办', async () => {
+  const host = await makeHost({ config: { frameworkRoot: path.join(root, 'framework') } })
+  const input = { action: 'submit', scope: 'demo/plugin', original_operation: OPERATION, error_output: 'exit 2' }
+  const submit = async reuse_hint => JSON.parse(await execute(host, { ...input, reuse_hint }))
+  for (let i = 0; i < 3; i++) host.script.push({ reply: readyReply({ status: 'blocked', unresolved: ['缺证据'] }) })
+  const first = await submit('初始位置')
+  const prompt = host.runs[0].prompt
+  assert.match(prompt, /预期与实际差异.*证伪.*最小检查/)
+  assert.match(prompt, /无新依据.*停止.*blocked/)
+  assert.match(prompt, /短中文/)
+  assert.doesNotMatch(prompt, /research_core\.md|framework_expectations\.md|相邻插件的 README/)
+  assert.match(host.tool.description, /status.*按证据做最小排查.*(?:可核查的新依据|新的可核查线索).*reuse_hint.*ready-for-parent-retry.*retry_result/)
+  assert.equal((await submit()).code, 'FR_NO_NEW_HINT')
+  assert.equal((await submit(' 初始位置 ')).code, 'FR_NO_NEW_HINT')
+  assert.equal(host.runs.length, 1)
+  for (const hint of ['新增证据甲', '新增证据乙']) {
+    const next = await submit(hint)
+    assert.equal(next.dedupe, 'resumed')
+    assert.equal(next.childId, first.childId)
+    assert.ok(host.runs.at(-1).prompt.includes(hint))
+    assert.equal((await submit(hint)).code, 'FR_NO_NEW_HINT')
+  }
+  assert.equal((await submit('新增证据甲')).code, 'FR_NO_NEW_HINT')
+  assert.equal(host.runs.length, 3)
+  assert.doesNotMatch(host.runs.at(-1).prompt, /新增证据甲/)
+})
+
+test('子会话未物化时，补充只传当次，重复线索不启动', async () => {
+  const host = await makeHost()
+  const submit = async reuse_hint => JSON.parse(await execute(host, {
+    action: 'submit', scope: 'demo/plugin', original_operation: OPERATION, error_output: 'exit 2', reuse_hint,
+  }))
+  for (let i = 0; i < 2; i++) host.script.push({ throw: Object.assign(new Error('未建立'), { dispose: 'dropped' }) })
+  host.script.push({ reply: readyReply(), events: goodEvents() })
+  assert.equal((await submit()).status, 'blocked')
+  assert.equal((await submit('补充甲')).status, 'blocked')
+  assert.equal((await submit('补充甲')).code, 'FR_NO_NEW_HINT')
+  assert.equal((await submit('补充乙')).status, 'ready-for-parent-retry')
+  assert.equal(host.runs.length, 3)
+  assert.match(host.runs[1].prompt, /补充甲/)
+  assert.match(host.runs[2].prompt, /补充乙/)
+  assert.doesNotMatch(host.runs[2].prompt, /补充甲/)
 })

@@ -8,6 +8,9 @@
 //          ⚠️ 只证明「入口 + 真包装/真池」在假 SDK/假宿主上的行为；⛔ 不代表真实 SDK、真实模型、真实宿主或 ws 已验。
 //          ⚠️ 冻结组：observer-continuation.mjs / continuation.test.mjs / test-continuation-host.mjs / continuable.mjs
 //          的 SHA 在调用前后都必须等于下面 FROZEN 值；不匹配/漂移 ⇒ 本次不算冻结，测试如实失败（⛔ 不改字节求过）。
+//          ⚠️ 2026-12-17（空回答修复，显式重签）：`continuable.mjs` 增加 empty/emptyReason 且不再对空回答抛错；
+//          改前值 3b863e29007707a74e3d6d76ecdbad1e8462fd2bd420fb3dd475286222bc2a44（其余三个文件未变）。
+//          新值用独立工具（PowerShell Get-FileHash，不经被测代码）按磁盘字节算出。
 //          ⚠️ 2026-12-10（R95 观察者修复，显式重签）：原 FROZEN 的四个值分别等于 2026-12-04 便携发行快照
 //          （`install/dsh-goal-observer-portable/releases/1f020ab5…/observer-continuation.mjs` / `continuable.mjs`）
 //          与 2026-12-07 round42 改前快照（`temp/observer-existing-only-round42/before/continuation.test.mjs` /
@@ -42,7 +45,7 @@ const FROZEN = {
   'observer-continuation.mjs': 'f8f3bd5d2f65aeff172b34d4cb3e68b53850433b339df39edefba6c14ae8a388',
   'continuation.test.mjs': 'b630b3e505fe09f0f5caf4db0f8360adfaa30167f47a109d97a3d6ed8fded47e',
   'test-continuation-host.mjs': 'a719945cfe66d4048a99fef3ddd458c910977821b69f06e2214a9c651c6c73e1',
-  'continuable.mjs': '3b863e29007707a74e3d6d76ecdbad1e8462fd2bd420fb3dd475286222bc2a44',
+  'continuable.mjs': '319190c9afc24f9a3bd3dd8443eba790fec9a69328b4282ff4a109d935a090df',
 }
 const OBJECTIVE = '[观察者] 专题：e2e-topic。目标：默认 pre-step 端到端'
 
@@ -248,6 +251,8 @@ function installRealWrapper(host, identityFile, records) {
           sessionId: out?.sessionId,
           turn: out?.turn,
           output: out?.output,
+          empty: out?.empty,
+          emptyReason: out?.emptyReason,
           code: out?.code,
           error: out?.error,
         })
@@ -386,4 +391,50 @@ test('冷恢复端到端：持久 session 在、runtime 未物化 ⇒ 完整成�
   assert.equal(secondHost.host.calls.start.length, 0, '冷恢复不得新建 child')
   assert.equal(secondHost.host.calls.send.length, 1, '冷恢复必须走 sendMessage 同 child')
   assert.equal(secondHost.host.calls.send[0], childId)
+})
+
+test('空回答端到端：同一 child 重问一次；两次为空 ⇒ 无指令 fail-open（0 故障记录/0 换人），下一轮同一 child 恢复注入', async () => {
+  assertFrozen('空回答前')
+  const root = tempRoot()
+  const identityFile = path.join(root, 'identity.json')
+  const h = buildEntryHost()
+  const records = []
+  installRealWrapper(h.host, identityFile, records)
+  const realFinal = h.host.sdk.subagent.finalAssistantOutput
+  let emptyLeft = 2
+  h.host.sdk.subagent.finalAssistantOutput = (events) => (emptyLeft > 0 ? [] : realFinal(events))
+  apply(h.host.ctx, { enabled: true, identityPath: identityFile, profileDir: root })
+
+  const first = await h.dispatch([h.goalRoundMessage(2)])
+  assert.equal(first.kind, 'enter')
+  assert.equal(records.length, 2, '空回答必须在同一观察者上重问一次（不是直接判故障、不是换人）')
+  assert.equal(records[0].status, 'completed', `空回答不应判失败：${records[0].code} ${records[0].error}`)
+  assert.equal(records[0].output, '')
+  assert.equal(records[0].empty, true)
+  assert.equal(records[0].emptyReason, 'no-assistant-text')
+  assert.equal(records[1].sessionId, records[0].sessionId, '重问必须复用同一 child')
+  assert.equal(records[1].empty, true)
+  const firstSession = records[0].sessionId
+  assert.equal(first.messages.some((message) => message.source?.kind === 'goal-observer'), false, '本轮没有观察者指令')
+  assert.equal(first.messages.some((message) => message.id === 'm-goal-2'), true, '原生 goal 轮消息仍在（fail-open）')
+  assert.equal(h.parentEvents.filter((event) => event.data?.source?.kind === 'goal-observer-error').length, 0,
+    '空回答不得写成故障/派修记录')
+  assert.equal(h.host.calls.start.length, 1, '首轮只 start 一个 child')
+  assert.equal(h.host.calls.send.length, 1, '重问走同一 child 的 sendMessage')
+  assert.equal(h.host.calls.interrupts, 0, '空回答不得停掉/换掉观察者 child')
+
+  // 下一轮（用户上一轮空回答后恢复有文本）：同一 childId 接着累计 turn，正常注入。
+  emptyLeft = 0
+  h.setGoal({ revision: 2 })
+  const second = await h.dispatch([h.goalRoundMessage(2)])
+  assert.equal(records.length, 3)
+  assert.equal(records[2].status, 'completed', `恢复轮未完成：${records[2].code} ${records[2].error}`)
+  assert.equal(records[2].sessionId, firstSession, '空回答后必须复用同一 childId（没换人）')
+  assert.equal(records[2].turn, 3, '空回答两次照记轮次预算，下一轮 turn=3')
+  const injected = second.messages.at(-1)
+  assert.equal(injected.source.kind, 'goal-observer')
+  assert.equal(injected.source.observerSession, firstSession)
+  assert.equal(h.host.calls.start.length, 1, '不得换人/新建 child')
+  assert.equal(h.host.calls.send.length, 2, '重问一次 + 下一轮一次，均走同一 child')
+  assertFrozen('空回答后')
 })

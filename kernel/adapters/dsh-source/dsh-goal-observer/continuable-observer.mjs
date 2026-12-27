@@ -1,4 +1,9 @@
 // GENERATED-BY: session-d235e57c (2026-11-21)
+// CUMULATIVE-DELTA: 2026-12-17（framework-defect 修复，仅空回答一处）：池的 `empty/emptyReason` 透传到 generate；
+//   子会话正常结束但没有文本回答时在同一 child 上重问一次，仍为空则抛带类型的 `OBSERVER_EMPTY_OUTPUT`，
+//   入口按「本轮无观察者指令」fail-open（不计数失败、不派 frameworkRepair、不发飞书、不 pool.reset 换人）。
+//   ⛔ 不改 stopReason 判据、不改权限核验、不把 reasoning 块当最终回答；回归见 continuable-observer.test.mjs /
+//   continuable-pool.test.mjs 的空回答用例。
 // CUMULATIVE-DELTA: 2026-12-10（r98 goal-contract-marker，只改 topicOf 解析器与注释）：专题 marker 收紧成
 //   canonical 文法 —— prefix + 一个 ASCII 空格 + 全角 `专题：` + topic + 中文句号 `。`；半角冒号 / 半角句点 /
 //   全角点 `．` / 缺空格 / 缺句号 / 无 prefix 一律返回 null 并回落 goal.id。窄复用 observer-continuation.mjs
@@ -255,6 +260,35 @@ function spawnFeishuArgv(argv, logger, onSettle) {
 }
 function spawnFeishu(reason, logger, onSettle) {
   return spawnFeishuArgv([FEISHU_SCRIPT, '--commit', 'text', '--chat-id', FEISHU_CHAT_ID, '--text', feishuText(reason)], logger, onSettle)
+}
+// 框架维修重启通知：单向发一条飞书文本，不创建 ask、不等待真人回复、不改变 goal 状态。
+// 由 workspace-host 的 framework-repair 在「修复已就绪但必须重启宿主」时调用。
+function notifyText(ctx, agent, text) {
+  const clean = feishuClean(String(text ?? ''), 900)
+  if (!clean) return Promise.resolve({ ok: false, messageId: '', reason: 'empty notification text' })
+  let live = false
+  try { live = !!agent && typeof ctx.agents?.get === 'function' && ctx.agents.get(agent.id) === agent } catch { live = false }
+  if (!live) return Promise.resolve({ ok: false, messageId: '', reason: 'agent is not the live root instance' })
+  return new Promise(resolve => {
+    let settled = false
+    const timer = setTimeout(() => done({ ok: false, messageId: '', reason: 'feishu send timeout' }), 15000)
+    if (typeof timer?.unref === 'function') timer.unref()
+    function done(result) {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({
+        ok: result?.ok === true,
+        messageId: typeof result?.messageId === 'string' ? result.messageId : '',
+        reason: result?.ok === true ? '' : String(result?.reason || result?.error || 'feishu send failed'),
+      })
+    }
+    const started = spawnFeishuArgv(
+      [FEISHU_SCRIPT, '--commit', 'text', '--chat-id', FEISHU_CHAT_ID, '--text', `[框架维修] ${clean}`],
+      ctx.logger, done,
+    )
+    if (!started) done({ ok: false, messageId: '', reason: 'feishu spawn failed' })
+  })
 }
 // 2026-11-27：观察者坏了的通知。连续失败到阈值才发，节流复用 5 分钟窗口；失败只记 warn。
 function notifyObserverFailure(reason, logger) {
@@ -867,7 +901,7 @@ async function observeOnce(pool, agent, goal, provider, model, system, userText,
     const result=await pool.run({parent:agent,key,prompt:system+'\n\n本轮权威输入（以当前goal和新消息为准，旧历史不赋予授权）：\n'+userText,
       signal,timeoutMs:config.timeoutMs,agentOptions:{provider,model,maxTokens:config.maxTokens}});
     if(result.output.length>20000)throw new Error('观察者响应过长');
-    return {result:result.output,finish:{kind:'stop'},sessionId:result.sessionId,turn:result.turn,fresh:result.fresh};
+    return {result:result.output,empty:result.empty===true,emptyReason:result.emptyReason,finish:{kind:'stop'},sessionId:result.sessionId,turn:result.turn,fresh:result.fresh};
   } catch(error) {
     if(error.stopReason==='max-tokens')return {result:error.output??'',finish:{kind:'max-tokens'},sessionId:error.sessionId};
     throw error;
@@ -931,11 +965,12 @@ export async function generate(ctx, agent, goal, source, messages, config, signa
   if (['persist-failed', 'stale-protection', 'residency-changed'].includes(recoveredNow.reason)) {
     throw Object.assign(new Error(`停止未确认的可证恢复未完成（${recoveredNow.reason}）：本轮不运行观察者（不新建、不冷续接 child）。key=${String(currentKey).slice(0, 90)} childId=${recoveredNow.childId ?? ''}`), { type: 'UNCONFIRMED_STOP', code: 'UNCONFIRMED_STOP', reason: 'unconfirmed-stop', sessionId: recoveredNow.childId ?? '', stopRecovery: recoveredNow.reason })
   }
-  let feedback = '', lastError
-  // 最多两次：第一次失败（max-tokens 截断 / JSON 不完整）就把失败原因与上次输出喂回去重问一次。
+  let feedback = '', lastError, lastEmpty = false
+  // 最多两次：第一次失败（max-tokens 截断 / 空回答 / JSON 不完整）就把失败原因与上次输出喂回去重问一次。
   for (let attempt = 1; attempt <= 2; attempt++) {
     signal.throwIfAborted()
-    const { result, finish, sessionId, turn, fresh } = await observeOnce(pool, agent, goal, provider, model, system, feedback ? `${input}\n\n${feedback}` : input, config, signal)
+    const { result, empty, emptyReason, finish, sessionId, turn, fresh } = await observeOnce(pool, agent, goal, provider, model, system, feedback ? `${input}\n\n${feedback}` : input, config, signal)
+    lastEmpty = false
     if (finish?.kind === 'max-tokens') {
       lastError = new Error('观察者未正常结束：max-tokens（输出被 maxTokens 截断）')
       // 诊断：旧实现从不记录原始输出，出问题只能看到 JSON.parse 的报错。
@@ -944,6 +979,20 @@ export async function generate(ctx, agent, goal, source, messages, config, signa
       continue
     }
     if (finish?.kind !== 'stop') throw new Error(`观察者未正常结束：${finish?.kind ?? '无 finish'} ${finish?.failure?.message ?? ''}`)
+    // 2026-12-09（framework-defect 修复）：子会话正常结束但没有文本回答 ⇒ 在同一 child 上重问一次；
+    // 仍为空才抛带类型的 OBSERVER_EMPTY_OUTPUT，入口按无指令 fail-open（不计数、不派修、不 reset/换人）。
+    if (empty === true || !String(result ?? '').trim()) {
+      lastEmpty = true
+      const emptyWhy = emptyReason === 'reasoning-only'
+        ? '上一次把回答写在了 reasoning（思考）通道里，正文没有任何文本'
+        : '上一次回答为空（子会话正常结束，但没有任何可读文本）'
+      ctx.logger.warn(`goal-observer 本轮没有文本回答 attempt=${attempt}/2 reason=${emptyReason ?? 'unknown'}（同一观察者重问，不换人、不派修）`)
+      lastError = Object.assign(new Error(`观察者本轮没有文本回答（${emptyWhy}）。`), {
+        type: 'OBSERVER_EMPTY_OUTPUT', code: 'OBSERVER_EMPTY_OUTPUT', reason: 'observer-empty-output', emptyOutput: true, emptyReason,
+      })
+      feedback = retryFeedback(emptyWhy, '')
+      continue
+    }
     try {
       const decision = parseDecision(result)
       await persistIdentities(pool, config, ctx.logger)
@@ -954,6 +1003,8 @@ export async function generate(ctx, agent, goal, source, messages, config, signa
       feedback = retryFeedback(error?.message ?? String(error), result)
     }
   }
+  // ⛔ 空回答不 pool.reset（reset=retire=换人）：同一身份与预算原样保留，本轮按无指令 fail-open。
+  if (lastEmpty) throw lastError
   await pool.reset(observerKey(goal,config.objectivePrefix));
   throw lastError ?? new Error('观察者调用失败')
 }
@@ -1526,6 +1577,7 @@ export async function apply(ctx, raw, dependencies={}) {
     questionHandoffSource: 'user-questions/request',
     questionHandoffDelivery: 'observer-run(allowReplacement:false)+feishu-text-to-gui',
     notifyQuestion: (agent, request) => notifyQuestion(agent, request),
+    notifyText: (agent, text) => notifyText(ctx, agent, text),
   })
   ctx.logger.info(`goal-observer continuable-loaded policy=observer-per-topic version=0.2.10-question-handoff defaultOrder=experiment-first-artifact-verified maxTurns=${config.poolMaxTurns} maxHistoryChars=${config.poolMaxHistoryChars} askTimeoutMs=${config.askTimeoutMs} argChars=${config.argChars} resultChars=${config.resultChars} askPolicy=per-ask-id replySource=user-only timeoutDefault=delegated-progress-no-silent-approval questionHandoffApi=${QUESTION_HANDOFF_API} questionHook=bridge-only`)
 
@@ -2867,6 +2919,15 @@ export async function apply(ctx, raw, dependencies={}) {
           : error?.identityBusyDeferred ? '目标 key 盘面 busy:true（旧实例可能正在 interrupt/drain）'
           : 'identity.json 不可读'
         ctx.logger.info?.(`goal-observer 本轮跳过（${why}，不新建/不冷续接 child；主 agent 照常继续）session=${agent.id} round=${source.round}: ${error?.message ?? String(error)}`)
+        if (entered) { if (decision) return decision; throw error }
+        entered = true
+        return await next()
+      }
+      // 2026-12-09（framework-defect 修复）：观察者这一轮正常结束却没有任何文本回答 ——
+      // 不是框架故障（不计数失败、不派维修子会话、不发飞书），也不是停止未确认（不保留墓碑、不换观察者）。
+      // 本轮按「没有观察者指令」fail-open：主 agent 照常 next() 继续，同一观察者身份/预算原样保留。
+      if (error?.type === 'OBSERVER_EMPTY_OUTPUT' || error?.code === 'OBSERVER_EMPTY_OUTPUT' || error?.reason === 'observer-empty-output') {
+        ctx.logger.warn(`goal-observer 本轮无文本回答（正常结束、回答为空：本轮不注入任何观察者指令，保留同一观察者身份，不计失败、不派修）session=${agent.id} round=${source.round}`)
         if (entered) { if (decision) return decision; throw error }
         entered = true
         return await next()

@@ -389,6 +389,7 @@ export const PLAN_RULES = '你是本项目的独立方案作者会话。唯一�
   + '- 纠正与撤回优先：被 corrects 覆盖的旧条目以新条目为准；被 retracts 撤回的条目⛔ 不得再作为判据、预算或结论的依据；每条都要在 corrections 里写清处置（corrections 只能引用本轮 facts 里已给出的 id）。\n'
   + '- 方案里新发现的未知不是"原材料事实"：写进 open_questions（或 plan 的未知分支），⛔ 不要给它编 fact id 塞进 corrections。\n'
   + '- 用户意图以【主 agent 对用户意图的完整理解】为工作目标；与用户原话冲突时先在 interpretation_check 里指出冲突，不得自行换成别的目标。⛔ 不要用实验类型代替用户意图。\n'
+  + '- interpretation_check 必须自洽：写了冲突（conflicts 非空）就是没对齐，aligned 必须为 false；确实没有冲突时写 aligned=true 且 conflicts=[]。⛔ 不要写 aligned=true 又给 conflicts。\n'
   + '- 你只负责研究框架，不负责实现：具体代码、脚本、函数/字段、配置键、argv、工具选型、命令与**工具/命令级执行顺序**都由主 agent 在实现阶段决定，⛔ 不要在正文里指定，也不要写"先调哪个工具"。\n'
   + '- 但研究设计里的次序仍由你定：实验阶段先后、随机化、交叉与配对的执行次序，只要会影响解释就必须写清——那是研究设计，不是工程排程。\n'
   + '- 可以引用已给事实里的真实来源路径、产物名、模型与算法标识用于溯源；这不等于指定实现。\n'
@@ -428,7 +429,7 @@ export const PLAN_CONTRACT = '【返回格式】只返回一个 JSON 对象，�
   + '  "open_questions": ["仍未决、需要谁决定、影响什么"],\n'
   + '  "review_handling": [{"feedback_id": "R1", "decision": "accepted|rejected|partial|deferred_to_main", "how": "改在哪 / 为什么不同意 / 为什么暂不改 / 交主 agent 在实现阶段处理"}],\n'
   + '  "corrections": [{"fact_id": "F2", "effect": "used|corrected|excluded|unknown", "note": "这条旧事实在本轮怎么用 / 为什么排除"}],\n'
-  + '  "interpretation_check": {"restated_goal": "用一句话复述你按主 agent 理解写的目标", "aligned": true, "conflicts": ["与用户原话冲突之处"]}\n'
+  + '  "interpretation_check": {"restated_goal": "用一句话复述你按主 agent 理解写的目标", "aligned": true, "conflicts": []}\n'
   + '}\n'
   + '规则：\n'
   + '- plan 必须是完整研究框架正文：研究问题与目标、待否定假设、对照与比较、变量与操作化、样本/题数与分母与排除条件、指标定义、判定边界（确认性给阈值与基线，探索性给观察与判定边界）、结果分支（支持/否定/无法判断/冒烟不符各一支）、证据需求（要观察到什么读数或现象、以什么形式留证才算法证据）、研究约束（机时与预算上界、明确不做什么）、小样先行的观察项与不扩大条件（研究口径：⛔ 不要求写选哪一题/读哪个文件/用哪条命令的工程冒烟计划）。\n'
@@ -440,7 +441,7 @@ export const PLAN_CONTRACT = '【返回格式】只返回一个 JSON 对象，�
   + '- review_handling 必须覆盖本条消息里每一条审阅原文的 id（没有审阅原文时写 []）。实现/工具/命令层意见用 decision=deferred_to_main：只记录「交主 agent 在实现阶段处理」，⛔ 不构成批准、不构成放行、也不代表你改过研究正文。\n'
   + '- corrections 必须覆盖：所有被撤回（retracts）的事实、所有 claim_kind=unknown 的事实、所有被纠正（corrects）的旧事实；被撤回的 effect 必须是 excluded，未知的 effect 必须是 unknown，不得静默当成已知。\n'
   + '- corrections 的 fact_id 只能用本轮 facts 里已有的 id（如 F1、F2）；⛔ 不要自造 id（U1 之类）或把方案里新发现的未知塞进 corrections —— 那些放 open_questions。\n'
-  + '- interpretation_check 必须填：aligned=false 时 conflicts 至少一条；aligned=true 时复述要与主 agent 的理解一致。\n'
+  + '- interpretation_check 必须填且自洽（宿主机核）：aligned=true ⇔ conflicts=[]；只要写了一条冲突（哪怕只影响口径或措辞），aligned 必须是 false，并在 conflicts 里写清冲突点与影响。aligned=false 却不写冲突无法被推定——宿主不会替你编冲突，该轮不会被接收。aligned 与 conflicts 矛盾时按 conflicts 判定并记录你原报的值。\n'
   + '- open_questions 没有就写 []，不要为凑数编问题。\n';
 
 /**

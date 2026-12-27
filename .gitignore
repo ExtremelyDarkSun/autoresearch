@@ -2,7 +2,9 @@
 # LAST-EDIT: 2026-11-09 +08:00
 # PURPOSE: Keep deployment state, credentials and research artifacts out of Git.
 # ORIGIN: none
-# CUMULATIVE-DELTA: Public source boundary for kernel and agent profile; 2026-11-09 track only the template temp README, not generated temporary files.
+# CUMULATIVE-DELTA: Public source boundary for kernel and agent profile; 2026-12-27 排除 docs/from-kaggle/（
+#   机器相关的移植导入产物：私人根路径、真实会话身份、真实实验数据），由 tools/publish_from_kaggle.py 在新机器重建；
+#   2026-11-09 track only the template temp README, not generated temporary files.
 .local/
 temp/
 !/project/temp/
@@ -34,3 +36,6 @@ Thumbs.db
 /data/
 /results/
 /workspaces/
+# 机器相关的移植导入产物：含私人根路径、真实会话身份与真实实验数据，不入公共仓库。
+# 需要时用 tools/publish_from_kaggle.py 在本机重新生成。
+docs/from-kaggle/

@@ -137,11 +137,28 @@ test('被撤回的事实必须 excluded，未知必须 unknown：不得静默当
   ] })), 'PLAN_RESULT_UNKNOWN_FACT');
 });
 
-test('理解对齐必须自洽：aligned 与 conflicts 不能互相矛盾', () => {
-  assert.equal(codeOf(() => parse({ interpretation_check: { restated_goal: '目标', aligned: true, conflicts: ['有冲突'] } })), 'PLAN_RESULT_INTERPRETATION');
-  assert.equal(codeOf(() => parse({ interpretation_check: { restated_goal: '目标', aligned: false, conflicts: [] } })), 'PLAN_RESULT_INTERPRETATION');
+test('理解对齐自洽：conflicts 非空按冲突判定（不再整轮作废），反向不可推定仍拒', () => {
+  // 2026-12-21 修复（E1066 一轮因 aligned=true 且 conflicts 非空整轮作废）：按 conflicts 机械判定，
+  // 冲突原文逐条保留，作者原报值写进 aligned_as_reported —— 不再白烧一轮作者会话。
+  const normalized = parse({ interpretation_check: { restated_goal: '目标', aligned: true, conflicts: ['有冲突'] } });
+  assert.equal(normalized.interpretation_check.aligned, false);
+  assert.deepEqual(normalized.interpretation_check.conflicts, ['有冲突']);
+  assert.equal(normalized.interpretation_check.aligned_as_reported, true);
+  assert.equal(normalized.interpretation_check.normalized, 'conflicts-win');
+  // 一致的结果不加任何额外字段（不改变既有调用方看到的形状）。
+  assert.equal(Object.hasOwn(parse().interpretation_check, 'normalized'), false);
+  assert.equal(Object.hasOwn(parse().interpretation_check, 'aligned_as_reported'), false);
+  // 反向（aligned=false 却没写冲突）宿主无法推定：独立可读 code + 写明补救方式与续接语义。
+  const conflictError = (() => {
+    try { parse({ interpretation_check: { restated_goal: '目标', aligned: false, conflicts: [] } }); return undefined; } catch (error) { return error; }
+  })();
+  assert.equal(conflictError.code, 'PLAN_RESULT_INTERPRETATION_CONFLICT');
+  assert.match(conflictError.message, /宿主不会替你编冲突/);
+  assert.match(conflictError.message, /同一 workflow_id 再次显式调用会续接同一设计会话/);
+  // 形状类错误照旧是 PLAN_RESULT_INTERPRETATION。
   assert.equal(codeOf(() => parse({ interpretation_check: { restated_goal: '', aligned: true, conflicts: [] } })), 'PLAN_RESULT_INTERPRETATION');
   assert.equal(codeOf(() => parse({ interpretation_check: { restated_goal: '目标', aligned: 'yes', conflicts: [] } })), 'PLAN_RESULT_INTERPRETATION');
+  assert.equal(codeOf(() => parse({ interpretation_check: { restated_goal: '目标', aligned: true, conflicts: [''] } })), 'PLAN_RESULT_INTERPRETATION');
 });
 
 test('changes 接受字符串简写，但不接受没有理由的变化', () => {

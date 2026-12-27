@@ -304,7 +304,9 @@ export async function appendEntry(spec) {
   const before = await fs.readFile(spec.patchPath);
   const text = before.toString('utf8');
   if (new RegExp(`^\\s+- id: ${spec.id}\\s*$`, 'm').test(text)) throw new Error(`入口 ${spec.id} 已存在。拒绝重复安装。`);
-  const segment = `\n# GENERATED-BY: session-4a1006c4-db16 (${spec.now().toISOString()})\n# PURPOSE: ${spec.note}。原有配置不变。\n`
+  // 部署方身份由调用参数或当前宿主会话给出，不写死在实现里（避免出包时要人工替换）。
+  const generatedBy = spec.generatedBy ?? process.env.DSH_SESSION_ID ?? 'dsh-maintenance';
+  const segment = `\n# GENERATED-BY: ${generatedBy} (${spec.now().toISOString()})\n# PURPOSE: ${spec.note}。原有配置不变。\n`
     + `- insert:\n    - id: ${spec.id}\n      name: ${quote(spec.entry)}\n      config:\n        profileDir: ${quote(spec.profile)}\n        enabled: true\n`
     + spec.configLines.map(line => `        ${line}\n`).join('');
   if (!spec.apply) return { preview: true, patchPath: spec.patchPath, plugin: spec.id, entry: spec.entry, beforeBytes: before.length, beforeHash: digest(before) };

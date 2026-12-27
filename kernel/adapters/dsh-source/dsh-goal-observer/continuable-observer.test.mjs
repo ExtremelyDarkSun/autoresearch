@@ -55,7 +55,7 @@ const goal={id:'g',revision:1,objective:'[观察者]验证夹具'};
 const topicGoal={id:'g1',revision:1,objective:'[观察者] 专题：trace-waste。目标：测试'};
 const agent={id:'p',session:{id:'p',header:{cwd:'C:/fixture-outside-project'},requestHeader:()=>({config:{provider:'fake',model:'model'}}),snapshotEvents:()=>[]}};
 const config={timeoutMs:1000,maxTokens:1000,contextChars:24000,askTimeoutMs:60};
-function fixture(responses){const runs=[],retains=[],resets=[],parks=[],restores=[];const entries=new Map(),durable=new Map();return {runs,retains,resets,parks,restores,entries,durable,pool:{retain:async(p,keys)=>retains.push(keys),reset:async key=>resets.push(key),isInternalMessage:m=>m?.source?.kind==='subagent-settled',park:async key=>{parks.push(key);const e=entries.get(key);if(e){entries.delete(key);durable.set(key,e);return {parked:true}}return {parked:false,reason:'missing'}},restore:(key,snap)=>{restores.push([key,{...snap}]);durable.set(key,{id:snap.childId,turns:snap.turns,historyChars:snap.historyChars,route:snap.route,retired:false,busy:false,key});return {restored:true}},entries,durable,run:async args=>{runs.push(args);const r=responses.shift();if(r instanceof Error)throw r;entries.set(args.key,{id:'child-observer',key:args.key,turns:runs.length,historyChars:0,route:'',retired:false,busy:false});durable.delete(args.key);return {sessionId:'child-observer',turn:r?.turn??runs.length,fresh:runs.length===1,output:r?.output??r};}}};}
+function fixture(responses){const runs=[],retains=[],resets=[],parks=[],restores=[];const entries=new Map(),durable=new Map();return {runs,retains,resets,parks,restores,entries,durable,pool:{retain:async(p,keys)=>retains.push(keys),reset:async key=>resets.push(key),isInternalMessage:m=>m?.source?.kind==='subagent-settled',park:async key=>{parks.push(key);const e=entries.get(key);if(e){entries.delete(key);durable.set(key,e);return {parked:true}}return {parked:false,reason:'missing'}},restore:(key,snap)=>{restores.push([key,{...snap}]);durable.set(key,{id:snap.childId,turns:snap.turns,historyChars:snap.historyChars,route:snap.route,retired:false,busy:false,key});return {restored:true}},entries,durable,run:async args=>{runs.push(args);const r=responses.shift();if(r instanceof Error)throw r;entries.set(args.key,{id:'child-observer',key:args.key,turns:runs.length,historyChars:0,route:'',retired:false,busy:false});durable.delete(args.key);return {sessionId:'child-observer',turn:r?.turn??runs.length,fresh:runs.length===1,output:r?.output??r,empty:r?.empty,emptyReason:r?.emptyReason};}}};}
 const ctx={logger:{warn(){},info(){}}};
 const call=(h,g=goal,round=1)=>generate(ctx,agent,g,{round},[],config,new AbortController().signal,h.pool);
 test('每轮同一观察者key，记录实际observerSession',async()=>{
@@ -3156,3 +3156,58 @@ test('§15.10 发行目录布局：releases/<sha256>/ 里的三个模块副本�
  await rm(base, { recursive: true, force: true });
 });
 
+
+// ============== 2026-12-17 framework-defect: 观察者「正常结束但回答为空」不是框架故障 ==============
+// 口径：同一观察者上重问一次；仍为空则本轮无观察者指令 fail-open（不计数、不派修、不发飞书、不换人）。
+test('空回答重问拿到 JSON ⇒ 正常返回本轮指令，不判故障、不 pool.reset', async () => {
+  __resetObserverNotifyThrottle();
+  const h = fixture(['', '{"action":"continue","instruction":"按既有授权推进","evidence":"夹具"}']);
+  const a = await call(h);
+  assert.equal(h.runs.length, 2, '空回答必须在同一观察者上重问一次（不是直接判故障、不是换人）');
+  assert.equal(h.runs[0].key, h.runs[1].key, '重问仍走同一观察者 key');
+  assert.match(h.runs[1].prompt, /上一次回答为空/, '重问提示词要写明上次为空');
+  assert.equal(a.decision.instruction, '按既有授权推进');
+  assert.equal(h.resets.length, 0, '空回答不得 pool.reset（reset=retire=换人）');
+});
+
+test('两次空回答 ⇒ 抛带类型的 OBSERVER_EMPTY_OUTPUT，不 pool.reset、不换人', async () => {
+  const h = fixture(['', '']);
+  await assert.rejects(call(h), error => error.code === 'OBSERVER_EMPTY_OUTPUT' && error.reason === 'observer-empty-output');
+  assert.equal(h.runs.length, 2, '两条空回答都要经过同一观察者（重问一次）');
+  assert.equal(h.resets.length, 0, '空回答不得 pool.reset（保留同一观察者身份与预算）');
+});
+
+test('emptyReason=reasoning-only ⇒ 重问提示指出「写进了 reasoning 通道」，重问拿到 JSON 即正常返回', async () => {
+  const h = fixture([{ output: '', empty: true, emptyReason: 'reasoning-only' }, '{"action":"continue","instruction":"按既有授权推进"}']);
+  const a = await call(h);
+  assert.equal(h.runs.length, 2, '仍只重问一次');
+  assert.match(h.runs[1].prompt, /reasoning（思考）通道/, '重问提示要指出上次答案写错了通道');
+  assert.equal(a.decision.action, 'continue');
+  assert.equal(h.resets.length, 0, '不得 pool.reset');
+});
+
+test('两次 reasoning-only 空回答 ⇒ OBSERVER_EMPTY_OUTPUT 带 emptyReason=reasoning-only，不 pool.reset', async () => {
+  const h = fixture([{ output: '', empty: true, emptyReason: 'reasoning-only' }, { output: '', empty: true, emptyReason: 'reasoning-only' }]);
+  await assert.rejects(call(h), error => error.code === 'OBSERVER_EMPTY_OUTPUT' && error.emptyReason === 'reasoning-only');
+  assert.equal(h.runs.length, 2);
+  assert.equal(h.resets.length, 0, '空回答不是「换人」：不许 reset');
+});
+
+test('两次空回答经 pre-step ⇒ 本轮无观察者指令 fail-open：0 派修 / 0 飞书 / 0 reset / 不写故障记录', async () => {
+  __resetObserverNotifyThrottle();
+  const calls = [];
+  const service = { submit: options => { calls.push(options); return Promise.resolve({ ok: true, requestId: 'fr-empty-test', status: 'dispatched' }); } };
+  const f = fixture(['', '']);
+  const h = runtimeFixture(f.pool, { get: name => name === 'frameworkRepair' ? service : undefined });
+  await apply(h.runtime, { enabled: true, timeoutMs: 1000, maxTokens: 1000 }, { createContinuationPool: async () => f.pool });
+  const decision = await preStepRound(h, 1);
+  assert.equal(f.runs.length, 2, '两条空回答都要经过同一观察者（重问一次）');
+  assert.equal(decision.kind, 'enter');
+  assert.equal(decision.messages.some(m => m.id === 'g1'), true, '主 agent 本轮照常跑（原 goal 轮消息仍在）');
+  assert.equal(decision.messages.some(m => m.source.kind === 'goal-observer'), false, '本轮没有观察者指令');
+  assert.equal(decision.messages.filter(m => m.source.kind === 'goal-observer-error').length, 0, '空回答不得写成故障维修任务');
+  assert.equal(calls.length, 0, '空回答不是框架故障：不许派 frameworkRepair 维修子会话');
+  assert.equal(h.spawned.length, 0, '空回答不得发飞书叫人');
+  assert.equal(f.resets.length, 0, '空回答不得 pool.reset（保留同一观察者身份与预算）');
+  assert.equal(h.appended.filter(x => x.data.source?.kind === 'goal-observer-error').length, 0, '也不许走 append 退路写维修记录');
+});
