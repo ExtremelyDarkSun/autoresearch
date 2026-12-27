@@ -40,3 +40,17 @@
 离线工具 `stageWorkspaceRelease` 返回的 `scopeSha256` 只用于对账，不构成审核或授权。插件按次读审核文件，并在批准后提交前复核。宿主通过 `agent.ctx.inject(['tools'], ...)` 仅在维护根注册 `workspace_host_release`；唯一参数为 `{"release":"release_2"}`。工具从原生 exec 读取实例、callId 和 signal，拒绝重复调用编号、子会话、非指定实例、额外参数及非 danger-full-access 文件策略；不请求扩权。写回调和调用票据不作为服务公开。卸载撤销工具与旧句柄。
 
 审批策略为 ask 时仍请求宿主一次性批准；策略为 never 时不弹窗、不调用批准请求，直接按审核文件与维护会话身份执行。其他实例须空闲。事务只切换 workspace-host 的 name，备份、CAS、公开 Loader 协调和运行指纹检查沿用既有机制；失败按原字节条件回退，遇并发冲突停止。成功仅表示入口加载及指纹通过，不代表模型行为验收。
+
+## 从源码重新出包
+
+本包的运行模块闭包是固定的六个模块加本 README，可以用仓库自带工具重新生成，不需要人工挑文件或事后手改：
+
+```powershell
+node framework/kernel/hosts/dsh/tools/pack-maintenance-package.mjs <request.json>
+```
+
+请求是 `{"framework":"<源码根>","out":"<尚不存在的新目录>","version":"x.y.z"}`。工具逐个核对相对依赖都在包内、裸依赖只有 `node:` 内建，写出 `package.json`、`cordis.patch.yml`（默认禁用）、本 README 与 `SHA256SUMS.txt`；多余文件、硬链接、符号链接都会让它失败。生成物与源码逐字节一致，所以不要在包里单独改代码——改了源码再重新出包。
+
+## 谁能切换、谁不能
+
+只有 profile 里配置的 `owner` 会话能看到并调用 `workspace_host_release`，而且要求 `target` 会话同时在线、空闲。新开的会话、子会话、别的工作区会话**看不到这个工具是正常状态**：它们可以改源码、跑测试、出候选、算摘要、出包，但切换这一步必须回到配置指定的那个会话，并由部署方把该编号的摘要写进 `reviewed`。`reviewed` 为空时任何编号都会被拒（`unreviewed request`）；AI 不得自行写这个文件来给自己放行。
