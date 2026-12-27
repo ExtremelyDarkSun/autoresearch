@@ -76,6 +76,8 @@ python -X utf8 -B research.py layout-check --workspace ../my-research
 
 源码、部署克隆、运行副本和规则副本是四份不同东西，谁是谁的权威见教程里的分工表。查当前版本用只读的 `workspace-version`（`status`/`list`）；维护插件本身可以用 `pack-maintenance-package` 从源码重新出包，不需要人工挑文件。
 
+在线换版与回退只有一个入口：宿主内工具 `workspace_host_release`。它只挂在宿主配置指定的维护根会话上，逐次由部署方的审核文件（`<profileDir>/workspace-maintenance.review.json` 的 `reviewed`）放行；离线工具只出候选、不切运行副本。新会话看不到这个工具是正常状态，不是插件损坏。
+
 只有明确要求从远端更新源码时，AI 才执行以下步骤。仓库必须有可信跟踪分支，且不能是活跃部署：
 
 ```powershell
