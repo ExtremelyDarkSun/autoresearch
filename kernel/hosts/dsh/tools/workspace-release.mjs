@@ -80,15 +80,15 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
       // 角色模式下发起者就是本次调用的根会话；观察目标是本工作区里「另一个」根会话。
       const ownerSession=role(owner)?agent?.session?.id:owner
       const otherRoots=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
-      const [observed]=role(target)?otherRoots.slice(0,1):rootFor(target)
-      check(!role(target)||otherRoots.length===1,'invalid observation target')
+      const [observed]=role(target)?otherRoots.slice(0,1):rootFor(target)  // 角色模式：取第一个其它根会话作观察目标，全部其它会话仍须空闲
+      check(!role(target)||otherRoots.length>=1,'invalid observation target')
       const live=()=>{
         const agents=[...ctx.agents.list()]
         const [me]=rootFor(ownerSession)
         const others=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
         return status.inspect(workspace).attached && ctx.get('profileContext',false)===profile &&
           ctx.get('approval',false)===approval &&
-          rootFor(ownerSession).length===1 && me===agent && others.length===1 && others[0]===observed &&
+          rootFor(ownerSession).length===1 && me===agent && others.length>=1 && others.includes(observed) &&
           agents.includes(agent) && agents.includes(observed) && agents.every(a=>ctx.agents.get(a.id)===a && (a===agent || a.status==='idle'))
       }
       check(profile?.dir && profile.patchPath===path.resolve(profile.dir,'cordis.patch.yml') && agent && exec.callId && exec.signal && live(),'busy or unavailable approval/context')
