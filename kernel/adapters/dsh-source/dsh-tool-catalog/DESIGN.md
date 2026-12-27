@@ -1,6 +1,6 @@
 <!--
 GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-LAST-EDIT: session-7621e351（DSH agent，2026-11-27）。新增 §14：首次真机验证链（R402）与本插件的分工 · 判定口径现状与三条非声明 · 装载与注册边界（loaded ≠ hook / handler，旧 root 同名 handler 的精确 disposer 已不可核）；§10 补 0.2.4 → 0.2.5 部署事实与按 scope 读的注册结果。⛔ §3.2 判定权限、§4 自动化边界、§6 明确不做未改。改前件 `install/dsh-tool-catalog/archive/DESIGN_20261127_改前_首次验证与守卫边界.md`（25,270 B · `868BB0C8…`，逐字节一致）。
+LAST-EDIT: session-<redacted>（DSH agent，2026-11-27）。新增 §14：首次真机验证链（R402）与本插件的分工 · 判定口径现状与三条非声明 · 装载与注册边界（loaded ≠ hook / handler，旧 root 同名 handler 的精确 disposer 已不可核）；§10 补 0.2.4 → 0.2.5 部署事实与按 scope 读的注册结果。⛔ §3.2 判定权限、§4 自动化边界、§6 明确不做未改。改前件 `install/dsh-tool-catalog/archive/DESIGN_20261127_改前_首次验证与守卫边界.md`（25,270 B · `868BB0C8…`，逐字节一致）。
 PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话 (DSH agent, 2026-11-27)。0.2.0：scaffold 拆 new/adopt 两模式；0.2.1（round2 复核）：adopt 失败闭合 + realpath/链接拒绝、复用模板补必填 `--id`、语义提示改口径、安装器折叠 name / 冻结 release / 并发 hash。见 §12、§13。
 PURPOSE: 设计文档：把「推进专题时主动用工具集、缺口自动补到可验证」做成 DSH 宿主插件，含挂点映射、判定表、自动化边界、首次真机验证链的分工、验收判据与待决事项。
 ORIGIN: none（新文件；需求来自用户 2026-11-26 两次原话，见 §0）
@@ -220,7 +220,7 @@ CUMULATIVE-DELTA: 2026-11-27（共享文档维修）：新增 §14（首次真�
 | `taskkill /?` | `safety-stop` | 放行（命令自身打印帮助） |
 | `python -X utf8 -B AutoDL实验/tool/tool_exec.py` | `controlled` | 放行（命令自身打印 usage） |
 
-台账 `temp/tool_catalog_ledger/session-afc04ad4….jsonl` 四行齐全，类别与判定同表。
+台账 `temp/tool_catalog_ledger/session-<redacted>….jsonl` 四行齐全，类别与判定同表。
 
 ## 11 三个必须记住的坑（2026-11-26 踩过）
 

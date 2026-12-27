@@ -1,4 +1,4 @@
-# GENERATED-BY: DSH subagent（session-63bb0ca2，parent session-61297eb7，2026-12-07 11:49 +08:00）
+# GENERATED-BY: DSH subagent（session-<redacted>，parent session-<redacted>，2026-12-07 11:49 +08:00）
 # LAST-EDIT: 2026-12-09 17:56 +08:00（round29：goal-null hint 不再给可执行缺参 create_goal）
 # PURPOSE: 证明 `kernel/autoresearch/topic_admission.py` 的 proof 核心真的按原 `topic_admission.py` 的判据工作：
 #          伪 dict / 自造 proof / 摘要被改 / 过期 / 未来签发 / 跨 topic·session·env·generation·root·db 全拒；

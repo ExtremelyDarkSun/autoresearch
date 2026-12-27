@@ -1,4 +1,4 @@
-# GENERATED-BY: DSH subagent（session-63bb0ca2，parent session-61297eb7，2026-12-07 11:49 +08:00）
+# GENERATED-BY: DSH subagent（session-<redacted>，parent session-<redacted>，2026-12-07 11:49 +08:00）
 # LAST-EDIT: 2026-12-12 +08:00（r111 reading-discovery：schema 1 清单发现收窄到**当前文档面**；
 #            schema 2 旧固定位置、歧义/坏契约判据不变）
 # PURPOSE: 专题接手准入的**核心**：内部签发的不可序列化凭据 AdmissionProof（签发 / 摘要 / 只读 / 短期 TTL /

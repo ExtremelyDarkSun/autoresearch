@@ -3,7 +3,7 @@
 #         源 sha256 = 6DF4D4C9D3068D1AB8027EBCD34D6210578BB12B3AA1CB5A1F6A395A404BDF9E；⛔ 未删改任何判据。
 #         只读：源清单（`AutoDL实验/框架/contracts/reading_required.json`）按字节复制到临时 ws，
 #         8 份正文全是 `synthetic fixture only` 合成短正文；⛔ 不读真实必读正文、⛔ 不写 F8/H20。
-# GENERATED-BY: DSH subagent（source-reading-eight-round17，parent session-61297eb7，2026-12-07）
+# GENERATED-BY: DSH subagent（source-reading-eight-round17，parent session-<redacted>，2026-12-07）
 # LAST-EDIT: 2026-12-07（首版；只新增测试，不改任何产品/文档/源 oracle）
 # PURPOSE: 只加工程验证：把**源 schema 2 的 8 条必读义务**（7 full + T1 tail_lines=200）按**实际字节**
 #          复制到临时工作区，用真实 Node 解压的 v4 zstd 日志跑

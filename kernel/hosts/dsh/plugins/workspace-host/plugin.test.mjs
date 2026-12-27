@@ -1,4 +1,4 @@
-// GENERATED-BY: session-fb38419a-ee19-4534-bdce-848d4337a396（DSH agent，2026-12-13 15:13 +08:00）。
+// GENERATED-BY: session-<redacted>（DSH agent，2026-12-13 15:13 +08:00）。
 // LAST-EDIT: 2026-12-26 核验负责人实际路由提示和工作区维修工具描述。此前：核验实验结果回报工具注册。此前：2026-12-16 六件角色派工路由实参。此前： 2026-12-16 保留外部观察者。此前： 2026-12-16（复核 ready 初次失败回收：补清理失败上抛、早期初始化失败、卸载并发回归）
 // PURPOSE: 在真实 Cordis 中核验工作区封装并存、去重、释放和便携绑定，不加载实际 profile。
 // ORIGIN: dsh-work-round/cordis-load.test.mjs 与 tools/topic-binding-sync.test.mjs。

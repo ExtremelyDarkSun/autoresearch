@@ -10,14 +10,14 @@ PREVIOUS-LAST-EDIT: DSH agent（2026-11-25 +08:00）。说明轮末用户关注�
 PREVIOUS-LAST-EDIT: DSH agent（2026-11-24 18:36 +08:00）。记录sources_read三次省略故障、每轮短格式与严格失败恢复。
 PREVIOUS-LAST-EDIT: DSH agent（2026-11-24 15:5x +08:00）。现状页取消 200 行 / 24 KiB 上限与「超了搬历史」；只剩 2 MiB 读取安全上限；七模块回归已复跑（见下）。
 PREVIOUS-LAST-EDIT: DSH agent（2026-11-22）。操作前绑定检查与损坏库停机例外已部署；135项回归及宿主拒绝探针通过。
-PREVIOUS-LAST-EDIT: session-7785612c（2026-11-22 17:36 +08:00）。增加每次用户关注检查说明；七模块134项通过，原宿主已加载66861c0f19b6。
-PREVIOUS-LAST-EDIT: session-2a86b77b 主会话（2026-11-22 00:27 +08:00）。页长上限恢复用户已批准的24KiB并部署到原进程；119/119回归、加载标记statusMaxBytes=24576；超限改为一次性整理指引。
-PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 19:53 +08:00）。跨任期停止隔离修复后117项通过；最终发布与原进程加载已核对，明确原生探针及网页认证边界。
-PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 19:17 +08:00）。固定身份、首轮接受判据与114项阶段结论，登记当时未修完的跨代缺口。
-PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 19:12 +08:00）。固定同任期 scribe 身份（sticky）；首轮只在实投后被接受后才不重发；预算改为仅诊断；v8 原生宿主探针 40/40 与三段验收口径写实。
-PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 19:00 +08:00）。固定同任期 scribe 身份（sticky）；首轮只在实投后被接受后才不重发；预算改为仅诊断；v6/v7 原生宿主探针结果与最终验收状态写实。
-PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21）。增加原生续接、逐轮read隔离、权限边界与预算重建。原生宿主夹具通过，正式加载另核标记。
-PREVIOUS-LAST-EDIT: session-d235e57c（2026-11-21 11:14 +08:00）。绑定隔离、增量审阅、去重和输入预算。
+PREVIOUS-LAST-EDIT: session-<redacted>（2026-11-22 17:36 +08:00）。增加每次用户关注检查说明；七模块134项通过，原宿主已加载66861c0f19b6。
+PREVIOUS-LAST-EDIT: session-<redacted> 主会话（2026-11-22 00:27 +08:00）。页长上限恢复用户已批准的24KiB并部署到原进程；119/119回归、加载标记statusMaxBytes=24576；超限改为一次性整理指引。
+PREVIOUS-LAST-EDIT: session-<redacted>（2026-11-21 19:53 +08:00）。跨任期停止隔离修复后117项通过；最终发布与原进程加载已核对，明确原生探针及网页认证边界。
+PREVIOUS-LAST-EDIT: session-<redacted>（2026-11-21 19:17 +08:00）。固定身份、首轮接受判据与114项阶段结论，登记当时未修完的跨代缺口。
+PREVIOUS-LAST-EDIT: session-<redacted>（2026-11-21 19:12 +08:00）。固定同任期 scribe 身份（sticky）；首轮只在实投后被接受后才不重发；预算改为仅诊断；v8 原生宿主探针 40/40 与三段验收口径写实。
+PREVIOUS-LAST-EDIT: session-<redacted>（2026-11-21 19:00 +08:00）。固定同任期 scribe 身份（sticky）；首轮只在实投后被接受后才不重发；预算改为仅诊断；v6/v7 原生宿主探针结果与最终验收状态写实。
+PREVIOUS-LAST-EDIT: session-<redacted>（2026-11-21）。增加原生续接、逐轮read隔离、权限边界与预算重建。原生宿主夹具通过，正式加载另核标记。
+PREVIOUS-LAST-EDIT: session-<redacted>（2026-11-21 11:14 +08:00）。绑定隔离、增量审阅、去重和输入预算。
 PURPOSE: DSH 专题报告增量整合、审阅、精简与发布插件的使用、安装、验证与边界。
 ORIGIN: none
 CUMULATIVE-DELTA: 2026-11-29（部署验收闭环）：「什么时候提交」标题去「待部署核验」；边界①改成「只有失败 / 未通过的去重缓存是内存态，已通过走持久回执并复用原已审快照」，并补「失败指纹不含摘要与 `force_full`，删证据 / 切 `force_full` / 改摘要都不解锁、没有 `retry=true` 开关、未读完证据跨轮重读不能缩 delta 绕过、旧既有低危项不在本轮扩 scope」；执行状态改成已部署并验收 —— 十模块 246/246 通过、0 失败（新增 19 项，基线 227；`final-ten-modules.log` 255 行、`duration_ms 3412.7818`），release `a1b061ac86e3…` 于 `2026-11-29T05:31:32.545Z` 由原进程 `112808` 热加载（未重启），十模块 `record = source = release` 10/10，配置只改入口 533/534 两行，标记含 `submissionPolicy=event-driven-v1` / `focusRoutingPolicy=reply-only-no-report` / `failureCachePersistence=memory-only` / `dedupeScope=…rules+evidence`（不含 `force_full`）；⚠️ 真实模型下的提交频率与端到端交付仍未验，20–40 次只是历史回放估计。改前件 `install/dsh-status-review/archive/event_delivery_20261129/README.md`。
@@ -286,7 +286,7 @@ node install/dsh-status-review/install.mjs --apply
 文件存在但时间属于旧进程时，不算验收。
 
 **「已加载」不等于「执行 guard 真的在拦」（2026-11-27 实测边界）**：加载标记只证明模块被加载、并挂到了 root 会话（`mountedSessions` 里列出的才是）；hook 级证据只有一种 —— 在**已挂载的 root 会话**里发一条按分类应被拒的命令，看是否被拒并留下 `binding-operation-denied` 事件（`temp/status_review_runtime/events.jsonl`，字段 `session` + `tool` + `at`）。
-截至 2026-11-27 16:5x，当前 release `242a1495…` **还没有** hook 级拒绝记录；最近两条来自上一版本：`2026-11-27T06:59:34Z`（`tool=write`）与 `06:59:41Z`（`tool=pwsh`），会话 `session-600eda1c…`。
+截至 2026-11-27 16:5x，当前 release `242a1495…` **还没有** hook 级拒绝记录；最近两条来自上一版本：`2026-11-27T06:59:34Z`（`tool=write`）与 `06:59:41Z`（`tool=pwsh`），会话 `session-<redacted>…`。
 ⚠️ 子会话（维护/复核子会话）**不挂载**本插件（`index.mjs` 的挂载条件要求 root 会话且 `delegationDepth` 为 0、`origin` 不是 `subagent`），所以在子会话里跑探针一定「不被拒」——那是没挂载，**不是** guard 失效，也**不是**通过。
 安全探针（零写零网络；guard 缺席时也只是打印 argparse help 后退出，不跑前置、不连远端）：
 

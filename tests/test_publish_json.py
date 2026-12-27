@@ -1,4 +1,4 @@
-# GENERATED-BY: DSH subagent（parent session-61297eb7，r321 publish-json lane）
+# GENERATED-BY: DSH subagent（parent session-<redacted>，r321 publish-json lane）
 # LAST-EDIT: 2026-12-12 +08:00（首版：JSON 发布坏件修复的定点测试）
 # PURPOSE: 只测 `tools/publish_from_kaggle.py` 的发布格式：`.json` 目标**不加**来源头、目标字节等同源、
 #          `json.loads` 必须成功；文本/Markdown 来源头保持既有行为；坏 JSON 与凭证命中都是**整批零写**。

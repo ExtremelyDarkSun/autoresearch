@@ -1,6 +1,6 @@
 # dsh-self-repair —— 框架自修的完整链路（已部署 · 可执行）
 
-// GENERATED-BY: session-1f481e84 的自修链路主实现（DSH agent，2026-12-01）
+// GENERATED-BY: session-<redacted> 的自修链路主实现（DSH agent，2026-12-01）
 // LAST-EDIT: 2026-12-01 最终版：补 controller 已部署事实（release `aabb86ec…`、本会话 native 工具可调用）、
 //            真实同会话成功 + 失败回滚证据链接、observer 弱探针未验生产恢复、observer 源码改动未部署；
 //            修正旧的 chain 2/2 → 3/3；测试计数按套件分开列（不合并总数）；区分「本地受控 fixture」与「真实 GUI 会话」。

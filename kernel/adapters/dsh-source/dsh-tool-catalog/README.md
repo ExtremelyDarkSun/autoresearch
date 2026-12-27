@@ -1,6 +1,6 @@
 <!--
 GENERATED-BY: session-<UUID> (DSH agent, 2026-11-26 19:12 +08:00)
-LAST-EDIT: session-7621e351（DSH agent，2026-11-27）。新增「首次真机验证怎么走（R402 一次性许可）」一节并改掉「首次真机执行按 M12 走」这句过期口径（M12 未接线）；判定表后补「命令位置与整名 basename」口径与三条非声明；「验收判据 / 边界」补当前源码与部署状态（0.2.5 已 apply、release 3/3 同字节、fresh scope 真实注册成功、root 旧 scope duplicate + 新 guard、最终 hook 负探针）与「loaded ≠ hook 或新 handler 生效」。⛔ 判定权限一格未改。改前件 `install/dsh-tool-catalog/archive/README_20261127_改前_首次验证与守卫边界.md`（12,439 B · `0EB531C7…`，逐字节一致）。
+LAST-EDIT: session-<redacted>（DSH agent，2026-11-27）。新增「首次真机验证怎么走（R402 一次性许可）」一节并改掉「首次真机执行按 M12 走」这句过期口径（M12 未接线）；判定表后补「命令位置与整名 basename」口径与三条非声明；「验收判据 / 边界」补当前源码与部署状态（0.2.5 已 apply、release 3/3 同字节、fresh scope 真实注册成功、root 旧 scope duplicate + 新 guard、最终 hook 负探针）与「loaded ≠ hook 或新 handler 生效」。⛔ 判定权限一格未改。改前件 `install/dsh-tool-catalog/archive/README_20261127_改前_首次验证与守卫边界.md`（12,439 B · `0EB531C7…`，逐字节一致）。
 PREVIOUS-LAST-EDIT: session-<UUID> 的框架子会话 (DSH agent, 2026-11-27)。0.2.1（round2 复核）：adopt 失败闭合与链接拒绝、复用模板补必填 --id、语义验收改口径、安装器折叠 name / 冻结 release / 并发 hash。
 PURPOSE: dsh-tool-catalog 插件的用法、判定表、两种补工具模式、首次真机验证路线、安装与回滚、验收判据与边界。
 ORIGIN: none（设计见 DESIGN.md）

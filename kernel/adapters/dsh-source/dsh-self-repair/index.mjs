@@ -1,4 +1,4 @@
-// GENERATED-BY: session-1f481e84 的自修链路实现子会话（DSH agent，2026-12-01）
+// GENERATED-BY: session-<redacted> 的自修链路实现子会话（DSH agent，2026-12-01）
 // LAST-EDIT: DSH 子 agent（2026-12-15 +08:00）。applyWorkspaceReadOnly 的第三参数可显式注入 isPluginEnabled(id, agentOrSessionId)：
 //   停用时工具 execute 与 selfRepair 服务读数均结构化拒绝（refusedBy='disabled'），恢复后同一实例继续可用；未注入保持原行为。
 // PREVIOUS-LAST-EDIT: 同会话首版。

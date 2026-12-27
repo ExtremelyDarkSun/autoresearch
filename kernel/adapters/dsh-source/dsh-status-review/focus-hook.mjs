@@ -1,5 +1,6 @@
 // GENERATED-BY: DSH agent (2026-11-25 +08:00)
-// LAST-EDIT: DSH agent（2026-11-29 14:12 +08:00）。轮末关注提示改为按「只缺回复 / 页面缺内容 / 需澄清」分组：只缺聊天回应时只要求补回复，不再要求写页或提交报告；页面真缺内容才提示合并增量。判断算法、预算、固定身份与停止边界未改。
+// LAST-EDIT: DSH agent（2026-12-15 +08:00）。createFocusHook 支持可选 isEnabled(agent) 动态门：停用时 live() 立即为假，在途关注检查不再写入状态或 steer 主会话；未注入保持旧行为。
+// PREVIOUS-LAST-EDIT: DSH agent（2026-11-29 14:12 +08:00）。轮末关注提示改为按「只缺回复 / 页面缺内容 / 需澄清」分组：只缺聊天回应时只要求补回复，不再要求写页或提交报告；页面真缺内容才提示合并增量。判断算法、预算、固定身份与停止边界未改。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。关注遗漏提示改新分工：主会话交关注的研究含义、真实原话来源与本轮回应作为增量，由scribe并入第1.1节表格，不要求先手补页；焦判断算法与权限未改。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-28）。持续身份每轮仍接收完整当前输入，明确禁止以历史替代当前核对来源。
 // PREVIOUS-LAST-EDIT: DSH agent (2026-11-25 +08:00)。独立复核后增加换代截止、分批和逐专题故障隔离。
@@ -36,8 +37,9 @@ function repairText(row,unfinished) {
 }
 const versionKey=input=>sha256(JSON.stringify([input.batchId,input.status.sha256,input.reply.sha256,input.prior.items,input.prior.pending]));
 const validSeq=value=>Number.isSafeInteger(value)&&value>=0;
-export function createFocusHook({root,pool,diagnostic=async()=>{},timeoutMs=120000,agentOptions={},readState=readFocusState,writeState=writeFocusState,readPage=async topic=>readProjectFile(root,topicPath(topic),STATUS_READ_SAFETY_BYTES)}={}) {
+export function createFocusHook({root,pool,diagnostic=async()=>{},timeoutMs=120000,agentOptions={},readState=readFocusState,writeState=writeFocusState,readPage=async topic=>readProjectFile(root,topicPath(topic),STATUS_READ_SAFETY_BYTES),isEnabled=()=>true}={}) {
   const active=new Set(),boot=new Map(),faults=new Map(),memo=new Map();let closed=false;
+  const enabled=typeof isEnabled==='function'?isEnabled:()=>true;
   const diag=async(kind,data)=>{try{await diagnostic(kind,data);}catch{/* 诊断故障不改变核对结果。 */}};
   const eventsOf=agent=>{const events=agent.session.ownEvents?.();if(!Array.isArray(events))throw new Error('宿主未提供真实会话事件，用户关注检查未完成。');return events;};
   const stillBound=(bindings,row)=>bindings().some(b=>b.id===row.id&&b.generation===row.generation);
@@ -49,7 +51,8 @@ export function createFocusHook({root,pool,diagnostic=async()=>{},timeoutMs=1200
     const parent=agent.session.id;
     if(closed||signal?.aborted||active.has(parent))return {pending:false,skipped:true};
     active.add(parent);let pending=false,steered=false;
-    const live=row=>!closed&&!signal?.aborted&&stillBound(bindings,row);
+    const gateOn=()=>{try{return enabled(agent)===true;}catch{return false;}};
+    const live=row=>!closed&&!signal?.aborted&&stillBound(bindings,row)&&gateOn();
     const steer=(row,text)=>{if(live(row)){agent.steer(message(text));steered=true;}};
     async function failed(row,error,tag='',notify=true) {
       if(!live(row))return;
