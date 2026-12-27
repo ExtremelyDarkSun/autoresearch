@@ -37,9 +37,10 @@ export async function apply(ctx,config={}) {
   const {request}=await attachAuthorMaintenance(ctx,{reviewedReleases:{workspace,frameworkRoot,owner,target}})
   const lifetime=new AbortController(), mounts=new Map(), consumed=new Set()
   let busy=false
+  // owner 为 '*' 时是角色模式：本工作区任意根会话都能发起；固定 id 时仍只认那一个会话。
   function owns(agent){
     const h=agent?.session?.header
-    return agent?.session?.id===owner && h?.cwd && path.isAbsolute(h.cwd) && path.resolve(h.cwd)===workspace &&
+    return (owner==='*' || agent?.session?.id===owner) && h?.cwd && path.isAbsolute(h.cwd) && path.resolve(h.cwd)===workspace &&
       h.origin!=='subagent' && !h.parentSession && (h.delegationDepth??0)===0 && ctx.agents.get(agent.id)===agent &&
       [...ctx.agents.roots()].includes(agent)
   }
@@ -47,7 +48,7 @@ export async function apply(ctx,config={}) {
     if(lifetime.signal.aborted || !owns(agent) || mounts.has(agent))return
     const tool=defineTool({
       name:'workspace_host_release',
-      description:'仅限配置指定的维护根会话。请求切换至已审工作区插件版本，须宿主逐次批准；不接受路径、摘要或授权参数。',
+      description:'仅限本工作区的根会话（配置为角色模式）或配置指定的维护根会话。请求切换至已审工作区插件版本，须宿主逐次批准；不接受路径、摘要或授权参数。',
       parameters:{release:{type:'string',required:true,description:'已审发布编号'}},
       output:{schema:{type:'string'},render:(_args,text)=>[{type:'text',text}]},
       isConcurrencySafe:()=>false,

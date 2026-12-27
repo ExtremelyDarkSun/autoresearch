@@ -51,8 +51,13 @@ const entries = {
 }
 
 export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,owner,target}) {
+  // owner/target 既可以是固定会话 id，也可以是 '*'（角色模式）：
+  //   '*' 表示「发起者 = 任意本工作区根会话」「观察目标 = 本工作区另一个空闲根会话（必须唯一）」。
+  // 角色模式不放宽任何一条实质校验：仍要求逐次审核摘要、danger-full-access、一次性 callId、其余会话空闲。
+  const role=value=>value==='*'
   check([workspace,framework].every(p=>typeof p==='string' && path.isAbsolute(p) && path.resolve(p)===p) &&
-    workspace!==framework && owner && target && owner!==target,'invalid host scope')
+    workspace!==framework && typeof owner==='string' && owner.trim() && typeof target==='string' && target.trim() &&
+    (role(owner)||role(target)||owner!==target),'invalid host scope')
   const releases=path.join(workspace,'.autoresearch','author-releases')
   check(framework===path.join(workspace,'framework') || path.dirname(framework)===path.dirname(workspace),'untrusted framework layout')
   const slot='workspaceHost_'+sha(workspace.replaceAll('\\','/').toLowerCase()).slice(0,16)
@@ -72,12 +77,18 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
       const b=createHostBindings(ctx,{repoRoot:framework}), profile=b.profileContext
       const approval=ctx.get('approval',false), agent=exec?.agent
       const rootFor=session=>[...ctx.agents.roots()].filter(a=>a.session?.id===session && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace)
-      const [observed]=rootFor(target)
+      // 角色模式下发起者就是本次调用的根会话；观察目标是本工作区里「另一个」根会话。
+      const ownerSession=role(owner)?agent?.session?.id:owner
+      const otherRoots=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
+      const [observed]=role(target)?otherRoots.slice(0,1):rootFor(target)
+      check(!role(target)||otherRoots.length===1,'invalid observation target')
       const live=()=>{
         const agents=[...ctx.agents.list()]
+        const [me]=rootFor(ownerSession)
+        const others=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
         return status.inspect(workspace).attached && ctx.get('profileContext',false)===profile &&
           ctx.get('approval',false)===approval &&
-          rootFor(owner).length===1 && rootFor(owner)[0]===agent && rootFor(target).length===1 && rootFor(target)[0]===observed &&
+          rootFor(ownerSession).length===1 && me===agent && others.length===1 && others[0]===observed &&
           agents.includes(agent) && agents.includes(observed) && agents.every(a=>ctx.agents.get(a.id)===a && (a===agent || a.status==='idle'))
       }
       check(profile?.dir && profile.patchPath===path.resolve(profile.dir,'cordis.patch.yml') && agent && exec.callId && exec.signal && live(),'busy or unavailable approval/context')
@@ -95,9 +106,9 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
         const original=service()
         let baseline
         async function observe(key) {
-          const api=service(), o=await api.releaseObservation(target), next=key==='candidate'
+          const api=service(), o=await api.releaseObservation(observed.session.id), next=key==='candidate'
           check(api===service() && (!next || api!==original) && o.schema==='workspace-host-release-observation/v1' && o.read_only===true && o.authorized===false &&
-            o.host_pid===process.pid && o.project_root===workspace && o.framework_root===framework && o.target_session===target && o.observed_session_id===target &&
+            o.host_pid===process.pid && o.project_root===workspace && o.framework_root===framework && o.target_session===observed.session.id && o.observed_session_id===observed.session.id &&
             o.profile_sha256===(next?plan.after:plan.before) && o.tool_names.includes('workspace_framework_repair'),'wrong observation')
           const expected=s.expected[key], files=next?s.files:s.before
           const names=Object.keys(o.fingerprints)
@@ -124,7 +135,7 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
           return observe(key)
         }
         await observe('original')
-        const tx=await createOneUseControl(b,plan,exec,live,target).openApprovedTransaction(plan)
+        const tx=await createOneUseControl(b,plan,exec,live,observed.session.id).openApprovedTransaction(plan)
         try {
           await verify(); await observe('original'); await exec.verifyReview?.()
           check(original===service() && live(),'stale host')
