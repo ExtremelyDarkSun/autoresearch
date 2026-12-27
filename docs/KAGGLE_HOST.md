@@ -21,6 +21,8 @@ CUMULATIVE-DELTA: restrict embedded layout to registered framework; previous: 20
 
 维护框架时，在框架源码根或明确登记了直属 `framework/` 的工作区根使用独立 DSH 维护会话并直接改框架源与测试；原研究 ws 的研究会话继续研究。两者不共用会话，不混用或复制 ws，不切换原研究目标；维护会话不建或接管专题，换工作目录不算换会话，也不能用研究会话代维护。
 
+换版与回退只有一个受控入口：宿主内工具 `workspace_host_release`，参数只有 `{"release":"<编号>"}`，只挂给 profile 里指定的维护根会话，逐次由部署方在 `<profileDir>/workspace-maintenance.review.json` 的 `reviewed` 里放行；新会话看不到它是正常状态。口径见[框架版本教程](VERSION_GUIDE.md#换版入口只有一个且它不在离线工具里)。
+
 内嵌布局从工作区根运行 `python -X utf8 -B framework/research.py maintain --workspace .`；其他嵌套关系仍拒绝。维护会话也可在源码根运行只读诊断。无参数时只检查现有源码根，不要求 `DSH_SESSION_ID`、目标工作区、专题负责人、研究计划、工作轮或插件，无 DSH 会话和 ws 仍可用：
 
 ```powershell

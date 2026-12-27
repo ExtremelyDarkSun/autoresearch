@@ -76,10 +76,11 @@ SESSION = '11111111-1111-4111-8111-111111111111'
 TOPIC = 'finetune'
 CONTRACT_REL = 'AutoDL实验/框架/contracts/reading_required.json'
 
-#: 源 schema 2 清单（只读）。默认指向本机源 oracle；可用环境变量显式换路径。
-SOURCE_MANIFEST = Path(os.environ.get(
-    'SOURCE_READING_CONTRACT',
-    r'C:\Program Files\agent\kaggle_competition\AutoDL实验\框架\contracts\reading_required.json'))
+#: 源 schema 2 清单（只读）。本机没有源 oracle 时默认指向一个不存在的占位文件，
+#: 相关用例按既有逻辑 skip；换机器时用环境变量 `SOURCE_READING_CONTRACT` 显式给绝对路径。
+_RC_ENV = os.environ.get('SOURCE_READING_CONTRACT')
+SOURCE_MANIFEST = (Path(_RC_ENV) if _RC_ENV
+                   else Path(__file__).with_name('_source_reading_contract_not_provided.json'))
 
 #: 源清单的 8 条 ID（顺序 = 清单顺序；⛔ 不重排成公开 schema 1 的 4 条）。
 EXPECTED_IDS = ['R1', 'R2', 'R3', 'T1', 'R5', 'R6', 'R7', 'R8']
