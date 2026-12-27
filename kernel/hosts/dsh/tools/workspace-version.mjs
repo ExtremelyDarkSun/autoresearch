@@ -1,6 +1,6 @@
 // node workspace-version.mjs request.json — disk inventory only, no host interaction.
 // {action:'list',workspace} | {action:'prepare',...stageRequest} |
-// {action:'mark',workspace,releaseId,scopeSha256,note?,at?} | {action:'status',workspace,profilePatch?} |
+// {action:'mark',workspace,releaseId,scopeSha256,note?,at?,sourceCommit?} | {action:'status',workspace,profilePatch?} |
 // {action:'inspect'|'compare'|'restore',workspace,baseId,baseScopeSha256,
 //  historyId?,historyScopeSha256?,releaseId?,ancestors?:[{releaseId,scopeSha256}]}
 // compare: base -> history. restore: pin each intermediate parent nearest first.
@@ -154,6 +154,8 @@ function sourceGit(workspace) {
   } catch { return null }
 }
 const ledgerSchema='workspace-version-ledger/v1'
+// 本地提交号只在 ledger 里做「版本 ↔ 提交」的记录，不进 scope（审计面固定）。
+const commitPin = x => typeof x==='string' && /^[a-f0-9]{7,40}$/.test(x)
 function ledgerFile(state) { return path.join(state,'version-ledger.json') }
 function readLedger(state) {
   const file=ledgerFile(state)
@@ -162,6 +164,8 @@ function readLedger(state) {
   check(value && value.schema===ledgerSchema && Array.isArray(value.history) &&
     (value.stable===null || (object(value.stable) && validId(value.stable.releaseId) && hash(value.stable.scopeSha256))),'invalid ledger')
   check(value.history.every(x=>object(x) && validId(x.releaseId) && hash(x.scopeSha256)),'invalid ledger history')
+  check((value.stable?.sourceCommit===undefined || commitPin(value.stable.sourceCommit)) &&
+    value.history.every(x=>x.sourceCommit===undefined || commitPin(x.sourceCommit)),'invalid ledger commit')
   return value
 }
 function writeLedger(state,value) {
@@ -205,26 +209,33 @@ export function workspaceVersion(req) {
   for (const p of [workspace,state,dir]) directory(p)
   const info={action,authorized:false,executed:false,liveHostVerified:false,approved:false}
   if (action==='list'||action==='status') {
-    const releases=inventory(dir), {stable,previousStable}=stableView(readLedger(state),releases)
+    const ledger=readLedger(state), releases=inventory(dir), {stable,previousStable}=stableView(ledger,releases)
     const git=sourceGit(workspace)
     const marked=releases.map(r=>({...r,stable:r.releaseId===stable?.releaseId}))
-    const view={...info,releases:marked,stable,previousStable,localFrameworkGit:git,
+    // 版本 ↔ 本地提交的对应关系只来自 ledger（最新一条同编号记录为准），不从 scope 推。
+    const releaseSourceCommits={}
+    for (const item of ledger.history) if (item.sourceCommit) releaseSourceCommits[item.releaseId]=item.sourceCommit
+    if (stable?.sourceCommit) releaseSourceCommits[stable.releaseId]=stable.sourceCommit
+    const view={...info,releases:marked,stable,previousStable,releaseSourceCommits,localFrameworkGit:git,
       unpublished:git?{dirty:git.dirty,changed:git.changed,untracked:git.untracked}:null}
     if (action==='list') return view
     return {...view,configured:req.profilePatch?configuredEntry(workspace,req.profilePatch):null}
   }
   if (action==='mark') {
-    const {releaseId,scopeSha256,note,at}=req
+    const {releaseId,scopeSha256,note,at,sourceCommit}=req
     check(typeof note==='undefined'||(typeof note==='string'&&note.length<=200),'invalid note')
     check(typeof at==='undefined'||(typeof at==='string'&&!Number.isNaN(Date.parse(at))),'invalid timestamp')
+    check(typeof sourceCommit==='undefined'||commitPin(sourceCommit),'invalid source commit')
     load(dir,workspace,releaseId,scopeSha256)
     const ledger=readLedger(state)
-    const entry={releaseId,scopeSha256,at:at??new Date().toISOString(),note:note??null}
+    const entry={releaseId,scopeSha256,at:at??new Date().toISOString(),note:note??null,
+      ...(sourceCommit?{sourceCommit}:{})}
     ledger.stable=entry
     ledger.history=[...ledger.history.filter(x=>x.releaseId!==releaseId),entry].slice(-50)
     writeLedger(state,ledger)
     const releases=inventory(dir)
     return {...info,stable:entry,previousStable:stableView(ledger,releases).previousStable,
+      releaseSourceCommits:Object.fromEntries(ledger.history.filter(x=>x.sourceCommit).map(x=>[x.releaseId,x.sourceCommit])),
       ledger:ledgerFile(state),note:'只记录稳定指针；摘要仍须独立审核固定，本操作不部署、不切换运行版本'}
   }
   check(['inspect','compare','prepare','restore'].includes(action),'unknown action')

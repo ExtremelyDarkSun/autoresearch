@@ -107,7 +107,7 @@ AI 在隔离副本中修改并测试源码。测试通过后，AI 只保存候�
 
 ### 几个容易踩的口径
 
-- `scope.json` 里**没有 Git 提交号**（这是审计面固定的）。「发布编号 ↔ 本地提交」的对账靠记录：`status` 同时给出 `localFrameworkGit.commit`，把对应关系写进 `mark` 的 `note` 或 Git tag，不要反过来假设编号能推出提交。
+- `scope.json` 里**没有 Git 提交号**（这是审计面固定的）。「发布编号 ↔ 本地提交」的对账靠记录：优先用 `mark` 的 `sourceCommit` 记进 ledger（`list`/`status` 会回读成 `releaseSourceCommits`），或退一步用 `note` / Git tag；不要反过来假设编号能推出提交。
 - 规则副本的受管清单是**工作区根 `AGENTS.md` + `AutoDL实验/框架/{contracts,instructions,roles,templates}`**；`framework/AGENTS.md` 不在这份清单里（它是源码仓库自己的入口）。`update` 预览会逐条列出这次会改哪些。
 - 稳定指针由维护会话执行 `mark`，但**摘要必须来自部署方审核**；AI 不能自己算完自己盖成「稳定版」。`previousStable` 取历史里上一个不同编号。
 - `maintain` 与 `status` 的 `dirty` 都是**瞬间**读数（各自读一次 `git status --porcelain`）。有并发写者时两次只读诊断会不一致，这不是矛盾而是时间差；判断版本用 tag 与 `mark` 记录，别用两次采样的差异当证据。
@@ -119,7 +119,7 @@ AI 可在内嵌工作区根目录调用[本地版本工具](<../kernel/hosts/dsh
 
 - `status` 一次性只读查询：当前开发版本（Git 提交与未提交/未跟踪条数）、磁盘上的发布编号及摘要、稳定指针、以及 profile 被配置加载的入口。给了 `profilePatch`（工作区之外的 profile 补丁规范绝对路径）才读配置，只解析 `workspace-host` 条目，写不进去，也不等于宿主已加载。
 - `list` 列出磁盘清单及未验证的摘要，并标出稳定指针。独立可信审核方负责复核并固定摘要。AI 只核对摘要，不能自批或直接信任列表值。
-- `mark` 记录稳定指针：`{action:'mark',workspace,releaseId,scopeSha256,note?,at?}`。它先核验该发布包的树与摘要，再写 `<工作区>/.autoresearch/version-ledger.json`（单个 JSON 指针文件，不是版本数据库）。摘要是别人给出的，AI 不能自己盖成稳定版。
+- `mark` 记录稳定指针：`{action:'mark',workspace,releaseId,scopeSha256,note?,at?,sourceCommit?}`。它先核验该发布包的树与摘要，再写 `<工作区>/.autoresearch/version-ledger.json`（单个 JSON 指针文件，不是版本数据库）。摘要是别人给出的，AI 不能自己盖成稳定版。`sourceCommit` 是可选的本地提交号（7–40 位小写 hex），记下来才形成「版本 ↔ 提交」对应；`list`/`status` 会把它列在 `releaseSourceCommits` 里，`status` 同时给出当前 `localFrameworkGit.commit` 供对账。
 - `inspect` 用 `baseId` 和 `baseScopeSha256` 核验指定版本。`compare` 另需 `historyId` 和 `historyScopeSha256`，显示从基版到历史版的差异。
 - `prepare` 按候选构建请求新增候选。`changes` 可以是插件入口代码，也可以是随快照携带的 Python 内核、契约与模板；入口代码变更必须附外部实测指纹。`restore` 在 `compare` 参数外还需新的 `releaseId`。隔代恢复时，`ancestors` 按从近到远的顺序列出中间版本的 `releaseId` 和 `scopeSha256`。
 - `restore` 核验版本包、指纹字段和父链后，**只创建新候选**，不覆盖历史。若旧版包含 `temp` 等排除材料，工具会拒绝精确恢复；新候选不会把这些材料带过去（`excludedCount`/`dropped` 会报出被剪除的条目）。
