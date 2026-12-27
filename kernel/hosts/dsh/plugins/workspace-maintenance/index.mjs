@@ -37,12 +37,12 @@ export async function apply(ctx,config={}) {
   const {request}=await attachAuthorMaintenance(ctx,{reviewedReleases:{workspace,frameworkRoot,owner,target}})
   const lifetime=new AbortController(), mounts=new Map(), consumed=new Set()
   let busy=false
-  // owner 为 '*' 时是角色模式：本工作区任意根会话都能发起；固定 id 时仍只认那一个会话。
+  // owner 为 '*' 时是角色模式：本工作区任意会话（含维护主会话派出的子会话）都能发起；
+  // 不再限制「必须是根会话」——其余门槛不变：审核摘要、danger-full-access、一次性票据、其它会话空闲、失败回退。
   function owns(agent){
     const h=agent?.session?.header
     return (owner==='*' || agent?.session?.id===owner) && h?.cwd && path.isAbsolute(h.cwd) && path.resolve(h.cwd)===workspace &&
-      h.origin!=='subagent' && !h.parentSession && (h.delegationDepth??0)===0 && ctx.agents.get(agent.id)===agent &&
-      [...ctx.agents.roots()].includes(agent)
+      ctx.agents.get(agent.id)===agent
   }
   function mount({agent}){
     if(lifetime.signal.aborted || !owns(agent) || mounts.has(agent))return

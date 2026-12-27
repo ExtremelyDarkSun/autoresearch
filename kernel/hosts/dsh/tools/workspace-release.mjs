@@ -84,11 +84,11 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
       check(!role(target)||otherRoots.length>=1,'invalid observation target')
       const live=()=>{
         const agents=[...ctx.agents.list()]
-        const [me]=rootFor(ownerSession)
+        const me=ctx.agents.get(ownerSession===agent?.session?.id?agent.id:'')??rootFor(ownerSession)[0]
         const others=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
         return status.inspect(workspace).attached && ctx.get('profileContext',false)===profile &&
           ctx.get('approval',false)===approval &&
-          rootFor(ownerSession).length===1 && me===agent && others.length>=1 && others.includes(observed) &&
+          me===agent && others.length>=1 && others.includes(observed) &&
           agents.includes(agent) && agents.includes(observed) && agents.every(a=>ctx.agents.get(a.id)===a && (a===agent || a.status==='idle'))
       }
       check(profile?.dir && profile.patchPath===path.resolve(profile.dir,'cordis.patch.yml') && agent && exec.callId && exec.signal && live(),'busy or unavailable approval/context')
