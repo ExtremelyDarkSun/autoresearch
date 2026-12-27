@@ -3,7 +3,7 @@
   "kind": "dsh-host-source-overlay",
   "purpose": "当前构建的派生清单；原 MANIFEST.json 是导出时的历史证据，不用本文件改写它，也不表示已部署。",
   "note": "base 字段只固定内容标识（内容 sha256 + snapshot kind），不是执行许可：未部署、未加载、未移植。",
-  "generated_at_utc": "2026-12-15T13:56:57Z",
+  "generated_at_utc": "2026-12-27T10:06:05Z",
   "base": {
     "manifest_path": "MANIFEST.json",
     "manifest_sha256": "d236bb0675fa096e5b84d37f7954b5bb71927424c59e970d1c01995ba681cf79",
@@ -96,7 +96,7 @@
       "原 MANIFEST 的 generated（含导出时 README sha）、conversions、summary、excluded 是导出历史记录，本清单不改写，也不要求那些字节仍与磁盘一致。"
     ]
   },
-  "entries_sha256": "a879cc07e6bb789bd0803e12fae78459ff8645f5ebb73c58580dd7181e16df6d",
+  "entries_sha256": "8982c919cd5988ede8937af78f050689a4c4dab547e801c2d4168658c17adf8c",
   "entries": [
     {
       "export_path": "dsh-communication/README.md",
@@ -214,8 +214,8 @@
         "bytes": 4144
       },
       "current": {
-        "sha256": "cb45cf5e12fd2aca954ccae4d4ef8bc1de07170b237c88175da50cc18f80c8a2",
-        "bytes": 5742
+        "sha256": "fd2886e10cbd5a072dcac47916821d86c741e1502528076ecfaee84b941b6a57",
+        "bytes": 7172
       }
     },
     {
@@ -276,6 +276,15 @@
       "current": {
         "sha256": "32e99cdd4b29a706eff28c4b4ea89fa3e25fbb66607d77e986277f666810347b",
         "bytes": 32689
+      }
+    },
+    {
+      "export_path": "dsh-communication/section-conflict.test.mjs",
+      "state": "added",
+      "base": null,
+      "current": {
+        "sha256": "672c560ec4af0ee716672063c0aa9fb84c01c3b88aa9acb3cca93e420d6858d1",
+        "bytes": 5445
       }
     },
     {
@@ -466,8 +475,8 @@
         "bytes": 243368
       },
       "current": {
-        "sha256": "d76b5498de0b1f045449610b00e89e99624ad0b27e747b2bb540bfb4443b2873",
-        "bytes": 244294
+        "sha256": "062a62ad4294276b30017f04e8c8bc0253d8317cef53770e609a211b1401a685",
+        "bytes": 248764
       }
     },
     {
@@ -478,8 +487,8 @@
         "bytes": 237690
       },
       "current": {
-        "sha256": "5ef5912ad2eaf12bdacfc227d5e33928a43574b3c0a2b04e7a0c75552e7a6dee",
-        "bytes": 250296
+        "sha256": "672ddfd1d4cfd67ff7a3cfa39a67ae7d3569dacaa870c5f450365493ca08b43b",
+        "bytes": 254564
       }
     },
     {
@@ -490,8 +499,8 @@
         "bytes": 66868
       },
       "current": {
-        "sha256": "a2269f6d93db457137f73de45396edc1a68e6b8086929c827c028a72041e6509",
-        "bytes": 76573
+        "sha256": "12b6166944b1772e7ae36f35b6af36db55f38e1a988bac87c17a8717e8a0d166",
+        "bytes": 79250
       }
     },
     {
@@ -502,8 +511,8 @@
         "bytes": 54829
       },
       "current": {
-        "sha256": "3b863e29007707a74e3d6d76ecdbad1e8462fd2bd420fb3dd475286222bc2a44",
-        "bytes": 61608
+        "sha256": "319190c9afc24f9a3bd3dd8443eba790fec9a69328b4282ff4a109d935a090df",
+        "bytes": 64131
       }
     },
     {
@@ -538,8 +547,8 @@
         "bytes": 8980
       },
       "current": {
-        "sha256": "71d41cef8fbd4530c79e03ce9a331cf0568a71e742ba751f81ae9a54400455d6",
-        "bytes": 9470
+        "sha256": "2de3e083eb6c2619fe689520c7a082a88865f3462c53ffd1822c4e7aae68da32",
+        "bytes": 9502
       }
     },
     {
@@ -592,14 +601,14 @@
     },
     {
       "export_path": "dsh-plan-author/install.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "b762c69dab8181bcae085ad6ac319393e583932a6cdd4f6fb58e00e136532614",
         "bytes": 26056
       },
       "current": {
-        "sha256": "b762c69dab8181bcae085ad6ac319393e583932a6cdd4f6fb58e00e136532614",
-        "bytes": 26056
+        "sha256": "58c3f28bbf1a5d2b1bb226520ce0286a3d29430509770622f8e75ef37aab47dc",
+        "bytes": 26266
       }
     },
     {
@@ -616,50 +625,50 @@
     },
     {
       "export_path": "dsh-plan-author/prompt.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "9f432c7cce5f7bada1eefeec4a557f0525c3bff4517d962eb08fbef92d525138",
         "bytes": 43420
       },
       "current": {
-        "sha256": "9f432c7cce5f7bada1eefeec4a557f0525c3bff4517d962eb08fbef92d525138",
-        "bytes": 43420
+        "sha256": "4d3dff0dbc607fc81eb6cab33ff09e42349528125ac75fc35ab8c8525402cf83",
+        "bytes": 43897
       }
     },
     {
       "export_path": "dsh-plan-author/prompt.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "5938df148322c111b2aa49c90bffffa170f22a7984bbff8e4f64327a9ce2e3d4",
         "bytes": 10613
       },
       "current": {
-        "sha256": "5938df148322c111b2aa49c90bffffa170f22a7984bbff8e4f64327a9ce2e3d4",
-        "bytes": 10613
+        "sha256": "fa0ed89c6e5f883df049b78bc5dda2435f51aa70b6b16bc6593126e41a21f6de",
+        "bytes": 11410
       }
     },
     {
       "export_path": "dsh-plan-author/result.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "e3999cfb975a669b4fa6da6cec760e70525079567346713542a71fa05abbc641",
         "bytes": 24568
       },
       "current": {
-        "sha256": "e3999cfb975a669b4fa6da6cec760e70525079567346713542a71fa05abbc641",
-        "bytes": 24568
+        "sha256": "f33abf1537b52eb77011f26cc9689ae0aef4e39af0912a2511ea174c1544c18e",
+        "bytes": 25630
       }
     },
     {
       "export_path": "dsh-plan-author/result.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "427431b7cb1e42c4e127141296beb8a1e329ccff9ad2b1934d25231e52e7c1e5",
         "bytes": 9434
       },
       "current": {
-        "sha256": "427431b7cb1e42c4e127141296beb8a1e329ccff9ad2b1934d25231e52e7c1e5",
-        "bytes": 9434
+        "sha256": "ce3a5cb82248c9da488d66d4640b621c5512a6223caed054580831a8293782d8",
+        "bytes": 10861
       }
     },
     {
@@ -712,14 +721,14 @@
     },
     {
       "export_path": "dsh-self-repair/core.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "d827c4cf09f160f4b7a291cb22500b95edf789864a9eab00bd3dcfefea8419b7",
         "bytes": 57657
       },
       "current": {
-        "sha256": "d827c4cf09f160f4b7a291cb22500b95edf789864a9eab00bd3dcfefea8419b7",
-        "bytes": 57657
+        "sha256": "fcbc3aca2cbe1da58ca90f8aad5fc5171b0d67c9950c90671cec2d3b877bc452",
+        "bytes": 57637
       }
     },
     {
@@ -736,14 +745,14 @@
     },
     {
       "export_path": "dsh-self-repair/host.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "1f702bb4eb0cbaeb076aef88a67acd88ecfaac7d477419159225132ac1389143",
         "bytes": 43175
       },
       "current": {
-        "sha256": "1f702bb4eb0cbaeb076aef88a67acd88ecfaac7d477419159225132ac1389143",
-        "bytes": 43175
+        "sha256": "9540af0bf0d610288e3cc2947a65e4a8c803a4aeb00d76077b4298a8d07ca48e",
+        "bytes": 43155
       }
     },
     {
@@ -853,26 +862,26 @@
     },
     {
       "export_path": "dsh-status-review/core.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "baf09cce95dd965accc76c7205cdc58cd0af116bbce9d865410d5adb26274074",
         "bytes": 55331
       },
       "current": {
-        "sha256": "baf09cce95dd965accc76c7205cdc58cd0af116bbce9d865410d5adb26274074",
-        "bytes": 55331
+        "sha256": "26a7c29bd743cd0e49115643bab30bb0095c203495c5a0d25fb26401f3850334",
+        "bytes": 55893
       }
     },
     {
       "export_path": "dsh-status-review/core.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "7a03d5461528e86c7ce81d7fb17e20112c98d4e44cf6b9ef5d3f57ff5d53ea56",
         "bytes": 49441
       },
       "current": {
-        "sha256": "7a03d5461528e86c7ce81d7fb17e20112c98d4e44cf6b9ef5d3f57ff5d53ea56",
-        "bytes": 49441
+        "sha256": "55261806e3f157a30bdae7ddf9c678c4aa0b0757261ab57684183f4e28d68dd8",
+        "bytes": 50081
       }
     },
     {
@@ -1009,14 +1018,14 @@
     },
     {
       "export_path": "dsh-status-review/operation-guard.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "454435447d6e4de6095fadb9dbaf0f533e288ae2c7631cbb1b810be697e8e8c4",
         "bytes": 10985
       },
       "current": {
-        "sha256": "454435447d6e4de6095fadb9dbaf0f533e288ae2c7631cbb1b810be697e8e8c4",
-        "bytes": 10985
+        "sha256": "e12d4a56e857e74c0522994ee6b1db750f4cf61bea5f3eb9e43f1ff26d7339b9",
+        "bytes": 11531
       }
     },
     {
@@ -1135,8 +1144,8 @@
         "bytes": 33979
       },
       "current": {
-        "sha256": "84e4f475702b8182ac42e1f4972ec0d0a8700b9e062c25dfe39f179875c5be3a",
-        "bytes": 36912
+        "sha256": "588e59a5e72152ceaf993bfbbaf9d9324c6ba46f6ee2476e862c481f6bb9f1a4",
+        "bytes": 38347
       }
     },
     {
@@ -1189,14 +1198,14 @@
     },
     {
       "export_path": "dsh-tool-catalog/install.test.mjs",
-      "state": "unchanged",
+      "state": "modified",
       "base": {
         "export_sha256": "0a2dfa3173494d7ef93e1d0cd6896c01b7a91602344d49bba1638d83549b74fe",
         "bytes": 13565
       },
       "current": {
-        "sha256": "0a2dfa3173494d7ef93e1d0cd6896c01b7a91602344d49bba1638d83549b74fe",
-        "bytes": 13565
+        "sha256": "2bee2a2d164e119fb8299f52d14b6a863183d5431ced98bf842b47bd449717a0",
+        "bytes": 13574
       }
     },
     {
@@ -1267,8 +1276,8 @@
         "bytes": 19777
       },
       "current": {
-        "sha256": "fc332127e8548126505d346bf1aa7c2c80d4c7a264686e7c3d4dead556f63f64",
-        "bytes": 26772
+        "sha256": "f62a03dcd3bc5ce80d2acc144a6fc5e458dc119ab1615987ae0f9535d0cde72c",
+        "bytes": 27393
       }
     },
     {
@@ -1291,8 +1300,8 @@
         "bytes": 73163
       },
       "current": {
-        "sha256": "f7709f698a8236a8ba1546fb24eac02dc55172533b2161c3ef19aba054892738",
-        "bytes": 73783
+        "sha256": "75c2f1dbbc2f62391f5d72df7e81be8188cb1394f811993bda6856f84bd6df77",
+        "bytes": 77258
       }
     },
     {
@@ -1303,8 +1312,8 @@
         "bytes": 26535
       },
       "current": {
-        "sha256": "7f57754d7d0940b7889c67bbac429a08e66eedb4c3d353be2e2261fd6f036bdd",
-        "bytes": 26907
+        "sha256": "860cbd7370225d8fc6e54ceef48906cb09874f36a8005240c13bc16c12c1ec8a",
+        "bytes": 29497
       }
     },
     {
@@ -1333,8 +1342,8 @@
         "bytes": 136184
       },
       "current": {
-        "sha256": "a0cb9a51d90775a9c44ab483f3706385b46c468e91b06243b6aba0a4b1b7c205",
-        "bytes": 159375
+        "sha256": "c14bd661e0308bf10670e4b36f073b19a44f34c2ba1e5857fff7e6904553bf23",
+        "bytes": 177410
       }
     },
     {
@@ -1345,8 +1354,8 @@
         "bytes": 78330
       },
       "current": {
-        "sha256": "c4e8396e3a83cbc81b72663e86a1f840e731942569b0249923eb481bf67741db",
-        "bytes": 102395
+        "sha256": "55cc7119b933ccb390239ad34e4fd6d1e61a0f9d7f829349d7a6caec105be839",
+        "bytes": 105953
       }
     },
     {
@@ -1422,6 +1431,15 @@
       }
     },
     {
+      "export_path": "dsh-work-round/research-feedback.test.mjs",
+      "state": "added",
+      "base": null,
+      "current": {
+        "sha256": "4025c2af332b8351def4b019e3e96078584c0b9712627b90aaf3bd6e2d27e3ba",
+        "bytes": 10815
+      }
+    },
+    {
       "export_path": "dsh-work-round/root-separation.test.mjs",
       "state": "added",
       "base": null,
@@ -1456,12 +1474,12 @@
     }
   ],
   "summary": {
-    "total": 114,
-    "unchanged": 73,
-    "modified": 37,
-    "added": 4,
+    "total": 116,
+    "unchanged": 62,
+    "modified": 48,
+    "added": 6,
     "deleted": 0,
     "base_included": 110,
-    "changed_total": 41
+    "changed_total": 54
   }
 }
