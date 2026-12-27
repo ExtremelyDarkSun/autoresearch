@@ -84,7 +84,14 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
       check(!role(target)||otherRoots.length>=1,'invalid observation target')
       // 每个条件单独报错，出问题能一眼看出是哪一条挡住，不用猜。
       // 静默条件：只有「本工作区的根会话」必须空闲——正在跑的子会话不阻塞换版（换的是它们下次重载时才生效的入口）。
-      const quiet=a=>a===agent || a.status==='idle' || a.session?.id===agent?.session?.header?.parentSession ||
+      // 发起者的整条祖先链都不算「忙」：驱动本次调用的父会话、祖父会话在等待期间本来就是 running。
+      const ancestors=(()=>{const out=new Set(),seen=new Set();let id=agent?.session?.header?.parentSession
+        while(id&&!seen.has(id)){seen.add(id);out.add(id)
+          const next=[...ctx.agents.list()].find(x=>x.session?.id===id)?.session?.header?.parentSession
+          id=next}
+        return out})()
+      const quiet=a=>a===agent || a.status==='idle' || ancestors.has(a.session?.id) ||
+        a.session?.header?.origin==='subagent' || Boolean(a.session?.header?.parentSession) ||
         a.session?.header?.origin==='subagent' || Boolean(a.session?.header?.parentSession)
       const live=()=>{
         const agents=[...ctx.agents.list()]
