@@ -1,5 +1,6 @@
 // GENERATED-BY: session-<UUID> 的独立实现子会话 (DSH agent, 2026-11-25)
-// LAST-EDIT: DSH agent（2026-11-29 14:34 +08:00）。关注分流回归：missing 非空优先判 page（页面部分覆盖不能当只缺回复）、missing 空且无 response_quote 记 reply_missing（仍 pending/active，不清账不置 covered）、focusPendingScope 分组、旧 page pending 降级为只缺回复时旧缺口描述同步清空。
+// LAST-EDIT: DSH agent（2026-12-28 +08:00）。新增回归：prior items/pending refs 里记过的历史消息 id 不在本批时，整条只引用它的 decision 不落账（ignored_history 留痕）且不拖垮本批；只引用历史消息不覆盖本批仍报 FOCUS_RESULT_MISSING_MESSAGES；本批+历史混合报 FOCUS_RESULT_HISTORY_MESSAGE；真未知 id 仍报 FOCUS_RESULT_UNKNOWN_MESSAGE。用例取本案真实消息 id 与批次。
+// PREVIOUS-LAST-EDIT: DSH agent（2026-11-29 14:34 +08:00）。关注分流回归：missing 非空优先判 page（页面部分覆盖不能当只缺回复）、missing 空且无 response_quote 记 reply_missing（仍 pending/active，不清账不置 covered）、focusPendingScope 分组、旧 page pending 降级为只缺回复时旧缺口描述同步清空。
 // PREVIOUS-LAST-EDIT: session-<UUID> 的独立实现子会话 (DSH agent, 2026-11-25)
 // PURPOSE: focus.mjs 的离线回归：不调模型、不碰真实专题，只验证提示、严格解析、稳定合并、cursor/pending、hooks、原子读写与 CAS。
 // ORIGIN: focus.mjs 公开接口与主会话给定的用户关注核对契约。
@@ -1227,4 +1228,101 @@ test('字符串安全上限超限时报错，不静默截断', () => {
   );
   const giantMessage = makeInput({ messages: [{ id: 'm1', text: 'x'.repeat(FOCUS_LIMITS.messageBytes + 1) }] });
   assert.throws(() => focusPrompt(giantMessage), error => error?.code === 'FOCUS_LIMIT');
+});
+
+test('prior 里记过的历史消息 id 不在本批：只引用它的 decision 不落账、也不拖垮本批（本案 ce1fa628）', () => {
+  // 复现 2026-12-28 专题 santa-2026-ceiling-check 的原始失败：批次只有 0846d8a3 / 3acbbac1 两条，
+  // decisions[2] 拿 prior items/pending refs 里记过的 ce1fa628 当 message_ids，旧实现报「未知消息 id」并整批失败。
+  const historyId = 'ce1fa628-8e54-4ba6-b40a-51b49c4a1a66';
+  const firstId = '0846d8a3-eec6-4c05-add6-b7d4772dded5';
+  const secondId = '3acbbac1-2034-425a-855f-f7bf965b4dd5';
+  const itemId = 'fi_42b6d772c3efe77f717a8cc6c3e5c69f';
+  const statusText = '# 页面\n\n1.1 已记先不推进实验与16题迁移两项。\n';
+  const replyText = '已把问答并入现状页。';
+  const historyRef = {
+    message_id: historyId,
+    quote: '也就是看能不能找个方法',
+    session: 'session-1',
+    at: '2026-12-27T08:49:08.010Z',
+  };
+  const input = makeInput({
+    messages: [
+      { id: firstId, text: '先不推进实验，等到实验框架更新后我会跟你说，到时候再更新' },
+      { id: secondId, text: '目前这16道到达极限，可以把推导方法弱化或者迁移到所有题目吗' },
+    ],
+    statusText,
+    replyText,
+    batchId: '00797378d4a4c0f8ceec28b7466a90e8565a4f4b0ceab4f738da3a41025e65b1',
+    prior: {
+      items: [{ id: itemId, summary: '旧关注', kind: 'new', status: 'active', refs: [historyRef] }],
+      pending: [{
+        id: 'fp_9377ca2e4d2d3de3e0ef554faa969ac1',
+        cursor: 'session-1::g1',
+        item_id: itemId,
+        message_ids: [historyId],
+        kind: 'new',
+        reason: 'missing',
+        summary: '旧关注',
+        missing: '页面缺内容。',
+        refs: [historyRef],
+      }],
+      cursors: {},
+      hooks: {},
+    },
+  });
+  // 提示必须写明 message_ids 只取本批 id，prior 里的历史 id 不得写进去。
+  const prompt = focusPrompt(input);
+  assert.match(prompt, /不得写进 message_ids/);
+  const batchDecision = (id, quote) => decision(input, [id], {
+    kind: 'new',
+    quotes: [{ message_id: id, quote }],
+    page_quote: '已记先不推进实验',
+    response_quote: replyText,
+  });
+  const result = makeResult(input, [
+    batchDecision(firstId, '先不推进实验'),
+    batchDecision(secondId, '目前这16道到达极限'),
+    decision(input, [historyId], {
+      kind: 'covered',
+      item_id: itemId,
+      summary: '旧关注',
+      quotes: [{ message_id: historyId, quote: '也就是看能不能找个方法' }],
+      page_quote: '已记先不推进实验',
+      response_quote: replyText,
+    }),
+  ]);
+  const parsed = parseFocusResult(JSON.stringify(result), input);
+  assert.equal(parsed.decisions.length, 2, '历史引用不进 decisions');
+  assert.deepEqual(parsed.ignored_history, [{ index: 2, message_ids: [historyId] }]);
+  const next = nextFocusState(null, input, parsed);
+  assert.equal(next.pending.length, 1, '旧 pending 不能被历史引用销账');
+  assert.equal(next.pending[0].item_id, itemId);
+  assert.equal(next.items.filter(item => item.id !== itemId).length, 2, '本批两条真实消息照常建项');
+  assert.equal(cursorOf(next).lastCheckedMessageId, secondId);
+
+  // 只引用历史消息、不覆盖本批消息 ⇒ 仍整批失败，不能拿历史引用换掉本批核对。
+  assert.throws(
+    () => parseFocusResult(JSON.stringify(makeResult(input, [result.decisions[2]])), input),
+    error => error?.code === 'FOCUS_RESULT_MISSING_MESSAGES',
+  );
+  // 本批 id 与历史 id 混在同一条 ⇒ 明确报历史越界，不静默丢掉本批那一半。
+  const mixed = makeResult(input, [{
+    ...batchDecision(firstId, '先不推进实验'),
+    message_ids: [firstId, historyId],
+    quotes: [{ message_id: firstId, quote: '先不推进实验' }],
+  }]);
+  assert.throws(
+    () => parseFocusResult(JSON.stringify(mixed), input),
+    error => error?.code === 'FOCUS_RESULT_HISTORY_MESSAGE',
+  );
+  // 确实不存在的 id 仍是原来的硬错误。
+  const unknown = makeResult(input, [{
+    ...batchDecision(firstId, '先不推进实验'),
+    message_ids: [firstId, 'no-such-message'],
+    quotes: [{ message_id: firstId, quote: '先不推进实验' }],
+  }]);
+  assert.throws(
+    () => parseFocusResult(JSON.stringify(unknown), input),
+    error => error?.code === 'FOCUS_RESULT_UNKNOWN_MESSAGE',
+  );
 });

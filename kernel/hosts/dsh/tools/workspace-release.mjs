@@ -80,7 +80,18 @@ export function attachWorkspaceRelease(ctx,{workspace,frameworkRoot:framework,ow
       // 角色模式下发起者就是本次调用的根会话；观察目标是本工作区里「另一个」根会话。
       const ownerSession=role(owner)?agent?.session?.id:owner
       const otherRoots=role(target)?[...ctx.agents.roots()].filter(a=>a!==agent && a.session?.id && a.session.header?.cwd && path.resolve(a.session.header.cwd)===workspace):rootFor(target)
-      const [observed]=role(target)?otherRoots.slice(0,1):rootFor(target)  // 角色模式：取第一个其它根会话作观察目标，全部其它会话仍须空闲
+      // 角色模式：观察目标必须是「宿主真的能观察」的那个会话。workspace-host 在 companion 模式下只认
+      // externalObserver.rootSessionIds 里钉死的那一个，所以这里逐个试 releaseObservation（只读），
+      // 谁能观察就用谁；两者都没命中就明确报错，而不是拿一个看起来合理的会话硬上。
+      let observed
+      if(role(target)){
+        const probe=service()
+        check(typeof probe?.releaseObservation==='function','release observation unavailable')
+        for(const candidate of otherRoots){
+          try{ await probe.releaseObservation(candidate.session.id); observed=candidate; break }catch{}
+        }
+        check(observed,'no observable root session: workspace-host is pinned to another session')
+      }else observed=otherRoots[0]
       check(!role(target)||otherRoots.length>=1,'invalid observation target')
       // 每个条件单独报错，出问题能一眼看出是哪一条挡住，不用猜。
       // 静默条件：只有「本工作区的根会话」必须空闲——正在跑的子会话不阻塞换版（换的是它们下次重载时才生效的入口）。

@@ -1,6 +1,6 @@
 // GENERATED-BY: session-<UUID> 的独立实现子会话 (DSH agent, 2026-11-25)
-// LAST-EDIT: DSH agent（2026-11-29 14:05 +08:00）。关注待处理项按「要改的地方」分流：新增可选 reason `reply_missing`（页面已有逐字来源、只缺聊天回应），并导出 focusPendingScope 供轮末提示分组用；旧状态里的 `missing`/`page_quote_missing`/`clarify` 原样可读，不升 schema、不加模型调用。
-// PREVIOUS-LAST-EDIT: session-<UUID> 的独立实现子会话 (DSH agent, 2026-11-25)
+// LAST-EDIT: DSH agent（2026-12-28 +08:00）。关注核对的消息 id 作用域收口（专题 santa-2026-ceiling-check 案）：prior items/pending 的 refs 里记过的历史消息 id 真实存在但不在本批，此前被当成可引用的 message_ids，解析报「未知消息 id」并整批失败（decisions[2] 引用了未知消息 id：ce1fa628-…，连 3 轮）。现在提示写明 message_ids/quotes 只取本批 id；解析把这种 id 与「确实未知」分开：整条只引用历史消息的 decision 不核对、不落账，只记 ignored_history 供诊断（旧 pending 仍保持未结，不算销账），混合引用报 FOCUS_RESULT_HISTORY_MESSAGE，真未知仍报 FOCUS_RESULT_UNKNOWN_MESSAGE，本批每条消息仍须被合法 decision 覆盖。⛔ 未放宽逐字 quote、未决项结清条件与 state schema。
+// PREVIOUS-LAST-EDIT: DSH agent（2026-11-29 14:05 +08:00）。关注待处理项按「要改的地方」分流：新增可选 reason `reply_missing`（页面已有逐字来源、只缺聊天回应），并导出 focusPendingScope 供轮末提示分组用；旧状态里的 `missing`/`page_quote_missing`/`clarify` 原样可读，不升 schema、不加模型调用。
 // PURPOSE: 每轮用户消息的独立关注核对与机器账：生成只读核对提示、严格解析模型 JSON、按稳定关注 id 合并状态、按专题原子读写并做 CAS；不调用模型、不写现状页。
 // ORIGIN: TOPICS_RUNBOOK.md 469-491 的用户当前关注要求；主会话给定的 focus.mjs 接口约定。
 // CUMULATIVE-DELTA: 首版。含同批多消息合并、跨轮 supplement/correct 替换摘要并保留 refs、covered 真实 page/reply 引用、clarify(null) 建稳定 item 且只按 item_id 结清、unrelated、按 parentSession+generation 隔离的 cursor、hooks 保留、损坏拒绝、大小上限；写路径用 open wx 文件锁跨进程/模块串行，锁内重读 actual 做 revision+digest CAS，tmp+rename 原子落盘。prompt 只在末尾保留一份固定标记的输入 JSON。2026-11-25 补：new/supplement/correct 在真实 page+reply 且 missing 为空时同样按已覆盖处理，按明确 item_id 清对应 pending 并置 status=covered；缺 reply 或 missing 非空不清，多关注不误清。再次补：同批 message_ids 已记录在 prior refs 时禁止 item_id=null 新建/换摘要；page/response quote 加实质上下文（min(8,来源实质字符数) 且非零，短来源全文可用）；单项 refs 上限升至 10000，以总 state 2 MiB 为主预算，不 LRU、不静默淘汰。
@@ -549,6 +549,7 @@ export function focusPrompt(input) {
     '',
     '【只核对本批消息】',
     '本批 messages 是唯一核对对象。不要回溯其它历史消息，不要假设历史已经全量核对；首次挂载也只处理本批。',
+    'message_ids 与 quotes[].message_id 只能填本批 messages 里的 id。prior items / prior pending 的 refs 里出现的历史消息 id 不是本批消息，只能用来认出「这条关注已经记过」，不得写进 message_ids。要结清旧未决项就引用它的 item_id，用本批消息的 id 与逐字 quote 说明本轮依据；旧未决项的原消息不在本批时，本轮保持它未结，不要替它销账。',
     '若本批与上次批相同，说明这是轮末补写后的同批复核：即使页面和消息都没变，也要按当前页面重新找出遗漏，不得因为“已经看过”而跳过。',
     '未来消息不属于本批，不得据此推进检查范围；不要用其它轮的消息补写本批结论。',
     '',
@@ -594,7 +595,8 @@ export function focusPrompt(input) {
  * 严格解析模型返回。所有引用都对照本次 input 校验；不信任模型自述。
  * @param {string} text - 模型返回的 JSON 文本。
  * @param {object} input - 本次输入。
- * @returns {object} 规范化后的结果：{batch_id,status_sha256,reply_sha256,decisions}
+ * @returns {object} 规范化后的结果：{batch_id,status_sha256,reply_sha256,decisions,ignored_history}
+ *   ignored_history 只放「整条 decision 只引用 prior 里记过的历史消息」的位置（不核对、不落账，供诊断留痕）。
  */
 export function parseFocusResult(text, input) {
   const normalized = normalizeInput(input);
@@ -616,8 +618,17 @@ export function parseFocusResult(text, input) {
   for (const item of normalized.prior.items) {
     for (const ref of item.refs) priorRefMessageIds.add(ref.message_id);
   }
+  // prior 里已经记过的历史消息：真实存在、但不在本批。本批没有它们的全文，quote 无法逐字核对，
+  // 所以只能用来认出「这条关注已经记过」，不能当 message_ids 引用，也不能靠它销账。
+  const historyMessageIds = new Set(priorRefMessageIds);
+  for (const entry of normalized.prior.pending) {
+    for (const id of entry.message_ids) historyMessageIds.add(id);
+    for (const ref of entry.refs) historyMessageIds.add(ref.message_id);
+  }
   const referenced = new Set();
-  const decisions = value.decisions.map((decision, index) => {
+  const ignoredHistory = [];
+  const decisions = [];
+  value.decisions.forEach((decision, index) => {
     const where = `decisions[${index}]`;
     if (!isPlainObject(decision)) fail('FOCUS_RESULT_SCHEMA', `${where} 必须是对象。`);
     const kind = assertString(decision.kind, `${where}.kind`, 32);
@@ -625,12 +636,21 @@ export function parseFocusResult(text, input) {
     if (!Array.isArray(decision.message_ids) || decision.message_ids.length === 0) {
       fail('FOCUS_RESULT_SCHEMA', `${where}.message_ids 必须是非空数组。`);
     }
-    const messageIds = decision.message_ids.map((id, position) => {
-      const valueId = assertString(id, `${where}.message_ids[${position}]`, FOCUS_LIMITS.idChars);
-      if (!messageMap.has(valueId)) fail('FOCUS_RESULT_UNKNOWN_MESSAGE', `${where} 引用了未知消息 id：${valueId}。`, { message_id: valueId });
-      return valueId;
-    });
-    if (new Set(messageIds).size !== messageIds.length) fail('FOCUS_RESULT_SCHEMA', `${where}.message_ids 不能重复。`);
+    const declaredIds = decision.message_ids.map((id, position) => assertString(id, `${where}.message_ids[${position}]`, FOCUS_LIMITS.idChars));
+    if (new Set(declaredIds).size !== declaredIds.length) fail('FOCUS_RESULT_SCHEMA', `${where}.message_ids 不能重复。`);
+    const outOfBatch = declaredIds.filter(id => !messageMap.has(id));
+    if (outOfBatch.length) {
+      const unknown = outOfBatch.find(id => !historyMessageIds.has(id));
+      if (unknown !== undefined) fail('FOCUS_RESULT_UNKNOWN_MESSAGE', `${where} 引用了未知消息 id：${unknown}。`, { message_id: unknown });
+      if (outOfBatch.length === declaredIds.length) {
+        // 整条 decision 只引用 prior 里记过的历史消息：本批没有全文，既不核对也不落账，
+        // 只记进 ignored_history 让调用方留痕；对应旧 pending 保持未结，不算销账。
+        ignoredHistory.push({ index, message_ids: outOfBatch });
+        return;
+      }
+      fail('FOCUS_RESULT_HISTORY_MESSAGE', `${where} 的 message_ids 混入了不在本批的历史消息 id：${outOfBatch.join('、')}。本批只核对 messages 里的 id；历史消息只能用来认出已记过的关注，结清旧未决项请引用它的 item_id 并用本批消息的逐字 quote，或本轮保持它未结。`, { message_ids: outOfBatch });
+    }
+    const messageIds = declaredIds;
     for (const id of messageIds) referenced.add(id);
     const summary = normalizeSummary(decision.summary, `${where}.summary`);
     let itemId = normalizeItemId(decision.item_id, `${where}.item_id`);
@@ -670,7 +690,7 @@ export function parseFocusResult(text, input) {
     }
     // 页面有逐字来源、missing 为空、回复没回应：这是「只缺回复」，记成 reply_missing 继续 pending。
     // 它不会结清任何 pending（pendingNeeded 仍返回非空），所以不能拿它绕过「回复必须真回应」。
-    return {
+    decisions.push({
       message_ids: messageIds,
       kind,
       item_id: itemId,
@@ -679,7 +699,7 @@ export function parseFocusResult(text, input) {
       page_quote: pageQuote,
       response_quote: responseQuote,
       missing,
-    };
+    });
   });
   const missingMessages = normalized.messages.filter(message => !referenced.has(message.id)).map(message => message.id);
   if (missingMessages.length) {
@@ -690,6 +710,7 @@ export function parseFocusResult(text, input) {
     status_sha256: normalized.status.sha256,
     reply_sha256: normalized.reply.sha256,
     decisions,
+    ignored_history: ignoredHistory,
   };
 }
 

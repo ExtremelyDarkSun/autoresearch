@@ -1,6 +1,6 @@
 // GENERATED-BY: DSH agent (2026-11-25 +08:00)
-// LAST-EDIT: DSH agent（2026-12-15 +08:00）。createFocusHook 支持可选 isEnabled(agent) 动态门：停用时 live() 立即为假，在途关注检查不再写入状态或 steer 主会话；未注入保持旧行为。
-// PREVIOUS-LAST-EDIT: DSH agent（2026-11-29 14:12 +08:00）。轮末关注提示改为按「只缺回复 / 页面缺内容 / 需澄清」分组：只缺聊天回应时只要求补回复，不再要求写页或提交报告；页面真缺内容才提示合并增量。判断算法、预算、固定身份与停止边界未改。
+// LAST-EDIT: DSH agent（2026-12-28 +08:00）。核对成功的诊断（focus-checked）增加 ignoredHistory 计数：整条只引用 prior 历史消息 id 的 decision 不落账，这里留痕，便于区分「模型越界引用」与「本批真的没关注」。判断、预算、固定身份与停止边界未改。
+// PREVIOUS-LAST-EDIT: DSH agent（2026-12-15 +08:00）。createFocusHook 支持可选 isEnabled(agent) 动态门：停用时 live() 立即为假，在途关注检查不再写入状态或 steer 主会话；未注入保持旧行为。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-29）。关注遗漏提示改新分工：主会话交关注的研究含义、真实原话来源与本轮回应作为增量，由scribe并入第1.1节表格，不要求先手补页；焦判断算法与权限未改。
 // PREVIOUS-LAST-EDIT: DSH agent（2026-11-28）。持续身份每轮仍接收完整当前输入，明确禁止以历史替代当前核对来源。
 // PREVIOUS-LAST-EDIT: DSH agent (2026-11-25 +08:00)。独立复核后增加换代截止、分批和逐专题故障隔离。
@@ -172,7 +172,7 @@ export function createFocusHook({root,pool,diagnostic=async()=>{},timeoutMs=1200
           previous=await writeState(root,row.id,previous,next);
           memo.delete(input.batchId);if(!live(row))continue;
           pending=runtime.pending||pending;
-          await diag('focus-checked',{session:parent,topic:row.id,batch:input.batchId,pending:unfinished.length,checker:checked.sessionId});
+          await diag('focus-checked',{session:parent,topic:row.id,batch:input.batchId,pending:unfinished.length,ignoredHistory:result.ignored_history.length,checker:checked.sessionId});
           if(sendFinal)steer(row,`用户关注仍有未完成项（专题${row.id}）。本批已用完两次补写机会，不再自动反复检查。请报告未处理的关注。安全停机立即执行。`);
           if(canRepair)steer(row,repairText(row,unfinished));
           if(fresh.length>selected.length&&!runtime.pending)steer(row,`专题${row.id}还有${fresh.length-selected.length}条已到达用户消息等待下一批核对。本批原话未截断。请继续处理后续消息，不要声称已经全部检查。安全停机立即执行。`);
